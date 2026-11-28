@@ -178,7 +178,8 @@ const GROUPS: { title: string; help?: string; fields: [string, string, string?][
         title: "Estados de anuncios y batches", help: "Con el gasto y las compras de toda su vida. ×C = veces el CPA objetivo de esa ciudad. Con pocas compras, uno apenas encima del break-even no se apaga: puede ser mala suerte.", fields: [
             ["no_data_cpa", "Sin datos: gastó menos de", "×C"], ["loser_spend_cpa", "Perdedor: gastó, con 0 o 1 compra", "×C"],
             ["evaluation_cap_cpa", "Con 2+ compras en el break-even: tope de evaluación (y gasto con el que se apaga un ganador que pierde)", "×C"],
-            ["patience_cpa", "Paciencia: con 0 o 1 compra y buenas señales (2 buenas y ninguna floja, de hook, hold y CTR), se apaga recién a", "×C"],
+            ["patience_cpa", "Paciencia: con 1 compra y buenas señales (2 buenas y ninguna floja, de hook, hold y CTR), se apaga recién a", "×C"],
+            ["watch_above_c_pct", "Vigila (3 días malos): no se apaga si su semana está encima de C como mucho", "%"],
             ["loser_be_margin_pct", "Perdedor por el break-even: CPA encima por lo menos", "%"], ["loser_be_margin_purchases", "…y sin margen desde", "compras"],
             ["be_estimate_mult", "Campaña sin break-even: se estima en", "×C"],
             ["recovered_purchases", "Perdedor que se recuperó: compras en 3 días con CPA ≤ C", "compras"],
@@ -225,6 +226,7 @@ const GROUPS: { title: string; help?: string; fields: [string, string, string?][
             ["decrease_after_days", "Bajar si sigue en el BE después de intervenir", "días"], ["pause_after_days", "Pausar la ciudad a los", "días"],
             ["chronic_days", "Sin dejar dinero: se miran los últimos", "días"],
             ["chronic_min_cpa", "Sin dejar dinero: con al menos este gasto en esos días", "×C"],
+            ["drop_days", "Decidir si se suelta un producto: se miran los últimos", "días"],
             ["drop_min_batches", "Decidir si se suelta un producto: con al menos", "batches nuevos en esos días"],
             ["relaunch_batches", "Una campaña apagada se prende con estos batches nunca publicados ahí", "batches"],
             ["stock_warn_days", "Avisar poco stock con menos de", "días de ventas"],
