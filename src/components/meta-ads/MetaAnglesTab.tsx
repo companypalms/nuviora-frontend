@@ -172,7 +172,7 @@ type ModeProduct = AngleProduct & { mode: string; note: string | null; proof: st
 // .99: los mismos nombres que "Pausar o activar productos" (ProductModes del servidor)
 const MODE_LABEL: Record<string, { label: string; help: string }> = {
     normal: { label: "Activo", help: "Se analiza, se escala y se le piden creativos." },
-    liquidation: { label: "Liquidación", help: "Sin creativos nuevos ni escalar: solo los anuncios cerca o debajo del break-even, y apagar al agotarse." },
+    liquidation: { label: "Liquidación", help: "No se repone. Donde quedan unidades de sobra, las reglas de siempre (para ganarle lo máximo a cada unidad); donde quedan pocas, se acepta vender en el break-even, sin creativos nuevos, y apagar al agotarse." },
     paused: { label: "En pausa", help: "No se le piden creativos ni se escala." },
     abandoned: { label: "Abandonado", help: "Se dejó: no recibe trabajo." },
 };
