@@ -4,7 +4,7 @@ import { createContext, useContext } from "react";
 
 export type UploadTarget = { code: string; campaign: string; min: number | null };
 export type UploadRow = {
-    id: number; key: string | null; batch: string | null; campaign: string | null; adset: string | null;
+    id: number; key: string | null; batch: string | null; campaign: string | null; city?: string | null; adset: string | null;
     status: "queued" | "running" | "waiting" | "done" | "failed"; paused: boolean; text: string; can_retry: boolean; finished_at: string | null;
 };
 
@@ -16,5 +16,6 @@ export const uploadsOpen = (rows: UploadRow[]) => rows.some((u) => OPEN.includes
 export const UploadsContext = createContext<{ on: boolean; analysisId: number | null; uploads: UploadRow[]; refresh: () => void }>(
     { on: false, analysisId: null, uploads: [], refresh: () => undefined });
 
-/** ¿El sistema ya subió (o está subiendo) lo de esta misión? Entonces sus pasos a mano sobran. */
-export const useAutoUploaded = (key: string) => useContext(UploadsContext).uploads.some((u) => u.key === key && u.status !== "failed");
+/** ¿El sistema ya subió (o está subiendo) lo de esta misión? Entonces sus pasos a mano sobran. `.193`: también en sus campañas nuevas. */
+export const useAutoUploaded = (key: string) =>
+    useContext(UploadsContext).uploads.some((u) => (u.key === key || u.key === `${key}#campaigns`) && u.status !== "failed");

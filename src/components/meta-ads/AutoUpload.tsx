@@ -11,7 +11,7 @@ import { toast } from "react-toastify";
 import { api } from "./metaAds";
 import { cardSx, inkSx, lineSx, plural, tapSx, useTokens } from "../ui/design";
 import { Dot } from "../ui/designParts";
-import { OPEN, UploadsContext } from "./autoUploadState";
+import { OPEN, UploadRow, UploadsContext } from "./autoUploadState";
 
 type Plan = {
     batch: { id: number; code: string | null; product: string; angle: string | null };
@@ -35,11 +35,30 @@ export const AutoUpload: React.FC<{ itemKey: string; targets?: { code: string; c
     const t = useTokens();
     const { on, analysisId, uploads, refresh } = useContext(UploadsContext);
     const [dialog, setDialog] = useState(false);
-    const [busy, setBusy] = useState<number | null>(null);
     if (!targets?.length || analysisId === null) return null;
     const mine = uploads.filter((u) => u.key === itemKey);
     // Se aprueba una vez; si falla, "Reintentar" sigue donde se quedó
     const canApprove = on && !done && mine.length === 0;
+
+    if (mine.length === 0 && !canApprove) return null;
+    return (
+        <Box sx={{ mt: 1.5 }}>
+            <UploadLines rows={mine} />
+            {canApprove && (
+                <Button variant="contained" disableElevation startIcon={<CloudUploadRounded />} onClick={() => setDialog(true)} sx={{ ...inkSx(t), ...tapSx }}>
+                    Aprobar y subir
+                </Button>
+            )}
+            {dialog && <ApproveDialog analysisId={analysisId} itemKey={itemKey} onClose={() => setDialog(false)} onDone={() => { setDialog(false); refresh(); }} />}
+        </Box>
+    );
+};
+
+/** Cómo va cada subida, con "Reintentar" si falló o se trabó. `.193`: también las de las campañas nuevas del testeo. */
+export const UploadLines: React.FC<{ rows: UploadRow[] }> = ({ rows }) => {
+    const t = useTokens();
+    const { on, refresh } = useContext(UploadsContext);
+    const [busy, setBusy] = useState<number | null>(null);
 
     const retry = async (id: number) => {
         setBusy(id);
@@ -53,10 +72,9 @@ export const AutoUpload: React.FC<{ itemKey: string; targets?: { code: string; c
         }
     };
 
-    if (mine.length === 0 && !canApprove) return null;
     return (
-        <Box sx={{ mt: 1.5 }}>
-            {mine.map((u) => {
+        <>
+            {rows.map((u) => {
                 const color = u.status === "failed" ? t.red : u.status === "done" ? (u.paused ? t.amber : t.green) : t.faint;
                 return (
                     <Box key={u.id} role="status" aria-live="polite" sx={{ display: "flex", gap: 1, alignItems: "flex-start", p: "8px 10px", mb: 0.75, borderRadius: "8px", border: `1px solid ${t.line}` }}>
@@ -77,13 +95,7 @@ export const AutoUpload: React.FC<{ itemKey: string; targets?: { code: string; c
                     </Box>
                 );
             })}
-            {canApprove && (
-                <Button variant="contained" disableElevation startIcon={<CloudUploadRounded />} onClick={() => setDialog(true)} sx={{ ...inkSx(t), ...tapSx }}>
-                    Aprobar y subir
-                </Button>
-            )}
-            {dialog && <ApproveDialog analysisId={analysisId} itemKey={itemKey} onClose={() => setDialog(false)} onDone={() => { setDialog(false); refresh(); }} />}
-        </Box>
+        </>
     );
 };
 
