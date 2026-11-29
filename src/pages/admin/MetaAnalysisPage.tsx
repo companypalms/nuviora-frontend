@@ -18,6 +18,7 @@
 // .189: arriba, lo que Meta rechazó, restringió o desactivó (MetaAlerts), con qué hacer y el enlace para arreglarlo.
 // .190: las misiones de subir, bajar o devolver el presupuesto traen "Aprobar y cambiar en Meta" (ApproveBudget).
 // .191: las que apagan anuncios, pausan la campaña o quitan el gasto mínimo traen su "Aprobar" (ApproveOff).
+// .192: "Revive X" y las que duplican un batch de otra ciudad traen su "Aprobar" (ApproveCreate).
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
     Box, Button, ButtonBase, Checkbox, CircularProgress, Collapse, Dialog, DialogActions, DialogContent, DialogTitle, Link, MenuItem, Skeleton,
@@ -42,6 +43,7 @@ import { MetaAlerts } from "../../components/meta-ads/MetaAlerts";
 import { ApproveBudget } from "../../components/meta-ads/ApproveBudget";
 import { ActionRow, ActionsContext, BudgetTarget, TurnOffTarget } from "../../components/meta-ads/approveBudgetState";
 import { ApproveOff } from "../../components/meta-ads/ApproveOff";
+import { ApproveCreate } from "../../components/meta-ads/ApproveCreate";
 import { UploadRow, UploadsContext, UploadTarget, uploadsOpen, useAutoUploaded } from "../../components/meta-ads/autoUploadState";
 
 type Tone = "default" | "info" | "success" | "warning" | "error";
@@ -62,6 +64,9 @@ type UrgentItem = {
     budget?: BudgetTarget | null;
     /** .191: lo que «Aprobar» apaga solo (los anuncios, la campaña o el gasto mínimo). */
     turn_off?: TurnOffTarget | null;
+    /** .192: lo que «Aprobar» revive solo (el anuncio que descansa) o duplica de otra ciudad. */
+    revive_ad?: object | null;
+    duplicate?: object[];
     /** Cuánto presupuesto por día mueve: lo que se baja o se pausa (cut) y lo que se sube (add). */
     money?: { cut: number | null; add: number | null } | null;
     /** .118: no se puede descartar (no_disagree) o se marca sola (no_done). */
@@ -311,6 +316,7 @@ const TaskRow: React.FC<{ item: UrgentItem; mark?: Mark; onMark: (status: Mark["
                 {!disagree && <AutoUpload itemKey={item.key} targets={item.upload} done={done} />}
                 {!disagree && <ApproveBudget itemKey={item.key} budget={item.budget} done={done} />}
                 {!disagree && <ApproveOff itemKey={item.key} turnOff={item.turn_off} done={done} />}
+                {!disagree && <ApproveCreate itemKey={item.key} revive={item.revive_ad} duplicate={item.duplicate} done={done} />}
                 <Collapse in={open && !done && !disagree} unmountOnExit>
                     {!auto && item.steps?.length ? <Steps steps={item.steps} size={14} /> : null}
                     {!auto && item.copy ? <CopyParams copy={item.copy} /> : null}
@@ -344,6 +350,7 @@ const MissionCard: React.FC<{ item: UrgentItem; mark?: Mark; n: number; total: n
             <AutoUpload itemKey={item.key} targets={item.upload} />
             <ApproveBudget itemKey={item.key} budget={item.budget} />
             <ApproveOff itemKey={item.key} turnOff={item.turn_off} />
+            <ApproveCreate itemKey={item.key} revive={item.revive_ad} duplicate={item.duplicate} />
             {!auto && item.steps?.length ? <Steps steps={item.steps} /> : null}
             {!auto && item.copy ? <CopyParams copy={item.copy} /> : null}
             {!auto && item.batches?.length ? <BatchVideos codes={item.batches} onSentBack={onReload} /> : null}
