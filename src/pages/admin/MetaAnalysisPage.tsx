@@ -17,6 +17,7 @@
 // .155: las misiones que lanzan batches de la banca traen "Aprobar y subir" (AutoUpload): el sistema los sube solo a Meta.
 // .189: arriba, lo que Meta rechazó, restringió o desactivó (MetaAlerts), con qué hacer y el enlace para arreglarlo.
 // .190: las misiones de subir, bajar o devolver el presupuesto traen "Aprobar y cambiar en Meta" (ApproveBudget).
+// .191: las que apagan anuncios, pausan la campaña o quitan el gasto mínimo traen su "Aprobar" (ApproveOff).
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
     Box, Button, ButtonBase, Checkbox, CircularProgress, Collapse, Dialog, DialogActions, DialogContent, DialogTitle, Link, MenuItem, Skeleton,
@@ -39,7 +40,8 @@ import { BatchVideos } from "../../components/meta-ads/batchVideos";
 import { AutoUpload } from "../../components/meta-ads/AutoUpload";
 import { MetaAlerts } from "../../components/meta-ads/MetaAlerts";
 import { ApproveBudget } from "../../components/meta-ads/ApproveBudget";
-import { ActionRow, ActionsContext, BudgetTarget } from "../../components/meta-ads/approveBudgetState";
+import { ActionRow, ActionsContext, BudgetTarget, TurnOffTarget } from "../../components/meta-ads/approveBudgetState";
+import { ApproveOff } from "../../components/meta-ads/ApproveOff";
 import { UploadRow, UploadsContext, UploadTarget, uploadsOpen, useAutoUploaded } from "../../components/meta-ads/autoUploadState";
 
 type Tone = "default" | "info" | "success" | "warning" | "error";
@@ -58,6 +60,8 @@ type UrgentItem = {
     upload?: UploadTarget[];
     /** .190: lo que "Aprobar y cambiar en Meta" cambia solo (la campaña, de cuánto a cuánto). */
     budget?: BudgetTarget | null;
+    /** .191: lo que «Aprobar» apaga solo (los anuncios, la campaña o el gasto mínimo). */
+    turn_off?: TurnOffTarget | null;
     /** Cuánto presupuesto por día mueve: lo que se baja o se pausa (cut) y lo que se sube (add). */
     money?: { cut: number | null; add: number | null } | null;
     /** .118: no se puede descartar (no_disagree) o se marca sola (no_done). */
@@ -306,6 +310,7 @@ const TaskRow: React.FC<{ item: UrgentItem; mark?: Mark; onMark: (status: Mark["
                 )}
                 {!disagree && <AutoUpload itemKey={item.key} targets={item.upload} done={done} />}
                 {!disagree && <ApproveBudget itemKey={item.key} budget={item.budget} done={done} />}
+                {!disagree && <ApproveOff itemKey={item.key} turnOff={item.turn_off} done={done} />}
                 <Collapse in={open && !done && !disagree} unmountOnExit>
                     {!auto && item.steps?.length ? <Steps steps={item.steps} size={14} /> : null}
                     {!auto && item.copy ? <CopyParams copy={item.copy} /> : null}
@@ -338,6 +343,7 @@ const MissionCard: React.FC<{ item: UrgentItem; mark?: Mark; n: number; total: n
             <Typography component="h2" sx={{ fontSize: 20, fontWeight: 600, lineHeight: 1.3, mt: whereOf(item) ? 0.25 : 1, overflowWrap: "anywhere" }}>{titleOf(item)}</Typography>
             <AutoUpload itemKey={item.key} targets={item.upload} />
             <ApproveBudget itemKey={item.key} budget={item.budget} />
+            <ApproveOff itemKey={item.key} turnOff={item.turn_off} />
             {!auto && item.steps?.length ? <Steps steps={item.steps} /> : null}
             {!auto && item.copy ? <CopyParams copy={item.copy} /> : null}
             {!auto && item.batches?.length ? <BatchVideos codes={item.batches} onSentBack={onReload} /> : null}

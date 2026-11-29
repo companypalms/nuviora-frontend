@@ -6,7 +6,7 @@
 // - cada cuenta se activa o desactiva sin el programador (§5); "Sincronizar ahora" (§56).
 // - .155: el interruptor "Subir a Meta" ("Aprobar y subir" en las misiones) y si el token de cada conexión puede crear anuncios.
 // - .189: arriba, los avisos de Meta (cuentas desactivadas o sin pagar, la conexión caída, el BM) con qué hacer.
-// - .190: el interruptor "Cambiar presupuestos" ("Aprobar y cambiar en Meta" en las misiones de presupuesto).
+// - .190: el interruptor "Cambiar en Meta" ("Aprobar" en las misiones de presupuesto; .191 también apagar y quitar el mínimo).
 import React, { useCallback, useEffect, useState } from "react";
 import {
     Alert, Box, Button, Chip, Collapse, Dialog, DialogActions, DialogContent, DialogTitle, Divider, IconButton, Paper,
@@ -290,13 +290,13 @@ export const MetaConnections: React.FC = () => {
         }
     };
 
-    // .190: prender o apagar "Cambiar presupuestos"
+    // .190: prender o apagar "Cambiar en Meta"
     const switchBudget = async (on: boolean) => {
         setSwitching(true);
         try {
             const r = await api<{ on: boolean }>("/meta/actions/settings", "PUT", { enabled: on });
             setBudgetOn(r.on);
-            toast.success(r.on ? "«Cambiar presupuestos» prendido: «Aprobar y cambiar en Meta» ya sale en tus misiones" : "«Cambiar presupuestos» apagado: el sistema no cambia presupuestos en Meta");
+            toast.success(r.on ? "«Cambiar en Meta» prendido: el botón «Aprobar» ya sale en tus misiones" : "«Cambiar en Meta» apagado: el sistema no cambia nada en Meta");
         } catch (e) {
             toast.error((e as Error).message);
         } finally {
@@ -333,12 +333,12 @@ export const MetaConnections: React.FC = () => {
                     </Box>
                 </Stack>
                 <Stack direction="row" spacing={1.5} alignItems="flex-start" sx={{ mt: 2 }}>
-                    <Switch checked={budgetOn} disabled={switching} onChange={(e) => switchBudget(e.target.checked)} slotProps={{ input: { "aria-label": "Cambiar presupuestos" } }} />
+                    <Switch checked={budgetOn} disabled={switching} onChange={(e) => switchBudget(e.target.checked)} slotProps={{ input: { "aria-label": "Cambiar en Meta" } }} />
                     <Box sx={{ minWidth: 0 }}>
-                        <Typography fontWeight="bold">Cambiar presupuestos {budgetOn ? "· prendido" : "· apagado"}</Typography>
+                        <Typography fontWeight="bold">Cambiar en Meta {budgetOn ? "· prendido" : "· apagado"}</Typography>
                         <Typography variant="body2" color="text.secondary" sx={{ overflowWrap: "anywhere" }}>
-                            Prendido, las misiones de subir, bajar o devolver el presupuesto traen «Aprobar y cambiar en Meta»: el sistema cambia el presupuesto diario
-                            de la campaña, como mucho un 20 %, solo si en Meta sigue igual que en el análisis. Nunca lo hace sin tu aprobación.
+                            Prendido, tus misiones traen «Aprobar»: el sistema sube, baja o devuelve el presupuesto (como mucho un 20 %), apaga los anuncios que pierden,
+                            pausa una campaña o quita un gasto mínimo, solo si en Meta sigue igual que en el análisis. Nunca borra nada ni lo hace sin tu aprobación.
                         </Typography>
                     </Box>
                 </Stack>

@@ -4,8 +4,10 @@
 import { createContext } from "react";
 
 export type BudgetTarget = { campaign: string; from: number; to: number };
+/** .191: lo que «Aprobar y apagar en Meta» apaga solo: los anuncios de unos creativos, unos anuncios, la campaña o el gasto mínimo. */
+export type TurnOffTarget = { type: "creatives" | "ads" | "campaign" | "min_spend" };
 export type ActionRow = {
-    id: number; key: string; status: "running" | "done" | "failed" | "unknown"; text: string; simulated: boolean; can_retry: boolean; finished_at: string | null;
+    id: number; key: string; status: "running" | "done" | "failed" | "unknown" | "partial"; text: string; simulated: boolean; can_retry: boolean; finished_at: string | null;
 };
 
 /** Los cambios del análisis que se ve, para todas las misiones de la página (los pide y refresca MetaAnalysisPage). */

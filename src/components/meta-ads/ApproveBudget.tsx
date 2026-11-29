@@ -50,9 +50,10 @@ export const ApproveBudget: React.FC<{ itemKey: string; budget?: BudgetTarget | 
     );
 };
 
-const ActionStatus: React.FC<{ a: ActionRow }> = ({ a }) => {
+/** Cómo terminó lo que el sistema hizo en Meta (también lo usa ApproveOff, .191). */
+export const ActionStatus: React.FC<{ a: ActionRow }> = ({ a }) => {
     const t = useTokens();
-    const color = a.status === "done" ? t.green : a.status === "failed" ? t.red : a.status === "unknown" ? t.amber : t.faint;
+    const color = a.status === "done" ? t.green : a.status === "failed" ? t.red : a.status === "unknown" || a.status === "partial" ? t.amber : t.faint;
     return (
         <Box role="status" aria-live="polite" sx={{ display: "flex", gap: 1, alignItems: "flex-start", p: "8px 10px", borderRadius: "8px", border: `1px solid ${t.line}` }}>
             <Box sx={{ mt: "5px", display: "flex" }}>
