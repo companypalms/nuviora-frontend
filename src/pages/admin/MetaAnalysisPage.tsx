@@ -16,6 +16,7 @@
 // .85: si el de hoy todavía no está, lo dice y ofrece "Analizar hoy" (antes "Ver el de hoy" volvía al de ayer).
 // .155: las misiones que lanzan batches de la banca traen "Aprobar y subir" (AutoUpload): el sistema los sube solo a Meta.
 // .189: arriba, lo que Meta rechazó, restringió o desactivó (MetaAlerts), con qué hacer y el enlace para arreglarlo.
+// .190: las misiones de subir, bajar o devolver el presupuesto traen "Aprobar y cambiar en Meta" (ApproveBudget).
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
     Box, Button, ButtonBase, Checkbox, CircularProgress, Collapse, Dialog, DialogActions, DialogContent, DialogTitle, Link, MenuItem, Skeleton,
@@ -37,6 +38,8 @@ import { Dot, Section, TextAction } from "../../components/ui/designParts";
 import { BatchVideos } from "../../components/meta-ads/batchVideos";
 import { AutoUpload } from "../../components/meta-ads/AutoUpload";
 import { MetaAlerts } from "../../components/meta-ads/MetaAlerts";
+import { ApproveBudget } from "../../components/meta-ads/ApproveBudget";
+import { ActionRow, ActionsContext, BudgetTarget } from "../../components/meta-ads/approveBudgetState";
 import { UploadRow, UploadsContext, UploadTarget, uploadsOpen, useAutoUploaded } from "../../components/meta-ads/autoUploadState";
 
 type Tone = "default" | "info" | "success" | "warning" | "error";
@@ -53,6 +56,8 @@ type UrgentItem = {
     copy?: { label: string; text: string } | null;
     /** .155: lo que "Aprobar y subir" sube solo (cada batch de la banca en su campaña). */
     upload?: UploadTarget[];
+    /** .190: lo que "Aprobar y cambiar en Meta" cambia solo (la campaña, de cuánto a cuánto). */
+    budget?: BudgetTarget | null;
     /** Cuánto presupuesto por día mueve: lo que se baja o se pausa (cut) y lo que se sube (add). */
     money?: { cut: number | null; add: number | null } | null;
     /** .118: no se puede descartar (no_disagree) o se marca sola (no_done). */
@@ -100,7 +105,7 @@ type Analysis = {
 };
 type Sent = { code: string | null; status: string; status_label: string; editor: string | null };
 type Turn = { pick: number; open: string[]; full: boolean };
-type Data = { analysis: Analysis | null; dates: { date: string; versions: number }[]; runs_left: number; queue_pending?: number; new_product?: NewProductView | null; upload_on?: boolean };
+type Data = { analysis: Analysis | null; dates: { date: string; versions: number }[]; runs_left: number; queue_pending?: number; new_product?: NewProductView | null; upload_on?: boolean; budget_on?: boolean };
 
 /** Los grupos, en el orden en que se hacen, con su porqué. */
 
@@ -300,6 +305,7 @@ const TaskRow: React.FC<{ item: UrgentItem; mark?: Mark; onMark: (status: Mark["
                     </Typography>
                 )}
                 {!disagree && <AutoUpload itemKey={item.key} targets={item.upload} done={done} />}
+                {!disagree && <ApproveBudget itemKey={item.key} budget={item.budget} done={done} />}
                 <Collapse in={open && !done && !disagree} unmountOnExit>
                     {!auto && item.steps?.length ? <Steps steps={item.steps} size={14} /> : null}
                     {!auto && item.copy ? <CopyParams copy={item.copy} /> : null}
@@ -331,6 +337,7 @@ const MissionCard: React.FC<{ item: UrgentItem; mark?: Mark; n: number; total: n
             {whereOf(item) && <Typography sx={{ fontSize: 14, fontWeight: 500, color: t.muted, mt: 1.25 }}>{whereOf(item)}</Typography>}
             <Typography component="h2" sx={{ fontSize: 20, fontWeight: 600, lineHeight: 1.3, mt: whereOf(item) ? 0.25 : 1, overflowWrap: "anywhere" }}>{titleOf(item)}</Typography>
             <AutoUpload itemKey={item.key} targets={item.upload} />
+            <ApproveBudget itemKey={item.key} budget={item.budget} />
             {!auto && item.steps?.length ? <Steps steps={item.steps} /> : null}
             {!auto && item.copy ? <CopyParams copy={item.copy} /> : null}
             {!auto && item.batches?.length ? <BatchVideos codes={item.batches} onSentBack={onReload} /> : null}
@@ -580,6 +587,15 @@ export const MetaAnalysisPage: React.FC = () => {
         wasWorking.current = working;
     }, [working, load]);
     const uploadsCtx = useMemo(() => ({ on: !!data?.upload_on, analysisId, uploads, refresh: loadUploads }), [data?.upload_on, analysisId, uploads, loadUploads]);
+    // .190: los cambios de presupuesto que el sistema hizo en Meta con este análisis (al terminar, la misión se marcó sola)
+    const [actions, setActions] = useState<ActionRow[]>([]);
+    const loadActions = useCallback(() => {
+        if (analysisId === null) return;
+        api<{ actions: ActionRow[] }>(`/meta/actions?analysis_id=${analysisId}`).then((r) => setActions(r.actions)).catch(() => undefined);
+    }, [analysisId]);
+    useEffect(() => { loadActions(); }, [loadActions]);
+    const actionsCtx = useMemo(() => ({ on: !!data?.budget_on, analysisId, actions, refresh: () => { loadActions(); load(); } }),
+        [data?.budget_on, analysisId, actions, loadActions, load]);
     // Si tarda, decirlo (nunca una pantalla quieta sin explicación)
     useEffect(() => {
         if (data || error) return;
@@ -700,6 +716,7 @@ export const MetaAnalysisPage: React.FC = () => {
 
     return (
         <UploadsContext.Provider value={uploadsCtx}>
+        <ActionsContext.Provider value={actionsCtx}>
         <Layout>
             <Box sx={{ ...geist, color: t.ink, maxWidth: 640, mx: "auto", px: { xs: 0, sm: 1 }, pb: 6 }}>
                 {loadingSession || !isValid || (!data && !error) ? (
@@ -925,7 +942,7 @@ export const MetaAnalysisPage: React.FC = () => {
                                     <Button size="small" startIcon={<InsightsRounded />} component={RouterLink} to="/meta-ads" sx={{ color: t.ink }}>Ver métricas</Button>
                                 </Stack>
                                 <Typography sx={{ fontSize: 12, color: t.faint, mt: 1 }}>
-                                    Hecho {dateTime(a.created_at)}{a.requested_by ? ` por ${a.requested_by}` : " (automático)"}{a.model ? ` · ${a.model}` : ""} · con los 3 días cerrados. Nada de esto cambia Meta: lo haces tú.
+                                    Hecho {dateTime(a.created_at)}{a.requested_by ? ` por ${a.requested_by}` : " (automático)"}{a.model ? ` · ${a.model}` : ""} · con los 3 días cerrados. Nada de esto cambia Meta por su cuenta: solo lo que apruebas con «Aprobar».
                                 </Typography>
                             </Box>
                         </>}
@@ -933,6 +950,7 @@ export const MetaAnalysisPage: React.FC = () => {
                 )}
             </Box>
         </Layout>
+        </ActionsContext.Provider>
         </UploadsContext.Provider>
     );
 };

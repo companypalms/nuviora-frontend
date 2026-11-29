@@ -4,6 +4,7 @@
 // que el sistema vio en Meta (sin que el dueño anote nada), con su hipótesis, quién lo pidió, los números de antes y de
 // después, y si se cumplió. Arriba el marcador de aciertos y cada tipo de cambio; el dueño le puede dejar una nota a cada uno.
 // Solo el Admin. Las reglas, en el backend (Meta/Changes/ChangeRules.php).
+// .190: si lo hizo el sistema porque el dueño lo aprobó («Aprobar y cambiar en Meta»), lo dice y quién lo aprobó.
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import { Box, Button, ButtonBase, CircularProgress, MenuItem, Skeleton, Stack, TextField, Typography } from "@mui/material";
 import { ReportProblemRounded } from "@mui/icons-material";
@@ -25,6 +26,8 @@ type Change = {
     city: string | null; campaign: string | null; what: string; mission: { date: string; kind: string; title: string | null; done: string | null } | null;
     hypothesis: string | null; criterion: string | null; c: number | null; be: number | null; before: Numbers | null; after: Numbers | null;
     result: Result; result_label: string; result_text: string | null; note: string | null;
+    /** .190: quién aprobó el cambio que hizo el sistema, o null si lo hiciste tú en Meta. */
+    by_system?: string | null;
 };
 type KindScore = { kind: string; label: string; met: number; not_met: number; measuring: number; unknown: number; total: number };
 type Data = {
@@ -126,8 +129,8 @@ const ChangeCard: React.FC<{ c: Change; onNote: (id: number, note: string | null
             )}
             <Typography sx={{ fontSize: 13, color: t.muted, mt: 0.75, overflowWrap: "anywhere" }}>
                 {c.mission ? <>Lo pidió el análisis del {short(c.mission.date)}{c.mission.title ? <>: «{c.mission.title}»</> : null}
-                    {c.mission.done === "done" ? " · lo marcaste hecho" : c.mission.done === "disagree" ? " · dijiste que no estabas de acuerdo" : ""}</>
-                    : "Lo hiciste por tu cuenta (ninguna misión lo pedía)."}
+                    {c.by_system ? ` · lo hizo el sistema en Meta (lo aprobó ${c.by_system})` : c.mission.done === "done" ? " · lo marcaste hecho" : c.mission.done === "disagree" ? " · dijiste que no estabas de acuerdo" : ""}</>
+                    : c.by_system ? `Lo hizo el sistema en Meta (lo aprobó ${c.by_system}).` : "Lo hiciste por tu cuenta (ninguna misión lo pedía)."}
             </Typography>
             {c.note && !editing && <Typography sx={{ fontSize: 14, mt: 0.75, overflowWrap: "anywhere" }}><Box component="span" sx={{ fontWeight: 600 }}>Tu nota: </Box>{c.note}</Typography>}
             {editing ? (

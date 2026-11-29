@@ -6,6 +6,7 @@
 // - cada cuenta se activa o desactiva sin el programador (§5); "Sincronizar ahora" (§56).
 // - .155: el interruptor "Subir a Meta" ("Aprobar y subir" en las misiones) y si el token de cada conexión puede crear anuncios.
 // - .189: arriba, los avisos de Meta (cuentas desactivadas o sin pagar, la conexión caída, el BM) con qué hacer.
+// - .190: el interruptor "Cambiar presupuestos" ("Aprobar y cambiar en Meta" en las misiones de presupuesto).
 import React, { useCallback, useEffect, useState } from "react";
 import {
     Alert, Box, Button, Chip, Collapse, Dialog, DialogActions, DialogContent, DialogTitle, Divider, IconButton, Paper,
@@ -250,13 +251,15 @@ export const MetaConnections: React.FC = () => {
     const [dialog, setDialog] = useState<{ open: boolean; editing: MetaConnection | null }>({ open: false, editing: null });
     const [logsOf, setLogsOf] = useState<MetaConnection | null>(null);
     const [uploadOn, setUploadOn] = useState(false);
+    const [budgetOn, setBudgetOn] = useState(false);
     const [switching, setSwitching] = useState(false);
 
     const load = useCallback(async () => {
         try {
-            const r = await api<{ connections: MetaConnection[]; upload_on?: boolean }>("/meta/connections");
+            const r = await api<{ connections: MetaConnection[]; upload_on?: boolean; budget_on?: boolean }>("/meta/connections");
             setConnections(r.connections);
             setUploadOn(!!r.upload_on);
+            setBudgetOn(!!r.budget_on);
         } catch (e) {
             toast.error((e as Error).message);
             setConnections((c) => c ?? []);
@@ -287,6 +290,20 @@ export const MetaConnections: React.FC = () => {
         }
     };
 
+    // .190: prender o apagar "Cambiar presupuestos"
+    const switchBudget = async (on: boolean) => {
+        setSwitching(true);
+        try {
+            const r = await api<{ on: boolean }>("/meta/actions/settings", "PUT", { enabled: on });
+            setBudgetOn(r.on);
+            toast.success(r.on ? "«Cambiar presupuestos» prendido: «Aprobar y cambiar en Meta» ya sale en tus misiones" : "«Cambiar presupuestos» apagado: el sistema no cambia presupuestos en Meta");
+        } catch (e) {
+            toast.error((e as Error).message);
+        } finally {
+            setSwitching(false);
+        }
+    };
+
     if (connections === null) return <Typography sx={{ p: 2 }}>Cargando…</Typography>;
     const anyCanUpload = connections.some((c) => c.can_upload !== false);
 
@@ -295,7 +312,7 @@ export const MetaConnections: React.FC = () => {
             <MetaAlerts mt={0} />
             <Stack direction="row" justifyContent="space-between" alignItems="center" flexWrap="wrap" gap={1}>
                 <Typography variant="body2" color="text.secondary" sx={{ maxWidth: 560 }}>
-                    Cada conexión es un Business Manager o un System User de Meta. Se sincroniza sola cada 30 minutos y eso solo lee: lo único que crea algo en Meta es «Aprobar y subir», si lo prendes aquí abajo.
+                    Cada conexión es un Business Manager o un System User de Meta. Se sincroniza sola cada 30 minutos y eso solo lee: lo único que cambia algo en Meta es lo que apruebas en tus misiones («Aprobar y subir» y «Aprobar y cambiar en Meta»), si lo prendes aquí abajo.
                 </Typography>
                 <Button variant="contained" startIcon={<AddRounded />} onClick={() => setDialog({ open: true, editing: null })}>Agregar conexión</Button>
             </Stack>
@@ -313,6 +330,16 @@ export const MetaConnections: React.FC = () => {
                                 Ninguna conexión tiene todavía el permiso para crear anuncios (ads_management). Sigue la guía del permiso y pega el token nuevo con «Editar».
                             </Alert>
                         )}
+                    </Box>
+                </Stack>
+                <Stack direction="row" spacing={1.5} alignItems="flex-start" sx={{ mt: 2 }}>
+                    <Switch checked={budgetOn} disabled={switching} onChange={(e) => switchBudget(e.target.checked)} slotProps={{ input: { "aria-label": "Cambiar presupuestos" } }} />
+                    <Box sx={{ minWidth: 0 }}>
+                        <Typography fontWeight="bold">Cambiar presupuestos {budgetOn ? "· prendido" : "· apagado"}</Typography>
+                        <Typography variant="body2" color="text.secondary" sx={{ overflowWrap: "anywhere" }}>
+                            Prendido, las misiones de subir, bajar o devolver el presupuesto traen «Aprobar y cambiar en Meta»: el sistema cambia el presupuesto diario
+                            de la campaña, como mucho un 20 %, solo si en Meta sigue igual que en el análisis. Nunca lo hace sin tu aprobación.
+                        </Typography>
                     </Box>
                 </Stack>
             </Paper>
