@@ -88,6 +88,11 @@ export const BroadcastMonitor = () => {
                     Icon = <WarningAmberRounded />;
                     bgColor = '#d32f2f';
                     break;
+                case 'meta_alert':
+                    // .189: Meta rechazó, restringió o desactivó algo, o se arregló (al dueño); al tocarlo, "Tu día en Meta Ads"
+                    Icon = <WarningAmberRounded />;
+                    bgColor = '#d32f2f';
+                    break;
             }
 
             // 3. Add to store (for the bell)

@@ -5,6 +5,7 @@
 //   ID… y vincule el nuevo BM";
 // - cada cuenta se activa o desactiva sin el programador (§5); "Sincronizar ahora" (§56).
 // - .155: el interruptor "Subir a Meta" ("Aprobar y subir" en las misiones) y si el token de cada conexión puede crear anuncios.
+// - .189: arriba, los avisos de Meta (cuentas desactivadas o sin pagar, la conexión caída, el BM) con qué hacer.
 import React, { useCallback, useEffect, useState } from "react";
 import {
     Alert, Box, Button, Chip, Collapse, Dialog, DialogActions, DialogContent, DialogTitle, Divider, IconButton, Paper,
@@ -13,6 +14,7 @@ import {
 import { AddRounded, EditRounded, HistoryRounded, RefreshRounded, SyncRounded } from "@mui/icons-material";
 import { toast } from "react-toastify";
 import { ACCOUNT_STATUS, MetaAccount, MetaConnection, MetaSyncLog, SYNC_KIND, SYNC_STATUS, api, dateTime, shortDay } from "./metaAds";
+import { MetaAlerts } from "./MetaAlerts";
 
 type FormState = { name: string; business_id: string; access_token: string; app_secret: string; clear_app_secret: boolean };
 const emptyForm: FormState = { name: "", business_id: "", access_token: "", app_secret: "", clear_app_secret: false };
@@ -290,6 +292,7 @@ export const MetaConnections: React.FC = () => {
 
     return (
         <Stack spacing={2}>
+            <MetaAlerts mt={0} />
             <Stack direction="row" justifyContent="space-between" alignItems="center" flexWrap="wrap" gap={1}>
                 <Typography variant="body2" color="text.secondary" sx={{ maxWidth: 560 }}>
                     Cada conexión es un Business Manager o un System User de Meta. Se sincroniza sola cada 30 minutos y eso solo lee: lo único que crea algo en Meta es «Aprobar y subir», si lo prendes aquí abajo.

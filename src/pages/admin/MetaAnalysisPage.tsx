@@ -15,6 +15,7 @@
 // muestra un error: dice "Sigue analizando…" y revisa sola hasta que aparece el análisis nuevo.
 // .85: si el de hoy todavía no está, lo dice y ofrece "Analizar hoy" (antes "Ver el de hoy" volvía al de ayer).
 // .155: las misiones que lanzan batches de la banca traen "Aprobar y subir" (AutoUpload): el sistema los sube solo a Meta.
+// .189: arriba, lo que Meta rechazó, restringió o desactivó (MetaAlerts), con qué hacer y el enlace para arreglarlo.
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
     Box, Button, ButtonBase, Checkbox, CircularProgress, Collapse, Dialog, DialogActions, DialogContent, DialogTitle, Link, MenuItem, Skeleton,
@@ -35,6 +36,7 @@ import { NewProductCard, NewProductView } from "../../components/meta-ads/NewPro
 import { Dot, Section, TextAction } from "../../components/ui/designParts";
 import { BatchVideos } from "../../components/meta-ads/batchVideos";
 import { AutoUpload } from "../../components/meta-ads/AutoUpload";
+import { MetaAlerts } from "../../components/meta-ads/MetaAlerts";
 import { UploadRow, UploadsContext, UploadTarget, uploadsOpen, useAutoUploaded } from "../../components/meta-ads/autoUploadState";
 
 type Tone = "default" | "info" | "success" | "warning" | "error";
@@ -740,6 +742,8 @@ export const MetaAnalysisPage: React.FC = () => {
                                 <Link component={RouterLink} to="/meta-ads/cambios" sx={{ color: t.ink, textUnderlineOffset: 3 }}>Historial de cambios</Link>
                             </Typography>
                         </Stack>
+                        {/* .189: lo que Meta rechazó, restringió o desactivó (no ocupa lugar si no hay nada) */}
+                        <MetaAlerts />
 
                         {total && total.spend > 0 && (
                             <Typography sx={{ fontSize: 14, mt: 1, overflowWrap: "anywhere" }}>
