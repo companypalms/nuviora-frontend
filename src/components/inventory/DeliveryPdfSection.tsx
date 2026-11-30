@@ -2,12 +2,15 @@
 // .106 (dueño, 2026-11-05): el PDF que recibe por WhatsApp el cliente de este producto (ej. la guía de uso) 10 minutos
 // después de que su pedido se marca Entregado. Sale solo si el cliente escribió en las últimas 24 horas (sin plantilla de
 // Meta), una vez por cliente. Quitarlo apaga el envío al instante. Solo Admin/Master (backend: ProductDeliveryPdfController).
+// .195 (dueño, 2026-11-30, "A todos (plantilla)"): si no escribió, le llega igual con la plantilla de Meta, en cuanto Meta la
+// tenga activa; aquí se ve si lo está.
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Box, Button, CircularProgress, Link, Skeleton, TextField, Typography } from '@mui/material';
 import PictureAsPdfRounded from '@mui/icons-material/PictureAsPdfRounded';
 import { toast } from 'react-toastify';
 import { request } from '../../common/request';
 import { cardSx, geist, inkSx, lineSx, plural, tapSx, useTokens } from '../ui/design';
+import { Dot } from '../ui/designParts';
 
 interface DeliveryPdf {
     name: string | null;
@@ -17,6 +20,7 @@ interface DeliveryPdf {
     default_caption: string;
     sent_count: number;
     last_sent_at: string | null;
+    template: { name: string; text: string; active: boolean; status: string };
 }
 
 const fecha = (s: string | null) => (s ? new Date(s.replace(' ', 'T')).toLocaleDateString('es-VE', { day: 'numeric', month: 'short' }) : '');
@@ -88,9 +92,18 @@ export const DeliveryPdfSection: React.FC<{ productId: number }> = ({ productId 
         <Box sx={{ ...cardSx(t), ...geist, p: 2 }}>
             <Typography sx={{ fontSize: 15, fontWeight: 500, color: t.ink }}>PDF para el cliente al entregar</Typography>
             <Typography sx={{ fontSize: 13, color: t.muted, mt: 0.5 }}>
-                Le llega por WhatsApp 10 minutos después de que su pedido se marca Entregado, si el cliente escribió en las
-                últimas 24 horas. Una sola vez por cliente.
+                Le llega por WhatsApp 10 minutos después de que su pedido se marca Entregado. Una sola vez por cliente.
             </Typography>
+            {data && (
+                <Box sx={{ mt: 1, display: 'flex', alignItems: 'flex-start', gap: 1 }}>
+                    <Box sx={{ pt: '5px' }}><Dot color={data.template.active ? t.green : t.amber} /></Box>
+                    <Typography sx={{ fontSize: 13, color: t.ink }}>
+                        {data.template.active
+                            ? <>Llega a todos: si el cliente no escribió en las últimas 24 horas, sale con la plantilla <b>{data.template.name}</b>.</>
+                            : <>Por ahora solo llega a quien escribió en las últimas 24 horas. {data.template.status} Cuando la plantilla <b>{data.template.name}</b> esté activa en Meta, llega a todos.</>}
+                    </Typography>
+                </Box>
+            )}
             {picker}
 
             {!data && !error && <Skeleton variant="rounded" height={44} sx={{ mt: 1.5, borderRadius: '10px' }} />}
@@ -139,8 +152,11 @@ export const DeliveryPdfSection: React.FC<{ productId: number }> = ({ productId 
                         value={caption}
                         onChange={(e) => setCaption(e.target.value)}
                         inputProps={{ maxLength: 900 }}
-                        helperText="{nombre} y {producto} se cambian solos por el nombre del cliente y el del producto."
+                        helperText="Va cuando el cliente escribió en las últimas 24 horas. {nombre} y {producto} se cambian solos por el nombre del cliente y el del producto."
                     />
+                    <Typography sx={{ fontSize: 12, color: t.muted, mt: 1 }}>
+                        Si no escribió, va el texto de la plantilla: «{data.template.text.replace('{{1}}', '{nombre}').replace('{{2}}', '{producto}')}»
+                    </Typography>
                     <Box sx={{ display: 'flex', justifyContent: 'flex-end', gap: 1, mt: 1 }}>
                         <Button type="button" variant="text" sx={{ color: t.muted, textDecoration: 'underline' }} onClick={() => setCaption(data.default_caption)}>
                             Usar el texto de siempre
