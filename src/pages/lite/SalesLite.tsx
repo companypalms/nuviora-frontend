@@ -33,7 +33,7 @@ import { SearchRounded, RefreshRounded } from '@mui/icons-material';
 import { orange } from '@mui/material/colors';
 import { LiteOrderDialog } from './LiteOrderDialog';
 import { LiteNotificationMonitor } from './LiteNotificationMonitor';
-import { LiteBroadcastMonitor } from './LiteBroadcastMonitor';
+import { LiteBroadcastMonitor, LiveOrder } from './LiteBroadcastMonitor';
 import { BankAccountsDialog } from '../../components/orders/BankAccountsDialog';
 import { CreateOrderDialog } from '../../components/orders/CreateOrderDialog';
 import { DailyRatesDialog } from '../../components/orders/DailyRatesDialog';
@@ -56,9 +56,19 @@ const LiteOrderTable = ({ statusTitle, searchTerm, onRefresh, onDataUpdate, lead
     const [selectedOrder, setSelectedOrder] = useState<any>(null); // Para abrir el Dialog Lite
     const [openDialog, setOpenDialog] = useState(false);
 
+    // .197 (dueño, 03/12/2026: "debe ser instantáneo… que no se le tenga que dar a ningún botón de actualizar"): una
+    // carga que llega mientras otra está en camino ya no se pierde (antes se descartaba y el cambio no se veía hasta la
+    // próxima recarga), y la respuesta vieja no pisa a la nueva (al cambiar de pestaña rápido).
+    const loadingRef = useRef(false);
+    const pendingReloadRef = useRef(false);
+    const seqRef = useRef(0);
+    const fetchRef = useRef<(reset?: boolean) => void>(() => {});
+
     // Fetch data logic
     const fetchOrders = useCallback(async (reset = false) => {
-        if (loading) return;
+        if (!reset && loadingRef.current) return; // "Cargar más" no se encima con otra carga
+        const seq = ++seqRef.current;
+        loadingRef.current = true;
         setLoading(true);
         try {
             const pageToLoad = reset ? 1 : page;
@@ -70,8 +80,10 @@ const LiteOrderTable = ({ statusTitle, searchTerm, onRefresh, onDataUpdate, lead
             appendLeaderView(params, leaderView);
 
             const { status, response } = await request(`/orders?${params.toString()}`, 'GET');
+            if (seq !== seqRef.current) return; // ya salió otra más nueva: esta no vale
             if (status === 200) {
                 const data = await response.json();
+                if (seq !== seqRef.current) return;
                 if (reset) {
                     setOrders(data.data);
                     setPage(2);
@@ -83,11 +95,67 @@ const LiteOrderTable = ({ statusTitle, searchTerm, onRefresh, onDataUpdate, lead
             }
         } catch (e) {
             console.error(e);
-            toast.error("Error cargando órdenes");
+            if (seq === seqRef.current) toast.error("Error cargando órdenes");
         } finally {
-            setLoading(false);
+            if (seq === seqRef.current) {
+                loadingRef.current = false;
+                setLoading(false);
+                if (pendingReloadRef.current) {
+                    pendingReloadRef.current = false;
+                    fetchRef.current(true);
+                }
+            }
         }
-    }, [loading, page, statusTitle, searchTerm, leaderView]);
+    }, [page, statusTitle, searchTerm, leaderView]);
+
+    useEffect(() => {
+        fetchRef.current = fetchOrders;
+    }, [fetchOrders]);
+
+    // Recarga pedida por un aviso: sale ya o, si hay una en camino, una sola al terminar (nunca se amontonan)
+    const reloadSoon = useCallback(() => {
+        if (loadingRef.current) {
+            pendingReloadRef.current = true;
+            return;
+        }
+        fetchRef.current(true);
+    }, []);
+
+    // .197: el aviso en vivo trae la orden completa: la fila se pone al día en el momento (se actualiza, sube arriba o
+    // sale de la bandeja), sin recargar toda la lista. Las bandejas que arma el servidor (una búsqueda, la vista del
+    // grupo de la Líder, "Con Comprobante" y "Programado otro día") se recargan enseguida.
+    const applyLiveOrder = useCallback((incoming: LiveOrder) => {
+        if (!incoming?.id) return;
+        const builtByServer = !!searchTerm || !!leaderView.scope || !!leaderView.sellerId
+            || statusTitle === 'Con Comprobante' || statusTitle === 'Programado para otro dia';
+        if (builtByServer) {
+            reloadSoon();
+            return;
+        }
+        // Una carga que salió antes del cambio puede llegar después con lo viejo: al terminar, se pide una más
+        if (loadingRef.current) pendingReloadRef.current = true;
+        const isAgency = user.role?.description === 'Agencia';
+        const belongs = incoming.status?.description === statusTitle && !(isAgency && statusTitle === 'Cancelado');
+        setOrders(prev => {
+            const old = prev.find(o => o.id === incoming.id);
+            const rest = prev.filter(o => o.id !== incoming.id);
+            if (!belongs) return old ? rest : prev;
+            const updated = { ...old, ...incoming };
+            if (isAgency) {
+                // Como en la lista del servidor: la agencia no ve a la vendedora
+                updated.agent = null;
+                updated.agent_id = null;
+            }
+            return [updated, ...rest]; // la lista va de la más reciente a la más vieja
+        });
+    }, [searchTerm, leaderView, statusTitle, user.role?.description, reloadSoon]);
+
+    // .197: un WhatsApp del cliente suma su burbuja al instante, sin recargar la lista
+    const bumpUnread = useCallback((orderId: number) => {
+        setOrders(prev => prev.map(o => String(o.id) === String(orderId)
+            ? { ...o, whatsapp_unread_count: (o.whatsapp_unread_count || 0) + 1 }
+            : o));
+    }, []);
 
     // Efecto para cargar al cambiar status, búsqueda o vista de la Líder
     useEffect(() => {
@@ -120,10 +188,15 @@ const LiteOrderTable = ({ statusTitle, searchTerm, onRefresh, onDataUpdate, lead
         <React.Fragment>
             <LiteNotificationMonitor orders={orders} onOpenOrder={handleOpenOrderById} />
             <LiteBroadcastMonitor
-                onOrderUpdate={(reset) => {
-                    fetchOrders(reset);
+                onReload={() => {
+                    reloadSoon();
                     if (onDataUpdate) onDataUpdate();
                 }}
+                onLiveOrder={(order) => {
+                    applyLiveOrder(order);
+                    if (onDataUpdate) onDataUpdate();
+                }}
+                onWhatsappMessage={bumpUnread}
                 onOpenOrder={handleOpenOrderById}
             />
             {isMobile ? (
@@ -227,10 +300,8 @@ const LiteOrderTable = ({ statusTitle, searchTerm, onRefresh, onDataUpdate, lead
                     setOpen={setOpenDialog}
                     id={selectedOrder.id}
                     onClose={() => {
-                        // Forzamos actualización al cerrar
-                        fetchOrders(true);
-                        // También podríamos disparar actualización de contadores mediante prop si lo pasamos
-                        if (onRefresh && onRefresh.current) onRefresh.current();
+                        // Forzamos actualización al cerrar (una sola: antes salían dos iguales)
+                        reloadSoon();
                         if (onDataUpdate) onDataUpdate();
                     }}
                 />
@@ -272,11 +343,12 @@ export const SalesLite = () => {
         }
     }, [user.id, validateToken]);
 
-    // Polling unificado: cada 45s refresca ordenes, contadores y comisiones
+    // Polling unificado: cada 45s refresca ordenes, contadores y comisiones (el respaldo de los avisos en vivo).
+    // .197: con la pestaña escondida no pide nada; al volver a ella se pone al día en el momento.
     useEffect(() => {
         if (!user.id) return;
 
-        const interval = setInterval(() => {
+        const refreshAll = () => {
             // 1. Refrescar Ordenes (si la tab está montada y ref asignada)
             if (refreshRef.current) {
                 refreshRef.current();
@@ -284,12 +356,30 @@ export const SalesLite = () => {
             // 2. Refrescar Contadores y Comisiones
             fetchCounts();
             fetchCommissions();
+        };
+        const interval = setInterval(() => {
+            if (!document.hidden) refreshAll();
         }, 45000);
+        const onVisible = () => {
+            if (!document.hidden) refreshAll();
+        };
+        document.addEventListener('visibilitychange', onVisible);
 
-        return () => clearInterval(interval);
+        return () => {
+            clearInterval(interval);
+            document.removeEventListener('visibilitychange', onVisible);
+        };
     }, [user.id]);
 
+    // .197: los contadores se piden en el momento; si llegan varios cambios juntos, queda uno solo en fila
+    const countsInFlightRef = useRef(false);
+    const countsPendingRef = useRef(false);
     const fetchCounts = async () => {
+        if (countsInFlightRef.current) {
+            countsPendingRef.current = true;
+            return;
+        }
+        countsInFlightRef.current = true;
         try {
             const params = new URLSearchParams();
             appendLeaderView(params, leaderViewRef.current);
@@ -301,6 +391,12 @@ export const SalesLite = () => {
             }
         } catch (e) {
             console.error("Error fetching counts", e);
+        } finally {
+            countsInFlightRef.current = false;
+            if (countsPendingRef.current) {
+                countsPendingRef.current = false;
+                fetchCounts();
+            }
         }
     };
 

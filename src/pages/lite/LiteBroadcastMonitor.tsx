@@ -15,16 +15,27 @@ import {
 import { request } from "../../common/request";
 import { useOrdersStore } from "../../store/orders/OrdersStore";
 
-export const LiteBroadcastMonitor = ({ onOrderUpdate, onOpenOrder }: { onOrderUpdate: (reset?: boolean) => void, onOpenOrder?: (id: number) => void }) => {
+/** La orden completa que trae el aviso en vivo `OrderUpdated` (la misma forma que una fila de la lista). */
+export type LiveOrder = { id: number; status?: { description?: string } | null; [key: string]: unknown };
+
+// .197: cada aviso pone al día la lista a su manera: la orden que cambió entra directo (onLiveOrder), un WhatsApp suma
+// su burbuja (onWhatsappMessage) y un aviso a la vendedora recarga la lista (onReload). Antes, todo recargaba la lista
+// entera, y una recarga que llegaba mientras otra estaba en camino se perdía.
+export const LiteBroadcastMonitor = ({ onReload, onLiveOrder, onWhatsappMessage, onOpenOrder }: {
+    onReload: () => void,
+    onLiveOrder: (order: LiveOrder) => void,
+    onWhatsappMessage: (orderId: number) => void,
+    onOpenOrder?: (id: number) => void,
+}) => {
     const { echo, setSocket } = useSocketStore();
     const { user } = useUserStore();
     const { addNotification, dismissNotification, addWhatsAppNotification } = useNotificationStore();
-    const updateRef = useRef(onOrderUpdate);
+    const updateRef = useRef({ onReload, onLiveOrder, onWhatsappMessage });
     const openRef = useRef(onOpenOrder);
 
     useEffect(() => {
-        updateRef.current = onOrderUpdate;
-    }, [onOrderUpdate]);
+        updateRef.current = { onReload, onLiveOrder, onWhatsappMessage };
+    }, [onReload, onLiveOrder, onWhatsappMessage]);
 
     useEffect(() => {
         openRef.current = onOpenOrder;
@@ -150,9 +161,7 @@ export const LiteBroadcastMonitor = ({ onOrderUpdate, onOpenOrder }: { onOrderUp
             });
 
             // 5. Refresh Data
-            if (updateRef.current) {
-                updateRef.current(true);
-            }
+            updateRef.current.onReload();
         });
 
         return () => {
@@ -183,10 +192,8 @@ export const LiteBroadcastMonitor = ({ onOrderUpdate, onOpenOrder }: { onOrderUp
         channel.listen('OrderUpdated', (e: any) => {
             console.log("♻️ [LITE] Order Updated Event:", e);
             if (e.order) {
-                // Refrescar la lista completa en Lite
-                if (updateRef.current) {
-                    updateRef.current(true); // Reset para traer data fresca
-                }
+                // La fila de esa orden se pone al día con lo que trae el aviso
+                updateRef.current.onLiveOrder(e.order);
                 console.log(`✅ [LITE] Order #${e.order.id} updated via WebSocket`);
             }
         });
@@ -233,9 +240,9 @@ export const LiteBroadcastMonitor = ({ onOrderUpdate, onOpenOrder }: { onOrderUp
                     }
                 });
 
-                // Update orders table so the bubble UI appears
-                if (updateRef.current) {
-                    updateRef.current(true);
+                // La burbuja de esa orden suma el mensaje, sin recargar la lista
+                if (msg.order_id) {
+                    updateRef.current.onWhatsappMessage(msg.order_id);
                 }
             }
         });
