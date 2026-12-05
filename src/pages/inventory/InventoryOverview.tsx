@@ -127,6 +127,7 @@ export const InventoryOverview: React.FC<Props> = ({ isEmbedded }) => {
                 variants_stock: item.variants_stock, // Tarea 4: stock por talla o variante
                 unassigned: item.unassigned,
                 defective_stock: item.defective_stock ?? 0,
+                to_return: item.to_return ?? 0,
             });
             // Las defectuosas no cuentan como disponibles (Fran, 2026-10-02): van en su apartado de la tarjeta
             current.total_quantity += item.quantity - (item.defective_stock ?? 0);

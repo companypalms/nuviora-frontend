@@ -122,6 +122,7 @@ export interface IProductStock {
         variants_stock?: IVariantStock[]; // Stock por variante en este almacén (tarea 4)
         unassigned?: number;              // Cargado sin variante
         defective_stock?: number;         // Piezas defectuosas: están, pero no cuentan como disponibles
+        to_return?: number;               // .202: de esas, las «Por devolver» (las confirma la agencia en su Kanban)
     }>;
     total_quantity: number;
 }

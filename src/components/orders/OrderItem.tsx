@@ -424,6 +424,13 @@ export const OrderItem: FC<OrderItemProps> = ({ order }) => {
                     <Chip size="small" label={order.courier_guide_photo ? "📦 Guía lista" : "📦 Encomienda"}
                         sx={{ mt: 0.5, fontWeight: 700, color: 'text.primary', bgcolor: alpha(theme.palette.warning.main, 0.18) }} />
                 )}
+                {/* .202: lo que salió un día anterior y sigue en la calle: hay que marcarlo o reportar qué pasó */}
+                {[ORDER_STATUS.EN_RUTA, ORDER_STATUS.ASIGNADO_REPARTIDOR].includes(order.status?.description) && order.shipped_at
+                    && new Date(String(order.shipped_at).replace(' ', 'T')).toDateString() !== new Date().toDateString() && (
+                    <TypographyCustom variant="caption" sx={{ color: 'warning.dark', fontWeight: 600, display: 'block', mt: 0.5 }}>
+                        ● Salió el {new Date(String(order.shipped_at).replace(' ', 'T')).toLocaleDateString('es-VE', { day: '2-digit', month: '2-digit' })} y sigue en la calle: márcalo o reporta qué pasó
+                    </TypographyCustom>
+                )}
                 {order.novedad_type && (
                     <TypographyCustom variant="caption" sx={{ color: order.status.description === ORDER_STATUS.NOVEDAD_SOLUCIONADA ? 'green' : 'orange', fontWeight: 'bold', display: 'block', mt: 0.5 }}>
                         {order.status.description === ORDER_STATUS.NOVEDAD_SOLUCIONADA ? 'Resuelta: ' : 'Novedad: '} {order.novedad_type}

@@ -10,6 +10,7 @@ import { AppToasts } from './notifications/AppToasts';
 import { HelpChat } from '../help/HelpChat';
 import { EDITOR_ROLES } from '../meta-ads/editorShared';
 import { CalendarTimerMonitor } from '../calendar/CalendarTimerMonitor';
+import { CustodyMorningGate } from '../orders/custody/CustodyMorningGate';
 type Props = {
     children: React.ReactNode;
     noMargin?: boolean;
@@ -26,6 +27,8 @@ export const Layout: FC<Props> = ({ children, container = true, noMargin = false
             <BroadcastMonitor />
             {/* .108: los avisos del reloj de Tu día ("se acabó el tiempo", "ya es la hora"), en cualquier pantalla. Solo el Admin */}
             <CalendarTimerMonitor />
+            {/* .202: a la agencia, al día siguiente, la ventana de lo que no ha vuelto (no se cierra sin responder) */}
+            <CustodyMorningGate />
             <SideBar />
             <Box sx={{
                 flex: 1,

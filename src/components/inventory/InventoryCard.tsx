@@ -164,6 +164,11 @@ export const InventoryCard: React.FC<InventoryCardProps> = ({
                                     <TypographyCustom variant="caption" noWrap>{w.warehouse_name}</TypographyCustom>
                                     <TypographyCustom variant="caption" fontWeight="bold" color="warning.main">{w.defective_stock}</TypographyCustom>
                                 </Box>
+                                {(w.to_return ?? 0) > 0 && (
+                                    <TypographyCustom variant="caption" color="text.secondary" sx={{ display: 'block' }}>
+                                        De ellas, {w.to_return} por devolver: las confirma la agencia en su Kanban
+                                    </TypographyCustom>
+                                )}
                                 {(w.variants_stock ?? []).some((v) => v.defective_stock > 0) && (
                                     <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 0.5 }}>
                                         {(w.variants_stock ?? []).filter((v) => v.defective_stock > 0).map((v) => (

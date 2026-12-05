@@ -8,6 +8,7 @@ import { request } from "../common/request";
 import { IResponse } from "../interfaces/response-type";
 import { useOrdersStore } from "../store/orders/OrdersStore";
 import { OrderList } from "../components/orders/OrderList";
+import { ReturnsColumn } from "../components/orders/custody/ReturnsColumn";
 import { toast } from "react-toastify";
 import { ProductSearchDialog } from "../components/products/ProductsSearchDialog";
 import { SearchRounded } from "@mui/icons-material";
@@ -198,6 +199,8 @@ export const Orders = () => {
                         "&::-webkit-scrollbar-thumb": { borderRadius: 5, bgcolor: "primary.main" },
                     }}
                 >
+                    {/* .202: lo que el motorizado tiene que devolver, siempre la primera columna de la agencia */}
+                    {isAgency && <ReturnsColumn />}
                     {visibleColumns && visibleColumns.length > 0 ? (
                         // 🌟 Renderizado Dinámico basado en Configuración
                         visibleColumns.map((col) => (

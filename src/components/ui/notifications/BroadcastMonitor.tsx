@@ -15,6 +15,7 @@ import {
 } from "@mui/icons-material";
 
 import { request } from "../../../common/request";
+import { CUSTODY_EVENT } from "../../orders/custody/custodyApi";
 import { IResponse } from "../../../interfaces/response-type";
 import { OrderDialog } from "../../orders/OrderDialog"; // Import OrderDialog if we need to mount it here? No, better mounted in Layout or Orders.tsx
 
@@ -206,6 +207,8 @@ export const BroadcastMonitor = () => {
             if (e.order) {
                 // Actualizamos la orden en el store/kanban directamente
                 updateOrderInColumns(e.order);
+                // .202: un pedido de la agencia cambió: la columna «Por devolver» se pone al día
+                if (role.includes('agencia')) window.dispatchEvent(new Event(CUSTODY_EVENT));
                 console.log(`✅ Order #${e.order.id} updated via WebSocket`);
             }
         });

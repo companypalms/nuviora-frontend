@@ -19,7 +19,7 @@ import {
     AssessmentRounded, PaymentsRounded, InsightsRounded, RequestQuoteRounded,
     AccountBalanceWalletRounded, CellTowerRounded, CompareArrowsRounded, CalendarMonthRounded, TodayRounded, MovieEdit,
     VideoLibraryRounded, EmojiEventsRounded, WebRounded, SummarizeRounded, ArchiveRounded, PauseCircleRounded,
-    PlaylistAddRounded, SmartToyRounded, DynamicFormRounded,
+    PlaylistAddRounded, SmartToyRounded, DynamicFormRounded, KeyboardReturnRounded,
 } from "@mui/icons-material";
 
 export type SectionId = "principal" | "ventas" | "inventario" | "dinero" | "reportes" | "config";
@@ -76,6 +76,8 @@ export const MENU_LINKS: NavLink[] = [
     { section: "principal", text: "Mi grupo", icon: <GroupsRoundedIcon />, link: "/mi-grupo", roles: ["Vendedor"], leaderOnly: true, keywords: "lider equipo vendedoras" },
 
     // Ventas y reparto
+    // .202: lo que salió con los motorizados y lo que tiene que volver a las agencias
+    { section: "ventas", text: "Piezas en la calle", icon: <KeyboardReturnRounded />, link: "/piezas-en-la-calle", roles: ["Admin"], keywords: "por devolver motorizados devoluciones devolver piezas calle faltantes perdidas agencias rechazados cancelados no llego descontar" },
     { section: "ventas", text: "Logística propia", icon: <CellTowerRounded />, link: "/logistica", roles: ["Admin", "Master", "Operador logístico"], keywords: "torre de control centro despacho riders motorizados rondas carabobo valencia operador turno" },
     // El Gerente ve solo la pestaña "Hoy"; "Grupos y %" es de Admin y Master
     { section: "ventas", text: "Reparto", icon: <SyncAltRounded />, link: "/round-robin", roles: ["Admin", "Gerente", "Master"], keywords: "reparto de ordenes round robin asignar reasignar vendedoras porcentajes roster grupos de venta lider lideres equipos" },
