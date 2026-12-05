@@ -44,6 +44,8 @@ export type AgencyRow = {
     next: string;
     open: { id: number; status: string; due: string; overdue: boolean; kind: string } | null;
     last: { when: string; accuracy: number | null } | null;
+    // .206: el tablero de la agencia (este mes)
+    board: { accuracy: number | null; returns_on_time: number | null; returns: number; receipt_issues: number; short_value: number; short_pieces: number; to_charge: number };
 };
 
 export type CountsOverview = {

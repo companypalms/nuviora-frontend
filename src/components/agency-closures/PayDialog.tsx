@@ -41,6 +41,7 @@ export const PayDialog: React.FC<{ closure: ClosureDetail; onClose: () => void; 
             <DialogContent>
                 <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
                     {closure.agency}, semana {closure.week}. Monto final aprobado: <b>{money(closure.final_approved_total)}</b>.
+                    {(closure.charges_total ?? 0) > 0 && <> Descuentos por faltantes: <b>−{money(closure.charges_total ?? 0)}</b>. A pagar: <b>{money(closure.to_pay ?? 0)}</b>.</>}
                 </Typography>
                 <Stack spacing={2}>
                     {closure.debt && closure.debt.compensated > 0 && (

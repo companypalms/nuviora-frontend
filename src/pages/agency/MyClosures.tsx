@@ -13,6 +13,8 @@ import { Panel } from "../../components/ui/surface/Panel";
 import { useValidateSession } from "../../hooks/useValidateSession";
 import { ClosureReminder } from "../../components/agency-closures/ClosureReminder";
 import { ACCEPT, MyClosure, MyClosuresResponse, STATUS_COLOR, api, dateTime, day, upload } from "../../components/agency-closures/closures";
+import { custodyApi, type AgencyChargeRow } from "../../components/orders/custody/custodyApi";
+import { StatementDialog } from "../../components/orders/custody/StatementDialog";
 
 const ClosureItem: React.FC<{ c: MyClosure; onUploaded: () => void }> = ({ c, onUploaded }) => {
     const [busy, setBusy] = useState(false);
@@ -46,6 +48,35 @@ const ClosureItem: React.FC<{ c: MyClosure; onUploaded: () => void }> = ({ c, on
     );
 };
 
+/** .206: lo que se le descuenta a la agencia por faltantes, cada uno con su justificante. */
+const MyCharges: React.FC = () => {
+    const [charges, setCharges] = useState<AgencyChargeRow[]>([]);
+    const [open, setOpen] = useState<number | null>(null);
+    useEffect(() => { custodyApi.charges().then((r) => r.ok && setCharges(r.data ?? [])); }, []);
+    if (charges.length === 0) return null;
+    const money = (v: number) => `$${new Intl.NumberFormat("es-VE", { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(v)}`;
+
+    return (
+        <Panel sx={{ p: 0, overflow: "hidden", mt: 2 }}>
+            <Typography variant="subtitle1" fontWeight={600} sx={{ px: 2, pt: 2 }}>Descuentos por faltantes</Typography>
+            <Typography variant="body2" color="text.secondary" sx={{ px: 2, pb: 1 }}>
+                Piezas que faltaron y se descuentan de tu cierre, al precio de venta. Cada una trae su justificante: lo que había, lo que entró y salió, y lo que contaste.
+            </Typography>
+            {charges.map((c) => (
+                <Stack key={c.id} direction={{ xs: "column", sm: "row" }} gap={1} alignItems={{ sm: "center" }} sx={{ px: 2, py: 1.5, borderTop: "1px solid", borderColor: "divider" }}>
+                    <Box sx={{ flex: 1, minWidth: 0 }}>
+                        <Typography variant="body2" fontWeight={600}>{c.description}</Typography>
+                        <Typography variant="caption" color="text.secondary">{c.created} · {c.status_label}</Typography>
+                    </Box>
+                    <Typography variant="body2" fontWeight={600}>−{money(c.amount)}</Typography>
+                    {c.case_id && <Button size="small" onClick={() => setOpen(c.case_id)}>Ver justificante</Button>}
+                </Stack>
+            ))}
+            {open && <StatementDialog caseId={open} onClose={() => setOpen(null)} />}
+        </Panel>
+    );
+};
+
 export const MyClosures: React.FC = () => {
     const { loadingSession, isValid } = useValidateSession();
     const [data, setData] = useState<MyClosuresResponse | null>(null);
@@ -64,6 +95,7 @@ export const MyClosures: React.FC = () => {
                         <Typography sx={{ p: 2 }} color="text.secondary">Todavía no hay semanas por cerrar.</Typography>
                     ) : data.closures.map((c) => <ClosureItem key={c.id} c={c} onUploaded={load} />)}
                 </Panel>
+                <MyCharges />
             </Box>
         </Layout>
     );

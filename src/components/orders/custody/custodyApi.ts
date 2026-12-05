@@ -36,7 +36,19 @@ export type CustodyPiece = {
     transfer_id: number | null;
     purchase_id: number | null;
     swap_with: { id: number; size: string; quantity: number } | null;
+    sale_value: number; // .206: lo que se le descuenta a la agencia, al precio de venta
 };
+
+/** .206: el justificante de un faltante. */
+export type Statement = {
+    case_id: number; agency: string; piece: string; why: string; missing: number; price: number; value: number; status: string; decision: string | null;
+} & (
+    | { kind: "count"; balance: { qty: number; text: string }; lines: { at: string; qty: number; text: string }[]; expected: number; counted: number; counted_text: string }
+    | { kind: "history"; history: { when: string; text: string }[] }
+);
+
+/** .206: un descuento a la agencia por un faltante. */
+export type AgencyChargeRow = { id: number; case_id: number | null; description: string; quantity: number; amount: number; status: string; status_label: string; closure_id: number | null; created: string };
 
 /** .204: lo que viene hacia la agencia y espera que lo cuente (sin cantidades: los campos van vacíos). */
 export type Receipt = {
@@ -124,7 +136,11 @@ export const custodyApi = {
         return call<Overview>(`/custody/overview${qs ? `?${qs}` : ""}`, "GET");
     },
     show: (id: number) => call<CustodyPiece & { history: { when: string; text: string }[] }>(`/custody/cases/${id}`, "GET"),
-    decide: (id: number, decision: string, note?: string) => call<null>(`/custody/cases/${id}/decide`, "POST", { decision, note }),
+    decide: (id: number, decision: string, note?: string, amount?: number) => call<null>(`/custody/cases/${id}/decide`, "POST", { decision, note, amount }),
+    // .206
+    statement: (id: number) => call<Statement>(`/custody/cases/${id}/statement`, "GET"),
+    charges: (agencyId?: number) => call<AgencyChargeRow[]>(`/custody/charges${agencyId ? `?agency_id=${agencyId}` : ""}`, "GET"),
+    cancelCharge: (id: number, reason?: string) => call<null>(`/custody/charges/${id}/cancel`, "POST", { reason }),
     // .204
     receipts: () => call<Receipt[]>("/custody/receipts", "GET"),
     count: (type: Receipt["type"], id: number, counts: { product_id: number; variant_id: number | null; quantity: number }[]) =>

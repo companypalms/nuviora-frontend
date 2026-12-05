@@ -13,6 +13,7 @@ import { cardSx, geist, inkSx, lineSx, plural, tapSx, useTokens, type Tokens } f
 import { Dot, Scoreboard, Section, TextAction } from "../../components/ui/designParts";
 import { fmt } from "../../components/meta-ads/metaAds";
 import { custodyApi, pieceLabel, type CustodyPiece, type Overview } from "../../components/orders/custody/custodyApi";
+import { StatementDialog } from "../../components/orders/custody/StatementDialog";
 
 const STATUS: Record<string, string> = {
     pending: "Por devolver", extended: "Plazo extra", late: "Vencida", missing: "Perdida en la calle",
@@ -153,6 +154,8 @@ const PieceRow = ({ piece: p, decide, confirm, onChanged }: { piece: CustodyPiec
     const [history, setHistory] = useState<{ when: string; text: string }[] | null>(null);
     const [asking, setAsking] = useState<null | string>(null);
     const [note, setNote] = useState("");
+    const [amount, setAmount] = useState("");
+    const [statement, setStatement] = useState(false);
     const [busy, setBusy] = useState(false);
     const color = signal(p, t);
 
@@ -175,7 +178,7 @@ const PieceRow = ({ piece: p, decide, confirm, onChanged }: { piece: CustodyPiec
             ? await custodyApi.arrive([{ case_id: p.id, qty: p.remaining }], note.trim())
             : asking === "swap" && p.swap_with
                 ? await custodyApi.swap(p.id, p.swap_with.id)
-                : await custodyApi.decide(p.id, asking, note.trim() || undefined);
+                : await custodyApi.decide(p.id, asking, note.trim() || undefined, asking === "charge" && amount.trim() !== "" ? Number(amount.replace(",", ".")) : undefined);
         setBusy(false);
         if (!res.ok) {
             toast.error(res.message);
@@ -199,7 +202,7 @@ const PieceRow = ({ piece: p, decide, confirm, onChanged }: { piece: CustodyPiec
         confirm: "La pieza vuelve a la venta en su agencia como si la agencia la hubiera marcado. Queda anotado que fuiste tú y por qué.",
         found: "La pieza vuelve a la venta en su agencia.",
         lost: `Sale del stock y cuenta como merma (${fmt.money(p.value)}).`,
-        charge: `Sale del stock y queda para descontarle a la agencia (${fmt.money(p.value)}). Te lo recuerda «Pagar a las agencias».`,
+        charge: "Sale del stock y se le descuenta a la agencia de su próximo cierre, al precio de venta (puedes cambiar el monto). Lo ves en «Cierres de agencias» antes de pagar y lo puedes deshacer hasta pagarlo.",
         wait: receipt ? "Sigue pendiente; en 2 días te vuelve a salir aquí y en «Tu día»."
             : "Sigue por devolver; a la agencia le sigue llegando el recordatorio y en 2 días te vuelve a salir aquí y en «Tu día».",
         // .204
@@ -249,6 +252,7 @@ const PieceRow = ({ piece: p, decide, confirm, onChanged }: { piece: CustodyPiec
                     {decide && decisions.some((d) => d.key === "wait") && (
                         <TextAction onClick={() => setAsking("wait")} sx={{ fontSize: 13, alignSelf: "center" }}>Esperar</TextAction>
                     )}
+                    {decide && <TextAction onClick={() => setStatement(true)} sx={{ fontSize: 13, alignSelf: "center" }}>Justificante</TextAction>}
                 </Stack>
             )}
 
@@ -263,10 +267,16 @@ const PieceRow = ({ piece: p, decide, confirm, onChanged }: { piece: CustodyPiec
                 </Box>
             </Collapse>
 
+            {statement && <StatementDialog caseId={p.id} onClose={() => setStatement(false)} />}
             <Dialog open={!!asking} onClose={busy ? undefined : () => setAsking(null)} fullWidth maxWidth="xs" PaperProps={{ sx: { ...geist, borderRadius: "12px", p: 2.5 } }}>
                 <Typography component="h2" sx={{ fontSize: 18, fontWeight: 600 }}>{asking ? titles[asking] : ""}: {p.order}</Typography>
                 <Typography sx={{ fontSize: 14, color: t.muted, mt: 0.5 }}>{pieceLabel(p)} · {p.agency}</Typography>
                 <Typography sx={{ fontSize: 14, mt: 1.5 }}>{asking ? explain[asking] : ""}</Typography>
+                {asking === "charge" && (
+                    <TextField fullWidth size="small" sx={{ mt: 2 }} value={amount} onChange={(e) => setAmount(e.target.value.replace(/[^\d.,]/g, ""))}
+                        label="Monto a descontar (US$)" placeholder={String(p.sale_value)} helperText={`Si lo dejas vacío: ${fmt.money(p.sale_value)} (precio de venta)`}
+                        inputProps={{ inputMode: "decimal" }} />
+                )}
                 <TextField fullWidth size="small" sx={{ mt: 2 }} value={note} onChange={(e) => setNote(e.target.value)} inputProps={{ maxLength: 300 }}
                     label={asking === "confirm" ? "¿Por qué la confirmas tú?" : "Nota (opcional)"} />
                 <Stack direction="row" justifyContent="flex-end" spacing={1} sx={{ mt: 2 }}>

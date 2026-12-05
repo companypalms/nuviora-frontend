@@ -35,6 +35,9 @@ export type Closure = {
     manual_total: number | null; manual_reason: string | null;
     uploaded_at: string | null; processed_at: string | null; paid_at: string | null; file: { name: string; version: number } | null;
     reminder_at: string; reminder_due: boolean;
+    // .206: lo que se le descuenta a la agencia por faltantes y lo que queda por pagar
+    charges?: { id: number; case_id: number | null; description: string; amount: number; status: string; status_label: string }[];
+    charges_total?: number; to_pay?: number | null;
 };
 
 export type ClosureDetail = Closure & {

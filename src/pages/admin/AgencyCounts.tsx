@@ -198,6 +198,22 @@ const AgencyCard = ({ row: a, onChanged }: { row: AgencyRow; onChanged: () => vo
                     : `Próximo conteo: sábado ${a.next}`}
                 {a.last ? ` · último aceptado ${a.last.when} (${a.last.accuracy === 100 ? "cuadró" : `${a.last.accuracy ?? 0} % cuadró`})` : ""}
             </Typography>
+            <Box sx={{ display: "grid", gridTemplateColumns: { xs: "repeat(2, 1fr)", sm: "repeat(4, 1fr)" }, gap: 1, mt: 1.25 }}>
+                {[
+                    { label: "Cuadra en sus conteos", value: a.board.accuracy === null ? "—" : `${a.board.accuracy} %`, color: a.board.accuracy === null ? t.gray : a.board.accuracy === 100 ? t.green : a.board.accuracy >= 90 ? t.amber : t.red },
+                    { label: "Devoluciones a tiempo", value: a.board.returns_on_time === null ? "—" : `${a.board.returns_on_time} %`, color: a.board.returns_on_time === null ? t.gray : a.board.returns_on_time >= 95 ? t.green : a.board.returns_on_time >= 80 ? t.amber : t.red },
+                    { label: "Faltantes del mes", value: a.board.short_pieces ? `${fmt.money(a.board.short_value)} · ${a.board.short_pieces}` : "0", color: a.board.short_pieces ? t.red : t.green },
+                    { label: "Por descontar", value: a.board.to_charge ? fmt.money(a.board.to_charge) : "—", color: a.board.to_charge ? t.amber : t.gray },
+                ].map((m) => (
+                    <Box key={m.label} sx={{ border: `1px solid ${t.line}`, borderRadius: "8px", px: 1.25, py: 0.75 }}>
+                        <Typography sx={{ fontSize: 11, color: t.muted }}>{m.label}</Typography>
+                        <Stack direction="row" spacing={0.75} alignItems="center"><Dot color={m.color} size={7} /><Typography sx={{ fontSize: 14, fontWeight: 600 }}>{m.value}</Typography></Stack>
+                    </Box>
+                ))}
+            </Box>
+            {a.board.receipt_issues > 0 && (
+                <Typography sx={{ fontSize: 12, color: t.muted, mt: 0.75 }}>Este mes: {plural(a.board.receipt_issues, "recepción con diferencias", "recepciones con diferencias")}.</Typography>
+            )}
             <Stack direction="row" flexWrap="wrap" gap={1} sx={{ mt: 1.25 }}>
                 <Button size="small" variant="outlined" sx={{ ...lineSx(t), textTransform: "none" }} onClick={() => openWith("entry")}>Anotar el conteo por la agencia</Button>
                 <Button size="small" variant="outlined" sx={{ ...lineSx(t), textTransform: "none" }} onClick={() => openWith("spot")}>Pedir un conteo</Button>

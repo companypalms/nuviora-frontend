@@ -174,6 +174,14 @@ export const ClosureDetailView: React.FC<{ id: number }> = ({ id }) => {
                     <Box sx={{ mt: 2.5, pt: 2, borderTop: "1px solid", borderColor: "divider" }}>
                         <Stat label="Monto final aprobado" strong value={c.final_approved_total !== null ? money(c.final_approved_total) : "Pendiente"}
                             hint={c.final_approved_total !== null ? (c.manual_total !== null ? `otro monto${c.approved_by ? `, de ${c.approved_by}` : ""}: ${c.manual_reason}` : c.approved_by ? `aprobado por ${c.approved_by}` : "todo cuadró") : `${s.open} ${s.open === 1 ? "caso abierto" : "casos abiertos"}`} />
+                        {/* .206: lo que se le descuenta a la agencia por faltantes (al precio de venta) */}
+                        {(c.charges_total ?? 0) > 0 && (
+                            <Box sx={{ mt: 1.5 }}>
+                                <Stat label="Descuentos por faltantes" value={`−${money(c.charges_total ?? 0)}`}
+                                    hint={(c.charges ?? []).map((ch) => `${ch.description} (${money(ch.amount)})`).join(" · ")} />
+                                <Box sx={{ mt: 1 }}><Stat label="A pagar" strong value={money(c.to_pay ?? 0)} hint="el monto final menos los descuentos" /></Box>
+                            </Box>
+                        )}
                     </Box>
                     <Typography variant="caption" color="text.secondary" sx={{ display: "block", mt: 1 }}>
                         Tolerancia: {money(c.tolerance.amount)}{c.tolerance.percent ? ` o ${c.tolerance.percent} %` : ""}.
