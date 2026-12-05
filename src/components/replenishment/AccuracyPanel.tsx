@@ -3,6 +3,8 @@
 // que se generó + su cobertura), el sistema compara lo previsto con lo entregado de verdad. La confiabilidad nunca sale
 // sola: debajo van sus partes (§103). Por nivel: global, producto, variante, ciudad y almacén (§104). Solo sugiere; no
 // cambia nada de la configuración (§105).
+// .214: arriba, la medición de cada noche (lo que el plan habría dicho hace 7 días contra lo que de verdad se entregó), por
+// producto, del que menos acierta al que más.
 import React, { useEffect, useState } from "react";
 import {
     Alert, Box, MenuItem, Paper, Stack, Tab, Table, TableBody, TableCell, TableContainer, TableHead, TableRow, Tabs, TextField, Typography,
@@ -42,7 +44,7 @@ const LEVELS = [
     { key: "by_warehouse", label: "Almacén" },
 ] as const;
 
-export const AccuracyPanel: React.FC = () => {
+const PlanEvaluations: React.FC = () => {
     const [rows, setRows] = useState<Evaluation[] | null>(null);
     const [pending, setPending] = useState(0);
     const [selected, setSelected] = useState<number | null>(null);
@@ -172,3 +174,49 @@ export const AccuracyPanel: React.FC = () => {
         </Stack>
     );
 };
+
+type NightRow = { product_id: number; product: string; pct: number | null; days: number; forecast: number; actual: number };
+
+/** .214: cuánto acierta el pronóstico de cada producto, medido cada noche (las últimas 4 semanas) */
+const NightlyAccuracy: React.FC = () => {
+    const [rows, setRows] = useState<NightRow[] | null>(null);
+    const [minDays, setMinDays] = useState(7);
+    useEffect(() => {
+        api<{ products: NightRow[]; min_days: number }>("/finance/replenishment/accuracy")
+            .then((r) => { setRows(r.products); setMinDays(r.min_days); }).catch((e) => toast.error(errorMessage(e)));
+    }, []);
+    return (
+        <Panel>
+            <PanelHeader title="Cada noche: cuánto acierta cada producto"
+                subtitle="Lo que el plan habría dicho hace 7 días contra lo que de verdad se entregó, en las últimas 4 semanas. Del que menos acierta al que más." />
+            {rows === null ? <Typography color="text.secondary" sx={{ p: 2 }}>Cargando…</Typography> : rows.length === 0 ? (
+                <Alert severity="info" sx={{ m: 2 }}>Todavía no hay mediciones: el sistema se mide solo cada noche, a las 04:00.</Alert>
+            ) : (
+                <TableContainer sx={{ p: 1 }}>
+                    <Table size="small">
+                        <TableHead><TableRow>
+                            <TableCell>Producto</TableCell><TableCell align="right">Acierta</TableCell><TableCell align="right">Dijo (7 días)</TableCell><TableCell align="right">Se vendió</TableCell>
+                        </TableRow></TableHead>
+                        <TableBody>
+                            {rows.map((r) => (
+                                <TableRow key={r.product_id}>
+                                    <TableCell>{r.product}</TableCell>
+                                    <TableCell align="right">{r.days < minDays ? `midiendo (${r.days} de ${minDays} noches)` : r.pct === null ? "pocas ventas para medir" : <b>{r.pct} %</b>}</TableCell>
+                                    <TableCell align="right">{n(r.forecast)}</TableCell>
+                                    <TableCell align="right">{n(r.actual)}</TableCell>
+                                </TableRow>
+                            ))}
+                        </TableBody>
+                    </Table>
+                </TableContainer>
+            )}
+        </Panel>
+    );
+};
+
+export const AccuracyPanel: React.FC = () => (
+    <Stack spacing={2}>
+        <NightlyAccuracy />
+        <PlanEvaluations />
+    </Stack>
+);

@@ -4,15 +4,24 @@
 // traslado, el proveedor, el costo o el almacén de un producto) recalcula el plan completo al momento sin guardar nada
 // (simulate); «Aprobar plan» guarda su versión y la aprueba de una vez (approve-version). Un traslado quitado vale solo
 // para este plan. Como juego: el marcador dice lo que cuesta, para cuántos días alcanza y lo que falta completar.
+// .214: cada compra dice cuánto acierta su pronóstico, cuánto se venderá probablemente en 7 días y si su stock está contado;
+// al llegar a «Aprobar», la revisión (los avisos con números y la IA) sale sola, sin tope. Solo avisa: no cambia nada.
 import React, { useEffect, useMemo, useState } from "react";
 import { Alert, Box, Button, ButtonBase, MenuItem, Stack, TextField, Typography } from "@mui/material";
 import { AddRounded, RemoveRounded } from "@mui/icons-material";
 import { toast } from "react-toastify";
 import { api, errorMessage, money, num } from "../finance/finance";
 import { cardSx, geist, inkSx, lineSx, plural, tapSx, useTokens } from "../ui/design";
-import { Scoreboard, Section, TextAction } from "../ui/designParts";
-import { ReplConfig } from "./replenishment";
+import { Dot, Scoreboard, Section, TextAction } from "../ui/designParts";
+import { ReplConfig, accuracyText } from "./replenishment";
 import type { Plan, Purchase, Transfer } from "./PlanPanel";
+
+/** .214: la revisión antes de aprobar */
+type Review = {
+    checks: { level: "alto" | "medio" | "bajo"; product: string; text: string }[];
+    ai: { resumen: string; avisos: { producto: string; texto: string; nivel: "alto" | "medio" | "bajo" }[]; porque: { producto: string; texto: string }[] } | null;
+    source: "ai" | "example" | "error";
+};
 
 export type Constraints = {
     purchases?: Record<string, number>; budget?: number | null; product_budget?: Record<string, number>;
@@ -56,6 +65,8 @@ export const PlanDecide: React.FC<{ plan: Plan; config: ReplConfig; onDraft: (p:
     const [editing, setEditing] = useState<number | null>(null);        // el producto con «Proveedor, costo y almacén» abierto
     const [capFor, setCapFor] = useState<number | null>(null);          // el producto con su tope abierto
     const [budgetText, setBudgetText] = useState("");
+    const [review, setReview] = useState<Review | null>(null);
+    const [reviewing, setReviewing] = useState(false);
     const editable = plan.editable !== false;
     const shown = draft ?? plan;
 
@@ -72,6 +83,20 @@ export const PlanDecide: React.FC<{ plan: Plan; config: ReplConfig; onDraft: (p:
         }, 350);
         return () => { alive = false; clearTimeout(timer); };
     }, [c, plan.id]); // eslint-disable-line react-hooks/exhaustive-deps
+
+    // .214: al llegar a «Aprobar» (y con cada cambio estando ahí), la revisión sale sola
+    useEffect(() => {
+        if (step !== 2) return;
+        let alive = true;
+        setReviewing(true);
+        const timer = setTimeout(() => {
+            api<Review>(`/finance/replenishment/plans/${plan.id}/review`, "POST", { constraints: editable ? c : {} })
+                .then((r) => { if (alive) setReview(r); })
+                .catch(() => { if (alive) setReview(null); })
+                .finally(() => { if (alive) setReviewing(false); });
+        }, 400);
+        return () => { alive = false; clearTimeout(timer); };
+    }, [step, c, plan.id]); // eslint-disable-line react-hooks/exhaustive-deps
 
     const set = (patch: (x: Constraints) => Constraints) => setC((x) => patch(x));
     // cada toque suma o resta sobre lo último que puso el dueño (aunque el plan todavía se esté recalculando)
@@ -189,6 +214,9 @@ export const PlanDecide: React.FC<{ plan: Plan; config: ReplConfig; onDraft: (p:
                                                         {[p.ideal !== p.recommended ? `ideal ${p.ideal}` : "", p.days_after !== null && p.days_after !== undefined ? `alcanza para ${String(p.days_after).replace(".", ",")} días` : "",
                                                             p.cost_usd !== null ? money(p.cost_usd) : "sin costo", p.min_fill ? `+${p.min_fill} para el mínimo` : ""].filter(Boolean).join(" · ")}
                                                     </Typography>
+                                                    <Typography sx={{ fontSize: 13, color: t.muted }}>
+                                                        {[`acierta ${accuracyText(p)}`, p.range7 ? `en 7 días vende entre ${p.range7[0]} y ${p.range7[1]}` : "", p.stock_note ?? ""].filter(Boolean).join(" · ")}
+                                                    </Typography>
                                                     {p.reason && <Typography sx={{ fontSize: 13, color: t.amber }}>{p.reason}</Typography>}
                                                 </Box>
                                                 <Stack direction="row" alignItems="center" gap={1.5}>
@@ -289,6 +317,30 @@ export const PlanDecide: React.FC<{ plan: Plan; config: ReplConfig; onDraft: (p:
                         <Typography sx={{ fontSize: 13, color: t.muted, mt: 0.5 }}>
                             Las compras quedan «por recibir» y nace un pedido por proveedor (lo mandas tú desde «Pedidos»); los traslados quedan pendientes de salir.
                         </Typography>
+                    </Box>
+                    <Box sx={{ ...cardSx(t), p: 2, mt: 1.5 }} aria-live="polite">
+                        <Typography sx={{ fontSize: 15, fontWeight: 600 }}>Revisión antes de aprobar</Typography>
+                        {reviewing && !review && <Typography sx={{ fontSize: 14, color: t.muted, mt: 0.5 }}>Revisando tu plan…</Typography>}
+                        {review && (
+                            <>
+                                {review.ai?.resumen && <Typography sx={{ fontSize: 14, mt: 0.5 }}>{review.ai.resumen}</Typography>}
+                                {review.source === "error" && <Typography sx={{ fontSize: 13, color: t.muted, mt: 0.5 }}>La IA no contestó esta vez: estos son los avisos con números.</Typography>}
+                                {[...review.checks.map((x) => ({ level: x.level, text: x.text })), ...(review.ai?.avisos ?? []).map((x) => ({ level: x.nivel, text: `${x.producto}: ${x.texto}` }))].map((x, i) => (
+                                    <Stack key={i} direction="row" gap={1} alignItems="flex-start" sx={{ mt: 0.75 }}>
+                                        <Box sx={{ pt: "6px" }}><Dot color={x.level === "alto" ? t.red : x.level === "medio" ? t.amber : t.gray} /></Box>
+                                        <Typography sx={{ fontSize: 14 }}>{x.text}</Typography>
+                                    </Stack>
+                                ))}
+                                {review.checks.length === 0 && (review.ai?.avisos ?? []).length === 0 && <Typography sx={{ fontSize: 14, color: t.green, mt: 0.5 }}>No hay nada raro.</Typography>}
+                                {(review.ai?.porque ?? []).length > 0 && (
+                                    <Box sx={{ mt: 1.25 }}>
+                                        <Typography sx={{ fontSize: 13, color: t.muted }}>Por qué lo más grande:</Typography>
+                                        {review.ai!.porque.map((x, i) => <Typography key={i} sx={{ fontSize: 14 }}><b>{x.producto}:</b> {x.texto}</Typography>)}
+                                    </Box>
+                                )}
+                                <Typography sx={{ fontSize: 12, color: t.faint, mt: 1 }}>Solo avisa: no cambia nada. Tú decides.</Typography>
+                            </>
+                        )}
                     </Box>
                     {missing > 0 && <Alert severity="warning" sx={{ mt: 1.5 }}>Te falta completar {plural(missing, "cosa", "cosas")}: un proveedor, un costo o un almacén de una compra, o un traslado con más piezas de las que hay.</Alert>}
                     {error && <Alert severity="error" sx={{ mt: 1.5 }}>{error}</Alert>}

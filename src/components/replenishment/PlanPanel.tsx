@@ -15,7 +15,7 @@ import { toast } from "react-toastify";
 import { Panel, PanelHeader } from "../ui/surface/Panel";
 import { api, errorMessage, money, num } from "../finance/finance";
 import { request } from "../../common/request";
-import { ReplConfig } from "./replenishment";
+import { ReplConfig, accuracyText } from "./replenishment";
 import { PlanDecide } from "./PlanDecide";
 
 export type Purchase = {
@@ -25,6 +25,8 @@ export type Purchase = {
     id: number; supplier_id: number | null; receiving_warehouse_id: number | null; approved_qty: number | null; inventory_purchase_id: number | null;
     pack_note?: string | null; extra?: number; min_fill?: number; // .212
     pack_step?: number; days_after?: number | null; fixed?: boolean;   // .213
+    // .214: cuánto acierta (4 semanas), el rango probable de ventas en 7 días y si el stock es cierto
+    accuracy?: number | null; accuracy_days?: number; range7?: [number, number] | null; stock_note?: string | null;
 };
 /** .212: lo de cada proveedor y su mínimo */
 type SupplierSum = {
@@ -42,6 +44,7 @@ type Line = {
     forecast_daily: number; base_daily: number; trend: string; trend_pct: number | null; coverage_days: number | null; target_days: number; coverage_after: number | null;
     light: string; score: number; priority: string; confidence: string; cpa: { health: string; meta_cpa: number | null; target: number | null; break_even: number | null };
     need_units: number; reasons: string[];
+    accuracy?: number | null; accuracy_days?: number; range7?: [number, number] | null; stock_confirmed?: string | null; // .214
 };
 export type Plan = {
     id: number; generated_at: string; generated_by: string | null; version: string; coverage_days: number; safety_days: number; operative_days: number;
@@ -346,6 +349,7 @@ export const PlanPanel: React.FC<{ config: ReplConfig }> = ({ config }) => {
                                         <TableCell /><TableCell>Producto</TableCell><TableCell>Almacén</TableCell><TableCell align="right">Físico</TableCell><TableCell align="right">Reservado</TableCell>
                                         <TableCell align="right">Disponible</TableCell><TableCell align="right">En camino</TableCell><TableCell align="right">Demanda/día</TableCell><TableCell>Tendencia</TableCell>
                                         <TableCell align="right">Cobertura</TableCell><TableCell align="right">Objetivo</TableCell><TableCell>CPA</TableCell><TableCell align="right">Prioridad</TableCell><TableCell>Confianza</TableCell>
+                                        <TableCell align="right">Acierta</TableCell><TableCell>En 7 días</TableCell><TableCell>Stock</TableCell>
                                     </TableRow></TableHead>
                                     <TableBody>
                                         {view.lines.map((l, i) => (
@@ -360,6 +364,9 @@ export const PlanPanel: React.FC<{ config: ReplConfig }> = ({ config }) => {
                                                 <TableCell align="right">{days(l.coverage_days)}</TableCell><TableCell align="right">{days(l.target_days)}</TableCell>
                                                 <TableCell>{l.cpa.meta_cpa === null ? "—" : `${money(l.cpa.meta_cpa)} (T ${l.cpa.target === null ? "—" : money(l.cpa.target)} · BE ${l.cpa.break_even === null ? "—" : money(l.cpa.break_even)})`}</TableCell>
                                                 <TableCell align="right">{l.score}</TableCell><TableCell>{CONF[l.confidence] ?? l.confidence}</TableCell>
+                                                <TableCell align="right">{accuracyText(l)}</TableCell>
+                                                <TableCell>{l.range7 ? `${l.range7[0]} a ${l.range7[1]}` : "—"}</TableCell>
+                                                <TableCell>{l.stock_confirmed ? `Contado el ${l.stock_confirmed.slice(8, 10)}/${l.stock_confirmed.slice(5, 7)}` : "Sin conteo"}</TableCell>
                                             </TableRow>
                                         ))}
                                     </TableBody>

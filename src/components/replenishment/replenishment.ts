@@ -89,3 +89,8 @@ export const ACTION_LABELS: Record<string, string> = {
 };
 
 export const sum = (w: Record<string, number>) => Object.values(w).reduce((a, b) => a + (Number(b) || 0), 0);
+
+/** .214: «82 %» cuando ya hay 7 noches medidas; antes, «midiendo»; con casi nada vendido, «pocas ventas para medir» */
+export const accuracyText = (x: { accuracy?: number | null; accuracy_days?: number }) =>
+    (x.accuracy_days ?? 0) < 7 ? `midiendo (${x.accuracy_days ?? 0} de 7 noches)`
+        : x.accuracy === null || x.accuracy === undefined ? "pocas ventas para medir" : `${x.accuracy} %`;
