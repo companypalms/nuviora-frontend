@@ -46,6 +46,7 @@ export type AgencyRow = {
     last: { when: string; accuracy: number | null } | null;
     // .206: el tablero de la agencia (este mes)
     board: { accuracy: number | null; returns_on_time: number | null; returns: number; receipt_issues: number; short_value: number; short_pieces: number; to_charge: number };
+    risk: { score: number; level: "bajo" | "medio" | "alto"; parts: string[] } | null; // .208
 };
 
 export type CountsOverview = {
@@ -64,12 +65,20 @@ export type WatchFinding = { gravedad: "alta" | "media" | "baja"; titulo: string
 export type WatchAlert = {
     id: number; kind: string; kind_label: string; agency: string | null; title: string; score: number; status: "open" | "real" | "false_alarm";
     evidence: { lines: string[]; quote?: string }; note: string | null; when: string; decided_by: string | null;
+    learned?: string | null; // .208: lo que el dueño decidió en las parecidas
 };
+
+/** .208: el conteo sorpresa por aprobar y la radiografía de cada agencia. */
+export type SurpriseProposal = { id: number; agency_id: number; agency: string; products: { product_id: number; product: string; why: string }[] };
+export type Radiography = { agency: string; week: string; source: "ai" | "numbers"; this_week: boolean;
+    content: { que_pasa: string; se_repite: string; que_hacer: string[]; propuestas: string[] } };
 export type WatchData = {
     enabled: boolean;
     report: { date: string; verdict: "bien" | "atencion" | "grave"; summary: string; findings: WatchFinding[]; source: "ai" | "numbers" } | null;
     open: WatchAlert[];
     decided: WatchAlert[];
+    proposals: SurpriseProposal[];
+    radiographies: Radiography[];
 };
 
 type Result<T> = { ok: boolean; data?: T; message?: string };
@@ -98,4 +107,7 @@ export const countsApi = {
     watch: () => call<WatchData>("/inventory-watch", "GET"),
     decideAlert: (id: number, status: "real" | "false_alarm", note?: string) => call<null>(`/inventory-watch/alerts/${id}/decide`, "POST", { status, note }),
     toggleWatch: (enabled: boolean) => call<null>("/inventory-watch/toggle", "POST", { enabled }),
+    // .208
+    approveSurprise: (id: number) => call<null>(`/inventory-watch/proposals/${id}/approve`, "POST", {}),
+    dismissSurprise: (id: number) => call<null>(`/inventory-watch/proposals/${id}/dismiss`, "POST", {}),
 };

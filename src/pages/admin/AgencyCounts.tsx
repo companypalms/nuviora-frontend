@@ -13,7 +13,7 @@ import { useValidateSession } from "../../hooks/useValidateSession";
 import { cardSx, geist, inkSx, lineSx, plural, tapSx, useTokens } from "../../components/ui/design";
 import { Dot, Scoreboard, Section, TextAction } from "../../components/ui/designParts";
 import { fmt } from "../../components/meta-ads/metaAds";
-import { countsApi, type AgencyProduct, type AgencyRow, type CountSummary, type CountsOverview, type WatchAlert, type WatchData } from "../../components/inventory/counts/countsApi";
+import { countsApi, type AgencyProduct, type AgencyRow, type CountSummary, type CountsOverview, type Radiography, type SurpriseProposal, type WatchAlert, type WatchData } from "../../components/inventory/counts/countsApi";
 import { StockCountDialog } from "../../components/inventory/counts/StockCountDialog";
 
 export const AgencyCounts = () => {
@@ -158,9 +158,11 @@ const WatchSection = () => {
                     </>
                 )}
             </Box>
+            {w.proposals.map((p) => <SurpriseCard key={p.id} proposal={p} onChanged={load} />)}
             {w.open.length === 0
                 ? <Typography sx={{ fontSize: 14, color: t.muted }}>Sin alertas abiertas.</Typography>
                 : w.open.map((a) => <AlertCard key={a.id} alert={a} onChanged={load} />)}
+            {w.radiographies.length > 0 && <Radiographies items={w.radiographies} />}
             {w.decided.length > 0 && (
                 <>
                     <TextAction sx={{ fontSize: 13, mt: 1 }} onClick={() => setShowDecided((s) => !s)}>{showDecided ? "Ocultar las decididas" : `Ver las decididas (${w.decided.length})`}</TextAction>
@@ -196,12 +198,71 @@ const AlertCard = ({ alert: a, onChanged }: { alert: WatchAlert; onChanged: () =
             <Typography sx={{ fontSize: 14, fontWeight: 600, mt: 0.5 }}>{a.title}</Typography>
             {a.evidence.quote && <Typography sx={{ fontSize: 14, mt: 0.5, fontStyle: "italic" }}>«{a.evidence.quote}»</Typography>}
             {a.evidence.lines.map((l, i) => <Typography key={i} sx={{ fontSize: 13, color: t.muted }}>{l}</Typography>)}
+            {a.learned && <Typography sx={{ fontSize: 12, mt: 0.5 }}>Lo que decidiste antes: {a.learned}</Typography>}
             {a.status === "open" && (
                 <Stack direction="row" gap={1} sx={{ mt: 1.25 }}>
                     <Button size="small" variant="contained" disableElevation disabled={busy} sx={{ ...inkSx(t), textTransform: "none" }} onClick={() => decide("real")}>Es real</Button>
                     <Button size="small" variant="outlined" disabled={busy} sx={{ ...lineSx(t), textTransform: "none" }} onClick={() => decide("false_alarm")}>Falsa alarma</Button>
                 </Stack>
             )}
+        </Box>
+    );
+};
+
+/** .208: el conteo sorpresa del miércoles: los productos con más riesgo de una agencia; solo se cuenta si lo apruebas. */
+const SurpriseCard = ({ proposal: p, onChanged }: { proposal: SurpriseProposal; onChanged: () => void }) => {
+    const t = useTokens();
+    const [busy, setBusy] = useState(false);
+    const run = async (approve: boolean) => {
+        setBusy(true);
+        const r = approve ? await countsApi.approveSurprise(p.id) : await countsApi.dismissSurprise(p.id);
+        setBusy(false);
+        if (!r.ok) return toast.error(r.message);
+        toast.success(r.message);
+        onChanged();
+    };
+
+    return (
+        <Box sx={{ ...cardSx(t), p: 2, mb: 1, borderColor: t.ink }}>
+            <Typography sx={{ fontSize: 12, color: t.muted }}>Conteo sorpresa · {p.agency}</Typography>
+            <Typography sx={{ fontSize: 14, fontWeight: 600, mt: 0.25 }}>Que {p.agency} cuente hoy {plural(p.products.length, "producto", "productos")} con más riesgo</Typography>
+            {p.products.map((x) => (
+                <Typography key={x.product_id} sx={{ fontSize: 13, mt: 0.5 }}>
+                    <b>{x.product}</b> <Box component="span" sx={{ color: t.muted }}>· {x.why}</Box>
+                </Typography>
+            ))}
+            <Stack direction="row" gap={1} sx={{ mt: 1.25 }}>
+                <Button size="small" variant="contained" disableElevation disabled={busy} sx={{ ...inkSx(t), textTransform: "none" }} onClick={() => run(true)}>Aprobar el conteo</Button>
+                <Button size="small" variant="outlined" disabled={busy} sx={{ ...lineSx(t), textTransform: "none" }} onClick={() => run(false)}>Esta semana no</Button>
+            </Stack>
+        </Box>
+    );
+};
+
+/** .208: la radiografía de cada agencia (los lunes). */
+const Radiographies = ({ items }: { items: Radiography[] }) => {
+    const t = useTokens();
+    const [open, setOpen] = useState(false);
+
+    return (
+        <Box sx={{ mt: 1.5 }}>
+            <TextAction sx={{ fontSize: 13 }} onClick={() => setOpen((o) => !o)}>{open ? "Ocultar la radiografía de las agencias" : `Ver la radiografía de las agencias (lunes ${items[0].week})`}</TextAction>
+            <Collapse in={open} unmountOnExit>
+                {items.map((r) => (
+                    <Box key={r.agency} sx={{ ...cardSx(t), p: 2, mt: 1 }}>
+                        <Typography sx={{ fontSize: 15, fontWeight: 600 }}>{r.agency}{r.source === "ai" ? <Box component="span" sx={{ fontSize: 12, color: t.muted, fontWeight: 400 }}> · escrita por la IA</Box> : null}</Typography>
+                        <Typography sx={{ fontSize: 14, mt: 0.5 }}>{r.content.que_pasa}</Typography>
+                        <Typography sx={{ fontSize: 13, color: t.muted, mt: 0.5 }}>Se repite: {r.content.se_repite}</Typography>
+                        {r.content.que_hacer.map((q, i) => <Typography key={i} sx={{ fontSize: 13, mt: 0.25 }}>• {q}</Typography>)}
+                        {r.content.propuestas.length > 0 && (
+                            <Box sx={{ mt: 1, borderTop: `1px solid ${t.line}`, pt: 1 }}>
+                                <Typography sx={{ fontSize: 12, color: t.muted }}>Propuestas (no cambian nada solas: tú decides)</Typography>
+                                {r.content.propuestas.map((q, i) => <Typography key={i} sx={{ fontSize: 13 }}>• {q}</Typography>)}
+                            </Box>
+                        )}
+                    </Box>
+                ))}
+            </Collapse>
         </Box>
     );
 };
@@ -294,9 +355,20 @@ const AgencyCard = ({ row: a, onChanged }: { row: AgencyRow; onChanged: () => vo
     return (
         <Box sx={{ ...cardSx(t), p: 2, mb: 1 }}>
             <Stack direction="row" justifyContent="space-between" alignItems="baseline" spacing={1}>
-                <Typography sx={{ fontSize: 15, fontWeight: 600 }}>{a.agency}</Typography>
+                <Stack direction="row" spacing={1} alignItems="center">
+                    <Typography sx={{ fontSize: 15, fontWeight: 600 }}>{a.agency}</Typography>
+                    {a.risk && (
+                        <Stack direction="row" spacing={0.5} alignItems="center" sx={{ fontSize: 12 }} title={a.risk.parts.join(" · ")}>
+                            <Dot color={a.risk.level === "alto" ? t.red : a.risk.level === "medio" ? t.amber : t.green} size={7} />
+                            <span>Riesgo {a.risk.level}</span>
+                        </Stack>
+                    )}
+                </Stack>
                 <Typography sx={{ fontSize: 13 }}>{a.verified} de {plural(a.products, "producto cierto", "productos ciertos")}</Typography>
             </Stack>
+            {a.risk && a.risk.parts.length > 0 && a.risk.level !== "bajo" && (
+                <Typography sx={{ fontSize: 12, color: t.muted, mt: 0.25 }}>Por qué: {a.risk.parts.join(" · ")}</Typography>
+            )}
             <LinearProgress variant="determinate" value={pct} aria-label={`${pct} % de los productos ciertos`}
                 sx={{ mt: 1, height: 6, borderRadius: 3, bgcolor: t.soft, "& .MuiLinearProgress-bar": { bgcolor: pct === 100 ? t.green : t.ink } }} />
             <Typography sx={{ fontSize: 13, color: t.muted, mt: 1 }}>
