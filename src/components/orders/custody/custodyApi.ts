@@ -7,7 +7,7 @@ import { request } from "../../../common/request";
 
 export type CustodyPiece = {
     id: number;
-    kind: "return" | "exchange";
+    kind: "return" | "exchange" | "transfer_short" | "transfer_over" | "purchase_short" | "purchase_diff";
     order_id: number;
     order: string;
     client: string;
@@ -31,6 +31,22 @@ export type CustodyPiece = {
     value: number;
     confirmed: string | null;
     can_undo: boolean;
+    // .204: lo que el dueño puede decidir de esta pieza, y la talla cambiada con la que se corrige
+    decisions: { key: string; label: string }[];
+    transfer_id: number | null;
+    purchase_id: number | null;
+    swap_with: { id: number; size: string; quantity: number } | null;
+};
+
+/** .204: lo que viene hacia la agencia y espera que lo cuente (sin cantidades: los campos van vacíos). */
+export type Receipt = {
+    type: "transfer" | "purchase";
+    id: number;
+    label: string;
+    from: string;
+    since: string;
+    since_at: string | null;
+    products: { product_id: number; product: string; sizes: { variant_id: number | null; size: string | null }[] }[];
 };
 
 export type CustodyCard = {
@@ -108,5 +124,10 @@ export const custodyApi = {
         return call<Overview>(`/custody/overview${qs ? `?${qs}` : ""}`, "GET");
     },
     show: (id: number) => call<CustodyPiece & { history: { when: string; text: string }[] }>(`/custody/cases/${id}`, "GET"),
-    decide: (id: number, decision: "found" | "lost" | "charge" | "wait", note?: string) => call<null>(`/custody/cases/${id}/decide`, "POST", { decision, note }),
+    decide: (id: number, decision: string, note?: string) => call<null>(`/custody/cases/${id}/decide`, "POST", { decision, note }),
+    // .204
+    receipts: () => call<Receipt[]>("/custody/receipts", "GET"),
+    count: (type: Receipt["type"], id: number, counts: { product_id: number; variant_id: number | null; quantity: number }[]) =>
+        call<null>("/custody/receipts/count", "POST", { type, id, counts, signed: true }),
+    swap: (id: number, withId: number) => call<null>(`/custody/cases/${id}/swap`, "POST", { with: withId }),
 };

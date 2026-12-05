@@ -4,13 +4,17 @@
 // con el motorizado y no se entregó, con todas sus piezas: la agencia toca cada una que tiene en la mano y confirma. Lo que
 // confirma vuelve a la venta en ese instante (la dañada queda en revisión). No hay «No llegó»: lo que no vuelve sigue aquí
 // hasta que llegue, y solo el dueño lo cierra.
+// .204 (dueño, 05/12/2026): la columna pasa a llamarse «Por recibir». Arriba, «Mercancía en camino»: cada traslado o compra
+// que viene hacia la agencia, con «Ya llegó: contar» (entra a la venta cuando la agencia lo cuenta y lo firma). Debajo,
+// «Devoluciones del motorizado», como antes.
 import { useCallback, useEffect, useState } from "react";
 import { Box, Button, ButtonBase, CircularProgress, Stack, Typography } from "@mui/material";
-import { CheckRounded, KeyboardReturnRounded } from "@mui/icons-material";
+import { CheckRounded, Inventory2Outlined } from "@mui/icons-material";
 import { toast } from "react-toastify";
 import { cardSx, geist, inkSx, plural, tapSx, useTokens, type Tokens } from "../../ui/design";
 import { Dot, TextAction } from "../../ui/designParts";
-import { CUSTODY_EVENT, custodyApi, pieceLabel, type CustodyCard } from "./custodyApi";
+import { CUSTODY_EVENT, custodyApi, pieceLabel, type CustodyCard, type Receipt } from "./custodyApi";
+import { ReceiptCountDialog } from "./ReceiptCountDialog";
 
 /** La señal del plazo: rojo si venció, ámbar en la última hora o con plazo extra, gris si hay tiempo. Siempre con su palabra. */
 const deadlineSignal = (card: Pick<CustodyCard, "overdue" | "deadline" | "deadline_at" | "status">, t: Tokens) => {
@@ -24,16 +28,19 @@ const deadlineSignal = (card: Pick<CustodyCard, "overdue" | "deadline" | "deadli
 export const ReturnsColumn = () => {
     const t = useTokens();
     const [cards, setCards] = useState<CustodyCard[] | null>(null);
+    const [receipts, setReceipts] = useState<Receipt[]>([]);
+    const [counting, setCounting] = useState<Receipt | null>(null);
     const [failed, setFailed] = useState(false);
 
     const load = useCallback(async () => {
-        const res = await custodyApi.agency();
+        const [res, incoming] = await Promise.all([custodyApi.agency(), custodyApi.receipts()]);
         if (res.ok) {
             setCards(res.data ?? []);
             setFailed(false);
         } else {
             setFailed(true);
         }
+        if (incoming.ok) setReceipts(incoming.data ?? []);
     }, []);
 
     useEffect(() => {
@@ -49,18 +56,19 @@ export const ReturnsColumn = () => {
 
     const overdue = (cards ?? []).filter((c) => c.overdue || c.status === "late").length;
     const pieces = (cards ?? []).reduce((n, c) => n + c.pieces.reduce((m, p) => m + p.remaining, 0), 0);
+    const pending = pieces + receipts.length;
 
     return (
         <Box
             component="section"
-            aria-label="Por devolver"
+            aria-label="Por recibir"
             sx={{ ...geist, display: "flex", flexDirection: "column", width: 300, flexShrink: 0, height: "100%", borderRadius: "10px", overflow: "hidden",
-                bgcolor: t.soft, border: `1px solid ${pieces > 0 ? t.ink : t.line}` }}
+                bgcolor: t.soft, border: `1px solid ${pending > 0 ? t.ink : t.line}` }}
         >
             <Stack direction="row" alignItems="center" spacing={1} sx={{ px: 2, py: 1.25, borderBottom: `1px solid ${t.line}`, flexShrink: 0 }}>
-                <KeyboardReturnRounded sx={{ fontSize: 18, color: t.muted }} aria-hidden />
+                <Inventory2Outlined sx={{ fontSize: 18, color: t.muted }} aria-hidden />
                 <Typography component="h2" sx={{ fontSize: 15, fontWeight: 600, flex: 1, minWidth: 0 }} noWrap>
-                    Por devolver{pieces > 0 ? ` · ${pieces}` : ""}
+                    Por recibir{pending > 0 ? ` · ${pending}` : ""}
                 </Typography>
                 {overdue > 0 && (
                     <Stack direction="row" alignItems="center" spacing={0.75} sx={{ color: t.red, fontSize: 12, flexShrink: 0 }} role="status">
@@ -78,13 +86,51 @@ export const ReturnsColumn = () => {
                         No se pudo cargar. <TextAction onClick={load}>Reintentar</TextAction>
                     </Typography>
                 )}
-                {cards !== null && cards.length === 0 && (
+                {cards !== null && cards.length === 0 && receipts.length === 0 && (
                     <Typography sx={{ fontSize: 13, color: t.muted, py: 2, textAlign: "center" }}>
-                        Nada por devolver. Lo que un motorizado no entregue aparece aquí hasta que llegue a la bodega.
+                        Nada por recibir. La mercancía que te manden y lo que un motorizado no entregue aparecen aquí.
                     </Typography>
                 )}
+                {receipts.length > 0 && <GroupTitle text="Mercancía en camino" count={receipts.length} />}
+                {receipts.map((r) => <ReceiptCard key={`${r.type}-${r.id}`} receipt={r} onCount={() => setCounting(r)} />)}
+                {receipts.length > 0 && (cards ?? []).length > 0 && <GroupTitle text="Devoluciones del motorizado" count={pieces} />}
                 {(cards ?? []).map((card) => <ReturnCard key={card.order_id} card={card} onDone={load} />)}
             </Box>
+            {counting && (
+                <ReceiptCountDialog receipt={counting} onClose={() => setCounting(null)} onDone={() => { setCounting(null); load(); }} />
+            )}
+        </Box>
+    );
+};
+
+const GroupTitle = ({ text, count }: { text: string; count: number }) => {
+    const t = useTokens();
+    return (
+        <Typography component="h3" sx={{ fontSize: 12, fontWeight: 600, color: t.muted, textTransform: "uppercase", letterSpacing: "0.04em", mt: 0.5 }}>
+            {text} · {count}
+        </Typography>
+    );
+};
+
+/** .204: un traslado o una compra que viene hacia la agencia. Entra a la venta cuando la agencia lo cuenta y lo firma. */
+const ReceiptCard = ({ receipt, onCount }: { receipt: Receipt; onCount: () => void }) => {
+    const t = useTokens();
+    return (
+        <Box sx={{ ...cardSx(t), p: 1.5 }}>
+            <Stack direction="row" justifyContent="space-between" alignItems="baseline" spacing={1}>
+                <Typography sx={{ fontSize: 14, fontWeight: 600 }} noWrap>{receipt.label}</Typography>
+                <Typography sx={{ fontSize: 12, color: t.muted, flexShrink: 0 }}>salió {receipt.since}</Typography>
+            </Stack>
+            <Typography sx={{ fontSize: 12, color: t.muted, mt: 0.25 }}>
+                {receipt.type === "purchase" ? "Del proveedor" : `De ${receipt.from}`}: {receipt.products.map((p) => p.product).join(", ")}
+            </Typography>
+            <Typography sx={{ fontSize: 12, color: t.muted, mt: 0.75 }}>
+                No se puede vender hasta que la cuentes y la firmes.
+            </Typography>
+            <Button fullWidth disableElevation variant="contained" onClick={onCount}
+                sx={{ ...inkSx(t), ...tapSx, mt: 1, textTransform: "none", fontWeight: 600 }}>
+                Ya llegó: contar
+            </Button>
         </Box>
     );
 };

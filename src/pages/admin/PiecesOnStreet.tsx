@@ -17,12 +17,23 @@ import { custodyApi, pieceLabel, type CustodyPiece, type Overview } from "../../
 const STATUS: Record<string, string> = {
     pending: "Por devolver", extended: "Plazo extra", late: "Vencida", missing: "Perdida en la calle",
     returned: "Llegó", reclaimed: "Volvió a salir con su pedido", found: "Apareció", lost: "Pérdida", charged: "Descontada a la agencia",
+    // .204: lo que no cuadró al recibir
+    origin: "Se quedó en el origen", added: "Sumada", ignored: "No se sumó", settled: "Resuelta",
 };
+
+/** .204: lo abierto de una recepción se lee distinto (no se perdió en la calle). */
+const OPEN_RECEIPT: Record<string, string> = {
+    transfer_short: "Faltó al recibir", purchase_short: "Faltó al recibir", transfer_over: "Sobró al recibir", purchase_diff: "No cuadra con la factura",
+};
+const statusText = (p: CustodyPiece) =>
+    p.status === "missing" && OPEN_RECEIPT[p.kind] ? OPEN_RECEIPT[p.kind]
+        : p.no_reason === "client_has" && ["extended", "late"].includes(p.status) ? "La tiene el cliente"
+            : STATUS[p.status] ?? p.status;
 
 const signal = (p: CustodyPiece, t: Tokens) =>
     p.status === "late" || p.status === "missing" || p.no_reason === "client_has" ? t.red
         : p.overdue || p.status === "extended" ? t.amber
-            : ["returned", "found", "reclaimed"].includes(p.status) ? t.green : t.gray;
+            : ["returned", "found", "reclaimed", "origin", "added", "settled"].includes(p.status) ? t.green : t.gray;
 
 export const PiecesOnStreet = () => {
     const t = useTokens();
@@ -74,7 +85,7 @@ export const PiecesOnStreet = () => {
                                 help: "Piezas de pedidos que no se entregaron y que la agencia todavía no marcó como recibidas." },
                             { label: "Por decidir", value: data.scoreboard.to_decide_value > 0 ? fmt.money(data.scoreboard.to_decide_value) : plural(data.scoreboard.to_decide, "pieza", "piezas"),
                                 color: data.scoreboard.to_decide ? t.red : undefined,
-                                help: "Lo que no volvió (ni con el plazo extra), lo que se perdió en la calle y lo que tiene el cliente: lo decides tú." },
+                                help: "Lo que no volvió (ni con el plazo extra), lo que se perdió en la calle, lo que tiene el cliente y lo que no cuadró al recibir mercancía: lo decides tú." },
                         ]} />
 
                         <Stack direction={{ xs: "column", sm: "row" }} spacing={1} sx={{ mt: 2 }}>
@@ -139,7 +150,7 @@ const PieceRow = ({ piece: p, decide, confirm, onChanged }: { piece: CustodyPiec
     const t = useTokens();
     const [open, setOpen] = useState(false);
     const [history, setHistory] = useState<{ when: string; text: string }[] | null>(null);
-    const [asking, setAsking] = useState<null | "confirm" | "found" | "lost" | "charge" | "wait">(null);
+    const [asking, setAsking] = useState<null | string>(null);
     const [note, setNote] = useState("");
     const [busy, setBusy] = useState(false);
     const color = signal(p, t);
@@ -161,7 +172,9 @@ const PieceRow = ({ piece: p, decide, confirm, onChanged }: { piece: CustodyPiec
         setBusy(true);
         const res = asking === "confirm"
             ? await custodyApi.arrive([{ case_id: p.id, qty: p.remaining }], note.trim())
-            : await custodyApi.decide(p.id, asking, note.trim() || undefined);
+            : asking === "swap" && p.swap_with
+                ? await custodyApi.swap(p.id, p.swap_with.id)
+                : await custodyApi.decide(p.id, asking, note.trim() || undefined);
         setBusy(false);
         if (!res.ok) {
             toast.error(res.message);
@@ -173,15 +186,28 @@ const PieceRow = ({ piece: p, decide, confirm, onChanged }: { piece: CustodyPiec
         onChanged();
     };
 
+    const receipt = p.kind in OPEN_RECEIPT;
+    const decisions = p.decisions?.length ? p.decisions : [
+        { key: "found", label: "Apareció" }, { key: "lost", label: "Pérdida" }, { key: "charge", label: "Descontar a la agencia" }, { key: "wait", label: "Esperar" },
+    ];
+    const primary = decisions.some((d) => d.key === "charge") ? "charge" : decisions.some((d) => d.key === "add") ? "add" : "counted";
     const titles: Record<string, string> = {
-        confirm: "Confirmar por la agencia", found: "Apareció", lost: "Pérdida", charge: "Descontar a la agencia", wait: "Esperar",
+        confirm: "Confirmar por la agencia", swap: "Corregir tallas", ...Object.fromEntries(decisions.map((d) => [d.key, d.label])),
     };
     const explain: Record<string, string> = {
         confirm: "La pieza vuelve a la venta en su agencia como si la agencia la hubiera marcado. Queda anotado que fuiste tú y por qué.",
         found: "La pieza vuelve a la venta en su agencia.",
         lost: `Sale del stock y cuenta como merma (${fmt.money(p.value)}).`,
         charge: `Sale del stock y queda para descontarle a la agencia (${fmt.money(p.value)}). Te lo recuerda «Pagar a las agencias».`,
-        wait: "Sigue por devolver; a la agencia le sigue llegando el recordatorio y en 2 días te vuelve a salir aquí y en «Tu día».",
+        wait: receipt ? "Sigue pendiente; en 2 días te vuelve a salir aquí y en «Tu día»."
+            : "Sigue por devolver; a la agencia le sigue llegando el recordatorio y en 2 días te vuelve a salir aquí y en «Tu día».",
+        // .204
+        origin: "Nunca salió del almacén de origen: vuelve a la venta allá y deja de estar en la agencia.",
+        add: "Salieron de más del origen: se le restan al origen y se suman a la agencia.",
+        ignore: "No se suma nada: las piezas de más quedan fuera del sistema.",
+        counted: "Entra lo que contó la agencia, al mismo precio por pieza. La deuda con el proveedor queda por lo que llegó.",
+        invoice: "Entra lo que dice la factura. Lo que la agencia no contó queda como faltante suyo, para que lo decidas aquí.",
+        swap: p.swap_with ? `Llegó talla ${p.swap_with.size} en vez de ${p.size ?? "sin talla"}: la ${p.size ?? "sin talla"} vuelve al origen y la ${p.swap_with.size} sale del origen hacia la agencia. Los dos almacenes quedan con las tallas de verdad.` : "",
     };
 
     return (
@@ -189,7 +215,7 @@ const PieceRow = ({ piece: p, decide, confirm, onChanged }: { piece: CustodyPiec
             <Box component="button" onClick={toggle} aria-expanded={open}
                 sx={{ all: "unset", cursor: "pointer", display: "flex", gap: 1.5, alignItems: "baseline", width: "100%", boxSizing: "border-box", px: 2, py: 1.25,
                     "&:focus-visible": { outline: `2px solid ${t.ink}`, outlineOffset: -2, borderRadius: "10px" } }}>
-                <Typography sx={{ fontSize: 14, fontWeight: 600, width: 76, flex: "none" }}>{p.order}</Typography>
+                <Typography sx={{ fontSize: 14, fontWeight: 600, minWidth: 76, maxWidth: 120, flex: "none" }}>{p.order}</Typography>
                 <Box sx={{ flex: 1, minWidth: 0 }}>
                     <Typography sx={{ fontSize: 14 }}>{pieceLabel(p)} · {p.agency}</Typography>
                     <Typography sx={{ fontSize: 12, color: t.muted }}>
@@ -199,19 +225,29 @@ const PieceRow = ({ piece: p, decide, confirm, onChanged }: { piece: CustodyPiec
                 </Box>
                 <Stack direction="row" spacing={0.75} alignItems="center" sx={{ fontSize: 12, color: color === t.red ? t.red : color === t.amber ? t.ink : t.muted, flex: "none" }}>
                     <Dot color={color} size={8} />
-                    <span>{p.no_reason === "client_has" && ["extended", "late"].includes(p.status) ? "La tiene el cliente" : STATUS[p.status] ?? p.status}{p.deadline && ["pending", "extended"].includes(p.status) ? ` · ${p.deadline}` : ""}</span>
+                    <span>{statusText(p)}{p.deadline && ["pending", "extended"].includes(p.status) ? ` · ${p.deadline}` : ""}</span>
                 </Stack>
             </Box>
 
             {(decide || confirm) && (
                 <Stack direction="row" flexWrap="wrap" gap={1} sx={{ px: 2, pb: 1.5 }}>
                     {confirm && <Button size="small" variant="outlined" sx={{ ...lineSx(t), textTransform: "none" }} onClick={() => setAsking("confirm")}>Confirmar por la agencia</Button>}
-                    {decide && <>
-                        <Button size="small" variant="outlined" sx={{ ...lineSx(t), textTransform: "none" }} onClick={() => setAsking("found")}>Apareció</Button>
-                        <Button size="small" variant="outlined" sx={{ ...lineSx(t), textTransform: "none" }} onClick={() => setAsking("lost")}>Pérdida</Button>
-                        <Button size="small" variant="contained" disableElevation sx={{ ...inkSx(t), textTransform: "none" }} onClick={() => setAsking("charge")}>Descontar a la agencia</Button>
+                    {decide && p.swap_with && (
+                        <Box sx={{ width: "100%", display: "flex", alignItems: "center", gap: 1, flexWrap: "wrap", fontSize: 13 }}>
+                            <Dot color={t.amber} size={8} />
+                            <span>Parece talla cambiada: sobró {plural(p.swap_with.quantity, "pieza", "piezas")} de talla {p.swap_with.size} en el mismo traslado.</span>
+                            <Button size="small" variant="contained" disableElevation sx={{ ...inkSx(t), textTransform: "none" }} onClick={() => setAsking("swap")}>Corregir tallas</Button>
+                        </Box>
+                    )}
+                    {decide && decisions.filter((d) => d.key !== "wait").map((d) => (
+                        <Button key={d.key} size="small" variant={d.key === primary && !p.swap_with ? "contained" : "outlined"} disableElevation
+                            sx={{ ...(d.key === primary && !p.swap_with ? inkSx(t) : lineSx(t)), textTransform: "none" }} onClick={() => setAsking(d.key)}>
+                            {d.label}
+                        </Button>
+                    ))}
+                    {decide && decisions.some((d) => d.key === "wait") && (
                         <TextAction onClick={() => setAsking("wait")} sx={{ fontSize: 13, alignSelf: "center" }}>Esperar</TextAction>
-                    </>}
+                    )}
                 </Stack>
             )}
 

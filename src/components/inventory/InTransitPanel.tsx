@@ -6,6 +6,8 @@
 //   y ahí nacen el lote y la deuda o el pago, como en una compra normal (R3).
 // - Entrega 4: los traslados de un plan aprobado quedan "pendientes de salir" (§92). Salen cuando el Admin lo marca; los
 //   que reparten una compra no pueden salir hasta que la compra se recibe (§58, §118).
+// - .204 (dueño, 05/12/2026): lo que va a una agencia lo recibe la agencia contando y firmando en su Kanban. Aquí sale
+//   «Esperando que la agencia cuente»; el Admin solo lo recibe por ella con un motivo («Recibir por la agencia»).
 import React, { useCallback, useEffect, useState } from "react";
 import {
     Alert, Box, Button, Chip, Dialog, DialogActions, DialogContent, DialogTitle, Paper, Stack, Table, TableBody, TableCell,
@@ -22,11 +24,13 @@ type Transfer = {
     id: number; status: string; status_label: string; from_warehouse: string; to_warehouse: string; units: number; lines: TransferLine[];
     notes: string | null; dispatched_at: string | null; created_at: string | null; created_by: string | null;
     purchase_id: number | null; purchase_status: string | null; waiting_purchase: boolean;
+    awaiting_count?: boolean;
 };
 type Purchase = {
     id: number; supplier_id: number; supplier: string; product: string; warehouse: string; quantity: number; total_amount: number;
     currency: string; rate: number; expected_at: string | null; expected_variants: Record<string, number> | null; notes: string | null;
     product_variants: { id: number; title: string; is_active: boolean }[];
+    count_status?: "awaiting" | "differs" | "counted" | null;
 };
 
 const fmt = (d: string | null) => (d ? d.slice(8, 10) + "/" + d.slice(5, 7) + (d.length > 10 ? " " + d.slice(11, 16) : "") : "—");
@@ -41,7 +45,8 @@ export const InTransitPanel: React.FC = () => {
     const [busy, setBusy] = useState<string | null>(null);
     const [cancelling, setCancelling] = useState<{ kind: "transfer" | "purchase"; id: number; label: string } | null>(null);
     const [reason, setReason] = useState("");
-    const [receiving, setReceiving] = useState<Purchase | null>(null);
+    const [receiving, setReceiving] = useState<{ purchase: Purchase; onBehalf: boolean } | null>(null);
+    const [onBehalf, setOnBehalf] = useState<Transfer | null>(null);
 
     const load = useCallback(async () => {
         try {
@@ -56,12 +61,14 @@ export const InTransitPanel: React.FC = () => {
     }, [isAdmin]);
     useEffect(() => { load(); }, [load]);
 
-    const receiveTransfer = async (t: Transfer) => {
-        if (!window.confirm(`¿Llegó a ${t.to_warehouse}? Entran ${t.units} unidades.`)) return;
+    const receiveTransfer = async (t: Transfer, why?: string) => {
+        if (!why && !window.confirm(`¿Llegó a ${t.to_warehouse}? Entran ${t.units} unidades.`)) return;
         setBusy(`t${t.id}`);
         try {
-            const r = await api<{ message: string }>(`/inventory-transfers/${t.id}/receive`, "POST", JSON.stringify({}));
+            const r = await api<{ message: string }>(`/inventory-transfers/${t.id}/receive`, "POST", JSON.stringify(why ? { reason: why } : {}));
             toast.success(r.message);
+            setOnBehalf(null);
+            setReason("");
             load();
         } catch (e) { toast.error(errorMessage(e)); } finally { setBusy(null); }
     };
@@ -171,6 +178,7 @@ export const InTransitPanel: React.FC = () => {
                                         <TableCell>
                                             <b>{t.from_warehouse}</b> → <b>{t.to_warehouse}</b>
                                             {t.notes && <Typography variant="caption" color="text.secondary" display="block">{t.notes}</Typography>}
+                                            {t.awaiting_count && <Chip size="small" variant="outlined" sx={{ mt: 0.5 }} label="Esperando que la agencia lo cuente" />}
                                         </TableCell>
                                         <TableCell>
                                             <Box sx={{ display: "flex", gap: 0.5, flexWrap: "wrap" }}>
@@ -180,7 +188,9 @@ export const InTransitPanel: React.FC = () => {
                                         <TableCell align="right">{t.units}</TableCell>
                                         {canReceive && (
                                             <TableCell align="right" sx={{ whiteSpace: "nowrap" }}>
-                                                <Button size="small" variant="contained" disabled={busy !== null} onClick={() => receiveTransfer(t)}>Recibido</Button>
+                                                {t.awaiting_count
+                                                    ? <Button size="small" variant="outlined" disabled={busy !== null} onClick={() => setOnBehalf(t)}>Recibir por la agencia</Button>
+                                                    : <Button size="small" variant="contained" disabled={busy !== null} onClick={() => receiveTransfer(t)}>Recibido</Button>}
                                                 <Button size="small" color="inherit" disabled={busy !== null}
                                                     onClick={() => setCancelling({ kind: "transfer", id: t.id, label: `el traslado a ${t.to_warehouse} (vuelve a ${t.from_warehouse})` })}>
                                                     Cancelar
@@ -200,6 +210,7 @@ export const InTransitPanel: React.FC = () => {
                     <Typography variant="h6">Compras por recibir</Typography>
                     <Typography variant="body2" color="text.secondary" sx={{ mb: 1.5 }}>
                         Se registran en el ingreso de un producto, con "Por recibir". No suman stock hasta que las recibes con la cantidad y el costo reales.
+                        Las que van a una agencia entran cuando la agencia las cuenta y las firma.
                     </Typography>
                     {purchases === null ? <Typography color="text.secondary">Cargando…</Typography> : purchases.length === 0 ? (
                         <Alert severity="info">No hay compras por recibir.</Alert>
@@ -233,11 +244,17 @@ export const InTransitPanel: React.FC = () => {
                                                     </Typography>
                                                 )}
                                             </TableCell>
-                                            <TableCell>{p.warehouse}</TableCell>
+                                            <TableCell>
+                                                {p.warehouse}
+                                                {p.count_status === "awaiting" && <Chip size="small" variant="outlined" sx={{ mt: 0.5, display: "flex", width: "fit-content" }} label="Esperando que la agencia la cuente" />}
+                                                {p.count_status === "differs" && <Chip size="small" color="warning" sx={{ mt: 0.5, display: "flex", width: "fit-content" }} label="No cuadró: decídelo en Piezas en la calle" />}
+                                            </TableCell>
                                             <TableCell align="right">{p.quantity}</TableCell>
                                             <TableCell align="right">{p.currency === "VES" ? `Bs ${p.total_amount}` : money(p.total_amount)}</TableCell>
                                             <TableCell align="right" sx={{ whiteSpace: "nowrap" }}>
-                                                <Button size="small" variant="contained" disabled={busy !== null} onClick={() => setReceiving(p)}>Recibir</Button>
+                                                {p.count_status === "awaiting"
+                                                    ? <Button size="small" variant="outlined" disabled={busy !== null} onClick={() => setReceiving({ purchase: p, onBehalf: true })}>Recibir por la agencia</Button>
+                                                    : p.count_status !== "differs" && <Button size="small" variant="contained" disabled={busy !== null} onClick={() => setReceiving({ purchase: p, onBehalf: false })}>Recibir</Button>}
                                                 <Button size="small" color="inherit" disabled={busy !== null}
                                                     onClick={() => setCancelling({ kind: "purchase", id: p.id, label: `la compra de ${p.quantity} ${p.product} a ${p.supplier}` })}>
                                                     Cancelar
@@ -264,13 +281,28 @@ export const InTransitPanel: React.FC = () => {
                 </DialogActions>
             </Dialog>
 
-            <ReceivePurchaseDialog purchase={receiving} onClose={() => setReceiving(null)} onDone={() => { setReceiving(null); load(); }} />
+            <Dialog open={!!onBehalf} onClose={() => setOnBehalf(null)} maxWidth="xs" fullWidth>
+                <DialogTitle>Recibir por la agencia</DialogTitle>
+                <DialogContent>
+                    <Typography variant="body2" sx={{ mb: 2 }}>
+                        Lo normal es que {onBehalf?.to_warehouse} cuente y firme lo que llegó. Si lo recibes tú, entran las {onBehalf?.units} unidades tal cual salieron y queda anotado tu motivo.
+                    </Typography>
+                    <TextField label="¿Por qué lo recibes tú?" value={reason} onChange={(e) => setReason(e.target.value)} fullWidth size="small" autoFocus inputProps={{ maxLength: 500 }} />
+                </DialogContent>
+                <DialogActions>
+                    <Button color="inherit" onClick={() => setOnBehalf(null)}>Volver</Button>
+                    <Button variant="contained" disabled={busy !== null || reason.trim().length < 3} onClick={() => onBehalf && receiveTransfer(onBehalf, reason.trim())}>Recibir</Button>
+                </DialogActions>
+            </Dialog>
+
+            <ReceivePurchaseDialog purchase={receiving?.purchase ?? null} onBehalf={receiving?.onBehalf ?? false} onClose={() => setReceiving(null)} onDone={() => { setReceiving(null); load(); }} />
         </Stack>
     );
 };
 
 /** Recibir una compra: cantidad (y tallas) y costo reales, y cómo se paga (§91, R3). */
-const ReceivePurchaseDialog: React.FC<{ purchase: Purchase | null; onClose: () => void; onDone: () => void }> = ({ purchase, onClose, onDone }) => {
+const ReceivePurchaseDialog: React.FC<{ purchase: Purchase | null; onBehalf: boolean; onClose: () => void; onDone: () => void }> = ({ purchase, onBehalf, onClose, onDone }) => {
+    const [why, setWhy] = useState("");
     const [quantity, setQuantity] = useState(0);
     const [variants, setVariants] = useState<Record<number, number>>({});
     const [fields, setFields] = useState<PurchaseValue>(emptyPurchase());
@@ -290,7 +322,7 @@ const ReceivePurchaseDialog: React.FC<{ purchase: Purchase | null; onClose: () =
 
     if (!purchase) return null;
     const variantTotal = Object.values(variants).reduce((a, b) => a + (Number(b) || 0), 0);
-    const ok = quantity > 0 && variantTotal <= quantity && purchaseReady(fields);
+    const ok = quantity > 0 && variantTotal <= quantity && purchaseReady(fields) && (!onBehalf || why.trim().length >= 3);
 
     const submit = async () => {
         setSaving(true);
@@ -298,7 +330,7 @@ const ReceivePurchaseDialog: React.FC<{ purchase: Purchase | null; onClose: () =
             const { supplier_id: _s, ...pay } = purchasePayload(fields);
             const cleanVariants = Object.fromEntries(Object.entries(variants).filter(([, q]) => Number(q) > 0));
             const r = await api<{ message: string; purchase: { id: number } }>(`/finance/purchases/${purchase.id}/receive`, "POST",
-                JSON.stringify({ ...pay, quantity, ...(Object.keys(cleanVariants).length ? { variants: cleanVariants } : {}) }));
+                JSON.stringify({ ...pay, quantity, ...(Object.keys(cleanVariants).length ? { variants: cleanVariants } : {}), ...(onBehalf ? { on_behalf_reason: why.trim() } : {}) }));
             if (fields.receipt) await uploadPurchaseReceipt(r.purchase.id, fields.receipt);
             toast.success(r.message);
             onDone();
@@ -307,12 +339,17 @@ const ReceivePurchaseDialog: React.FC<{ purchase: Purchase | null; onClose: () =
 
     return (
         <Dialog open onClose={onClose} maxWidth="sm" fullWidth>
-            <DialogTitle>Recibir compra: {purchase.product}</DialogTitle>
+            <DialogTitle>{onBehalf ? "Recibir por la agencia" : "Recibir compra"}: {purchase.product}</DialogTitle>
             <DialogContent>
                 <Stack spacing={2} sx={{ mt: 1 }}>
                     <Typography variant="body2" color="text.secondary">
-                        Se esperaban {purchase.quantity} unidades en {purchase.warehouse}. Pon lo que llegó de verdad: entra al stock con su lote, como cualquier compra.
+                        {onBehalf
+                            ? `Lo normal es que ${purchase.warehouse} la cuente y la firme. Si la recibes tú, entra con lo que pongas aquí y queda anotado tu motivo.`
+                            : `Se esperaban ${purchase.quantity} unidades en ${purchase.warehouse}. Pon lo que llegó de verdad: entra al stock con su lote, como cualquier compra. Si va a una agencia, la agencia la cuenta y entra cuando la firme.`}
                     </Typography>
+                    {onBehalf && (
+                        <TextField label="¿Por qué la recibes tú?" value={why} onChange={(e) => setWhy(e.target.value)} size="small" inputProps={{ maxLength: 500 }} />
+                    )}
                     <TextField type="number" label="Unidades que llegaron" value={quantity} onChange={(e) => setQuantity(Number(e.target.value))} size="small"
                         inputProps={{ min: 1 }} sx={{ maxWidth: 220 }} />
                     {purchase.product_variants.length > 0 && (
