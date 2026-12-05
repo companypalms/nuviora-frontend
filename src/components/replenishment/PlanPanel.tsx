@@ -37,10 +37,11 @@ type Plan = {
     id: number; generated_at: string; generated_by: string | null; version: string; coverage_days: number; safety_days: number; operative_days: number;
     purchases: Purchase[]; transfers: Transfer[]; alerts: AlertRow[]; lines: Line[]; pending_settings: string[];
     approved_at: string | null; approved_by: string | null;
+    state?: "live" | "approved" | "superseded" | "expired"; state_text?: string; // .209: solo vale el último, un día
     capital: { required_usd: number; cash_usd: number | null; additional_usd: number | null; units_without_cost: number };
     balance: { warehouse: string; stock_now: number; stock_after: number; coverage_now: number | null; coverage_after: number | null }[];
 };
-type Summary = { id: number; generated_at: string; generated_by: string | null; coverage_days: number; capital_required_usd: number };
+type Summary = { id: number; generated_at: string; generated_by: string | null; coverage_days: number; capital_required_usd: number; state_text?: string };
 
 const LIGHT: Record<string, string> = { red: "🔴", orange: "🟠", green: "🟢", blue: "🔵", black: "⚫", gray: "⚪" };
 const CONF: Record<string, string> = { high: "Alta", medium: "Media", low: "Baja" };
@@ -126,7 +127,7 @@ export const PlanPanel: React.FC<{ config: ReplConfig }> = ({ config }) => {
                     <Button variant="contained" size="large" disabled={busy || !(num(coverage) >= 1)} onClick={generate}>{busy ? "Calculando…" : "Generar plan"}</Button>
                     {history.length > 0 && (
                         <TextField select size="small" label="Planes anteriores" value={plan?.id ?? ""} onChange={(e) => openPlan(Number(e.target.value))} sx={{ minWidth: 260, ml: { sm: "auto" } }}>
-                            {history.map((h) => <MenuItem key={h.id} value={h.id}>#{h.id} · {h.generated_at} · {h.coverage_days} días · {money(h.capital_required_usd)}</MenuItem>)}
+                            {history.map((h) => <MenuItem key={h.id} value={h.id}>#{h.id} · {h.generated_at} · {h.coverage_days} días · {money(h.capital_required_usd)}{h.state_text ? ` · ${h.state_text.split(":")[0]}` : ""}</MenuItem>)}
                         </TextField>
                     )}
                 </Stack>
@@ -142,6 +143,11 @@ export const PlanPanel: React.FC<{ config: ReplConfig }> = ({ config }) => {
                             <>
                                 <Chip color="success" label={`Aprobado el ${plan.approved_at}${plan.approved_by ? ` por ${plan.approved_by}` : ""}`} />
                                 <Button variant="contained" onClick={() => downloadRoutePdf(plan.id)}>Descargar PDF de ruta</Button>
+                            </>
+                        ) : plan.state && plan.state !== "live" ? (
+                            <>
+                                <Chip color="warning" label={plan.state_text} />
+                                <Button variant="contained" disabled={busy || !(num(coverage) >= 1)} onClick={generate}>Generar uno nuevo</Button>
                             </>
                         ) : (
                             <Button variant="contained" color="success" disabled={plan.purchases.length + plan.transfers.length === 0} onClick={() => setApproving(true)}>

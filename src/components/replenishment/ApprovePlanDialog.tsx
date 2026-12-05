@@ -3,6 +3,8 @@
 // movimientos (cantidad 0) y cambia proveedor, costo, almacén de recepción, origen o destino. Se guarda lo aprobado junto a
 // lo recomendado. Las compras quedan "por recibir" (no se le manda nada al proveedor) y los traslados "pendientes de salir";
 // los que reparten una compra esperan a que llegue (§58).
+// .209 (dueño, 05/12/2026, «apruebo»): solo se aprueba el último plan y dentro de las 24 horas; cada traslado dice cuánto
+// tiene libre su origen (con «Ajustar»), y al bajar una compra, los traslados que la reparten bajan en la misma proporción.
 import React, { useEffect, useState } from "react";
 import {
     Alert, Button, Dialog, DialogActions, DialogContent, DialogTitle, MenuItem, Table, TableBody, TableCell, TableContainer, TableHead,
@@ -30,15 +32,29 @@ export const ApprovePlanDialog: React.FC<{
     const [p, setP] = useState<PRow[]>([]);
     const [t, setT] = useState<TRow[]>([]);
     const [saving, setSaving] = useState(false);
+    const [check, setCheck] = useState<{ state: string; state_text: string; free: Record<string, number> } | null>(null);
 
     useEffect(() => {
         if (!open) return;
+        setCheck(null);
+        api<{ state: string; state_text: string; free: Record<string, number> }>(`/finance/replenishment/plans/${planId}/check`).then(setCheck).catch(() => setCheck(null));
         setP(purchases.map((r) => ({ id: r.id, qty: String(r.recommended), supplier_id: r.supplier_id ? String(r.supplier_id) : "",
             receiving_warehouse_id: r.receiving_warehouse_id ? String(r.receiving_warehouse_id) : "", unit_cost_usd: r.unit_cost_usd !== null ? String(r.unit_cost_usd) : "" })));
         setT(transfers.map((r) => ({ id: r.id, qty: String(r.quantity), from_warehouse_id: String(r.from_warehouse_id), to_warehouse_id: String(r.to_warehouse_id) })));
-    }, [open, purchases, transfers]);
+    }, [open, planId, purchases, transfers]);
 
-    const setPf = (i: number, k: keyof PRow, v: string) => setP((rows) => rows.map((r, j) => (j === i ? { ...r, [k]: v } : r)));
+    const setPf = (i: number, k: keyof PRow, v: string) => {
+        setP((rows) => rows.map((r, j) => (j === i ? { ...r, [k]: v } : r)));
+        if (k !== "qty") return;
+        // .209: si baja la compra, los traslados que la reparten bajan en la misma proporción
+        const src = purchases[i];
+        const bought = Math.max(0, Math.round(num(v) || 0));
+        setT((rows) => rows.map((r, j) => {
+            const tr = transfers[j];
+            if (!tr.depends_on_purchase || tr.product !== src.product || tr.variant !== src.variant || src.recommended <= 0) return r;
+            return { ...r, qty: String(bought < src.recommended ? Math.floor((tr.quantity * bought) / src.recommended) : tr.quantity) };
+        }));
+    };
     const setTf = (i: number, k: keyof TRow, v: string) => setT((rows) => rows.map((r, j) => (j === i ? { ...r, [k]: v } : r)));
     const capital = p.reduce((a, r) => a + (num(r.qty) || 0) * (num(r.unit_cost_usd) || 0), 0);
     const units = p.reduce((a, r) => a + (num(r.qty) || 0), 0);
@@ -68,6 +84,9 @@ export const ApprovePlanDialog: React.FC<{
         <Dialog open={open} onClose={onClose} maxWidth="lg" fullWidth>
             <DialogTitle>Aprobar plan #{planId}</DialogTitle>
             <DialogContent>
+                {check && check.state !== "live" && (
+                    <Alert severity="error" sx={{ mb: 2 }}>Este plan ya no vale ({check.state_text.toLowerCase()}): genera uno nuevo.</Alert>
+                )}
                 <Alert severity="info" sx={{ mb: 2 }}>
                     Puedes cambiar cantidades, poner 0 para quitar un movimiento y cambiar proveedor, costo, almacén, origen o destino. Las compras quedan
                     "por recibir" en Inventario › En camino (no se le manda nada al proveedor). Los traslados quedan pendientes de salir; los que reparten una
@@ -113,6 +132,8 @@ export const ApprovePlanDialog: React.FC<{
                             <TableBody>
                                 {t.map((r, i) => {
                                     const src = transfers[i];
+                                    const free = check && String(src.from_warehouse_id) === r.from_warehouse_id ? check.free[String(src.id)] : undefined;
+                                    const short = free !== undefined && (num(r.qty) || 0) > free;
                                     return (
                                         <TableRow key={r.id}>
                                             <TableCell>
@@ -120,7 +141,14 @@ export const ApprovePlanDialog: React.FC<{
                                                 {src.depends_on_purchase && <Typography variant="caption" color="warning.main" display="block">Sale después de recibir la compra</Typography>}
                                             </TableCell>
                                             <TableCell align="right">{src.quantity}</TableCell>
-                                            <TableCell><TextField size="small" value={r.qty} onChange={(e) => setTf(i, "qty", e.target.value)} sx={{ width: 90 }} inputProps={{ inputMode: "numeric" }} /></TableCell>
+                                            <TableCell>
+                                                <TextField size="small" value={r.qty} onChange={(e) => setTf(i, "qty", e.target.value)} sx={{ width: 90 }} inputProps={{ inputMode: "numeric" }} error={short} />
+                                                {free !== undefined && (
+                                                    <Typography variant="caption" color={short ? "error" : "text.secondary"} display="block">
+                                                        En el origen hay {free}{short && <> · <Button size="small" sx={{ p: 0, minWidth: 0, textTransform: "none" }} onClick={() => setTf(i, "qty", String(free))}>Ajustar</Button></>}
+                                                    </Typography>
+                                                )}
+                                            </TableCell>
                                             <TableCell>{whSelect(r.from_warehouse_id, (v) => setTf(i, "from_warehouse_id", v), "Origen")}</TableCell>
                                             <TableCell>{whSelect(r.to_warehouse_id, (v) => setTf(i, "to_warehouse_id", v), "Destino")}</TableCell>
                                         </TableRow>
@@ -136,7 +164,7 @@ export const ApprovePlanDialog: React.FC<{
                     Se aprueban {units} unidades por comprar ({money(capital)}) y {moved} por trasladar.
                 </Typography>
                 <Button color="inherit" onClick={onClose}>Volver</Button>
-                <Button variant="contained" disabled={saving} onClick={submit}>{saving ? "Aprobando…" : "Aprobar plan"}</Button>
+                <Button variant="contained" disabled={saving || (check !== null && check.state !== "live")} onClick={submit}>{saving ? "Aprobando…" : "Aprobar plan"}</Button>
             </DialogActions>
         </Dialog>
     );
