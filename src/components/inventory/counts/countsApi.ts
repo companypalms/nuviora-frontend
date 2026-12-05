@@ -59,6 +59,19 @@ export type AgencyProduct = CountProduct & { quantity: number; verified: boolean
 
 export type CountEntry = { product_id: number; variant_id: number | null; quantity: number };
 
+/** .207: el vigilante del inventario. */
+export type WatchFinding = { gravedad: "alta" | "media" | "baja"; titulo: string; prueba: string; que_hacer: string };
+export type WatchAlert = {
+    id: number; kind: string; kind_label: string; agency: string | null; title: string; score: number; status: "open" | "real" | "false_alarm";
+    evidence: { lines: string[]; quote?: string }; note: string | null; when: string; decided_by: string | null;
+};
+export type WatchData = {
+    enabled: boolean;
+    report: { date: string; verdict: "bien" | "atencion" | "grave"; summary: string; findings: WatchFinding[]; source: "ai" | "numbers" } | null;
+    open: WatchAlert[];
+    decided: WatchAlert[];
+};
+
 type Result<T> = { ok: boolean; data?: T; message?: string };
 
 const call = async <T,>(url: string, method: "GET" | "POST", body?: unknown): Promise<Result<T>> => {
@@ -80,4 +93,9 @@ export const countsApi = {
     spot: (warehouseId: number, productIds: number[], note?: string) => call<null>("/stock-counts/spot", "POST", { warehouse_id: warehouseId, product_ids: productIds, note }),
     ownerEntry: (warehouseId: number, counts: CountEntry[], note: string) => call<null>("/stock-counts/owner-entry", "POST", { warehouse_id: warehouseId, counts, note }),
     verify: (warehouseId: number, productIds: number[]) => call<null>("/stock-counts/verify", "POST", { warehouse_id: warehouseId, product_ids: productIds }),
+    // .207
+    start: (id: number) => call<null>(`/stock-counts/${id}/start`, "POST", {}),
+    watch: () => call<WatchData>("/inventory-watch", "GET"),
+    decideAlert: (id: number, status: "real" | "false_alarm", note?: string) => call<null>(`/inventory-watch/alerts/${id}/decide`, "POST", { status, note }),
+    toggleWatch: (enabled: boolean) => call<null>("/inventory-watch/toggle", "POST", { enabled }),
 };

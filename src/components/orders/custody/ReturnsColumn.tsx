@@ -93,7 +93,7 @@ export const ReturnsColumn = () => {
                         No se pudo cargar. <TextAction onClick={load}>Reintentar</TextAction>
                     </Typography>
                 )}
-                {stockCount && <CountCard count={stockCount} onCount={() => setCountOpen(true)} />}
+                {stockCount && <CountCard count={stockCount} onCount={() => { setCountOpen(true); countsApi.start(stockCount.id); }} />}
                 {cards !== null && cards.length === 0 && receipts.length === 0 && !stockCount && (
                     <Typography sx={{ fontSize: 13, color: t.muted, py: 2, textAlign: "center" }}>
                         Nada por recibir. La mercancía que te manden y lo que un motorizado no entregue aparecen aquí.

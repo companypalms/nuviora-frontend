@@ -5,7 +5,7 @@
 // conteo y sus productos ciertos o provisionales, y el historial. Desde aquí se pide un conteo, se anota el que te pasó la
 // agencia y se marca «Es cierto».
 import { useCallback, useEffect, useState } from "react";
-import { Box, Button, Checkbox, Collapse, Dialog, FormControlLabel, LinearProgress, Skeleton, Stack, TextField, Typography } from "@mui/material";
+import { Box, Button, Checkbox, Collapse, Dialog, FormControlLabel, LinearProgress, Skeleton, Stack, Switch, TextField, Typography } from "@mui/material";
 import { ReportProblemRounded } from "@mui/icons-material";
 import { toast } from "react-toastify";
 import { Layout } from "../../components/ui/Layout";
@@ -13,7 +13,7 @@ import { useValidateSession } from "../../hooks/useValidateSession";
 import { cardSx, geist, inkSx, lineSx, plural, tapSx, useTokens } from "../../components/ui/design";
 import { Dot, Scoreboard, Section, TextAction } from "../../components/ui/designParts";
 import { fmt } from "../../components/meta-ads/metaAds";
-import { countsApi, type AgencyProduct, type AgencyRow, type CountSummary, type CountsOverview } from "../../components/inventory/counts/countsApi";
+import { countsApi, type AgencyProduct, type AgencyRow, type CountSummary, type CountsOverview, type WatchAlert, type WatchData } from "../../components/inventory/counts/countsApi";
 import { StockCountDialog } from "../../components/inventory/counts/StockCountDialog";
 
 export const AgencyCounts = () => {
@@ -68,6 +68,8 @@ export const AgencyCounts = () => {
                                 help: "Lo que faltó este mes en los conteos de productos que ya eran ciertos. Se decide en «Piezas en la calle»." },
                         ]} />
 
+                        <WatchSection />
+
                         <Section dot={data.review.length ? t.red : undefined} name="Por revisar" hint={data.review.length ? plural(data.review.length, "conteo", "conteos") : undefined}>
                             {data.review.length === 0
                                 ? <Typography sx={{ fontSize: 14, color: t.muted }}>Nada por revisar: lo que cuadra se acepta solo.</Typography>
@@ -96,6 +98,111 @@ export const AgencyCounts = () => {
                 )}
             </Box>
         </Layout>
+    );
+};
+
+/**
+ * .207 El vigilante (dueño, 05/12/2026: "necesito que el agente de ia vea cualquier cosa sospechosa y me haga un reporte en mi
+ * calendario"): el reporte de esta mañana y las alertas con su prueba, para marcarlas «Es real» o «Falsa alarma».
+ */
+const WatchSection = () => {
+    const t = useTokens();
+    const [w, setW] = useState<WatchData | null>(null);
+    const [showDecided, setShowDecided] = useState(false);
+    const load = useCallback(async () => {
+        const r = await countsApi.watch();
+        if (r.ok && r.data) setW(r.data);
+    }, []);
+    useEffect(() => { load(); }, [load]);
+    if (!w) return null;
+    const verdictColor = w.report?.verdict === "grave" ? t.red : w.report?.verdict === "atencion" ? t.amber : t.green;
+    const verdictText = w.report?.verdict === "grave" ? "Grave" : w.report?.verdict === "atencion" ? "Para revisar" : "Todo en orden";
+
+    const toggle = async (on: boolean) => {
+        const r = await countsApi.toggleWatch(on);
+        if (!r.ok) return toast.error(r.message);
+        toast.success(r.message);
+        load();
+    };
+
+    return (
+        <Section dot={w.open.length ? t.red : undefined} name="Vigilante" hint={w.open.length ? plural(w.open.length, "alerta", "alertas") : undefined}>
+            <Stack direction="row" alignItems="center" justifyContent="space-between" sx={{ mb: 1 }}>
+                <Typography sx={{ fontSize: 13, color: t.muted }}>
+                    Cada noche revisa el libro, lo que vuelve de la calle, los conteos, las recepciones y los mensajes de los clientes de lo que volvió. Nunca mueve stock ni cobra.
+                </Typography>
+                <FormControlLabel sx={{ ml: 1, flexShrink: 0 }} control={<Switch size="small" checked={w.enabled} onChange={(e) => toggle(e.target.checked)} />}
+                    label={<Typography sx={{ fontSize: 13 }}>{w.enabled ? "Encendido" : "Apagado"}</Typography>} />
+            </Stack>
+            <Box sx={{ ...cardSx(t), p: 2, mb: 1.5 }}>
+                {!w.report ? (
+                    <Typography sx={{ fontSize: 14, color: t.muted }}>Todavía no hay reporte de hoy: sale cada mañana a las 4:30 a. m.</Typography>
+                ) : (
+                    <>
+                        <Stack direction="row" spacing={1} alignItems="center">
+                            <Dot color={verdictColor} size={10} />
+                            <Typography sx={{ fontSize: 15, fontWeight: 600 }}>{verdictText}</Typography>
+                            <Typography sx={{ fontSize: 12, color: t.muted }}>· reporte de hoy{w.report.source === "ai" ? " (escrito por la IA)" : ""}</Typography>
+                        </Stack>
+                        <Typography sx={{ fontSize: 14, mt: 0.75 }}>{w.report.summary}</Typography>
+                        {w.report.findings.map((f, i) => (
+                            <Box key={i} sx={{ borderTop: `1px solid ${t.line}`, mt: 1, pt: 1 }}>
+                                <Stack direction="row" spacing={0.75} alignItems="center">
+                                    <Dot color={f.gravedad === "alta" ? t.red : f.gravedad === "media" ? t.amber : t.gray} size={8} />
+                                    <Typography sx={{ fontSize: 14, fontWeight: 600 }}>{f.titulo}</Typography>
+                                </Stack>
+                                <Typography sx={{ fontSize: 13, color: t.muted }}>{f.prueba}</Typography>
+                                <Typography sx={{ fontSize: 13 }}>Qué hacer: {f.que_hacer}</Typography>
+                            </Box>
+                        ))}
+                    </>
+                )}
+            </Box>
+            {w.open.length === 0
+                ? <Typography sx={{ fontSize: 14, color: t.muted }}>Sin alertas abiertas.</Typography>
+                : w.open.map((a) => <AlertCard key={a.id} alert={a} onChanged={load} />)}
+            {w.decided.length > 0 && (
+                <>
+                    <TextAction sx={{ fontSize: 13, mt: 1 }} onClick={() => setShowDecided((s) => !s)}>{showDecided ? "Ocultar las decididas" : `Ver las decididas (${w.decided.length})`}</TextAction>
+                    <Collapse in={showDecided} unmountOnExit>{w.decided.map((a) => <AlertCard key={a.id} alert={a} onChanged={load} />)}</Collapse>
+                </>
+            )}
+        </Section>
+    );
+};
+
+const AlertCard = ({ alert: a, onChanged }: { alert: WatchAlert; onChanged: () => void }) => {
+    const t = useTokens();
+    const [busy, setBusy] = useState(false);
+    const decide = async (status: "real" | "false_alarm") => {
+        setBusy(true);
+        const r = await countsApi.decideAlert(a.id, status);
+        setBusy(false);
+        if (!r.ok) return toast.error(r.message);
+        toast.success(r.message);
+        onChanged();
+    };
+    const color = a.status === "real" ? t.red : a.status === "false_alarm" ? t.gray : a.score >= 80 ? t.red : t.amber;
+
+    return (
+        <Box sx={{ ...cardSx(t), p: 2, mb: 1 }}>
+            <Stack direction="row" spacing={1} alignItems="baseline" justifyContent="space-between">
+                <Stack direction="row" spacing={0.75} alignItems="center" sx={{ minWidth: 0 }}>
+                    <Dot color={color} size={8} />
+                    <Typography sx={{ fontSize: 12, color: t.muted }} noWrap>{a.kind_label} · {a.when}</Typography>
+                </Stack>
+                {a.status !== "open" && <Typography sx={{ fontSize: 12, color: t.muted, flexShrink: 0 }}>{a.status === "real" ? "Es real" : "Falsa alarma"}{a.decided_by ? ` · ${a.decided_by}` : ""}</Typography>}
+            </Stack>
+            <Typography sx={{ fontSize: 14, fontWeight: 600, mt: 0.5 }}>{a.title}</Typography>
+            {a.evidence.quote && <Typography sx={{ fontSize: 14, mt: 0.5, fontStyle: "italic" }}>«{a.evidence.quote}»</Typography>}
+            {a.evidence.lines.map((l, i) => <Typography key={i} sx={{ fontSize: 13, color: t.muted }}>{l}</Typography>)}
+            {a.status === "open" && (
+                <Stack direction="row" gap={1} sx={{ mt: 1.25 }}>
+                    <Button size="small" variant="contained" disableElevation disabled={busy} sx={{ ...inkSx(t), textTransform: "none" }} onClick={() => decide("real")}>Es real</Button>
+                    <Button size="small" variant="outlined" disabled={busy} sx={{ ...lineSx(t), textTransform: "none" }} onClick={() => decide("false_alarm")}>Falsa alarma</Button>
+                </Stack>
+            )}
+        </Box>
     );
 };
 

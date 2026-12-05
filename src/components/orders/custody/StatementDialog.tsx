@@ -41,6 +41,9 @@ export const StatementDialog = ({ caseId, onClose }: { caseId: number; onClose: 
                             <Typography sx={{ fontSize: 15, fontWeight: 600 }}>{s.piece} · {s.agency}</Typography>
                             <Typography sx={{ fontSize: 13, color: t.muted }}>{s.why}</Typography>
                         </Box>
+                        {s.kind === "count" && s.explanation && (
+                            <Typography sx={{ fontSize: 14, bgcolor: t.soft, borderRadius: "8px", px: 1.5, py: 1 }}>{s.explanation}</Typography>
+                        )}
                         <Box sx={{ overflowY: "auto", flex: 1, minHeight: 0 }}>
                             <Box component="table" sx={{ width: "100%", borderCollapse: "collapse", fontSize: 14, fontFeatureSettings: '"tnum"' }}>
                                 <Box component="tbody">

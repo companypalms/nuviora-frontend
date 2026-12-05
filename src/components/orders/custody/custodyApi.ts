@@ -43,7 +43,7 @@ export type CustodyPiece = {
 export type Statement = {
     case_id: number; agency: string; piece: string; why: string; missing: number; price: number; value: number; status: string; decision: string | null;
 } & (
-    | { kind: "count"; balance: { qty: number; text: string }; lines: { at: string; qty: number; text: string }[]; expected: number; counted: number; counted_text: string }
+    | { kind: "count"; balance: { qty: number; text: string }; lines: { at: string; qty: number; text: string }[]; expected: number; counted: number; counted_text: string; explanation?: string }
     | { kind: "history"; history: { when: string; text: string }[] }
 );
 
