@@ -1,0 +1,306 @@
+// src/components/replenishment/PlanDecide.tsx
+// .213 (dueño, 05/12/2026, «apruebo»): «¿Qué compro y qué muevo hoy?». El plan vigente en tres pasos: compras por proveedor,
+// traslados por ruta y aprobar. Cada cambio del dueño (la cantidad de una compra, un tope de dinero, fijar o quitar un
+// traslado, el proveedor, el costo o el almacén de un producto) recalcula el plan completo al momento sin guardar nada
+// (simulate); «Aprobar plan» guarda su versión y la aprueba de una vez (approve-version). Un traslado quitado vale solo
+// para este plan. Como juego: el marcador dice lo que cuesta, para cuántos días alcanza y lo que falta completar.
+import React, { useEffect, useMemo, useState } from "react";
+import { Alert, Box, Button, ButtonBase, MenuItem, Stack, TextField, Typography } from "@mui/material";
+import { AddRounded, RemoveRounded } from "@mui/icons-material";
+import { toast } from "react-toastify";
+import { api, errorMessage, money, num } from "../finance/finance";
+import { cardSx, geist, inkSx, lineSx, plural, tapSx, useTokens } from "../ui/design";
+import { Scoreboard, Section, TextAction } from "../ui/designParts";
+import { ReplConfig } from "./replenishment";
+import type { Plan, Purchase, Transfer } from "./PlanPanel";
+
+export type Constraints = {
+    purchases?: Record<string, number>; budget?: number | null; product_budget?: Record<string, number>;
+    fixed_transfers?: Record<string, number>; forbidden_transfers?: string[];
+    supplier?: Record<string, number>; cost?: Record<string, number>; receiving?: Record<string, number>;
+};
+type ProductField = "supplier" | "cost" | "receiving";
+
+const skuOf = (p: { product_id: number; variant_id: number | null }) => `${p.product_id}|${p.variant_id ?? 0}`;
+const pairOf = (t: Transfer) => `${t.from_warehouse_id}|${t.to_warehouse_id}|${t.product_id}|${t.variant_id ?? 0}`;
+/** quitar uno: el del stock ("de|a|p|v") o el que reparte la compra ("c|de|a|p|v"): van del mismo almacén, pero son dos cosas */
+const removeKey = (t: Transfer) => (t.depends_on_purchase ? `c|${pairOf(t)}` : pairOf(t));
+const omit = <T,>(o: Record<string, T> | undefined, k: string) => Object.fromEntries(Object.entries(o ?? {}).filter(([key]) => key !== k));
+const changes = (c: Constraints) => Object.keys(c.purchases ?? {}).length + (c.budget ? 1 : 0) + Object.keys(c.product_budget ?? {}).length
+    + Object.keys(c.fixed_transfers ?? {}).length + (c.forbidden_transfers ?? []).length
+    + Object.keys(c.supplier ?? {}).length + Object.keys(c.cost ?? {}).length + Object.keys(c.receiving ?? {}).length;
+const label = (x: { product: string; variant: string | null }) => `${x.product}${x.variant ? ` ${x.variant}` : ""}`;
+
+/** El − cantidad + de una compra o de un traslado (de a un bulto, si lo tiene) */
+const Stepper: React.FC<{ value: number; step: number; onStep: (delta: number) => void; disabled?: boolean; name: string }> = ({ value, step, onStep, disabled, name }) => {
+    const t = useTokens();
+    const btn = { width: 40, height: 40, borderRadius: "10px", border: `1px solid ${t.line}`, color: t.ink, "&.Mui-disabled": { color: t.faint } } as const;
+    return (
+        <Stack direction="row" alignItems="center" gap={1}>
+            <ButtonBase aria-label={`Menos ${name}`} sx={btn} disabled={disabled || value <= 0} onClick={() => onStep(-step)}><RemoveRounded fontSize="small" /></ButtonBase>
+            <Typography sx={{ minWidth: 44, textAlign: "center", fontSize: 18, fontWeight: 600 }} aria-live="polite">{value}</Typography>
+            <ButtonBase aria-label={`Más ${name}`} sx={btn} disabled={disabled} onClick={() => onStep(step)}><AddRounded fontSize="small" /></ButtonBase>
+        </Stack>
+    );
+};
+
+export const PlanDecide: React.FC<{ plan: Plan; config: ReplConfig; onDraft: (p: Plan | null) => void; onApproved: (p: Plan) => void }> = ({ plan, config, onDraft, onApproved }) => {
+    const t = useTokens();
+    const [c, setC] = useState<Constraints>({});
+    const [draft, setDraft] = useState<Plan | null>(null);
+    const [step, setStep] = useState(0);
+    const [busy, setBusy] = useState(false);
+    const [saving, setSaving] = useState(false);
+    const [error, setError] = useState<string | null>(null);
+    const [removed, setRemoved] = useState<Record<string, string>>({}); // los traslados quitados: clave => qué era
+    const [editing, setEditing] = useState<number | null>(null);        // el producto con «Proveedor, costo y almacén» abierto
+    const [capFor, setCapFor] = useState<number | null>(null);          // el producto con su tope abierto
+    const [budgetText, setBudgetText] = useState("");
+    const editable = plan.editable !== false;
+    const shown = draft ?? plan;
+
+    // Cada cambio recalcula el plan completo (sin guardar); también al abrir, para saber lo libre de cada origen
+    useEffect(() => {
+        if (!editable) return;
+        let alive = true;
+        setBusy(true);
+        const timer = setTimeout(() => {
+            api<{ plan: Plan }>(`/finance/replenishment/plans/${plan.id}/simulate`, "POST", { constraints: c })
+                .then((r) => { if (alive) { const merged = { ...plan, ...r.plan }; setDraft(merged); onDraft(changes(c) ? merged : null); setError(null); } })
+                .catch((e) => { if (alive) setError(errorMessage(e)); })
+                .finally(() => { if (alive) setBusy(false); });
+        }, 350);
+        return () => { alive = false; clearTimeout(timer); };
+    }, [c, plan.id]); // eslint-disable-line react-hooks/exhaustive-deps
+
+    const set = (patch: (x: Constraints) => Constraints) => setC((x) => patch(x));
+    // cada toque suma o resta sobre lo último que puso el dueño (aunque el plan todavía se esté recalculando)
+    const stepPurchase = (p: Purchase, delta: number) => set((x) => ({ ...x, purchases: { ...(x.purchases ?? {}), [skuOf(p)]: Math.max(0, (x.purchases?.[skuOf(p)] ?? p.recommended) + delta) } }));
+    const resetPurchase = (p: Purchase) => set((x) => ({ ...x, purchases: omit(x.purchases, skuOf(p)) }));
+    const setProduct = (field: ProductField, pid: number, value: number | null) =>
+        set((x) => ({ ...x, [field]: value === null ? omit(x[field], String(pid)) : { ...(x[field] ?? {}), [pid]: value } }));
+    const setCap = (pid: number, v: string) => set((x) => ({ ...x, product_budget: v.trim() && num(v) >= 1 ? { ...(x.product_budget ?? {}), [pid]: num(v) } : omit(x.product_budget, String(pid)) }));
+    const fixTransfer = (tr: Transfer, q: number) => {
+        if (q <= 0) { forbid(tr); return; }
+        set((x) => ({ ...x, fixed_transfers: { ...(x.fixed_transfers ?? {}), [pairOf(tr)]: q } }));
+    };
+    const stepTransfer = (tr: Transfer, delta: number) => {
+        const next = (c.fixed_transfers?.[pairOf(tr)] ?? tr.quantity) + delta;
+        if (next <= 0) { forbid(tr); return; }
+        set((x) => ({ ...x, fixed_transfers: { ...(x.fixed_transfers ?? {}), [pairOf(tr)]: Math.max(1, (x.fixed_transfers?.[pairOf(tr)] ?? tr.quantity) + delta) } }));
+    };
+    const unfix = (tr: Transfer) => set((x) => ({ ...x, fixed_transfers: omit(x.fixed_transfers, pairOf(tr)) }));
+    const forbid = (tr: Transfer) => {
+        const k = removeKey(tr);
+        setRemoved((r) => ({ ...r, [k]: `${label(tr)}: ${tr.from} → ${tr.to}${tr.depends_on_purchase ? " (de la compra)" : ""}` }));
+        set((x) => ({ ...x, fixed_transfers: omit(x.fixed_transfers, pairOf(tr)), forbidden_transfers: [...(x.forbidden_transfers ?? []).filter((f) => f !== k), k] }));
+    };
+    const unforbid = (k: string) => {
+        setRemoved((r) => omit(r, k));
+        set((x) => ({ ...x, forbidden_transfers: (x.forbidden_transfers ?? []).filter((f) => f !== k) }));
+    };
+    const resetAll = () => { setC({}); setRemoved({}); setBudgetText(""); };
+
+    const supplierOf = (p: Purchase) => c.supplier?.[p.product_id] ?? p.supplier_id;
+    const costOf = (p: Purchase) => c.cost?.[p.product_id] ?? p.unit_cost_usd;
+    const receivingOf = (p: Purchase) => c.receiving?.[p.product_id] ?? p.receiving_warehouse_id;
+    const free = (tr: Transfer) => shown.free?.[`${tr.from_warehouse_id}|${tr.product_id}|${tr.variant_id ?? 0}`];
+
+    const buying = shown.purchases.filter((p) => p.recommended > 0);
+    const missing = buying.filter((p) => !supplierOf(p) || !costOf(p) || !receivingOf(p)).length
+        + shown.transfers.filter((tr) => !tr.depends_on_purchase && free(tr) !== undefined && tr.quantity > (free(tr) ?? 0)).length;
+    const daysAfter = useMemo(() => {
+        const ls = shown.lines.filter((l) => l.forecast_daily > 0 && l.coverage_after !== null);
+        const f = ls.reduce((a, l) => a + l.forecast_daily, 0);
+        return f > 0 ? Math.round(ls.reduce((a, l) => a + (l.coverage_after ?? 0) * l.forecast_daily, 0) / f) : null;
+    }, [shown.lines]);
+    const bySupplier = shown.purchases.reduce<Record<string, Purchase[]>>((acc, p) => { (acc[p.supplier ?? "Sin proveedor"] ??= []).push(p); return acc; }, {});
+    const byRoute = shown.transfers.reduce<Record<string, Transfer[]>>((acc, tr) => { (acc[`${tr.from} → ${tr.to}`] ??= []).push(tr); return acc; }, {});
+    const supplierLine = (name: string) => {
+        const s = shown.suppliers?.find((x) => x.supplier === name);
+        if (!s) return null;
+        const min = s.min_units || s.min_usd ? (s.reached ? " · llega a su mínimo" : ` · no llega a su mínimo: faltan ${[s.missing_units ? `${s.missing_units} piezas` : "", s.missing_usd ? money(s.missing_usd) : ""].filter(Boolean).join(" y ")}`) : "";
+        return `${plural(s.units, "pieza", "piezas")} · ${money(s.usd)}${min}`;
+    };
+    const units = buying.reduce((a, p) => a + p.recommended, 0);
+    const moved = shown.transfers.reduce((a, tr) => a + tr.quantity, 0);
+    const orders = new Set(buying.map((p) => supplierOf(p))).size;
+    const n = changes(c);
+
+    const approve = async () => {
+        setSaving(true);
+        setError(null);
+        try {
+            const r = await api<{ message: string; plan: Plan }>(`/finance/replenishment/plans/${plan.id}/approve-version`, "POST", { constraints: c });
+            toast.success(r.message);
+            onApproved(r.plan);
+        } catch (e) { setError(errorMessage(e)); } finally { setSaving(false); }
+    };
+
+    const STEPS = [`Compras (${buying.length})`, `Traslados (${shown.transfers.length})`, "Aprobar"];
+
+    return (
+        <Box sx={geist}>
+            <Box sx={{ ...cardSx(t), p: { xs: 2, sm: 2.5 } }}>
+                <Typography sx={{ fontSize: 13, color: t.muted }}>Tu misión</Typography>
+                <Typography component="h2" sx={{ fontSize: 20, fontWeight: 600, mt: 0.25 }}>¿Qué compro y qué muevo hoy?</Typography>
+                <Typography sx={{ fontSize: 14, color: t.muted, mt: 0.5 }}>
+                    Cambia lo que quieras: el plan vuelve a hacer las cuentas al momento. Nada se compra ni se mueve hasta que apruebas.
+                </Typography>
+                <Scoreboard tiles={[
+                    { label: "Lo que cuesta", value: money(shown.capital.required_usd), help: "Lo que suman las compras, al costo esperado." },
+                    { label: "Alcanza para", value: daysAfter === null ? "—" : `unos ${daysAfter} días`, help: "Los días de venta que cubre el stock después del plan, contando lo que se compra." },
+                    { label: "Por completar", value: missing ? missing : "Nada", help: "Compras sin proveedor, costo o almacén, y traslados con más piezas de las que tiene el origen.", color: missing ? t.amber : t.green },
+                ]} />
+                {busy && <Typography sx={{ fontSize: 12, color: t.faint, mt: 1 }}>Recalculando…</Typography>}
+                {!editable && <Alert severity="info" sx={{ mt: 1.5 }}>Este plan es de antes de poder cambiarlo: puedes aprobarlo tal cual o generar uno nuevo.</Alert>}
+            </Box>
+
+            <Stack direction="row" gap={1} sx={{ mt: 2, overflowX: "auto" }} role="tablist" aria-label="Pasos">
+                {STEPS.map((s, i) => (
+                    <Button key={s} role="tab" aria-selected={step === i} onClick={() => setStep(i)} disableElevation variant={step === i ? "contained" : "outlined"}
+                        sx={{ ...(step === i ? inkSx(t) : lineSx(t)), ...tapSx, textTransform: "none", whiteSpace: "nowrap", flex: { xs: "1 0 auto", sm: "0 0 auto" } }}>
+                        {i + 1}. {s}
+                    </Button>
+                ))}
+            </Stack>
+
+            {step === 0 && (
+                <Section name="Compras por proveedor" hint="con + y − (de a un bulto, si lo tiene)">
+                    <TextField size="small" label="Tope de dinero para todo el plan (opcional)" value={budgetText} disabled={!editable} sx={{ mb: 1, width: { xs: "100%", sm: 320 } }}
+                        onChange={(e) => { setBudgetText(e.target.value); set((x) => ({ ...x, budget: e.target.value.trim() && num(e.target.value) >= 1 ? num(e.target.value) : null })); }}
+                        inputProps={{ inputMode: "decimal" }}
+                        helperText={shown.budget?.cut ? `Con tu tope, lo que compras alcanza para unos ${shown.budget.days_with_cap} días (sin tope, unos ${shown.budget.days_full}): se recortaron ${shown.budget.cut} piezas, parejo.` : "Si lo pones, el plan recorta parejo: todos quedan con los mismos días."} />
+                    {shown.purchases.length === 0 && <Typography sx={{ fontSize: 14, color: t.muted }}>No hace falta comprar nada.</Typography>}
+                    <Stack spacing={1}>
+                        {Object.entries(bySupplier).map(([name, rows]) => (
+                            <Box key={name} sx={{ ...cardSx(t), p: 2 }}>
+                                <Typography sx={{ fontSize: 16, fontWeight: 600 }}>{name}</Typography>
+                                {supplierLine(name) && <Typography sx={{ fontSize: 13, color: t.muted }}>{supplierLine(name)}</Typography>}
+                                {rows.map((p, i) => {
+                                    const first = rows.findIndex((r) => r.product_id === p.product_id) === i;
+                                    return (
+                                        <Box key={skuOf(p)} sx={{ borderTop: `1px solid ${t.line}`, mt: 1.25, pt: 1.25 }}>
+                                            {first && p.pack_note && <Typography sx={{ fontSize: 13, color: t.muted, mb: 0.75 }}>{p.pack_note}</Typography>}
+                                            <Stack direction={{ xs: "column", sm: "row" }} alignItems={{ sm: "center" }} gap={1}>
+                                                <Box sx={{ flex: 1, minWidth: 0 }}>
+                                                    <Typography sx={{ fontSize: 15, fontWeight: 600 }}>{label(p)}</Typography>
+                                                    <Typography sx={{ fontSize: 13, color: t.muted }}>
+                                                        {[p.ideal !== p.recommended ? `ideal ${p.ideal}` : "", p.days_after !== null && p.days_after !== undefined ? `alcanza para ${String(p.days_after).replace(".", ",")} días` : "",
+                                                            p.cost_usd !== null ? money(p.cost_usd) : "sin costo", p.min_fill ? `+${p.min_fill} para el mínimo` : ""].filter(Boolean).join(" · ")}
+                                                    </Typography>
+                                                    {p.reason && <Typography sx={{ fontSize: 13, color: t.amber }}>{p.reason}</Typography>}
+                                                </Box>
+                                                <Stack direction="row" alignItems="center" gap={1.5}>
+                                                    {p.fixed && <TextAction onClick={() => resetPurchase(p)} sx={{ fontSize: 13 }}>Deshacer</TextAction>}
+                                                    <Stepper value={c.purchases?.[skuOf(p)] ?? p.recommended} step={p.pack_step ?? 1} disabled={!editable} name={label(p)} onStep={(d) => stepPurchase(p, d)} />
+                                                </Stack>
+                                            </Stack>
+                                            {first && editable && (
+                                                <Stack direction="row" gap={2} sx={{ mt: 0.75 }} flexWrap="wrap">
+                                                    <TextAction sx={{ fontSize: 13 }} onClick={() => setEditing(editing === p.product_id ? null : p.product_id)}>Proveedor, costo y almacén</TextAction>
+                                                    <TextAction sx={{ fontSize: 13 }} onClick={() => setCapFor(capFor === p.product_id ? null : p.product_id)}>Tope para {p.product}</TextAction>
+                                                </Stack>
+                                            )}
+                                            {first && capFor === p.product_id && (
+                                                <TextField size="small" label={`Tope de dinero para ${p.product}`} defaultValue={c.product_budget?.[p.product_id] ?? ""} sx={{ mt: 1, width: { xs: "100%", sm: 280 } }}
+                                                    onChange={(e) => setCap(p.product_id, e.target.value)} inputProps={{ inputMode: "decimal" }} />
+                                            )}
+                                            {first && editing === p.product_id && (
+                                                <Stack direction={{ xs: "column", sm: "row" }} gap={1.5} sx={{ mt: 1 }}>
+                                                    <TextField select size="small" label="Proveedor" value={supplierOf(p) ?? ""} sx={{ flex: 1 }}
+                                                        onChange={(e) => setProduct("supplier", p.product_id, Number(e.target.value) === p.supplier_id ? null : Number(e.target.value))}>
+                                                        {config.suppliers.filter((s) => s.is_active || s.id === supplierOf(p)).map((s) => <MenuItem key={s.id} value={s.id}>{s.name}</MenuItem>)}
+                                                    </TextField>
+                                                    <TextField size="small" label="Costo por unidad (USD)" defaultValue={costOf(p) ?? ""} sx={{ flex: 1 }} inputProps={{ inputMode: "decimal" }}
+                                                        onChange={(e) => setProduct("cost", p.product_id, e.target.value.trim() && num(e.target.value) > 0 ? num(e.target.value) : null)} />
+                                                    <TextField select size="small" label="Llega a" value={receivingOf(p) ?? ""} sx={{ flex: 1 }}
+                                                        onChange={(e) => setProduct("receiving", p.product_id, Number(e.target.value) === p.receiving_warehouse_id ? null : Number(e.target.value))}>
+                                                        {config.warehouses.map((w) => <MenuItem key={w.id} value={w.id}>{w.name}</MenuItem>)}
+                                                    </TextField>
+                                                </Stack>
+                                            )}
+                                        </Box>
+                                    );
+                                })}
+                            </Box>
+                        ))}
+                    </Stack>
+                    <Button onClick={() => setStep(1)} disableElevation variant="contained" sx={{ ...inkSx(t), ...tapSx, textTransform: "none", mt: 2 }}>Siguiente: traslados</Button>
+                </Section>
+            )}
+
+            {step === 1 && (
+                <Section name="Traslados por ruta" hint="fija la cantidad o quítalo (solo en este plan)">
+                    {shown.transfers.length === 0 && <Typography sx={{ fontSize: 14, color: t.muted }}>No hace falta trasladar nada.</Typography>}
+                    <Stack spacing={1}>
+                        {Object.entries(byRoute).map(([route, rows]) => (
+                            <Box key={route} sx={{ ...cardSx(t), p: 2 }}>
+                                <Typography sx={{ fontSize: 16, fontWeight: 600 }}>{route}</Typography>
+                                {rows.map((tr) => {
+                                    const f = free(tr);
+                                    const short = !tr.depends_on_purchase && f !== undefined && tr.quantity > f;
+                                    return (
+                                        <Stack key={pairOf(tr) + String(tr.depends_on_purchase)} direction={{ xs: "column", sm: "row" }} alignItems={{ sm: "center" }} gap={1} sx={{ borderTop: `1px solid ${t.line}`, mt: 1.25, pt: 1.25 }}>
+                                            <Box sx={{ flex: 1, minWidth: 0 }}>
+                                                <Typography sx={{ fontSize: 15, fontWeight: 600 }}>{label(tr)}</Typography>
+                                                <Typography sx={{ fontSize: 13, color: short ? t.amber : t.muted }}>
+                                                    {tr.depends_on_purchase ? "Sale cuando llegue la compra" : short ? `En ${tr.from} hay ${f} libres` : f !== undefined ? `En ${tr.from} hay ${f} libres` : ""}
+                                                    {tr.fixed ? " · lo fijaste tú" : ""}
+                                                </Typography>
+                                            </Box>
+                                            <Stack direction="row" alignItems="center" gap={1.5}>
+                                                {short && <TextAction sx={{ fontSize: 13 }} onClick={() => fixTransfer(tr, f ?? 0)}>Ajustar</TextAction>}
+                                                {tr.fixed && <TextAction sx={{ fontSize: 13 }} onClick={() => unfix(tr)}>Deshacer</TextAction>}
+                                                {editable && <TextAction sx={{ fontSize: 13 }} onClick={() => forbid(tr)}>Quitar</TextAction>}
+                                                {tr.depends_on_purchase
+                                                    ? <Typography sx={{ minWidth: 44, textAlign: "center", fontSize: 18, fontWeight: 600 }}>{tr.quantity}</Typography>
+                                                    : <Stepper value={c.fixed_transfers?.[pairOf(tr)] ?? tr.quantity} step={1} disabled={!editable} name={label(tr)} onStep={(d) => stepTransfer(tr, d)} />}
+                                            </Stack>
+                                        </Stack>
+                                    );
+                                })}
+                            </Box>
+                        ))}
+                    </Stack>
+                    {Object.keys(removed).length > 0 && (
+                        <Box sx={{ mt: 2 }}>
+                            <Typography sx={{ fontSize: 14, fontWeight: 600 }}>Quitados</Typography>
+                            {Object.entries(removed).map(([k, text]) => (
+                                <Stack key={k} direction="row" gap={1.5} alignItems="center" sx={{ mt: 0.5 }}>
+                                    <Typography sx={{ fontSize: 14, color: t.muted }}>{text}</Typography>
+                                    <TextAction sx={{ fontSize: 13 }} onClick={() => unforbid(k)}>Volver a poner</TextAction>
+                                </Stack>
+                            ))}
+                        </Box>
+                    )}
+                    <Button onClick={() => setStep(2)} disableElevation variant="contained" sx={{ ...inkSx(t), ...tapSx, textTransform: "none", mt: 2 }}>Siguiente: aprobar</Button>
+                </Section>
+            )}
+
+            {step === 2 && (
+                <Section name="Aprobar" hint="un solo botón">
+                    <Box sx={{ ...cardSx(t), p: 2 }}>
+                        <Typography sx={{ fontSize: 15 }}><b>Compras:</b> {plural(units, "pieza", "piezas")} · {money(shown.capital.required_usd)} · {plural(orders, "pedido", "pedidos")} (uno por proveedor)</Typography>
+                        <Typography sx={{ fontSize: 15, mt: 0.5 }}><b>Traslados:</b> {plural(shown.transfers.length, "traslado", "traslados")} · {plural(moved, "pieza", "piezas")}</Typography>
+                        <Typography sx={{ fontSize: 14, color: t.muted, mt: 0.5 }}>
+                            {n ? `Cambiaste ${plural(n, "cosa", "cosas")}: se guarda tu versión, con lo que recomendaba el sistema al lado.` : "Sin cambios: se aprueba lo que recomienda el sistema."}
+                        </Typography>
+                        <Typography sx={{ fontSize: 13, color: t.muted, mt: 0.5 }}>
+                            Las compras quedan «por recibir» y nace un pedido por proveedor (lo mandas tú desde «Pedidos»); los traslados quedan pendientes de salir.
+                        </Typography>
+                    </Box>
+                    {missing > 0 && <Alert severity="warning" sx={{ mt: 1.5 }}>Te falta completar {plural(missing, "cosa", "cosas")}: un proveedor, un costo o un almacén de una compra, o un traslado con más piezas de las que hay.</Alert>}
+                    {error && <Alert severity="error" sx={{ mt: 1.5 }}>{error}</Alert>}
+                    <Stack direction={{ xs: "column", sm: "row" }} gap={1} sx={{ mt: 2 }}>
+                        <Button onClick={approve} disabled={saving || busy || units + moved === 0} disableElevation variant="contained" sx={{ ...inkSx(t), ...tapSx, textTransform: "none" }}>
+                            {saving ? "Aprobando…" : "Aprobar plan"}
+                        </Button>
+                        {n > 0 && <Button onClick={resetAll} variant="outlined" sx={{ ...lineSx(t), ...tapSx, textTransform: "none" }}>Volver a lo recomendado</Button>}
+                    </Stack>
+                </Section>
+            )}
+            {step !== 2 && error && <Alert severity="error" sx={{ mt: 1.5 }}>{error}</Alert>}
+        </Box>
+    );
+};

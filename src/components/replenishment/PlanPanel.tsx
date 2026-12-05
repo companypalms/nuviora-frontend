@@ -4,6 +4,8 @@
 // final (§121). Ninguna cifra es una caja negra: cada compra trae su "por qué" (§88) y el detalle por línea (§79).
 // Cada plan queda guardado (§96). Entrega 4: "Aprobar plan" (§89–§92) y, ya aprobado, "Descargar PDF de ruta" para el
 // chofer (§112); cada compra y traslado muestra lo aprobado junto a lo recomendado (§89).
+// .213: el plan vigente se decide en «¿Qué compro y qué muevo hoy?» (PlanDecide: tres pasos y un solo «Aprobar plan»); las
+// alertas, el balance y el detalle quedan en «Ver todo el detalle», con los números de lo que el dueño va cambiando.
 import React, { useCallback, useEffect, useState } from "react";
 import {
     Alert, Box, Button, Chip, Collapse, MenuItem, Paper, Stack, Table, TableBody, TableCell, TableContainer, TableHead, TableRow,
@@ -14,22 +16,24 @@ import { Panel, PanelHeader } from "../ui/surface/Panel";
 import { api, errorMessage, money, num } from "../finance/finance";
 import { request } from "../../common/request";
 import { ReplConfig } from "./replenishment";
-import { ApprovePlanDialog } from "./ApprovePlanDialog";
+import { PlanDecide } from "./PlanDecide";
 
-type Purchase = {
+export type Purchase = {
     product_id: number; variant_id: number | null; product: string; variant: string | null; ideal: number; recommended: number; reason: string | null;
     unit_cost_usd: number | null; cost_usd: number | null; supplier: string | null; receiving_warehouse: string | null; lead_time_days: number | null;
     score: number; priority: string; buy_today: boolean; explanation: string[];
     id: number; supplier_id: number | null; receiving_warehouse_id: number | null; approved_qty: number | null; inventory_purchase_id: number | null;
     pack_note?: string | null; extra?: number; min_fill?: number; // .212
+    pack_step?: number; days_after?: number | null; fixed?: boolean;   // .213
 };
 /** .212: lo de cada proveedor y su mínimo */
 type SupplierSum = {
     supplier_id: number; supplier: string; units: number; usd: number; min_units: number | null; min_usd: number | null; reached: boolean;
     missing_units: number; missing_usd: number; filled: number;
 };
-type Transfer = {
+export type Transfer = {
     from_warehouse_id: number; from: string; to_warehouse_id: number; to: string; product: string; variant: string | null; quantity: number; depends_on_purchase: boolean; reason: string;
+    product_id: number; variant_id: number | null; fixed?: boolean; // .213
     id: number; approved_qty: number | null; approved_from_warehouse_id: number | null; approved_to_warehouse_id: number | null; inventory_transfer_id: number | null;
 };
 type AlertRow = { level: "red" | "orange" | "blue" | "black" | "gray"; title: string; text: string };
@@ -39,7 +43,7 @@ type Line = {
     light: string; score: number; priority: string; confidence: string; cpa: { health: string; meta_cpa: number | null; target: number | null; break_even: number | null };
     need_units: number; reasons: string[];
 };
-type Plan = {
+export type Plan = {
     id: number; generated_at: string; generated_by: string | null; version: string; coverage_days: number; safety_days: number; operative_days: number;
     purchases: Purchase[]; transfers: Transfer[]; alerts: AlertRow[]; lines: Line[]; pending_settings: string[]; suppliers?: SupplierSum[];
     approved_at: string | null; approved_by: string | null;
@@ -48,8 +52,11 @@ type Plan = {
     overdue_purchases?: { purchase_id: number; product: string; quantity: number; expected_at: string }[];
     capital: { required_usd: number; cash_usd: number | null; additional_usd: number | null; units_without_cost: number };
     balance: { warehouse: string; stock_now: number; stock_after: number; coverage_now: number | null; coverage_after: number | null }[];
+    // .213: el tope de dinero, lo libre de cada origen (al recalcular), si se puede cambiar y la versión del dueño
+    budget?: { total: number | null; cut: number; days_full: number | null; days_with_cap: number | null } | null;
+    free?: Record<string, number>; editable?: boolean; parent_id?: number | null;
 };
-type Summary = { id: number; generated_at: string; generated_by: string | null; coverage_days: number; capital_required_usd: number; state_text?: string };
+type Summary = { id: number; generated_at: string; generated_by: string | null; coverage_days: number; capital_required_usd: number; state_text?: string; parent_id?: number | null };
 
 const LIGHT: Record<string, string> = { red: "🔴", orange: "🟠", green: "🟢", blue: "🔵", black: "⚫", gray: "⚪" };
 const CONF: Record<string, string> = { high: "Alta", medium: "Media", low: "Baja" };
@@ -77,7 +84,8 @@ const downloadRoutePdf = async (planId: number) => {
 
 export const PlanPanel: React.FC<{ config: ReplConfig }> = ({ config }) => {
     const [coverage, setCoverage] = useState(String(config.settings.coverage_days));
-    const [approving, setApproving] = useState(false);
+    const [draft, setDraft] = useState<Plan | null>(null); // .213: el plan con los cambios del dueño (sin guardar)
+    const [showDetail, setShowDetail] = useState(false);
     const [plan, setPlan] = useState<Plan | null>(null);
     const [history, setHistory] = useState<Summary[]>([]);
     const [busy, setBusy] = useState(false);
@@ -98,12 +106,13 @@ export const PlanPanel: React.FC<{ config: ReplConfig }> = ({ config }) => {
         try {
             const r = await api<{ message: string; plan: Plan }>("/finance/replenishment/plans", "POST", { coverage_days: num(coverage) });
             setPlan(r.plan);
+            setDraft(null);
             toast.success(r.message);
             loadHistory();
         } catch (e) { toast.error(errorMessage(e)); } finally { setBusy(false); }
     };
     const openPlan = async (id: number) => {
-        try { setPlan((await api<{ plan: Plan }>(`/finance/replenishment/plans/${id}`)).plan); } catch (e) { toast.error(errorMessage(e)); }
+        try { setPlan((await api<{ plan: Plan }>(`/finance/replenishment/plans/${id}`)).plan); setDraft(null); } catch (e) { toast.error(errorMessage(e)); }
     };
 
     const groups = plan ? plan.purchases.reduce<Record<string, Purchase[]>>((acc, p) => {
@@ -112,6 +121,9 @@ export const PlanPanel: React.FC<{ config: ReplConfig }> = ({ config }) => {
         return acc;
     }, {}) : {};
     const whName = (id: number | null) => config.warehouses.find((w) => w.id === id)?.name ?? "?";
+    // .213: el plan vigente se decide en PlanDecide; el detalle muestra los números con los cambios del dueño
+    const live = !!plan && !plan.approved_at && (plan.state ?? "live") === "live";
+    const view = draft ?? plan!;
     /** .212: el total de un proveedor y si llega a su mínimo */
     const supplierText = (name: string, rows: Purchase[]) => {
         const s = plan?.suppliers?.find((x) => x.supplier === name);
@@ -146,7 +158,7 @@ export const PlanPanel: React.FC<{ config: ReplConfig }> = ({ config }) => {
                     <Button variant="contained" size="large" disabled={busy || !(num(coverage) >= 1)} onClick={generate}>{busy ? "Calculando…" : "Generar plan"}</Button>
                     {history.length > 0 && (
                         <TextField select size="small" label="Planes anteriores" value={plan?.id ?? ""} onChange={(e) => openPlan(Number(e.target.value))} sx={{ minWidth: 260, ml: { sm: "auto" } }}>
-                            {history.map((h) => <MenuItem key={h.id} value={h.id}>#{h.id} · {h.generated_at} · {h.coverage_days} días · {money(h.capital_required_usd)}{h.state_text ? ` · ${h.state_text.split(":")[0]}` : ""}</MenuItem>)}
+                            {history.map((h) => <MenuItem key={h.id} value={h.id}>#{h.id}{h.parent_id ? ` (tu versión de #${h.parent_id})` : ""} · {h.generated_at} · {h.coverage_days} días · {money(h.capital_required_usd)}{h.state_text ? ` · ${h.state_text.split(":")[0]}` : ""}</MenuItem>)}
                         </TextField>
                     )}
                 </Stack>
@@ -168,11 +180,7 @@ export const PlanPanel: React.FC<{ config: ReplConfig }> = ({ config }) => {
                                 <Chip color="warning" label={plan.state_text} />
                                 <Button variant="contained" disabled={busy || !(num(coverage) >= 1)} onClick={generate}>Generar uno nuevo</Button>
                             </>
-                        ) : (
-                            <Button variant="contained" color="success" disabled={plan.purchases.length + plan.transfers.length === 0} onClick={() => setApproving(true)}>
-                                Aprobar plan
-                            </Button>
-                        )}
+                        ) : null}
                     </Stack>
                     {plan.approved_at && (
                         <Alert severity="success">
@@ -190,6 +198,11 @@ export const PlanPanel: React.FC<{ config: ReplConfig }> = ({ config }) => {
                         <Alert severity="warning">Este plan usa valores propuestos que Fran todavía no confirmó (semáforo, stock muerto, Pausado o tendencia). Se cambian en Configuración.</Alert>
                     )}
 
+                    {live && (
+                        <PlanDecide key={plan.id} plan={plan} config={config} onDraft={setDraft}
+                            onApproved={(p) => { setPlan(p); setDraft(null); loadHistory(); }} />
+                    )}
+                    {!live && <>
                     <Paper variant="outlined" sx={{ p: 2, borderRadius: 2 }}>
                         <Typography variant="overline">Capital</Typography>
                         <Stack direction={{ xs: "column", sm: "row" }} gap={3}>
@@ -288,11 +301,19 @@ export const PlanPanel: React.FC<{ config: ReplConfig }> = ({ config }) => {
                         )}
                     </Panel>
 
+                    </>}
+                    {live && (
+                        <Button variant="outlined" onClick={() => setShowDetail(!showDetail)} sx={{ alignSelf: "flex-start", textTransform: "none" }}>
+                            {showDetail ? "Ocultar el detalle" : "Ver todo el detalle"}
+                        </Button>
+                    )}
+                    <Collapse in={!live || showDetail} unmountOnExit>
+                    <Stack spacing={2}>
                     <Panel>
-                        <PanelHeader title="3. Excesos y alertas" subtitle="Quiebres, excesos, baja rotación, problemas de CPA y productos a liquidar." />
-                        {plan.alerts.length === 0 ? <Alert severity="success" sx={{ m: 2 }}>Sin alertas.</Alert> : (
+                        <PanelHeader title={live ? "Excesos y alertas" : "3. Excesos y alertas"} subtitle="Quiebres, excesos, baja rotación, problemas de CPA y productos a liquidar." />
+                        {view.alerts.length === 0 ? <Alert severity="success" sx={{ m: 2 }}>Sin alertas.</Alert> : (
                             <Stack spacing={0.75} sx={{ p: 2 }}>
-                                {plan.alerts.map((a, i) => (
+                                {view.alerts.map((a, i) => (
                                     <Typography key={i} variant="body2">{LIGHT[a.level]} <b>{a.title}</b> — {a.text}</Typography>
                                 ))}
                             </Stack>
@@ -306,7 +327,7 @@ export const PlanPanel: React.FC<{ config: ReplConfig }> = ({ config }) => {
                                 <TableHead><TableRow><TableCell>Almacén</TableCell><TableCell align="right">Stock hoy</TableCell><TableCell align="right">Cobertura hoy</TableCell>
                                     <TableCell align="right">Stock después</TableCell><TableCell align="right">Cobertura después</TableCell></TableRow></TableHead>
                                 <TableBody>
-                                    {plan.balance.map((b) => (
+                                    {view.balance.map((b) => (
                                         <TableRow key={b.warehouse}><TableCell>{b.warehouse}</TableCell><TableCell align="right">{b.stock_now}</TableCell><TableCell align="right">{days(b.coverage_now)}</TableCell>
                                             <TableCell align="right">{b.stock_after}</TableCell><TableCell align="right"><b>{days(b.coverage_after)}</b></TableCell></TableRow>
                                     ))}
@@ -327,7 +348,7 @@ export const PlanPanel: React.FC<{ config: ReplConfig }> = ({ config }) => {
                                         <TableCell align="right">Cobertura</TableCell><TableCell align="right">Objetivo</TableCell><TableCell>CPA</TableCell><TableCell align="right">Prioridad</TableCell><TableCell>Confianza</TableCell>
                                     </TableRow></TableHead>
                                     <TableBody>
-                                        {plan.lines.map((l, i) => (
+                                        {view.lines.map((l, i) => (
                                             <TableRow key={i}>
                                                 <TableCell>{LIGHT[l.light]}</TableCell>
                                                 <TableCell>{l.product}{l.variant ? ` ${l.variant}` : ""}{l.reasons.length > 0 && <Typography variant="caption" color="text.secondary" display="block">{l.reasons.join(" · ")}</Typography>}</TableCell>
@@ -346,8 +367,8 @@ export const PlanPanel: React.FC<{ config: ReplConfig }> = ({ config }) => {
                             </TableContainer>
                         </Collapse>
                     </Panel>
-                    <ApprovePlanDialog open={approving} planId={plan.id} purchases={plan.purchases} transfers={plan.transfers} config={config}
-                        onClose={() => setApproving(false)} onApproved={() => { setApproving(false); openPlan(plan.id); }} />
+                    </Stack>
+                    </Collapse>
                 </>
             )}
         </Stack>
