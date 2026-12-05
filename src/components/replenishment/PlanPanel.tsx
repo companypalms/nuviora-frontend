@@ -38,6 +38,8 @@ type Plan = {
     purchases: Purchase[]; transfers: Transfer[]; alerts: AlertRow[]; lines: Line[]; pending_settings: string[];
     approved_at: string | null; approved_by: string | null;
     state?: "live" | "approved" | "superseded" | "expired"; state_text?: string; // .209: solo vale el último, un día
+    // .210: las compras con más de 7 días de atraso no se cuentan como si fueran a llegar
+    overdue_purchases?: { purchase_id: number; product: string; quantity: number; expected_at: string }[];
     capital: { required_usd: number; cash_usd: number | null; additional_usd: number | null; units_without_cost: number };
     balance: { warehouse: string; stock_now: number; stock_after: number; coverage_now: number | null; coverage_after: number | null }[];
 };
@@ -158,6 +160,13 @@ export const PlanPanel: React.FC<{ config: ReplConfig }> = ({ config }) => {
                     {plan.approved_at && (
                         <Alert severity="success">
                             Las compras aprobadas están "por recibir" y los traslados "pendientes de salir" en Inventario › En camino. El PDF de ruta lleva exactamente lo aprobado, sin costos.
+                        </Alert>
+                    )}
+                    {(plan.overdue_purchases?.length ?? 0) > 0 && (
+                        <Alert severity="warning">
+                            Compras atrasadas más de 7 días: el plan no las cuenta como si fueran a llegar.{" "}
+                            {plan.overdue_purchases!.map((o) => `#${o.purchase_id} ${o.product} (${o.quantity}, debía llegar el ${o.expected_at.slice(8, 10)}/${o.expected_at.slice(5, 7)})`).join(" · ")}.
+                            Recíbelas o cancélalas en Inventario › En camino.
                         </Alert>
                     )}
                     {plan.pending_settings.length > 0 && (
