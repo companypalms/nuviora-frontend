@@ -1,0 +1,287 @@
+// src/pages/admin/AgencyCounts.tsx
+// .205 «Conteos de las agencias» (dueño, 05/12/2026: "que cuenten todos los sábados al finalizar la jornada"; "tomar el
+// inventario actual como casi cierto, hasta que yo lo valide 100% y coloque que es cierto el stock de cada producto"): el
+// marcador (productos ciertos, conteos por revisar, faltantes del mes), lo que te toca revisar, cada agencia con su próximo
+// conteo y sus productos ciertos o provisionales, y el historial. Desde aquí se pide un conteo, se anota el que te pasó la
+// agencia y se marca «Es cierto».
+import { useCallback, useEffect, useState } from "react";
+import { Box, Button, Checkbox, Collapse, Dialog, FormControlLabel, LinearProgress, Skeleton, Stack, TextField, Typography } from "@mui/material";
+import { ReportProblemRounded } from "@mui/icons-material";
+import { toast } from "react-toastify";
+import { Layout } from "../../components/ui/Layout";
+import { useValidateSession } from "../../hooks/useValidateSession";
+import { cardSx, geist, inkSx, lineSx, plural, tapSx, useTokens } from "../../components/ui/design";
+import { Dot, Scoreboard, Section, TextAction } from "../../components/ui/designParts";
+import { fmt } from "../../components/meta-ads/metaAds";
+import { countsApi, type AgencyProduct, type AgencyRow, type CountSummary, type CountsOverview } from "../../components/inventory/counts/countsApi";
+import { StockCountDialog } from "../../components/inventory/counts/StockCountDialog";
+
+export const AgencyCounts = () => {
+    const t = useTokens();
+    const { loadingSession } = useValidateSession();
+    const [data, setData] = useState<CountsOverview | null>(null);
+    const [error, setError] = useState<string | null>(null);
+
+    const load = useCallback(async () => {
+        const res = await countsApi.overview();
+        if (res.ok && res.data) {
+            setData(res.data);
+            setError(null);
+        } else {
+            setError(res.message ?? "Sin respuesta");
+        }
+    }, []);
+
+    useEffect(() => { load(); }, [load]);
+
+    return (
+        <Layout>
+            <Box sx={{ ...geist, color: t.ink, maxWidth: 760, mx: "auto", px: { xs: 0, sm: 1 }, py: 2, pb: 6 }}>
+                <Typography component="h1" sx={{ fontSize: 22, fontWeight: 600, letterSpacing: "-0.01em" }}>Conteos de las agencias</Typography>
+                <Typography sx={{ fontSize: 14, color: t.muted, mt: 0.5 }}>
+                    Cada sábado, al cierre, cada agencia cuenta todo lo de su bodega y lo firma. El stock de cada producto es provisional hasta que es
+                    cierto: cuando aceptas un conteo, cuando queda en 0 o cuando tú lo dices. Ya cierto, lo que falte después es un faltante.
+                </Typography>
+
+                {error && !data ? (
+                    <Box role="alert" sx={{ ...cardSx(t), p: 3, mt: 2.5 }}>
+                        <Stack direction="row" spacing={1} alignItems="center"><ReportProblemRounded sx={{ color: t.red }} />
+                            <Typography sx={{ fontSize: 16, fontWeight: 600 }}>No se pudo abrir</Typography></Stack>
+                        <Button variant="contained" disableElevation sx={{ ...inkSx(t), ...tapSx, mt: 2 }} onClick={load}>Reintentar</Button>
+                        <Typography sx={{ fontSize: 12, color: t.faint, mt: 2 }}>Detalle técnico: {error}</Typography>
+                    </Box>
+                ) : loadingSession || !data ? (
+                    <Box aria-busy="true" aria-label="Cargando">
+                        <Skeleton variant="rounded" height={64} sx={{ mt: 2 }} />
+                        {[0, 1, 2].map((i) => <Skeleton key={i} variant="rounded" height={90} sx={{ mt: 1 }} />)}
+                    </Box>
+                ) : (
+                    <>
+                        <Scoreboard tiles={[
+                            { label: "Productos ciertos", value: `${data.scoreboard.verified} de ${data.scoreboard.products}`,
+                                color: data.scoreboard.products > 0 && data.scoreboard.verified === data.scoreboard.products ? t.green : undefined,
+                                help: "Productos de las agencias cuyo stock ya validaste (con un conteo, porque quedaron en 0 o porque lo dijiste tú). La meta: todos." },
+                            { label: "Por revisar", value: data.scoreboard.review, color: data.scoreboard.review ? t.red : undefined,
+                                help: "Conteos firmados que no cuadraron: acéptalos o pide que cuenten otra vez." },
+                            { label: "Faltantes del mes", value: data.scoreboard.short_value > 0 ? fmt.money(data.scoreboard.short_value) : plural(data.scoreboard.short_pieces, "pieza", "piezas"),
+                                color: data.scoreboard.short_pieces ? t.red : undefined,
+                                help: "Lo que faltó este mes en los conteos de productos que ya eran ciertos. Se decide en «Piezas en la calle»." },
+                        ]} />
+
+                        <Section dot={data.review.length ? t.red : undefined} name="Por revisar" hint={data.review.length ? plural(data.review.length, "conteo", "conteos") : undefined}>
+                            {data.review.length === 0
+                                ? <Typography sx={{ fontSize: 14, color: t.muted }}>Nada por revisar: lo que cuadra se acepta solo.</Typography>
+                                : data.review.map((c) => <ReviewCard key={c.id} count={c} onChanged={load} />)}
+                        </Section>
+
+                        <Section name="Agencias">
+                            {data.agencies.map((a) => <AgencyCard key={a.warehouse_id} row={a} onChanged={load} />)}
+                        </Section>
+
+                        <Section name="Historial" hint="60 días">
+                            {data.history.length === 0
+                                ? <Typography sx={{ fontSize: 14, color: t.muted }}>Todavía no hay conteos aceptados.</Typography>
+                                : data.history.map((c) => (
+                                    <Stack key={c.id} direction="row" spacing={1.5} alignItems="baseline" sx={{ py: 1, borderTop: `1px solid ${t.line}`, fontSize: 14 }}>
+                                        <Box sx={{ fontWeight: 600, minWidth: 90 }}>{c.agency}</Box>
+                                        <Box sx={{ flex: 1, minWidth: 0, color: t.muted, fontSize: 13 }}>{c.kind_label} · {c.signed}{c.note ? ` · ${c.note}` : ""}</Box>
+                                        <Stack direction="row" spacing={0.75} alignItems="center" sx={{ fontSize: 13, flex: "none" }}>
+                                            <Dot color={c.accuracy === 100 ? t.green : c.short > 0 ? t.red : t.amber} size={8} />
+                                            <span>{c.accuracy === 100 ? "Cuadró" : `${c.accuracy ?? 0} % cuadró`}{c.short > 0 ? ` · faltaron ${c.short}` : ""}</span>
+                                        </Stack>
+                                    </Stack>
+                                ))}
+                        </Section>
+                    </>
+                )}
+            </Box>
+        </Layout>
+    );
+};
+
+/** Un conteo con diferencias: cada línea y qué pasa al aceptarlo. */
+const ReviewCard = ({ count: c, onChanged }: { count: CountSummary; onChanged: () => void }) => {
+    const t = useTokens();
+    const [busy, setBusy] = useState(false);
+
+    const run = async (what: "accept" | "reopen") => {
+        if (what === "reopen" && !window.confirm(`¿Pedirle a ${c.agency} que cuente otra vez?`)) return;
+        setBusy(true);
+        const res = what === "accept" ? await countsApi.accept(c.id) : await countsApi.reopen(c.id);
+        setBusy(false);
+        if (!res.ok) return toast.error(res.message);
+        toast.success(res.message);
+        onChanged();
+    };
+
+    return (
+        <Box sx={{ ...cardSx(t), p: 2, mb: 1 }}>
+            <Stack direction="row" justifyContent="space-between" alignItems="baseline" spacing={1}>
+                <Typography sx={{ fontSize: 15, fontWeight: 600 }}>{c.agency} · {c.kind_label}</Typography>
+                <Typography sx={{ fontSize: 12, color: t.muted }}>{plural(c.diffs, "diferencia", "diferencias")} de {c.lines_total}</Typography>
+            </Stack>
+            <Typography sx={{ fontSize: 12, color: t.muted }}>Firmado {c.signed}{c.note ? ` · ${c.note}` : ""}</Typography>
+            <Box component="table" sx={{ width: "100%", borderCollapse: "collapse", mt: 1.25, fontSize: 13, fontFeatureSettings: '"tnum"' }}>
+                <Box component="thead">
+                    <Box component="tr" sx={{ color: t.muted, textAlign: "left", "& th": { fontWeight: 500, pb: 0.5 } }}>
+                        <th>Producto</th><Box component="th" sx={{ textAlign: "right" }}>Debería</Box><Box component="th" sx={{ textAlign: "right" }}>Contó</Box>
+                        <Box component="th" sx={{ pl: 1.5 }}>Al aceptar</Box>
+                    </Box>
+                </Box>
+                <Box component="tbody">
+                    {(c.lines ?? []).map((l, i) => (
+                        <Box component="tr" key={i} sx={{ borderTop: `1px solid ${t.line}`, "& td": { py: 0.75 } }}>
+                            <td>{l.product}{l.size ? ` · ${l.size}` : ""}</td>
+                            <Box component="td" sx={{ textAlign: "right" }}>{l.expected}</Box>
+                            <Box component="td" sx={{ textAlign: "right", fontWeight: 600 }}>
+                                {l.final}{l.recount !== null && l.counted !== l.recount ? <Box component="span" sx={{ color: t.muted, fontWeight: 400 }}> (antes {l.counted})</Box> : null}
+                            </Box>
+                            <Box component="td" sx={{ pl: 1.5 }}>
+                                <Stack direction="row" spacing={0.75} alignItems="center">
+                                    <Dot color={l.verified && l.diff < 0 ? t.red : t.gray} size={7} />
+                                    <span>{l.diff > 0 ? `+${l.diff}` : l.diff} · {l.effect}</span>
+                                </Stack>
+                            </Box>
+                        </Box>
+                    ))}
+                </Box>
+            </Box>
+            <Stack direction="row" flexWrap="wrap" gap={1} sx={{ mt: 1.5 }}>
+                <Button size="small" variant="contained" disableElevation disabled={busy} sx={{ ...inkSx(t), textTransform: "none" }} onClick={() => run("accept")}>Aceptar el conteo</Button>
+                <Button size="small" variant="outlined" disabled={busy} sx={{ ...lineSx(t), textTransform: "none" }} onClick={() => run("reopen")}>Que cuente otra vez</Button>
+            </Stack>
+        </Box>
+    );
+};
+
+/** Una agencia: cuántos productos ya son ciertos, su próximo conteo y lo que se puede hacer. */
+const AgencyCard = ({ row: a, onChanged }: { row: AgencyRow; onChanged: () => void }) => {
+    const t = useTokens();
+    const [open, setOpen] = useState(false);
+    const [products, setProducts] = useState<AgencyProduct[] | null>(null);
+    const [asking, setAsking] = useState<null | "spot" | "entry">(null);
+    const pct = a.products ? Math.round((100 * a.verified) / a.products) : 100;
+
+    const loadProducts = useCallback(async () => {
+        const res = await countsApi.products(a.warehouse_id);
+        setProducts(res.ok && res.data ? res.data : []);
+    }, [a.warehouse_id]);
+
+    const openWith = async (what: "spot" | "entry" | "list") => {
+        if (!products) await loadProducts();
+        if (what === "list") setOpen((o) => !o);
+        else setAsking(what);
+    };
+
+    const verify = async (ids: number[], label: string) => {
+        if (!window.confirm(`¿${label}? Desde ahora, lo que falte de ${ids.length === 1 ? "ese producto" : "esos productos"} en ${a.agency} será un faltante.`)) return;
+        const res = await countsApi.verify(a.warehouse_id, ids);
+        if (!res.ok) return toast.error(res.message);
+        toast.success(res.message);
+        await loadProducts();
+        onChanged();
+    };
+
+    const provisional = (products ?? []).filter((p) => !p.verified && p.quantity !== 0);
+
+    return (
+        <Box sx={{ ...cardSx(t), p: 2, mb: 1 }}>
+            <Stack direction="row" justifyContent="space-between" alignItems="baseline" spacing={1}>
+                <Typography sx={{ fontSize: 15, fontWeight: 600 }}>{a.agency}</Typography>
+                <Typography sx={{ fontSize: 13 }}>{a.verified} de {plural(a.products, "producto cierto", "productos ciertos")}</Typography>
+            </Stack>
+            <LinearProgress variant="determinate" value={pct} aria-label={`${pct} % de los productos ciertos`}
+                sx={{ mt: 1, height: 6, borderRadius: 3, bgcolor: t.soft, "& .MuiLinearProgress-bar": { bgcolor: pct === 100 ? t.green : t.ink } }} />
+            <Typography sx={{ fontSize: 13, color: t.muted, mt: 1 }}>
+                {a.open
+                    ? <><Dot color={a.open.overdue ? t.red : t.amber} size={7} /> {a.open.status === "recount" ? "Recontando" : "Contando"} · {a.open.overdue ? "vencido" : `hasta ${a.open.due}`}</>
+                    : `Próximo conteo: sábado ${a.next}`}
+                {a.last ? ` · último aceptado ${a.last.when} (${a.last.accuracy === 100 ? "cuadró" : `${a.last.accuracy ?? 0} % cuadró`})` : ""}
+            </Typography>
+            <Stack direction="row" flexWrap="wrap" gap={1} sx={{ mt: 1.25 }}>
+                <Button size="small" variant="outlined" sx={{ ...lineSx(t), textTransform: "none" }} onClick={() => openWith("entry")}>Anotar el conteo por la agencia</Button>
+                <Button size="small" variant="outlined" sx={{ ...lineSx(t), textTransform: "none" }} onClick={() => openWith("spot")}>Pedir un conteo</Button>
+                <TextAction onClick={() => openWith("list")} sx={{ fontSize: 13, alignSelf: "center" }} aria-expanded={open}>{open ? "Ocultar productos" : "Ver productos"}</TextAction>
+            </Stack>
+
+            <Collapse in={open} unmountOnExit>
+                <Box sx={{ mt: 1.5, borderTop: `1px solid ${t.line}`, pt: 1 }}>
+                    {products === null ? <Skeleton height={40} /> : (
+                        <>
+                            {provisional.length > 1 && (
+                                <TextAction sx={{ fontSize: 13, mb: 1 }} onClick={() => verify(provisional.map((p) => p.product_id), `Marcar los ${provisional.length} productos provisionales como ciertos`)}>
+                                    Todos son ciertos
+                                </TextAction>
+                            )}
+                            {products.filter((p) => p.quantity !== 0 || p.verified).map((p) => (
+                                <Stack key={p.product_id} direction="row" spacing={1.5} alignItems="center" sx={{ py: 0.75, borderTop: `1px solid ${t.line}`, fontSize: 14 }}>
+                                    <Box sx={{ flex: 1, minWidth: 0 }}>{p.product}</Box>
+                                    <Box sx={{ color: t.muted, fontSize: 13, fontFeatureSettings: '"tnum"' }}>{p.quantity}</Box>
+                                    <Stack direction="row" spacing={0.75} alignItems="center" sx={{ fontSize: 13, minWidth: 150 }}>
+                                        <Dot color={p.verified ? t.green : t.gray} size={7} />
+                                        <span>{p.verified ? `Cierto · ${p.verified_how}` : "Provisional"}</span>
+                                    </Stack>
+                                    {!p.verified && <TextAction sx={{ fontSize: 13 }} onClick={() => verify([p.product_id], `Marcar ${p.product} como cierto`)}>Es cierto</TextAction>}
+                                </Stack>
+                            ))}
+                        </>
+                    )}
+                </Box>
+            </Collapse>
+
+            {asking === "entry" && products && (
+                <StockCountDialog mode="owner" title={`Anotar el conteo de ${a.agency}`}
+                    intro="Escribe lo que la agencia te dijo que contó, solo de los productos que te pasó (talla por talla). Después revisas las diferencias y lo aceptas: esos productos quedan ciertos."
+                    products={products}
+                    onSubmit={async (entries, note) => {
+                        const res = await countsApi.ownerEntry(a.warehouse_id, entries, note);
+                        if (!res.ok) { toast.error(res.message); return false; }
+                        toast.success(res.message);
+                        onChanged();
+                        return true;
+                    }}
+                    onClose={() => setAsking(null)} />
+            )}
+            {asking === "spot" && products && (
+                <SpotDialog agency={a.agency} products={products} onClose={() => setAsking(null)}
+                    onSend={async (ids) => {
+                        const res = await countsApi.spot(a.warehouse_id, ids);
+                        if (!res.ok) { toast.error(res.message); return; }
+                        toast.success(res.message);
+                        setAsking(null);
+                        onChanged();
+                    }} />
+            )}
+        </Box>
+    );
+};
+
+/** «Pedir un conteo»: los productos que la agencia tiene que contar ahora. */
+const SpotDialog = ({ agency, products, onClose, onSend }: { agency: string; products: AgencyProduct[]; onClose: () => void; onSend: (ids: number[]) => void }) => {
+    const t = useTokens();
+    const [chosen, setChosen] = useState<number[]>([]);
+    const [query, setQuery] = useState("");
+    const shown = products.filter((p) => p.product.toLowerCase().includes(query.trim().toLowerCase()));
+
+    return (
+        <Dialog open onClose={onClose} fullWidth maxWidth="xs" PaperProps={{ sx: { ...geist, borderRadius: "12px", p: 2.5 } }}>
+            <Typography component="h2" sx={{ fontSize: 18, fontWeight: 600 }}>Pedir un conteo a {agency}</Typography>
+            <Typography sx={{ fontSize: 14, color: t.muted, mt: 0.5 }}>Elige qué productos tiene que contar. Le llega el aviso y tiene 24 horas.</Typography>
+            {products.length > 6 && <TextField size="small" fullWidth placeholder="Buscar un producto" value={query} onChange={(e) => setQuery(e.target.value)} sx={{ mt: 1.5 }} />}
+            <Box sx={{ maxHeight: 320, overflowY: "auto", mt: 1 }}>
+                {shown.map((p) => (
+                    <FormControlLabel key={p.product_id} sx={{ display: "flex", m: 0 }}
+                        control={<Checkbox size="small" checked={chosen.includes(p.product_id)} sx={{ color: t.faint, "&.Mui-checked": { color: t.ink } }}
+                            onChange={(e) => setChosen((c) => (e.target.checked ? [...c, p.product_id] : c.filter((x) => x !== p.product_id)))} />}
+                        label={<Typography sx={{ fontSize: 14 }}>{p.product} <Box component="span" sx={{ color: t.muted }}>· {p.quantity}</Box></Typography>} />
+                ))}
+            </Box>
+            <Stack direction="row" justifyContent="flex-end" spacing={1} sx={{ mt: 2 }}>
+                <Button onClick={onClose} variant="outlined" sx={{ ...lineSx(t), textTransform: "none" }}>Volver</Button>
+                <Button onClick={() => onSend(chosen)} disabled={chosen.length === 0} variant="contained" disableElevation sx={{ ...inkSx(t), textTransform: "none" }}>
+                    Pedir {chosen.length ? plural(chosen.length, "producto", "productos") : ""}
+                </Button>
+            </Stack>
+        </Dialog>
+    );
+};

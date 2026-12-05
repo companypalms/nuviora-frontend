@@ -7,6 +7,8 @@
 // .204 (dueño, 05/12/2026): la columna pasa a llamarse «Por recibir». Arriba, «Mercancía en camino»: cada traslado o compra
 // que viene hacia la agencia, con «Ya llegó: contar» (entra a la venta cuando la agencia lo cuenta y lo firma). Debajo,
 // «Devoluciones del motorizado», como antes.
+// .205 (dueño, 05/12/2026: "que cuenten todos los sábados al finalizar la jornada"): arriba de todo, el conteo abierto de la
+// agencia («Conteo de la semana» o el que pidió el dueño), con su plazo y «Contar».
 import { useCallback, useEffect, useState } from "react";
 import { Box, Button, ButtonBase, CircularProgress, Stack, Typography } from "@mui/material";
 import { CheckRounded, Inventory2Outlined } from "@mui/icons-material";
@@ -15,6 +17,8 @@ import { cardSx, geist, inkSx, plural, tapSx, useTokens, type Tokens } from "../
 import { Dot, TextAction } from "../../ui/designParts";
 import { CUSTODY_EVENT, custodyApi, pieceLabel, type CustodyCard, type Receipt } from "./custodyApi";
 import { ReceiptCountDialog } from "./ReceiptCountDialog";
+import { countsApi, type AgencyCount } from "../../inventory/counts/countsApi";
+import { StockCountDialog } from "../../inventory/counts/StockCountDialog";
 
 /** La señal del plazo: rojo si venció, ámbar en la última hora o con plazo extra, gris si hay tiempo. Siempre con su palabra. */
 const deadlineSignal = (card: Pick<CustodyCard, "overdue" | "deadline" | "deadline_at" | "status">, t: Tokens) => {
@@ -30,10 +34,13 @@ export const ReturnsColumn = () => {
     const [cards, setCards] = useState<CustodyCard[] | null>(null);
     const [receipts, setReceipts] = useState<Receipt[]>([]);
     const [counting, setCounting] = useState<Receipt | null>(null);
+    const [stockCount, setStockCount] = useState<AgencyCount | null>(null);
+    const [countOpen, setCountOpen] = useState(false);
     const [failed, setFailed] = useState(false);
 
     const load = useCallback(async () => {
-        const [res, incoming] = await Promise.all([custodyApi.agency(), custodyApi.receipts()]);
+        const [res, incoming, count] = await Promise.all([custodyApi.agency(), custodyApi.receipts(), countsApi.agency()]);
+        if (count.ok) setStockCount(count.data?.[0] ?? null);
         if (res.ok) {
             setCards(res.data ?? []);
             setFailed(false);
@@ -56,7 +63,7 @@ export const ReturnsColumn = () => {
 
     const overdue = (cards ?? []).filter((c) => c.overdue || c.status === "late").length;
     const pieces = (cards ?? []).reduce((n, c) => n + c.pieces.reduce((m, p) => m + p.remaining, 0), 0);
-    const pending = pieces + receipts.length;
+    const pending = pieces + receipts.length + (stockCount ? 1 : 0);
 
     return (
         <Box
@@ -86,7 +93,8 @@ export const ReturnsColumn = () => {
                         No se pudo cargar. <TextAction onClick={load}>Reintentar</TextAction>
                     </Typography>
                 )}
-                {cards !== null && cards.length === 0 && receipts.length === 0 && (
+                {stockCount && <CountCard count={stockCount} onCount={() => setCountOpen(true)} />}
+                {cards !== null && cards.length === 0 && receipts.length === 0 && !stockCount && (
                     <Typography sx={{ fontSize: 13, color: t.muted, py: 2, textAlign: "center" }}>
                         Nada por recibir. La mercancía que te manden y lo que un motorizado no entregue aparecen aquí.
                     </Typography>
@@ -99,6 +107,25 @@ export const ReturnsColumn = () => {
             {counting && (
                 <ReceiptCountDialog receipt={counting} onClose={() => setCounting(null)} onDone={() => { setCounting(null); load(); }} />
             )}
+            {countOpen && stockCount && (
+                <StockCountDialog
+                    mode="agency"
+                    title={stockCount.status === "recount" ? "Cuenta otra vez estas líneas" : stockCount.label}
+                    intro={stockCount.status === "recount"
+                        ? "Estas no cuadraron con lo que debería haber. Cuéntalas una vez más con calma: este número es el que queda firmado."
+                        : "Cuenta todo lo que hay en tu bodega, producto por producto y talla por talla (también lo dañado). Si llegó mercancía que todavía no firmaste, primero cuéntala en «Mercancía en camino»."}
+                    products={stockCount.products}
+                    street={stockCount.street}
+                    onSubmit={async (entries) => {
+                        const res = await countsApi.submit(stockCount.id, entries);
+                        if (!res.ok) { toast.error(res.message); return false; }
+                        toast.success(res.message);
+                        load();
+                        return true;
+                    }}
+                    onClose={() => setCountOpen(false)}
+                />
+            )}
         </Box>
     );
 };
@@ -109,6 +136,32 @@ const GroupTitle = ({ text, count }: { text: string; count: number }) => {
         <Typography component="h3" sx={{ fontSize: 12, fontWeight: 600, color: t.muted, textTransform: "uppercase", letterSpacing: "0.04em", mt: 0.5 }}>
             {text} · {count}
         </Typography>
+    );
+};
+
+/** .205: el conteo abierto de la agencia, con su plazo. */
+const CountCard = ({ count, onCount }: { count: AgencyCount; onCount: () => void }) => {
+    const t = useTokens();
+    const lines = count.products.reduce((n, p) => n + p.sizes.length, 0);
+    return (
+        <Box sx={{ ...cardSx(t), p: 1.5, borderColor: count.overdue ? t.red : t.ink }}>
+            <Stack direction="row" justifyContent="space-between" alignItems="baseline" spacing={1}>
+                <Typography sx={{ fontSize: 14, fontWeight: 600 }} noWrap>{count.status === "recount" ? "Cuenta otra vez" : count.label}</Typography>
+                <Stack direction="row" alignItems="center" spacing={0.75} sx={{ color: count.overdue ? t.red : t.muted, fontSize: 12, flexShrink: 0 }}>
+                    <Dot color={count.overdue ? t.red : t.amber} size={8} />
+                    <span>{count.overdue ? "Vencido" : `Hasta ${count.due}`}</span>
+                </Stack>
+            </Stack>
+            <Typography sx={{ fontSize: 12, color: t.muted, mt: 0.25 }}>
+                {count.status === "recount"
+                    ? `${plural(lines, "línea no cuadró", "líneas no cuadraron")}: cuéntalas una vez más.`
+                    : `${plural(count.products.length, "producto", "productos")} · ${plural(lines, "casilla", "casillas")}. Se firma con tu nombre.`}
+            </Typography>
+            <Button fullWidth disableElevation variant="contained" onClick={onCount}
+                sx={{ ...inkSx(t), ...tapSx, mt: 1, textTransform: "none", fontWeight: 600 }}>
+                {count.status === "recount" ? "Contar otra vez" : "Contar"}
+            </Button>
+        </Box>
     );
 };
 

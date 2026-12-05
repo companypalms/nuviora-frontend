@@ -7,7 +7,7 @@ import { request } from "../../../common/request";
 
 export type CustodyPiece = {
     id: number;
-    kind: "return" | "exchange" | "transfer_short" | "transfer_over" | "purchase_short" | "purchase_diff";
+    kind: "return" | "exchange" | "transfer_short" | "transfer_over" | "purchase_short" | "purchase_diff" | "count_short";
     order_id: number;
     order: string;
     client: string;

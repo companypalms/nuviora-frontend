@@ -24,6 +24,7 @@ const STATUS: Record<string, string> = {
 /** .204: lo abierto de una recepción se lee distinto (no se perdió en la calle). */
 const OPEN_RECEIPT: Record<string, string> = {
     transfer_short: "Faltó al recibir", purchase_short: "Faltó al recibir", transfer_over: "Sobró al recibir", purchase_diff: "No cuadra con la factura",
+    count_short: "Faltó en el conteo", // .205
 };
 const statusText = (p: CustodyPiece) =>
     p.status === "missing" && OPEN_RECEIPT[p.kind] ? OPEN_RECEIPT[p.kind]

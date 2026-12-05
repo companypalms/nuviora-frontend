@@ -1,0 +1,81 @@
+// src/components/inventory/counts/countsApi.ts
+// .205 El conteo firmado (dueño, 05/12/2026: "que cuenten todos los sábados al finalizar la jornada"; "tomar el inventario
+// actual como casi cierto, hasta que yo lo valide 100%"): el conteo de la agencia y la pantalla «Conteos de las agencias».
+// Las reglas, en el servidor (app/Services/Inventory/StockCounts.php).
+import { request } from "../../../common/request";
+
+export type CountProduct = { product_id: number; product: string; sizes: { variant_id: number | null; size: string | null }[] };
+
+/** El conteo abierto de la agencia (sin lo que debería haber: los campos van vacíos). */
+export type AgencyCount = {
+    id: number;
+    kind: "weekly" | "spot";
+    label: string;
+    status: "open" | "recount";
+    due: string;
+    overdue: boolean;
+    products: CountProduct[];
+    street: string[];
+};
+
+export type CountLine = { product: string; size: string | null; expected: number; counted: number | null; recount: number | null; final: number; diff: number; verified: boolean; effect: string };
+
+export type CountSummary = {
+    id: number;
+    agency: string;
+    kind: string;
+    kind_label: string;
+    status: string;
+    signed: string | null;
+    note: string | null;
+    accuracy: number | null;
+    lines_total: number;
+    diffs: number;
+    short: number;
+    lines?: CountLine[];
+};
+
+export type AgencyRow = {
+    agency_id: number;
+    warehouse_id: number;
+    agency: string;
+    verified: number;
+    products: number;
+    next: string;
+    open: { id: number; status: string; due: string; overdue: boolean; kind: string } | null;
+    last: { when: string; accuracy: number | null } | null;
+};
+
+export type CountsOverview = {
+    scoreboard: { verified: number; products: number; review: number; short_value: number; short_pieces: number };
+    review: CountSummary[];
+    agencies: AgencyRow[];
+    history: CountSummary[];
+};
+
+export type AgencyProduct = CountProduct & { quantity: number; verified: boolean; verified_how: string | null; verified_when: string | null };
+
+export type CountEntry = { product_id: number; variant_id: number | null; quantity: number };
+
+type Result<T> = { ok: boolean; data?: T; message?: string };
+
+const call = async <T,>(url: string, method: "GET" | "POST", body?: unknown): Promise<Result<T>> => {
+    const { status, response } = await request(url, method, body);
+    const json = await response.json?.().catch(() => ({})) ?? {};
+    const ok = status >= 200 && status < 300;
+    const firstError = json.errors ? Object.values(json.errors as Record<string, string[]>)[0]?.[0] : undefined;
+
+    return { ok, data: json.data, message: json.message && !(firstError && !ok) ? json.message : firstError ?? (ok ? undefined : "No se pudo guardar. Revisa tu conexión e inténtalo otra vez.") };
+};
+
+export const countsApi = {
+    agency: () => call<AgencyCount[]>("/stock-counts/agency", "GET"),
+    submit: (id: number, counts: CountEntry[]) => call<{ status: string }>(`/stock-counts/${id}/submit`, "POST", { counts, signed: true }),
+    overview: () => call<CountsOverview>("/stock-counts/overview", "GET"),
+    products: (warehouseId: number) => call<AgencyProduct[]>(`/stock-counts/products?warehouse_id=${warehouseId}`, "GET"),
+    accept: (id: number) => call<null>(`/stock-counts/${id}/accept`, "POST", {}),
+    reopen: (id: number) => call<null>(`/stock-counts/${id}/reopen`, "POST", {}),
+    spot: (warehouseId: number, productIds: number[], note?: string) => call<null>("/stock-counts/spot", "POST", { warehouse_id: warehouseId, product_ids: productIds, note }),
+    ownerEntry: (warehouseId: number, counts: CountEntry[], note: string) => call<null>("/stock-counts/owner-entry", "POST", { warehouse_id: warehouseId, counts, note }),
+    verify: (warehouseId: number, productIds: number[]) => call<null>("/stock-counts/verify", "POST", { warehouse_id: warehouseId, product_ids: productIds }),
+};

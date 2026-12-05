@@ -69,6 +69,7 @@ import { AgencyChatGateModal } from './components/internal-chat/AgencyChatGateMo
 import { CancelReasonPrompt } from './components/orders/CancelReasonPrompt';
 import { ControlTower } from './pages/logistics/ControlTower';
 import { PiecesOnStreet } from './pages/admin/PiecesOnStreet';
+import { AgencyCounts } from './pages/admin/AgencyCounts';
 
 const useGetTheme = () => {
   const user = useUserStore((state) => state.user);
@@ -230,6 +231,7 @@ function App() {
           <Route path="/logistica" element={<RequireRole allowedRoles={['Admin', 'Master', 'Operador logístico']}><ControlTower /></RequireRole>} />
           {/* .202: lo que está con los motorizados, lo por devolver y lo que no volvió */}
           <Route path="/piezas-en-la-calle" element={<RequireRole allowedRoles={['Admin']}><PiecesOnStreet /></RequireRole>} />
+          <Route path="/conteos-agencias" element={<RequireRole allowedRoles={['Admin']}><AgencyCounts /></RequireRole>} />
 
           {/* Chat interno vendedora <-> agencia */}
           <Route path="/internal-chat" element={<RequireRole allowedRoles={['Admin', 'Gerente', 'Master', 'Vendedor', 'Agencia']}><InternalChatPage /></RequireRole>} />
