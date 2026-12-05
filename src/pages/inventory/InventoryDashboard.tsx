@@ -7,7 +7,6 @@ import {
 import {
     Warehouse as WarehouseIcon,
     Inventory as InventoryIcon,
-    LocalShipping as DelivererIcon,
     SwapHoriz as OperationIcon,
     History as HistoryIcon,
     AccountBalance as ValuationIcon,
@@ -25,7 +24,6 @@ import { useLocation, useNavigate } from 'react-router-dom';
 // Tab Contents (We'll reuse existing logic or import transformed components)
 import { Warehouses } from './Warehouses';
 import { InventoryOverview as GlobalInventory } from './InventoryOverview';
-import { DelivererStock } from '../deliverers/DelivererStock';
 import { StockTransfer } from './StockTransfer';
 import { StockAdjustment } from './StockAdjustment';
 import { TransferTripsPanel } from '../../components/finance/TransferTripsPanel';
@@ -76,7 +74,6 @@ export const InventoryDashboard: React.FC = () => {
         // a /inventario-ciudades y /admin/stock-export desde su menú
         { label: 'Por ciudad', icon: <CityIcon />, component: <CityInventory isEmbedded />, roles: ['Admin'], path: '/inventory/por-ciudad' },
         { label: 'Almacenes', icon: <WarehouseIcon />, component: <Warehouses isEmbedded />, roles: ['Admin', 'Agencia'], path: '/warehouses' },
-        { label: 'Stock Repartidores', icon: <DelivererIcon />, component: <DelivererStock isEmbedded />, roles: ['Admin', 'Agencia', 'Repartidor'], path: '/deliverers/stock' },
         {
             label: 'Operaciones', icon: <OperationIcon />, component: (
                 <Box sx={{ display: 'flex', flexDirection: 'column', gap: 4 }}>

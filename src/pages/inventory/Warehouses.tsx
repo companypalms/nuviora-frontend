@@ -156,7 +156,7 @@ export const Warehouses: React.FC<Props> = ({ isEmbedded }) => {
                                 color='secondary'
                                 startIcon={<SwapHorizIcon />}
                                 onClick={() => setTransferDialogOpen(true)}
-                                sx={{ ml: 1, display: user.role?.description === 'Agencia' ? 'none' : 'inline-flex' }}
+                                sx={{ ml: 1, display: user.role?.description === 'Admin' ? 'inline-flex' : 'none' }}
                             >
                                 Transferir Stock
                             </ButtonCustom>
@@ -167,7 +167,7 @@ export const Warehouses: React.FC<Props> = ({ isEmbedded }) => {
                                     setSelectedWarehouse(undefined);
                                     setCreateDialogOpen(true);
                                 }}
-                                sx={{ ml: 1, display: user.role?.description === 'Agencia' ? 'none' : 'inline-flex' }}
+                                sx={{ ml: 1, display: user.role?.description === 'Admin' ? 'inline-flex' : 'none' }}
                             >
                                 Nuevo
                             </ButtonCustom>
@@ -196,7 +196,7 @@ export const Warehouses: React.FC<Props> = ({ isEmbedded }) => {
                                             {warehouse.code}
                                         </Typography>
                                     </Box>
-                                    {user.role?.description !== 'Agencia' && (
+                                    {user.role?.description === 'Admin' && ( // .200: crear, editar y borrar almacenes, solo el Admin
                                         <IconButton size="small" onClick={() => {
                                             setSelectedWarehouse(warehouse);
                                             setCreateDialogOpen(true);

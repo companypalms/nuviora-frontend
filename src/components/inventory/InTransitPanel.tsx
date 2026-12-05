@@ -34,7 +34,7 @@ const fmt = (d: string | null) => (d ? d.slice(8, 10) + "/" + d.slice(5, 7) + (d
 export const InTransitPanel: React.FC = () => {
     const role = useUserStore((s) => s.user.role?.description) ?? "";
     const isAdmin = role === "Admin";
-    const canReceive = ["Admin", "Gerente", "Master"].includes(role);
+    const canReceive = isAdmin; // .200: solo el Admin saca, recibe o cancela un traslado
     const [transfers, setTransfers] = useState<Transfer[] | null>(null);
     const [pendingTransfers, setPendingTransfers] = useState<Transfer[]>([]);
     const [purchases, setPurchases] = useState<Purchase[] | null>(null);

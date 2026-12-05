@@ -58,7 +58,6 @@ import { OrderTrackingReport } from './pages/OrderTrackingReport';
 import { Integrations } from './pages/admin/Integrations';
 import { RedirectToSection } from './components/ui/SectionTabsPage';
 import { DeliveredHoursReport } from './pages/admin/DeliveredHoursReport';
-import { PurchaseOrders } from './pages/inventory/PurchaseOrders';
 import { OrdersExportPage } from './pages/admin/OrdersExportPage';
 import { StockExportPage } from './pages/admin/StockExportPage';
 import { Distribution } from './pages/round-robin/Distribution';
@@ -146,10 +145,7 @@ function App() {
           <Route path="/inventory/transfer" element={<RequireRole allowedRoles={['Admin', 'Agencia']}><InventoryDashboard /></RequireRole>} />
           <Route path="/inventory/adjust" element={<RequireRole allowedRoles={['Admin', 'Agencia']}><InventoryDashboard /></RequireRole>} />
           <Route path="/inventory/in-transit" element={<RequireRole allowedRoles={['Admin', 'Agencia']}><InventoryDashboard /></RequireRole>} />
-          <Route path="/deliverers/stock" element={<RequireRole allowedRoles={['Repartidor']}><InventoryDashboard /></RequireRole>} />
 
-          {/* ── Fase 5: Órdenes de Compra ──────────────────────────────────────── */}
-          <Route path="/inventory/purchase-orders" element={<RequireRole allowedRoles={['Admin', 'Gerente']}><PurchaseOrders /></RequireRole>} />
 
           <Route path="/earnings" element={<RequireRole allowedRoles={['Admin']}><EarningsAdmin /></RequireRole>} />
           <Route path="/me/earnings" element={<RequireRole allowedRoles={['Vendedor', 'Repartidor', 'Gerente']}><MyEarningsPage /></RequireRole>} />

@@ -215,8 +215,8 @@ export const InventoryOverview: React.FC<Props> = ({ isEmbedded }) => {
                                 onEdit={user.role?.description === 'Agencia' ? undefined : (prod) => handleEdit(prod)}
                                 onVariants={user.role?.description === 'Agencia' ? undefined : (prod) => setVariantsProduct(prod.product)}
                                 onViewHistory={(prod) => prod.product && navigate(`/inventory/movements?product_id=${prod.product.id}`)}
-                                onReviewDefective={['Admin', 'Master'].includes(user.role?.description ?? '') ? (prod) => setDefectiveProduct(prod) : undefined}
-                                onSendToReview={['Admin', 'Master'].includes(user.role?.description ?? '') ? (prod) => setIntakeProduct(prod) : undefined}
+                                onReviewDefective={user.role?.description === 'Admin' ? (prod) => setDefectiveProduct(prod) : undefined}
+                                onSendToReview={user.role?.description === 'Admin' ? (prod) => setIntakeProduct(prod) : undefined}
                             />
                         </Grid>
                     ))}

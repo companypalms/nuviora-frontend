@@ -8,7 +8,6 @@ import DashboardRoundedIcon from "@mui/icons-material/DashboardRounded";
 import LocalShippingRoundedIcon from "@mui/icons-material/LocalShippingRounded";
 import GroupsRoundedIcon from "@mui/icons-material/GroupsRounded";
 import Inventory2RoundedIcon from "@mui/icons-material/Inventory2Rounded";
-import LocalMallRoundedIcon from "@mui/icons-material/LocalMallRounded";
 import SavingsRoundedIcon from "@mui/icons-material/SavingsRounded";
 import BarChartRoundedIcon from "@mui/icons-material/BarChartRounded";
 import WhatsAppIcon from "@mui/icons-material/WhatsApp";
@@ -89,7 +88,6 @@ export const MENU_LINKS: NavLink[] = [
     // Para el Admin, "Por ciudad", "Reabastecimiento" y "Exportar" son pestañas de Inventario
     { section: "inventario", text: "Inventario", icon: <Inventory2RoundedIcon />, link: "/inventory", roles: ["Admin", "Agencia"], keywords: "stock almacen productos tallas conteo reabastecimiento plan compras traslados forecast proveedores rutas cobertura chofer modulo 5 por ciudad agencias ciudades caracas valencia maracay exportar excel descargar lead time" },
     { section: "inventario", text: "Inventario por ciudad", icon: <MapRounded />, link: "/inventario-ciudades", roles: ["Gerente", "Vendedor"], keywords: "stock agencias ciudades caracas valencia maracay" },
-    { section: "inventario", text: "Stock repartidor", icon: <LocalMallRoundedIcon />, link: "/deliverers/stock", roles: ["Repartidor"], keywords: "inventario" },
     { section: "inventario", text: "Exportar Stock", icon: <WarehouseRounded />, link: "/admin/stock-export", roles: ["Gerente"], keywords: "excel descargar inventario" },
 
     // Dinero

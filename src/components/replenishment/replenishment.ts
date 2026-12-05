@@ -72,6 +72,15 @@ export const ACTION_LABELS: Record<string, string> = {
     purchase_cancelled: "Canceló una compra por recibir",
     stock_adjusted: "Ajustó stock",
     stock_written_off: "Sacó stock (muestra, regalo o uso interno)",
+    // .200: todo lo que se mueve a mano y los cambios de almacenes también quedan aquí
+    stock_in: "Entrada a mano",
+    stock_out: "Salida a mano",
+    review_intake: "Pasó piezas a revisión",
+    review_restocked: "Piezas en revisión: vuelven a la venta",
+    review_discarded: "Piezas en revisión: dadas de baja",
+    warehouse_created: "Creó un almacén",
+    warehouse_updated: "Cambió un almacén",
+    warehouse_deleted: "Borró un almacén",
     plan_approved: "Aprobó un plan de inventario",
     plan_evaluated: "Se evaluó un plan de inventario",
 };
