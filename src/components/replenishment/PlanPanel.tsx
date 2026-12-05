@@ -21,6 +21,12 @@ type Purchase = {
     unit_cost_usd: number | null; cost_usd: number | null; supplier: string | null; receiving_warehouse: string | null; lead_time_days: number | null;
     score: number; priority: string; buy_today: boolean; explanation: string[];
     id: number; supplier_id: number | null; receiving_warehouse_id: number | null; approved_qty: number | null; inventory_purchase_id: number | null;
+    pack_note?: string | null; extra?: number; min_fill?: number; // .212
+};
+/** .212: lo de cada proveedor y su mínimo */
+type SupplierSum = {
+    supplier_id: number; supplier: string; units: number; usd: number; min_units: number | null; min_usd: number | null; reached: boolean;
+    missing_units: number; missing_usd: number; filled: number;
 };
 type Transfer = {
     from_warehouse_id: number; from: string; to_warehouse_id: number; to: string; product: string; variant: string | null; quantity: number; depends_on_purchase: boolean; reason: string;
@@ -35,7 +41,7 @@ type Line = {
 };
 type Plan = {
     id: number; generated_at: string; generated_by: string | null; version: string; coverage_days: number; safety_days: number; operative_days: number;
-    purchases: Purchase[]; transfers: Transfer[]; alerts: AlertRow[]; lines: Line[]; pending_settings: string[];
+    purchases: Purchase[]; transfers: Transfer[]; alerts: AlertRow[]; lines: Line[]; pending_settings: string[]; suppliers?: SupplierSum[];
     approved_at: string | null; approved_by: string | null;
     state?: "live" | "approved" | "superseded" | "expired"; state_text?: string; // .209: solo vale el último, un día
     // .210: las compras con más de 7 días de atraso no se cuentan como si fueran a llegar
@@ -106,6 +112,17 @@ export const PlanPanel: React.FC<{ config: ReplConfig }> = ({ config }) => {
         return acc;
     }, {}) : {};
     const whName = (id: number | null) => config.warehouses.find((w) => w.id === id)?.name ?? "?";
+    /** .212: el total de un proveedor y si llega a su mínimo */
+    const supplierText = (name: string, rows: Purchase[]) => {
+        const s = plan?.suppliers?.find((x) => x.supplier === name);
+        const units = rows.reduce((a, r) => a + r.recommended, 0);
+        if (!s) return `${name} · total ${units} unidades`;
+        const min = s.min_units || s.min_usd
+            ? s.reached ? ` · llega a su mínimo${s.filled ? ` (+${s.filled} para llegar)` : ""}`
+                : ` · no llega a su mínimo: faltan ${[s.missing_units ? `${s.missing_units} piezas` : "", s.missing_usd ? money(s.missing_usd) : ""].filter(Boolean).join(" y ")}`
+            : "";
+        return `${name} · total ${s.units} unidades · ${money(s.usd)}${min}`;
+    };
     /** §89: lo aprobado junto a lo recomendado */
     const approvedText = (t: Transfer) => {
         if (t.approved_qty === null) return "";
@@ -199,17 +216,25 @@ export const PlanPanel: React.FC<{ config: ReplConfig }> = ({ config }) => {
                                     <TableBody>
                                         {Object.entries(groups).map(([g, rows]) => (
                                             <React.Fragment key={g}>
-                                                {groupBy === "supplier" && <TableRow><TableCell colSpan={7} sx={{ fontWeight: 700, bgcolor: "action.hover" }}>{g} · total {rows.reduce((a, r) => a + r.recommended, 0)} unidades</TableCell></TableRow>}
-                                                {rows.map((p) => {
+                                                {groupBy === "supplier" && <TableRow><TableCell colSpan={7} sx={{ fontWeight: 700, bgcolor: "action.hover" }}>{supplierText(g, rows)}</TableCell></TableRow>}
+                                                {rows.map((p, i) => {
                                                     const key = `${p.product_id}-${p.variant_id}`;
+                                                    // .212: la nota del bulto, una vez por producto
+                                                    const firstOfProduct = p.pack_note && rows.findIndex((r) => r.product_id === p.product_id) === i;
                                                     return (
                                                         <React.Fragment key={key}>
+                                                            {firstOfProduct && (
+                                                                <TableRow><TableCell colSpan={7} sx={{ py: 0.5, borderBottom: 0 }}>
+                                                                    <Typography variant="caption" color="text.secondary">{p.product}: {p.pack_note}</Typography>
+                                                                </TableCell></TableRow>
+                                                            )}
                                                             <TableRow>
                                                                 <TableCell>{p.product}</TableCell>
                                                                 <TableCell>{p.variant ?? "—"}</TableCell>
                                                                 <TableCell align="right">
                                                                     <b>{p.recommended}</b>
                                                                     {p.ideal !== p.recommended && <Typography variant="caption" color="text.secondary" display="block">ideal {p.ideal}</Typography>}
+                                                                    {(p.min_fill ?? 0) > 0 && <Typography variant="caption" color="text.secondary" display="block">+{p.min_fill} para el mínimo</Typography>}
                                                                     {p.approved_qty !== null && (
                                                                         <Typography variant="caption" display="block" color={p.approved_qty === p.recommended ? "success.main" : "warning.main"}>
                                                                             {p.approved_qty === 0 ? "no aprobada" : `aprobadas ${p.approved_qty}`}

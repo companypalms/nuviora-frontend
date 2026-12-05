@@ -22,6 +22,8 @@ export type SupplierProductRow = {
     id: number; supplier_id: number; supplier: string; product_id: number; product: string; city_id: number | null; city: string | null;
     expected_unit_cost_usd: number | null; lead_time_days: number; receiving_warehouse_id: number | null; receiving_warehouse: string | null;
     is_active: boolean; is_preferred: boolean; notes: string | null;
+    // .212: el bulto (y sus tallas, si son fijas) y el mínimo del proveedor
+    pack_size: number | null; pack_mix: Record<string, number> | null; min_order_units: number | null; min_order_usd: number | null;
 };
 
 export type RouteRow = {
@@ -37,6 +39,7 @@ export type ReplConfig = {
     cities: { id: number; name: string }[];
     warehouses: { id: number; name: string; city_id: number | null }[];
     suppliers: { id: number; name: string; is_active: boolean }[];
+    variants: Record<string, { id: number; title: string }[]>; // .212: las tallas de cada producto que tiene
     supplier_products: SupplierProductRow[];
     routes: RouteRow[];
 };

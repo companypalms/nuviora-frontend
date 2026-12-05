@@ -89,7 +89,7 @@ export const ApprovePlanDialog: React.FC<{
                 )}
                 <Alert severity="info" sx={{ mb: 2 }}>
                     Puedes cambiar cantidades, poner 0 para quitar un movimiento y cambiar proveedor, costo, almacén, origen o destino. Las compras quedan
-                    "por recibir" en Inventario › En camino (no se le manda nada al proveedor). Los traslados quedan pendientes de salir; los que reparten una
+                    "por recibir" en Inventario › En camino y nace un pedido por proveedor: se lo mandas tú desde «Pedidos» (el sistema no le manda nada). Los traslados quedan pendientes de salir; los que reparten una
                     compra esperan a que llegue. Un plan se aprueba una sola vez.
                 </Alert>
                 <Typography variant="subtitle1" fontWeight={700}>1. Comprar</Typography>

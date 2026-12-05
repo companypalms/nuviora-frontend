@@ -17,9 +17,11 @@ import { ProductsPanel, SettingsPanel } from "../../components/replenishment/Con
 import { AuditPanel, RoutesPanel, SupplierProductsPanel } from "../../components/replenishment/SupplyPanels";
 import { PlanPanel } from "../../components/replenishment/PlanPanel";
 import { AccuracyPanel } from "../../components/replenishment/AccuracyPanel";
+import { BatchesPanel } from "../../components/replenishment/BatchesPanel";
 
 const TABS = [
     { key: "plan", label: "Plan" },
+    { key: "orders", label: "Pedidos" }, // .212: un pedido por proveedor, para mandarlo por WhatsApp
     { key: "accuracy", label: "Precisión" },
     { key: "settings", label: "Configuración" },
     { key: "products", label: "Productos" },
@@ -48,7 +50,7 @@ export const Replenishment: React.FC<{ isEmbedded?: boolean }> = ({ isEmbedded }
                         {TABS.map((t) => <Tab key={t.key} value={t.key} label={t.label} />)}
                     </Tabs>
                 </Paper>
-                {tab === "audit" ? <AuditPanel /> : tab === "accuracy" ? <AccuracyPanel /> : !data ? <Typography color="text.secondary" sx={{ p: 2 }}>Cargando…</Typography> : (
+                {tab === "audit" ? <AuditPanel /> : tab === "accuracy" ? <AccuracyPanel /> : tab === "orders" ? <BatchesPanel /> : !data ? <Typography color="text.secondary" sx={{ p: 2 }}>Cargando…</Typography> : (
                     <>
                         {tab === "plan" && <PlanPanel config={data} />}
                         {tab === "settings" && <SettingsPanel data={data} onSaved={load} />}

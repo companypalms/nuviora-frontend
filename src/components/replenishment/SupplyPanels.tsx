@@ -15,8 +15,21 @@ import { ACTION_LABELS, AuditRow, ReplConfig, RouteRow, SupplierProductRow } fro
 
 // ---- Proveedores por producto (§17–20) ----
 
-type SpForm = { supplier_id: string; product_id: string; city_id: string; cost: string; lead: string; warehouse_id: string; is_active: boolean; is_preferred: boolean; notes: string };
-const emptySp = (): SpForm => ({ supplier_id: "", product_id: "", city_id: "", cost: "", lead: "1", warehouse_id: "", is_active: true, is_preferred: false, notes: "" });
+type SpForm = {
+    supplier_id: string; product_id: string; city_id: string; cost: string; lead: string; warehouse_id: string; is_active: boolean; is_preferred: boolean; notes: string;
+    pack: string; fixed: boolean; mix: Record<string, string>; minUnits: string; minUsd: string; // .212
+};
+const emptySp = (): SpForm => ({ supplier_id: "", product_id: "", city_id: "", cost: "", lead: "1", warehouse_id: "", is_active: true, is_preferred: false, notes: "",
+    pack: "", fixed: false, mix: {}, minUnits: "", minUsd: "" });
+
+/** .212: "12 (2 S, 4 M, 4 L, 2 XL)" o "100" o "—" */
+const packText = (r: SupplierProductRow, data: ReplConfig) => {
+    if (!r.pack_size) return "—";
+    if (!r.pack_mix) return String(r.pack_size);
+    const titles = Object.fromEntries((data.variants[String(r.product_id)] ?? []).map((v) => [String(v.id), v.title]));
+    return `${r.pack_size} (${Object.entries(r.pack_mix).map(([v, q]) => `${q} ${titles[v] ?? "?"}`).join(", ")})`;
+};
+const minText = (r: SupplierProductRow) => [r.min_order_units ? `${r.min_order_units} piezas` : "", r.min_order_usd ? money(r.min_order_usd) : ""].filter(Boolean).join(" o ");
 
 export const SupplierProductsPanel: React.FC<{ data: ReplConfig; onSaved: () => void }> = ({ data, onSaved }) => {
     const [editing, setEditing] = useState<SupplierProductRow | "new" | null>(null);
@@ -31,6 +44,9 @@ export const SupplierProductsPanel: React.FC<{ data: ReplConfig; onSaved: () => 
             cost: editing.expected_unit_cost_usd === null ? "" : String(editing.expected_unit_cost_usd), lead: String(editing.lead_time_days),
             warehouse_id: editing.receiving_warehouse_id ? String(editing.receiving_warehouse_id) : "", is_active: editing.is_active,
             is_preferred: editing.is_preferred, notes: editing.notes ?? "",
+            pack: editing.pack_size && !editing.pack_mix ? String(editing.pack_size) : "", fixed: !!editing.pack_mix,
+            mix: Object.fromEntries(Object.entries(editing.pack_mix ?? {}).map(([v, q]) => [v, String(q)])),
+            minUnits: editing.min_order_units ? String(editing.min_order_units) : "", minUsd: editing.min_order_usd ? String(editing.min_order_usd) : "",
         });
     }, [editing]);
 
@@ -42,6 +58,10 @@ export const SupplierProductsPanel: React.FC<{ data: ReplConfig; onSaved: () => 
                 expected_unit_cost_usd: form.cost.trim() ? num(form.cost) : null, lead_time_days: num(form.lead),
                 receiving_warehouse_id: form.warehouse_id ? Number(form.warehouse_id) : null, is_active: form.is_active, is_preferred: form.is_preferred,
                 notes: form.notes.trim() || null,
+                // .212: el bulto (con tallas fijas, lo que suman) y el mínimo del proveedor
+                pack_size: !form.fixed && form.pack.trim() ? Number(form.pack) : null,
+                pack_mix: form.fixed ? Object.fromEntries(Object.entries(form.mix).filter(([, q]) => Number(q) > 0).map(([v, q]) => [v, Number(q)])) : null,
+                min_order_units: form.minUnits.trim() ? Number(form.minUnits) : null, min_order_usd: form.minUsd.trim() ? num(form.minUsd) : null,
             };
             const res = editing === "new"
                 ? await api<{ message: string }>("/finance/replenishment/supplier-products", "POST", body)
@@ -52,7 +72,10 @@ export const SupplierProductsPanel: React.FC<{ data: ReplConfig; onSaved: () => 
         } catch (e) { toast.error(errorMessage(e)); } finally { setSaving(false); }
     };
 
-    const ready = form.supplier_id && form.product_id && form.lead.trim() !== "" && num(form.lead) >= 0;
+    const sizes = data.variants[form.product_id] ?? [];
+    const mixTotal = Object.values(form.mix).reduce((a, q) => a + (Number(q) || 0), 0);
+    const packOk = form.fixed ? mixTotal >= 2 : form.pack.trim() === "" || Number(form.pack) >= 2;
+    const ready = form.supplier_id && form.product_id && form.lead.trim() !== "" && num(form.lead) >= 0 && packOk;
 
     return (
         <Panel>
@@ -69,12 +92,13 @@ export const SupplierProductsPanel: React.FC<{ data: ReplConfig; onSaved: () => 
                             <TableCell align="right">Precio esperado</TableCell>
                             <TableCell align="right">Tarda</TableCell>
                             <TableCell>Llega a</TableCell>
+                            <TableCell>Bulto</TableCell>
                             <TableCell />
                         </TableRow>
                     </TableHead>
                     <TableBody>
                         {data.supplier_products.length === 0 && (
-                            <TableRow><TableCell colSpan={7}><Typography color="text.secondary">Todavía no hay proveedores cargados.</Typography></TableCell></TableRow>
+                            <TableRow><TableCell colSpan={8}><Typography color="text.secondary">Todavía no hay proveedores cargados.</Typography></TableCell></TableRow>
                         )}
                         {data.supplier_products.map((r) => (
                             <TableRow key={r.id} sx={{ opacity: r.is_active ? 1 : 0.5 }}>
@@ -83,11 +107,13 @@ export const SupplierProductsPanel: React.FC<{ data: ReplConfig; onSaved: () => 
                                     {r.supplier}
                                     {r.is_preferred && <Chip size="small" color="primary" label="Preferido" sx={{ ml: 1 }} />}
                                     {!r.is_active && <Chip size="small" label="Inactivo" sx={{ ml: 1 }} />}
+                                    {minText(r) && <Typography variant="caption" color="text.secondary" display="block">Mínimo del pedido: {minText(r)}</Typography>}
                                 </TableCell>
                                 <TableCell>{r.city ?? "—"}</TableCell>
                                 <TableCell align="right">{r.expected_unit_cost_usd === null ? "—" : money(r.expected_unit_cost_usd)}</TableCell>
                                 <TableCell align="right">{r.lead_time_days} {r.lead_time_days === 1 ? "día" : "días"}</TableCell>
                                 <TableCell>{r.receiving_warehouse ?? "—"}</TableCell>
+                                <TableCell>{packText(r, data)}</TableCell>
                                 <TableCell><Button size="small" onClick={() => setEditing(r)}>Editar</Button></TableCell>
                             </TableRow>
                         ))}
@@ -120,6 +146,33 @@ export const SupplierProductsPanel: React.FC<{ data: ReplConfig; onSaved: () => 
                                 <MenuItem value="">—</MenuItem>
                                 {data.warehouses.map((w) => <MenuItem key={w.id} value={String(w.id)}>{w.name}</MenuItem>)}
                             </TextField>
+                        </Stack>
+                        <Typography variant="subtitle2" sx={{ pt: 1 }}>Bulto</Typography>
+                        <Stack direction={{ xs: "column", sm: "row" }} gap={1.5} alignItems={{ sm: "center" }}>
+                            <TextField size="small" label="Piezas por bulto" value={form.fixed ? String(mixTotal) : form.pack} disabled={form.fixed}
+                                onChange={(e) => set({ pack: e.target.value.replace(/\D/g, "") })} sx={{ flex: 1 }} inputProps={{ inputMode: "numeric" }}
+                                helperText={form.fixed ? "Lo que suman las tallas" : "Vacío: vende pieza por pieza"} error={!packOk} />
+                            {sizes.length > 0 && (
+                                <Stack direction="row" alignItems="center" sx={{ flex: 1 }}>
+                                    <Switch checked={form.fixed} onChange={(e) => set({ fixed: e.target.checked })} />
+                                    <Typography variant="body2">Trae tallas fijas</Typography>
+                                </Stack>
+                            )}
+                        </Stack>
+                        {form.fixed && (
+                            <Stack direction="row" gap={1} flexWrap="wrap">
+                                {sizes.map((v) => (
+                                    <TextField key={v.id} size="small" label={v.title} value={form.mix[String(v.id)] ?? ""} sx={{ width: 96 }} inputProps={{ inputMode: "numeric" }}
+                                        onChange={(e) => set({ mix: { ...form.mix, [String(v.id)]: e.target.value.replace(/\D/g, "") } })} />
+                                ))}
+                            </Stack>
+                        )}
+                        <Typography variant="subtitle2" sx={{ pt: 1 }}>Mínimo del proveedor (para todo su pedido)</Typography>
+                        <Stack direction={{ xs: "column", sm: "row" }} gap={1.5}>
+                            <TextField size="small" label="Mínimo en piezas" value={form.minUnits} onChange={(e) => set({ minUnits: e.target.value.replace(/\D/g, "") })}
+                                sx={{ flex: 1 }} inputProps={{ inputMode: "numeric" }} />
+                            <TextField size="small" label="Mínimo en USD" value={form.minUsd} onChange={(e) => set({ minUsd: e.target.value })} sx={{ flex: 1 }}
+                                inputProps={{ inputMode: "decimal" }} helperText="Vale para todos los productos de este proveedor" />
                         </Stack>
                         <Stack direction="row" gap={3}>
                             <Stack direction="row" alignItems="center"><Switch checked={form.is_active} onChange={(e) => set({ is_active: e.target.checked })} /><Typography variant="body2">Activo</Typography></Stack>
