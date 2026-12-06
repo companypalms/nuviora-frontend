@@ -37,6 +37,23 @@ import { glowBorder } from "../ui/surface/glow";
 interface OrderItemProps {
     order: any;
 }
+
+/**
+ * .215: el día (dd/mm, hora de Venezuela) en que salió un pedido que sigue en la calle desde un día anterior, o null. El
+ * día libre de su agencia según su horario por día no avisa (vuelve su siguiente día de trabajo; apagada sí avisa).
+ */
+type StreetOrder = { status?: { description?: string }; shipped_at?: string | null; agency?: { agency_schedule?: Record<string, unknown> | null } | null };
+const streetSince = (order: StreetOrder): string | null => {
+    if (![ORDER_STATUS.EN_RUTA, ORDER_STATUS.ASIGNADO_REPARTIDOR].includes(order.status?.description ?? "") || !order.shipped_at) return null;
+    const caracas = (d: Date) => d.toLocaleDateString("en-CA", { timeZone: "America/Caracas" });
+    const raw = String(order.shipped_at);
+    const day = /Z$|[+-]\d{2}:\d{2}$/.test(raw) ? caracas(new Date(raw)) : raw.slice(0, 10);
+    const today = caracas(new Date());
+    if (day >= today) return null;
+    const schedule = order.agency?.agency_schedule;
+    if (schedule && typeof schedule === "object" && !Array.isArray(schedule[new Date(`${today}T12:00:00`).getDay() || 7])) return null;
+    return `${day.slice(8, 10)}/${day.slice(5, 7)}`;
+};
 export const statusColors = STATUS_COLORS;
 export const OrderItem: FC<OrderItemProps> = ({ order }) => {
     const { isAdmin, isSupervisor, isAgent, isAgency, userRole } = usePermissions();
@@ -50,6 +67,7 @@ export const OrderItem: FC<OrderItemProps> = ({ order }) => {
     const [orderProducts, setOrderProducts] = useState<any>([]);
     const [orderProductsEmpty, setOrderProductsEmpty] = useState<boolean>(false);
     const theme = useTheme();
+    const streetDay = streetSince(order);
 
     const handleOpen = () => {
         setSelectedOrder(order, 'detail');
@@ -424,11 +442,10 @@ export const OrderItem: FC<OrderItemProps> = ({ order }) => {
                     <Chip size="small" label={order.courier_guide_photo ? "📦 Guía lista" : "📦 Encomienda"}
                         sx={{ mt: 0.5, fontWeight: 700, color: 'text.primary', bgcolor: alpha(theme.palette.warning.main, 0.18) }} />
                 )}
-                {/* .202: lo que salió un día anterior y sigue en la calle: hay que marcarlo o reportar qué pasó */}
-                {[ORDER_STATUS.EN_RUTA, ORDER_STATUS.ASIGNADO_REPARTIDOR].includes(order.status?.description) && order.shipped_at
-                    && new Date(String(order.shipped_at).replace(' ', 'T')).toDateString() !== new Date().toDateString() && (
+                {/* .202: lo que salió un día anterior y sigue en la calle: hay que marcarlo o reportar qué pasó (.215: no el día libre de su agencia) */}
+                {streetDay && (
                     <TypographyCustom variant="caption" sx={{ color: 'warning.dark', fontWeight: 600, display: 'block', mt: 0.5 }}>
-                        ● Salió el {new Date(String(order.shipped_at).replace(' ', 'T')).toLocaleDateString('es-VE', { day: '2-digit', month: '2-digit' })} y sigue en la calle: márcalo o reporta qué pasó
+                        ● Salió el {streetDay} y sigue en la calle: márcalo o reporta qué pasó
                     </TypographyCustom>
                 )}
                 {order.novedad_type && (
