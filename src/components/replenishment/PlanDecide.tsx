@@ -6,8 +6,9 @@
 // para este plan. Como juego: el marcador dice lo que cuesta, para cuántos días alcanza y lo que falta completar.
 // .214: cada compra dice cuánto acierta su pronóstico, cuánto se venderá probablemente en 7 días y si su stock está contado;
 // al llegar a «Aprobar», la revisión (los avisos con números y la IA) sale sola, sin tope. Solo avisa: no cambia nada.
+// .216 (dueño, 07/12/2026, «apruebo»): la cantidad de una compra o de un traslado también se escribe.
 import React, { useEffect, useMemo, useState } from "react";
-import { Alert, Box, Button, ButtonBase, MenuItem, Stack, TextField, Typography } from "@mui/material";
+import { Alert, Box, Button, ButtonBase, InputBase, MenuItem, Stack, TextField, Typography } from "@mui/material";
 import { AddRounded, RemoveRounded } from "@mui/icons-material";
 import { toast } from "react-toastify";
 import { api, errorMessage, money, num } from "../finance/finance";
@@ -40,14 +41,25 @@ const changes = (c: Constraints) => Object.keys(c.purchases ?? {}).length + (c.b
     + Object.keys(c.supplier ?? {}).length + Object.keys(c.cost ?? {}).length + Object.keys(c.receiving ?? {}).length;
 const label = (x: { product: string; variant: string | null }) => `${x.product}${x.variant ? ` ${x.variant}` : ""}`;
 
-/** El − cantidad + de una compra o de un traslado (de a un bulto, si lo tiene) */
-const Stepper: React.FC<{ value: number; step: number; onStep: (delta: number) => void; disabled?: boolean; name: string }> = ({ value, step, onStep, disabled, name }) => {
+/**
+ * El − cantidad + de una compra o de un traslado (de a un bulto, si lo tiene). .216 (dueño, 07/12/2026): la cantidad también
+ * se escribe; lo escrito vale tal cual (aunque no sea un bulto entero) y por debajo de `min` no se toma.
+ */
+const Stepper: React.FC<{ value: number; step: number; min: number; onStep: (delta: number) => void; onSet: (value: number) => void; disabled?: boolean; name: string }> = ({ value, step, min, onStep, onSet, disabled, name }) => {
     const t = useTokens();
+    const [text, setText] = useState<string | null>(null); // mientras escribe; null = muestra lo del plan
     const btn = { width: 40, height: 40, borderRadius: "10px", border: `1px solid ${t.line}`, color: t.ink, "&.Mui-disabled": { color: t.faint } } as const;
     return (
         <Stack direction="row" alignItems="center" gap={1}>
             <ButtonBase aria-label={`Menos ${name}`} sx={btn} disabled={disabled || value <= 0} onClick={() => onStep(-step)}><RemoveRounded fontSize="small" /></ButtonBase>
-            <Typography sx={{ minWidth: 44, textAlign: "center", fontSize: 18, fontWeight: 600 }} aria-live="polite">{value}</Typography>
+            <InputBase value={text ?? String(value)} disabled={disabled}
+                onFocus={(e) => { setText(String(value)); e.target.select(); }}
+                onBlur={() => setText(null)}
+                onChange={(e) => { const v = e.target.value.replace(/\D/g, "").slice(0, 6); setText(v); if (v !== "" && Number(v) >= min) onSet(Number(v)); }}
+                onKeyDown={(e) => { if (e.key === "Enter") (e.target as HTMLInputElement).blur(); }}
+                inputProps={{ inputMode: "numeric", "aria-label": `Cantidad de ${name}` }}
+                sx={{ width: 64, height: 40, borderRadius: "10px", border: `1px solid ${t.line}`, fontSize: 18, fontWeight: 600, color: t.ink,
+                    "& input": { textAlign: "center", p: 0 }, "&.Mui-focused": { borderColor: t.ink } }} />
             <ButtonBase aria-label={`Más ${name}`} sx={btn} disabled={disabled} onClick={() => onStep(step)}><AddRounded fontSize="small" /></ButtonBase>
         </Stack>
     );
@@ -101,6 +113,7 @@ export const PlanDecide: React.FC<{ plan: Plan; config: ReplConfig; onDraft: (p:
     const set = (patch: (x: Constraints) => Constraints) => setC((x) => patch(x));
     // cada toque suma o resta sobre lo último que puso el dueño (aunque el plan todavía se esté recalculando)
     const stepPurchase = (p: Purchase, delta: number) => set((x) => ({ ...x, purchases: { ...(x.purchases ?? {}), [skuOf(p)]: Math.max(0, (x.purchases?.[skuOf(p)] ?? p.recommended) + delta) } }));
+    const setPurchase = (p: Purchase, q: number) => set((x) => ({ ...x, purchases: { ...(x.purchases ?? {}), [skuOf(p)]: Math.max(0, q) } }));
     const resetPurchase = (p: Purchase) => set((x) => ({ ...x, purchases: omit(x.purchases, skuOf(p)) }));
     const setProduct = (field: ProductField, pid: number, value: number | null) =>
         set((x) => ({ ...x, [field]: value === null ? omit(x[field], String(pid)) : { ...(x[field] ?? {}), [pid]: value } }));
@@ -191,7 +204,7 @@ export const PlanDecide: React.FC<{ plan: Plan; config: ReplConfig; onDraft: (p:
             </Stack>
 
             {step === 0 && (
-                <Section name="Compras por proveedor" hint="con + y − (de a un bulto, si lo tiene)">
+                <Section name="Compras por proveedor" hint="escribe la cantidad o usa + y − (de a un bulto, si lo tiene)">
                     <TextField size="small" label="Tope de dinero para todo el plan (opcional)" value={budgetText} disabled={!editable} sx={{ mb: 1, width: { xs: "100%", sm: 320 } }}
                         onChange={(e) => { setBudgetText(e.target.value); set((x) => ({ ...x, budget: e.target.value.trim() && num(e.target.value) >= 1 ? num(e.target.value) : null })); }}
                         inputProps={{ inputMode: "decimal" }}
@@ -221,7 +234,8 @@ export const PlanDecide: React.FC<{ plan: Plan; config: ReplConfig; onDraft: (p:
                                                 </Box>
                                                 <Stack direction="row" alignItems="center" gap={1.5}>
                                                     {p.fixed && <TextAction onClick={() => resetPurchase(p)} sx={{ fontSize: 13 }}>Deshacer</TextAction>}
-                                                    <Stepper value={c.purchases?.[skuOf(p)] ?? p.recommended} step={p.pack_step ?? 1} disabled={!editable} name={label(p)} onStep={(d) => stepPurchase(p, d)} />
+                                                    <Stepper value={c.purchases?.[skuOf(p)] ?? p.recommended} step={p.pack_step ?? 1} min={0} disabled={!editable} name={label(p)}
+                                                        onStep={(d) => stepPurchase(p, d)} onSet={(q) => setPurchase(p, q)} />
                                                 </Stack>
                                             </Stack>
                                             {first && editable && (
@@ -283,7 +297,8 @@ export const PlanDecide: React.FC<{ plan: Plan; config: ReplConfig; onDraft: (p:
                                                 {editable && <TextAction sx={{ fontSize: 13 }} onClick={() => forbid(tr)}>Quitar</TextAction>}
                                                 {tr.depends_on_purchase
                                                     ? <Typography sx={{ minWidth: 44, textAlign: "center", fontSize: 18, fontWeight: 600 }}>{tr.quantity}</Typography>
-                                                    : <Stepper value={c.fixed_transfers?.[pairOf(tr)] ?? tr.quantity} step={1} disabled={!editable} name={label(tr)} onStep={(d) => stepTransfer(tr, d)} />}
+                                                    : <Stepper value={c.fixed_transfers?.[pairOf(tr)] ?? tr.quantity} step={1} min={1} disabled={!editable} name={label(tr)}
+                                                        onStep={(d) => stepTransfer(tr, d)} onSet={(q) => fixTransfer(tr, q)} />}
                                             </Stack>
                                         </Stack>
                                     );
