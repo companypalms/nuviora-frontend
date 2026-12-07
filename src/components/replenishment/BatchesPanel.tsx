@@ -3,6 +3,8 @@
 // cada producto y sus tallas. «Mandar por WhatsApp» abre el WhatsApp del dueño con el pedido escrito: él toca enviar (el
 // sistema nunca le manda nada al proveedor). Como juego: la misión es mandar los que faltan; el marcador, cuántos faltan,
 // cuántos están por recibir y lo que suman.
+// .217 (dueño, 07/12/2026): arriba, «Por conseguir»: lo que el último plan aprobado quería comprar sin proveedor. Sale de aquí
+// cuando el dueño registra la compra.
 import React, { useCallback, useEffect, useState } from "react";
 import { Box, Button, Stack, Typography } from "@mui/material";
 import { toast } from "react-toastify";
@@ -16,14 +18,19 @@ type Batch = {
     items: { purchase_id: number; product: string; quantity: number; sizes: string; warehouse: string | null; status: string }[];
 };
 
+/** .217: lo aprobado sin proveedor */
+type ToGet = { product_id: number; product: string; quantity: number; sizes: string; forecast_id: number; approved_at: string };
+
 /** "2026-12-09" → "09/12" */
 const dayMonth = (d: string | null) => (d ? `${d.slice(8, 10)}/${d.slice(5, 7)}` : "—");
 
 export const BatchesPanel: React.FC = () => {
     const t = useTokens();
     const [rows, setRows] = useState<Batch[] | null>(null);
+    const [toGet, setToGet] = useState<ToGet[]>([]);
     const load = useCallback(() => {
-        api<{ batches: Batch[] }>("/finance/replenishment/batches").then((r) => setRows(r.batches)).catch((e) => toast.error(errorMessage(e)));
+        api<{ batches: Batch[]; to_get?: ToGet[] }>("/finance/replenishment/batches")
+            .then((r) => { setRows(r.batches); setToGet(r.to_get ?? []); }).catch((e) => toast.error(errorMessage(e)));
     }, []);
     useEffect(() => { load(); }, [load]);
 
@@ -45,7 +52,8 @@ export const BatchesPanel: React.FC = () => {
             <Box sx={{ ...cardSx(t), p: { xs: 2, sm: 2.5 } }}>
                 <Typography sx={{ fontSize: 13, color: t.muted }}>Tu misión</Typography>
                 <Typography component="h2" sx={{ fontSize: 20, fontWeight: 600, mt: 0.25 }}>
-                    {toSend.length ? `Manda ${plural(toSend.length, "pedido", "pedidos")} a tus proveedores` : "No te falta mandar ningún pedido"}
+                    {toSend.length ? `Manda ${plural(toSend.length, "pedido", "pedidos")} a tus proveedores`
+                        : toGet.length ? `Consigue ${plural(toGet.length, "producto", "productos")} sin proveedor` : "No te falta mandar ningún pedido"}
                 </Typography>
                 <Typography sx={{ fontSize: 14, color: t.muted, mt: 0.5 }}>
                     Nacen al aprobar un plan, uno por proveedor. «Mandar por WhatsApp» abre tu WhatsApp con el pedido escrito: tú tocas enviar.
@@ -56,6 +64,24 @@ export const BatchesPanel: React.FC = () => {
                     { label: "Lo que suman", value: money(waiting.reduce((a, b) => a + b.total_usd, 0)), help: "El total de los pedidos por recibir, al costo esperado." },
                 ]} />
             </Box>
+
+            {toGet.length > 0 && (
+                <Section name="Por conseguir" hint="sin proveedor: búscalos con el que elijas">
+                    <Box sx={{ ...cardSx(t), p: 2 }}>
+                        <Typography sx={{ fontSize: 14, color: t.muted }}>
+                            El plan del {toGet[0].approved_at.slice(8, 10)}/{toGet[0].approved_at.slice(5, 7)} los quería comprar, pero no tienen proveedor.
+                            Cuando los consigas, registra la compra en Compras y salen de aquí.
+                        </Typography>
+                        <Box component="ul" sx={{ m: 0, mt: 1, pl: 2.5 }}>
+                            {toGet.map((g) => (
+                                <Typography component="li" key={g.product_id} sx={{ fontSize: 14 }}>
+                                    Busca <b>{plural(g.quantity, "pieza", "piezas")}</b> de {g.product}{g.sizes && <Box component="span" sx={{ color: t.muted }}> ({g.sizes})</Box>}
+                                </Typography>
+                            ))}
+                        </Box>
+                    </Box>
+                </Section>
+            )}
 
             <Section name="Pedidos" hint="del más nuevo al más viejo">
                 {rows.length === 0 ? (

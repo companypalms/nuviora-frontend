@@ -7,6 +7,7 @@
 // .214: cada compra dice cuánto acierta su pronóstico, cuánto se venderá probablemente en 7 días y si su stock está contado;
 // al llegar a «Aprobar», la revisión (los avisos con números y la IA) sale sola, sin tope. Solo avisa: no cambia nada.
 // .216 (dueño, 07/12/2026, «apruebo»): la cantidad de una compra o de un traslado también se escribe.
+// .217: una compra sin proveedor no frena el plan: al aprobar queda en «Pedidos» › «Por conseguir».
 import React, { useEffect, useMemo, useState } from "react";
 import { Alert, Box, Button, ButtonBase, InputBase, MenuItem, Stack, TextField, Typography } from "@mui/material";
 import { AddRounded, RemoveRounded } from "@mui/icons-material";
@@ -145,7 +146,9 @@ export const PlanDecide: React.FC<{ plan: Plan; config: ReplConfig; onDraft: (p:
     const free = (tr: Transfer) => shown.free?.[`${tr.from_warehouse_id}|${tr.product_id}|${tr.variant_id ?? 0}`];
 
     const buying = shown.purchases.filter((p) => p.recommended > 0);
-    const missing = buying.filter((p) => !supplierOf(p) || !costOf(p) || !receivingOf(p)).length
+    // .217: sin proveedor no frena: al aprobar queda «Por conseguir»; con proveedor, le falta el costo o el almacén
+    const toGet = buying.filter((p) => !supplierOf(p));
+    const missing = buying.filter((p) => supplierOf(p) && (!costOf(p) || !receivingOf(p))).length
         + shown.transfers.filter((tr) => !tr.depends_on_purchase && free(tr) !== undefined && tr.quantity > (free(tr) ?? 0)).length;
     const daysAfter = useMemo(() => {
         const ls = shown.lines.filter((l) => l.forecast_daily > 0 && l.coverage_after !== null);
@@ -162,7 +165,7 @@ export const PlanDecide: React.FC<{ plan: Plan; config: ReplConfig; onDraft: (p:
     };
     const units = buying.reduce((a, p) => a + p.recommended, 0);
     const moved = shown.transfers.reduce((a, tr) => a + tr.quantity, 0);
-    const orders = new Set(buying.map((p) => supplierOf(p))).size;
+    const orders = new Set(buying.filter((p) => supplierOf(p)).map((p) => supplierOf(p))).size;
     const n = changes(c);
 
     const approve = async () => {
@@ -188,7 +191,7 @@ export const PlanDecide: React.FC<{ plan: Plan; config: ReplConfig; onDraft: (p:
                 <Scoreboard tiles={[
                     { label: "Lo que cuesta", value: money(shown.capital.required_usd), help: "Lo que suman las compras, al costo esperado." },
                     { label: "Alcanza para", value: daysAfter === null ? "—" : `unos ${daysAfter} días`, help: "Los días de venta que cubre el stock después del plan, contando lo que se compra." },
-                    { label: "Por completar", value: missing ? missing : "Nada", help: "Compras sin proveedor, costo o almacén, y traslados con más piezas de las que tiene el origen.", color: missing ? t.amber : t.green },
+                    { label: "Por completar", value: missing ? missing : "Nada", help: "Compras con proveedor pero sin costo o almacén, y traslados con más piezas de las que tiene el origen. Lo que no tiene proveedor no frena: queda «Por conseguir».", color: missing ? t.amber : t.green },
                 ]} />
                 {busy && <Typography sx={{ fontSize: 12, color: t.faint, mt: 1 }}>Recalculando…</Typography>}
                 {!editable && <Alert severity="info" sx={{ mt: 1.5 }}>Este plan es de antes de poder cambiarlo: puedes aprobarlo tal cual o generar uno nuevo.</Alert>}
@@ -231,6 +234,9 @@ export const PlanDecide: React.FC<{ plan: Plan; config: ReplConfig; onDraft: (p:
                                                         {[`acierta ${accuracyText(p)}`, p.range7 ? `en 7 días vende entre ${p.range7[0]} y ${p.range7[1]}` : "", p.stock_note ?? ""].filter(Boolean).join(" · ")}
                                                     </Typography>
                                                     {p.reason && <Typography sx={{ fontSize: 13, color: t.amber }}>{p.reason}</Typography>}
+                                                    {!supplierOf(p) && (c.purchases?.[skuOf(p)] ?? p.recommended) > 0 && (
+                                                        <Typography sx={{ fontSize: 13, color: t.amber }}>Sin proveedor: búscalo con el que elijas. No frena el plan: al aprobar queda en «Pedidos» › «Por conseguir».</Typography>
+                                                    )}
                                                 </Box>
                                                 <Stack direction="row" alignItems="center" gap={1.5}>
                                                     {p.fixed && <TextAction onClick={() => resetPurchase(p)} sx={{ fontSize: 13 }}>Deshacer</TextAction>}
@@ -324,13 +330,15 @@ export const PlanDecide: React.FC<{ plan: Plan; config: ReplConfig; onDraft: (p:
             {step === 2 && (
                 <Section name="Aprobar" hint="un solo botón">
                     <Box sx={{ ...cardSx(t), p: 2 }}>
-                        <Typography sx={{ fontSize: 15 }}><b>Compras:</b> {plural(units, "pieza", "piezas")} · {money(shown.capital.required_usd)} · {plural(orders, "pedido", "pedidos")} (uno por proveedor)</Typography>
+                        <Typography sx={{ fontSize: 15 }}><b>Compras:</b> {plural(units, "pieza", "piezas")} · {money(shown.capital.required_usd)} · {plural(orders, "pedido", "pedidos")} (uno por proveedor)
+                            {toGet.length > 0 && ` · ${toGet.length} por conseguir (sin proveedor)`}</Typography>
                         <Typography sx={{ fontSize: 15, mt: 0.5 }}><b>Traslados:</b> {plural(shown.transfers.length, "traslado", "traslados")} · {plural(moved, "pieza", "piezas")}</Typography>
                         <Typography sx={{ fontSize: 14, color: t.muted, mt: 0.5 }}>
                             {n ? `Cambiaste ${plural(n, "cosa", "cosas")}: se guarda tu versión, con lo que recomendaba el sistema al lado.` : "Sin cambios: se aprueba lo que recomienda el sistema."}
                         </Typography>
                         <Typography sx={{ fontSize: 13, color: t.muted, mt: 0.5 }}>
                             Las compras quedan «por recibir» y nace un pedido por proveedor (lo mandas tú desde «Pedidos»); los traslados quedan pendientes de salir.
+                            {toGet.length > 0 && " Lo que no tiene proveedor queda en «Pedidos» › «Por conseguir», y sus traslados los calcula el próximo plan cuando registres la compra."}
                         </Typography>
                     </Box>
                     <Box sx={{ ...cardSx(t), p: 2, mt: 1.5 }} aria-live="polite">
@@ -357,7 +365,7 @@ export const PlanDecide: React.FC<{ plan: Plan; config: ReplConfig; onDraft: (p:
                             </>
                         )}
                     </Box>
-                    {missing > 0 && <Alert severity="warning" sx={{ mt: 1.5 }}>Te falta completar {plural(missing, "cosa", "cosas")}: un proveedor, un costo o un almacén de una compra, o un traslado con más piezas de las que hay.</Alert>}
+                    {missing > 0 && <Alert severity="warning" sx={{ mt: 1.5 }}>Te falta completar {plural(missing, "cosa", "cosas")}: el costo o el almacén de una compra, o un traslado con más piezas de las que hay.</Alert>}
                     {error && <Alert severity="error" sx={{ mt: 1.5 }}>{error}</Alert>}
                     <Stack direction={{ xs: "column", sm: "row" }} gap={1} sx={{ mt: 2 }}>
                         <Button onClick={approve} disabled={saving || busy || units + moved === 0} disableElevation variant="contained" sx={{ ...inkSx(t), ...tapSx, textTransform: "none" }}>
