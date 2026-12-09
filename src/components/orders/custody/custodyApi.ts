@@ -95,7 +95,11 @@ export type Overview = {
     to_decide: CustodyPiece[];
     history: CustodyPiece[];
     agencies: { id: number; name: string }[];
+    switch?: ReturnsSwitch;
 };
+
+/** .218: el interruptor de «Por devolver» sin el punto cero (since: cuándo lo encendió el dueño) */
+export type ReturnsSwitch = { on: boolean; switch: boolean; since: string | null; by_punto_cero: boolean };
 
 /** Lo que dispara el Kanban para que la columna se ponga al día (un pedido de la agencia cambió). */
 export const CUSTODY_EVENT = "nuviora:custody";
@@ -135,6 +139,7 @@ export const custodyApi = {
 
         return call<Overview>(`/custody/overview${qs ? `?${qs}` : ""}`, "GET");
     },
+    toggle: (on: boolean) => call<ReturnsSwitch>("/custody/switch", "POST", { on }), // .218
     show: (id: number) => call<CustodyPiece & { history: { when: string; text: string }[] }>(`/custody/cases/${id}`, "GET"),
     decide: (id: number, decision: string, note?: string, amount?: number) => call<null>(`/custody/cases/${id}/decide`, "POST", { decision, note, amount }),
     // .206

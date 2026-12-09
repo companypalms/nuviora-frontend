@@ -12,7 +12,7 @@ import { useValidateSession } from "../../hooks/useValidateSession";
 import { cardSx, geist, inkSx, lineSx, plural, tapSx, useTokens, type Tokens } from "../../components/ui/design";
 import { Dot, Scoreboard, Section, TextAction } from "../../components/ui/designParts";
 import { fmt } from "../../components/meta-ads/metaAds";
-import { custodyApi, pieceLabel, type CustodyPiece, type Overview } from "../../components/orders/custody/custodyApi";
+import { custodyApi, pieceLabel, type CustodyPiece, type Overview, type ReturnsSwitch } from "../../components/orders/custody/custodyApi";
 import { StatementDialog } from "../../components/orders/custody/StatementDialog";
 
 const STATUS: Record<string, string> = {
@@ -36,6 +36,71 @@ const signal = (p: CustodyPiece, t: Tokens) =>
     p.status === "late" || p.status === "missing" || p.no_reason === "client_has" ? t.red
         : p.overdue || p.status === "extended" ? t.amber
             : ["returned", "found", "reclaimed", "origin", "added", "settled"].includes(p.status) ? t.green : t.gray;
+
+/**
+ * .218 (dueño, 09/12/2026: «No vamos a tener limpieza ni punto cero»; «con interruptor… solo por devolver»): el interruptor
+ * de «Por devolver». Se enciende el día que se les avisa a las agencias; con el punto cero hecho no hace falta y no sale.
+ */
+const ReturnsSwitchCard = ({ state, onChanged }: { state: ReturnsSwitch; onChanged: () => void }) => {
+    const t = useTokens();
+    const [confirm, setConfirm] = useState<"on" | "off" | null>(null);
+    const [busy, setBusy] = useState(false);
+    const since = state.since ? `${state.since.slice(8, 10)}/${state.since.slice(5, 7)} a las ${state.since.slice(11, 16)}` : null;
+    const save = async () => {
+        setBusy(true);
+        const res = await custodyApi.toggle(confirm === "on");
+        setBusy(false);
+        if (res.ok) {
+            toast.success(res.message ?? "Listo.");
+            setConfirm(null);
+            onChanged();
+        } else {
+            toast.error(res.message ?? "No se pudo cambiar.");
+        }
+    };
+
+    return (
+        <Box sx={{ ...cardSx(t), p: 2, mt: 2 }}>
+            <Stack direction={{ xs: "column", sm: "row" }} spacing={1.5} alignItems={{ sm: "center" }}>
+                <Box sx={{ flex: 1 }}>
+                    <Stack direction="row" spacing={1} alignItems="center">
+                        <Dot color={state.on ? t.green : t.gray} />
+                        <Typography sx={{ fontSize: 16, fontWeight: 600 }}>{state.on ? `«Por devolver» encendido${since ? ` desde el ${since}` : ""}` : "«Por devolver» está apagado"}</Typography>
+                    </Stack>
+                    <Typography sx={{ fontSize: 14, color: t.muted, mt: 0.5 }}>
+                        {state.on ? "Lo que sale con el motorizado y no se entrega espera a que la agencia confirme que llegó."
+                            : "Hoy, lo que el motorizado no entrega vuelve solo a la bodega, sin que nadie confirme que llegó. Enciéndelo el día que les avises a las agencias."}
+                    </Typography>
+                </Box>
+                <Button variant={state.on ? "outlined" : "contained"} disableElevation onClick={() => setConfirm(state.on ? "off" : "on")}
+                    sx={{ ...(state.on ? lineSx(t) : inkSx(t)), ...tapSx, textTransform: "none", flexShrink: 0 }}>
+                    {state.on ? "Apagar" : "Encender"}
+                </Button>
+            </Stack>
+            <Dialog open={confirm !== null} onClose={() => !busy && setConfirm(null)} maxWidth="xs" fullWidth PaperProps={{ sx: { p: 2.5, borderRadius: "14px" } }}>
+                <Typography sx={{ fontSize: 18, fontWeight: 600 }}>{confirm === "on" ? "¿Ya les avisaste a las agencias?" : "¿Apagar «Por devolver»?"}</Typography>
+                {confirm === "on" ? (
+                    <Box component="ul" sx={{ m: 0, mt: 1, pl: 2.5, fontSize: 14, color: t.ink, "& li": { mt: 0.5 } }}>
+                        <li>En su Kanban, la primera columna es «Por devolver»: tocan cada pieza cuando llega (dos toques si llegó dañada).</li>
+                        <li>Hasta que la toquen, esa pieza no se vende.</li>
+                        <li>Al día siguiente, una ventana les pregunta por lo que no volvió.</li>
+                        <li>Lo que no vuelve te llega a ti, y lo puedes descontar de su cierre.</li>
+                    </Box>
+                ) : (
+                    <Typography sx={{ fontSize: 14, color: t.muted, mt: 1 }}>
+                        Lo que no se entregue vuelve solo a la bodega, como antes. Lo que ya está por devolver sigue hasta que lo decidas.
+                    </Typography>
+                )}
+                <Stack direction={{ xs: "column-reverse", sm: "row" }} spacing={1} justifyContent="flex-end" sx={{ mt: 2.5 }}>
+                    <Button onClick={() => setConfirm(null)} disabled={busy} sx={{ ...lineSx(t), ...tapSx, textTransform: "none" }} variant="outlined">Cancelar</Button>
+                    <Button onClick={save} disabled={busy} variant="contained" disableElevation sx={{ ...inkSx(t), ...tapSx, textTransform: "none" }}>
+                        {busy ? "Guardando…" : confirm === "on" ? "Ya les avisé: encender" : "Apagar"}
+                    </Button>
+                </Stack>
+            </Dialog>
+        </Box>
+    );
+};
 
 export const PiecesOnStreet = () => {
     const t = useTokens();
@@ -80,6 +145,7 @@ export const PiecesOnStreet = () => {
                     </Box>
                 ) : (
                     <>
+                        {data.switch && !data.switch.by_punto_cero && <ReturnsSwitchCard state={data.switch} onChanged={load} />}
                         <Scoreboard tiles={[
                             { label: "Con los motorizados ahora", value: data.scoreboard.street,
                                 help: "Las piezas de los pedidos que están «Asignado a repartidor» o «En ruta» en este momento." },
