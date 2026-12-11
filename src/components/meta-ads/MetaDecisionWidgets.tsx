@@ -344,6 +344,11 @@ export const MetaDecisionSettings: React.FC = () => {
                         <FormControlLabel sx={{ mt: 1 }} control={<Switch checked={!!data.values.auto_statuses} onChange={(e) => save("auto_statuses", e.target.checked)} />}
                             label={data.values.auto_statuses ? "Encendidos" : "Apagados: los estados quedan como están"} />
                     )}
+                    {/* .219: cada batch que llega a la banca queda en «Revisa los batches nuevos» de Tu día */}
+                    {g.title === "Cola y banca" && (
+                        <FormControlLabel sx={{ mt: 1, display: "flex" }} control={<Switch checked={data.values.owner_review !== false} onChange={(e) => save("owner_review", e.target.checked)} />}
+                            label={data.values.owner_review !== false ? "Revisa los batches nuevos: encendido (cada batch que llega a la banca te sale en Tu día; no frena nada)" : "Revisa los batches nuevos: apagado"} />
+                    )}
                     <Stack direction="row" flexWrap="wrap" useFlexGap gap={1.5} sx={{ mt: 1.5 }}>
                         {g.fields.map(([k, label, unit]) => (
                             <NumberField key={k} k={k} label={label} unit={unit} value={Number(data.values[k])} initial={Number(data.defaults[k])} onSave={save} />

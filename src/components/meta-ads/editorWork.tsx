@@ -20,13 +20,14 @@ import {
 import { toast } from "react-toastify";
 import { api, dateTime } from "./metaAds";
 import {
-    BatchTask, DELIVERY_STYLES, Delivery, EditorOption, Iteration, REVIEW_REASONS, ReferenceLibraryData, ReferenceSource, ReviewContext, clock, driveFileId, referenceOption, referenceSide,
+    BatchTask, DELIVERY_STYLES, Delivery, EditorOption, Iteration, OwnerNotes, REVIEW_REASONS, ReferenceLibraryData, ReferenceSource, ReviewContext, clock, driveFileId, referenceOption, referenceSide,
 } from "./editorShared";
 import { UploadReferenceDialog } from "./references";
 import { ACCEPT, StoredFile, fileProblem, sendFile } from "./fileUpload";
 import { FileView } from "./fileView";
 import { CompareMedia } from "./compare";
 import { ReviewBrief } from "./briefView";
+import { OwnerNotesView, OwnerPieceNotes } from "./ownerReview";
 import { geist, inkSx, lineSx, tapSx, useTokens } from "../ui/design";
 import { Dot, TextAction } from "../ui/designParts";
 
@@ -236,10 +237,12 @@ type Verdict = "ok" | "change";
  * lo que se pidió y la referencia al lado de lo entregado, "Ver los dos juntos" y "Marcar este segundo"; motivos rápidos al
  * pedir un cambio; y al terminar, el siguiente por revisar ("next"; sin "next", se cierra como antes).
  */
-export const ReviewDialog = <B,>({ open, title, delivery, url, context, detail, next, onClose, onDone }: {
+export const ReviewDialog = <B,>({ open, title, delivery, url, context, detail, next, ownerNotes, onClose, onDone }: {
     open: boolean; title: string; delivery: Delivery | null; url: string;
     /** .93: lo que se busca y lo que se pidió en cada pieza; "detail": todo el encargo, plegado. */
     context?: ReviewContext | null; detail?: React.ReactNode;
+    /** .219: lo que dijo el dueño al devolverlo (para comprobar que se corrigió; sus segundos llevan el video ahí). */
+    ownerNotes?: OwnerNotes | null;
     /** .93: lo que queda por revisar después de este (null: nada; sin pasarlo, la ventana se cierra al terminar). */
     next?: { code: string; left: number; onOpen: () => void } | null;
     onClose: () => void; onDone: (b: B) => void;
@@ -255,6 +258,7 @@ export const ReviewDialog = <B,>({ open, title, delivery, url, context, detail, 
     const [showGeneral, setShowGeneral] = useState(false);
     const [busy, setBusy] = useState(false);
     const [finished, setFinished] = useState<string | null>(null);
+    const [seek, setSeek] = useState<{ at: number; n: number } | null>(null);
     const noteRef = useRef<HTMLTextAreaElement | null>(null);
     const [wasOpen, setWasOpen] = useState(open);
     if (open !== wasOpen) {
@@ -322,6 +326,7 @@ export const ReviewDialog = <B,>({ open, title, delivery, url, context, detail, 
         );
     };
     const asked = p ? context?.asked[p.piece_id] : undefined;
+    const ownerPiece = p ? ownerNotes?.pieces.find((x) => x.piece_id === p.piece_id) : undefined;
 
     // .93: terminado: lo que pasó y el siguiente por revisar (o "Equipo al día")
     if (finished) {
@@ -362,6 +367,8 @@ export const ReviewDialog = <B,>({ open, title, delivery, url, context, detail, 
             <DialogContent dividers sx={{ borderColor: t.line }}>
                 {!p ? <Typography sx={{ color: t.muted }}>No hay una entrega para revisar.</Typography> : <>
                     {context && <ReviewBrief c={context} detail={detail} />}
+                    {/* .219: lo que dijo el dueño para todo el batch */}
+                    {ownerNotes && (ownerNotes.note || ownerNotes.voice) && <Box sx={{ mb: 1.5 }}><OwnerNotesView notes={{ ...ownerNotes, pieces: [] }} title="El dueño, para todo el batch" /></Box>}
                     {/* Las piezas como un mapa: mirada bien (verde), con cambios (ámbar) o sin mirar */}
                     <Stack direction="row" spacing={1} alignItems="center" flexWrap="wrap" useFlexGap sx={{ mb: 1.25 }}>
                         <Typography sx={{ fontSize: 13, color: t.muted }}>Pieza {idx + 1} de {pieces.length}</Typography>
@@ -384,7 +391,14 @@ export const ReviewDialog = <B,>({ open, title, delivery, url, context, detail, 
                             {asked.hypothesis && <Typography sx={{ fontSize: 13, color: t.muted, overflowWrap: "anywhere" }}>Qué probamos: {asked.hypothesis}</Typography>}
                         </Box>
                     )}
-                    <CompareMedia key={`comparar-${p.piece_id}`} onMark={mark}
+                    {/* .219: lo que pidió el dueño en esta pieza (tocar un segundo lleva el video ahí) */}
+                    {ownerPiece && (
+                        <Box sx={{ mb: 1.25, p: "8px 10px", borderRadius: "8px", bgcolor: t.soft, borderLeft: `3px solid ${t.amber}` }}>
+                            <Typography sx={{ fontSize: 12, color: t.muted }}>Lo que pidió el dueño en {p.code ?? "esta pieza"}</Typography>
+                            <OwnerPieceNotes p={ownerPiece} showCode={false} onSeek={(at) => setSeek({ at, n: Date.now() })} />
+                        </Box>
+                    )}
+                    <CompareMedia key={`comparar-${p.piece_id}`} onMark={mark} seek={seek}
                         left={referenceSide(p.source, p.reference, context?.iteration)}
                         right={{
                             label: `Lo entregado · ${p.code ?? "la pieza"}`, file: p.file,

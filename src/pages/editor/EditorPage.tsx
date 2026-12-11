@@ -29,6 +29,7 @@ import { AssignButton, CopyBrief, DeliverDialog, DeliveriesList, ReviewDialog } 
 import { EditorBatch, EditorGameData, EditorOption, dueLabel, notifyEditorChanged, reviewContext, saysPerPiece, todayVe, whenLabel } from "../../components/meta-ads/editorShared";
 import { Forecast, ForecastCard, NeedsList, Unfilled } from "../../components/meta-ads/editorDemand";
 import { BriefDetail, SuggestedRef } from "../../components/meta-ads/briefView";
+import { OwnerNotesView } from "../../components/meta-ads/ownerReview";
 import { CommissionBar } from "../../components/meta-ads/commissionBar";
 import { AdvanceDialog, AdvanceList, GoalMeter, TeamStrip } from "../../components/meta-ads/editorTeam";
 import { AdvanceItem, EditorToday, TeamMember, hourLabel, leftLabel } from "../../components/meta-ads/editorShared";
@@ -97,15 +98,25 @@ const TaskDetail: React.FC<{ b: EditorBatch }> = ({ b }) => {
     return b.task?.detail ? <Typography sx={{ fontSize: 14, color: t.muted, mt: 0.5, overflowWrap: "anywhere" }}>{b.task.detail}</Typography> : null;
 };
 
-/** Lo que te devolvieron: lo que pidió el líder, a la vista. */
+/**
+ * Lo que te devolvieron: lo que pidió el líder, a la vista. `.219`: si lo devolvió el dueño desde «Revisa los batches nuevos»,
+ * lo que dijo pieza por pieza (los motivos, los segundos, sus notas y sus notas de voz: solo lo que es para quien mira).
+ */
 const Returned: React.FC<{ b: EditorBatch }> = ({ b }) => {
     const t = useTokens();
-    return b.returned ? (
-        <Box sx={{ mt: 1.25, p: "10px 12px", borderRadius: "8px", bgcolor: t.soft, borderLeft: `3px solid ${t.amber}` }}>
-            <Typography sx={{ fontSize: 13, color: t.muted }}>Lo que pidió {b.returned.by ?? "el líder"} ({b.returned.version})</Typography>
-            <Typography sx={{ fontSize: 14, lineHeight: 1.5, whiteSpace: "pre-line", overflowWrap: "anywhere" }}>{b.returned.comment}</Typography>
-        </Box>
-    ) : null;
+    if (!b.returned) return null;
+    const fromOwner = !!b.sent_back && !!b.returned.comment?.startsWith(b.sent_back.note);
+    return (
+        <>
+            {!(fromOwner && b.owner_notes) && (
+                <Box sx={{ mt: 1.25, p: "10px 12px", borderRadius: "8px", bgcolor: t.soft, borderLeft: `3px solid ${t.amber}` }}>
+                    <Typography sx={{ fontSize: 13, color: t.muted }}>Lo que pidió {b.returned.by ?? "el líder"} ({b.returned.version})</Typography>
+                    <Typography sx={{ fontSize: 14, lineHeight: 1.5, whiteSpace: "pre-line", overflowWrap: "anywhere" }}>{b.returned.comment}</Typography>
+                </Box>
+            )}
+            {b.owner_notes && <OwnerNotesView notes={b.owner_notes} />}
+        </>
+    );
 };
 
 /** Un encargo de la lista: qué es, para cuándo y su botón; todo el encargo, plegado. */
@@ -313,7 +324,7 @@ export const EditorPage: React.FC<{ team?: boolean }> = ({ team = false }) => {
             {reviewBatch && (
                 <ReviewDialog<EditorBatch> key={reviewBatch.id} open={!!reviewBatch} title={reviewBatch.code ?? "el encargo"}
                     delivery={reviewBatch.deliveries.find((d) => d.review === "pending") ?? null}
-                    context={reviewContext(reviewBatch)} detail={<BriefDetail b={reviewBatch} />}
+                    context={reviewContext(reviewBatch)} detail={<BriefDetail b={reviewBatch} />} ownerNotes={reviewBatch.owner_notes}
                     next={after[0] ? { code: after[0].code ?? "el siguiente", left: after.length, onOpen: () => setReviewId(after[0].id) } : null}
                     url={`/editor/queue/${reviewBatch.id}/review`} onClose={() => setReviewId(null)}
                     onDone={(r) => changed(r?.status === "bank" ? `${reviewBatch.code} aprobado: pasa a la banca.` : `${reviewBatch.code} devuelto: le llega al editor con tus cambios.`)} />

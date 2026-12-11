@@ -209,7 +209,8 @@ export const CalendarPage: React.FC = () => {
     // .108: lo hecho hoy incluye lo atrasado que se resolvió hoy
     const closedToday = [...(data?.items ?? []).filter(isClosed), ...(data?.resolved ?? [])];
     const dayTotal = (data?.items.length ?? 0) + (data?.overdue.length ?? 0) + (data?.resolved?.length ?? 0);
-    const allDone = !!data && order.length === 0;
+    // .219: lo que no frena nada (revisar los batches nuevos) no impide «Día completo»
+    const allDone = !!data && order.every((o) => byKey[planKey(o)]?.optional);
 
     // El mapa: cuántas de cada etapa hay hoy y cuántas se hicieron (lo hecho cuenta en su prioridad)
     const stageStats: StageStat[] = useMemo(() => {
@@ -239,7 +240,7 @@ export const CalendarPage: React.FC = () => {
     const celebrate = (before: TodayResponse, item: CalendarItem) => {
         const stage = before.plan.find((s) => s.items.some((x) => planKey(x) === planKey(item)));
         if (!stage) return;
-        const left = before.plan.filter((s) => s.items.some((x) => planKey(x) !== planKey(item)));
+        const left = before.plan.filter((s) => s.items.some((x) => planKey(x) !== planKey(item) && !byKey[planKey(x)]?.optional));
         if (left.length === 0) setCheer("¡Día completo! Terminaste todo lo de hoy.");
         else if (stage.items.length === 1) setCheer(`¡${stage.label} lista! ${left[0] ? `Sigue: ${left[0].label}.` : ""}`);
     };

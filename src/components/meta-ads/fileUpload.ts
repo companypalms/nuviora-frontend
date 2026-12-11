@@ -7,7 +7,7 @@ import { api } from "./metaAds";
 import { fmtSize } from "../internal-chat/chat/chatFiles";
 
 export type StoredFile = {
-    id: number; name: string; mime: string; size: number; type: "video" | "image" | "document" | "other"; version: number | null;
+    id: number; name: string; mime: string; size: number; type: "video" | "image" | "document" | "audio" | "other"; version: number | null;
     url: string | null; download_url: string | null;
 };
 type UploadStart = { file: { id: number; name: string }; upload: { url: string; method: string; headers: Record<string, string> } };

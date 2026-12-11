@@ -34,9 +34,9 @@ export type CalendarZone = { key: string; label: string };
 /**
  * Un botón de un recordatorio: va a una página ("link"), lo marca como hecho ("mark", como "Están bien" de la tasa),
  * registra el pago de un gasto fijo de Finanzas ("pay": el gasto recurrente, con la ventana de pago de Finanzas) o abre la
- * decisión del ángulo que propuso la IA ("angle": .116).
+ * decisión del ángulo que propuso la IA ("angle": .116). "review" (.219): abre «Revisa los batches nuevos» ahí mismo.
  */
-export type ItemAction = { label: string; link?: string; mark?: "done"; pay?: number; angle?: number };
+export type ItemAction = { label: string; link?: string; mark?: "done"; pay?: number; angle?: number; review?: boolean };
 
 /** .116: el ángulo que propuso la IA y los de la ficha ("note": "Descansa hasta el 23/11", "Perdió en el testeo"). */
 export type AngleProposal = {
@@ -79,6 +79,8 @@ export type CalendarItem = {
     note_id: number | null; note_fields: NoteFields | null; mark: ItemMark | null;
     /** .107: su prioridad, cuántos minutos toma y el lugar que le puso el dueño arrastrando (null = el automático). */
     priority: Priority; minutes: number; rank: number | null;
+    /** .219: no frena nada (no cuenta como pendiente, ni para «Día completo» ni para la racha). */
+    optional?: boolean;
 };
 
 /** .107: una etapa del día con sus cosas en orden, cada una con por qué va ahí ("Atrasada: era del 4/11."). */

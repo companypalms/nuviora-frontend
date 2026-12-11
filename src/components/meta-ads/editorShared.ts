@@ -26,7 +26,27 @@ export type EditorFields = {
     iteration?: Iteration | null;
     /** .94: la referencia que sugirió el líder al asignar. */
     suggested_reference?: ReferenceBrief | null;
+    /** .219: lo que dijo el dueño al devolverlo desde «Revisa los batches nuevos» (solo lo que le toca a quien mira). */
+    owner_notes?: OwnerNotes | null;
 };
+
+/** .219: para quién es una nota del dueño. */
+export type Audience = "both" | "leader" | "editor";
+/** .219: un segundo marcado (o de un segundo a otro); "label": "0:03–0:07". */
+export type OwnerMark = { from: number; to: number | null; label?: string };
+/** .219: una nota de voz del dueño, con para quién es. */
+export type OwnerVoice = StoredFile & { for: Audience; for_label: string | null };
+/** .219: lo que dijo el dueño de una pieza. */
+export type OwnerNotePiece = {
+    piece_id: number; code: string | null; reasons: string[]; marks: OwnerMark[]; note: string | null; note_for?: Audience | null;
+    note_for_label: string | null; voice: OwnerVoice | null;
+};
+/** .219: lo que dijo el dueño al devolver un batch (OwnerReview::notesFor del servidor). */
+export type OwnerNotes = { at: string | null; version: string | null; pieces: OwnerNotePiece[]; note: string | null; note_for_label: string | null; voice: OwnerVoice | null };
+
+/** .219: "0:03" o "0:03–0:07" (dentro del mismo segundo, "0:03"). */
+export const markLabel = (m: OwnerMark) =>
+    m.label ?? `${clock(m.from)}${m.to !== null && Math.floor(m.to) > Math.floor(m.from) ? `–${clock(m.to)}` : ""}`;
 /** .94: con lo que tiene cada uno (encargos abiertos y atrasados) y el sugerido para el próximo. */
 export type EditorOption = { id: number; name: string; leader: boolean; open?: number; late?: number; suggested?: boolean };
 

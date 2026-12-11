@@ -3,13 +3,15 @@
 // editor. De esta manera puede comparar el uno con el otro"): los dos lado a lado, también en el celular (más chicos, con
 // "Agrandar"). "Ver los dos juntos" los arranca a la vez desde el principio (la referencia sin sonido) y "Marcar este
 // segundo" toma el momento del video entregado para la nota. Lo usan Revisar (el líder y el dueño) y Entregar (el editor
-// se compara antes de mandar).
-import React, { useRef, useState } from "react";
+// se compara antes de mandar). `.219` (dueño, 11/12/2026: "marcar segundos de los videos para poder decirle, mira, en este
+// segundo o de este segundo a este segundo pasó X"): al revisar el dueño, «Marcar desde aquí» y después «Hasta aquí» o «Solo
+// este segundo»; y tocar un segundo marcado lleva el video ahí ("seek").
+import React, { useEffect, useRef, useState } from "react";
 import { Box, Button, Link, Stack, Typography, useMediaQuery, useTheme } from "@mui/material";
 import { BookmarkAddRounded, DownloadRounded, OpenInNewRounded, PlayArrowRounded } from "@mui/icons-material";
-import { CompareSide } from "./editorShared";
+import { CompareSide, clock } from "./editorShared";
 import { fmtSize } from "../internal-chat/chat/chatFiles";
-import { lineSx, tapSx, useTokens } from "../ui/design";
+import { inkSx, lineSx, tapSx, useTokens } from "../ui/design";
 import { TextAction } from "../ui/designParts";
 
 const media = { display: "block", width: "100%", height: "100%", objectFit: "contain" } as const;
@@ -54,15 +56,47 @@ const Pane: React.FC<{
     );
 };
 
-/** La referencia a la izquierda y lo entregado a la derecha. "onMark": con "Marcar este segundo" (al revisar). */
-export const CompareMedia: React.FC<{ left: CompareSide; right: CompareSide; onMark?: (seconds: number) => void }> = ({ left, right, onMark }) => {
+/**
+ * La referencia a la izquierda y lo entregado a la derecha. "onMark": con "Marcar este segundo" (al revisar). "onRange"
+ * (.219): con "Marcar desde aquí" → "Hasta aquí" o "Solo este segundo". "seek" (.219): cada vez que cambia "n", el video
+ * entregado va a ese segundo.
+ */
+export const CompareMedia: React.FC<{
+    left: CompareSide; right: CompareSide; onMark?: (seconds: number) => void;
+    onRange?: (from: number, to: number | null) => void; seek?: { at: number; n: number } | null;
+}> = ({ left, right, onMark, onRange, seek }) => {
     const t = useTokens();
     const phone = useMediaQuery(useTheme().breakpoints.down("sm"));
     const leftRef = useRef<HTMLVideoElement | null>(null);
     const rightRef = useRef<HTMLVideoElement | null>(null);
     const [big, setBig] = useState<"left" | "right" | null>(null);
+    const [from, setFrom] = useState<number | null>(null);
     const both = left.file?.type === "video" && right.file?.type === "video" && !!left.file.url && !!right.file.url;
-    const markable = !!onMark && right.file?.type === "video" && !!right.file.url;
+    const video = right.file?.type === "video" && !!right.file.url;
+    const markable = !!onMark && !onRange && video;
+    const rangeable = !!onRange && video;
+
+    // .219: tocar un segundo marcado lleva el video ahí
+    useEffect(() => {
+        const v = rightRef.current;
+        if (!seek || !v) return;
+        setBig((b) => (b === "left" ? null : b));
+        v.currentTime = seek.at;
+        v.play().catch(() => undefined);
+    }, [seek]);
+    const at = () => {
+        const v = rightRef.current;
+        if (!v) return null;
+        v.pause();
+        return Math.round(v.currentTime * 10) / 10;
+    };
+    const startRange = () => setFrom(at());
+    const endRange = (only: boolean) => {
+        const now = at();
+        if (from === null || now === null || !onRange) return;
+        onRange(from, only || now <= from ? null : now);
+        setFrom(null);
+    };
 
     const playBoth = () => {
         setBig(null);
@@ -93,9 +127,9 @@ export const CompareMedia: React.FC<{ left: CompareSide; right: CompareSide; onM
                 {(!phone || big !== "right") && pane("left")}
                 {(!phone || big !== "left") && pane("right")}
             </Stack>
-            {(both || markable) && (
-                <Stack direction="row" spacing={1} sx={{ mt: 1 }}>
-                    {both && (
+            {(both || markable || rangeable) && (
+                <Stack direction="row" spacing={1} useFlexGap flexWrap="wrap" sx={{ mt: 1 }}>
+                    {both && from === null && (
                         <Button variant="outlined" startIcon={<PlayArrowRounded />} onClick={playBoth} sx={{ ...lineSx(t), ...tapSx, flex: { xs: 1, sm: "none" } }}>
                             {phone ? "Los dos juntos" : "Ver los dos juntos"}
                         </Button>
@@ -104,6 +138,23 @@ export const CompareMedia: React.FC<{ left: CompareSide; right: CompareSide; onM
                         <Button variant="outlined" startIcon={<BookmarkAddRounded />} onClick={mark} sx={{ ...lineSx(t), ...tapSx, flex: { xs: 1, sm: "none" } }}>
                             {phone ? "Marcar segundo" : "Marcar este segundo"}
                         </Button>
+                    )}
+                    {rangeable && from === null && (
+                        <Button variant="outlined" startIcon={<BookmarkAddRounded />} onClick={startRange} sx={{ ...lineSx(t), ...tapSx, flex: { xs: 1, sm: "none" } }}>
+                            Marcar desde aquí
+                        </Button>
+                    )}
+                    {rangeable && from !== null && (
+                        <>
+                            <Typography role="status" sx={{ fontSize: 13, color: t.muted, width: "100%" }}>
+                                Desde {clock(from)}. Dale play y toca «Hasta aquí» donde termina, o «Solo este segundo».
+                            </Typography>
+                            <Button variant="contained" disableElevation onClick={() => endRange(false)} sx={{ ...inkSx(t), ...tapSx, flex: { xs: 1, sm: "none" } }}>
+                                Hasta aquí
+                            </Button>
+                            <Button variant="outlined" onClick={() => endRange(true)} sx={{ ...lineSx(t), ...tapSx, flex: { xs: 1, sm: "none" } }}>Solo este segundo</Button>
+                            <Button onClick={() => setFrom(null)} sx={{ color: t.muted, ...tapSx }}>Cancelar</Button>
+                        </>
                     )}
                 </Stack>
             )}
