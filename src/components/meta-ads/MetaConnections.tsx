@@ -337,7 +337,7 @@ export const MetaConnections: React.FC = () => {
                     <Box sx={{ minWidth: 0 }}>
                         <Typography fontWeight="bold">Cambiar en Meta {budgetOn ? "· prendido" : "· apagado"}</Typography>
                         <Typography variant="body2" color="text.secondary" sx={{ overflowWrap: "anywhere" }}>
-                            Prendido, tus misiones traen «Aprobar»: el sistema sube, baja o devuelve el presupuesto (como mucho un 20 %), apaga los anuncios que pierden,
+                            Prendido, tus misiones traen «Aprobar»: el sistema sube, baja o devuelve el presupuesto (como mucho un 20 %, salvo bajar al mínimo antes de pausar), apaga los anuncios que pierden,
                             pausa una campaña o quita un gasto mínimo, solo si en Meta sigue igual que en el análisis. Nunca borra nada ni lo hace sin tu aprobación.
                         </Typography>
                     </Box>
