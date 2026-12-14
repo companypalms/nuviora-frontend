@@ -448,8 +448,10 @@ export const OrderItem: FC<OrderItemProps> = ({ order }) => {
                         ● Salió el {streetDay} y sigue en la calle: márcalo o reporta qué pasó
                     </TypographyCustom>
                 )}
-                {/* .224: qué motorizado lo lleva (la agencia lo elige al sacarlo; si no vuelve, la barra de arriba dice su nombre) */}
-                {order.rider_name && [ORDER_STATUS.ASIGNADO_REPARTIDOR, ORDER_STATUS.EN_RUTA, ORDER_STATUS.NOVEDADES].includes(order.status?.description) && (
+                {/* .224: qué motorizado lo lleva (la agencia lo elige al sacarlo; si no vuelve, la barra de arriba dice su nombre).
+                    Revisión de la .224: solo en el Kanban de la agencia, y solo mientras está con él («Asignado a repartidor» o «En
+                    ruta»): en «Novedades» podía quedar el nombre de una salida vieja (la barra ya dice con quién salió) */}
+                {isAgency && order.rider_name && [ORDER_STATUS.ASIGNADO_REPARTIDOR, ORDER_STATUS.EN_RUTA].includes(order.status?.description) && (
                     <TypographyCustom variant="caption" sx={{ color: 'text.primary', display: 'block', mt: 0.5, maxWidth: '200px', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
                         Lo lleva: <b>{order.rider_name}</b>
                     </TypographyCustom>
