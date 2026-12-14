@@ -67,6 +67,7 @@ import { WeeklyReportPage } from './pages/my-group/WeeklyReportPage';
 import { InternalChatPage } from './pages/internal-chat/InternalChatPage';
 import { AgencyChatGateModal } from './components/internal-chat/AgencyChatGateModal';
 import { CancelReasonPrompt } from './components/orders/CancelReasonPrompt';
+import { RiderNamePrompt } from './components/orders/RiderNamePrompt';
 import { ControlTower } from './pages/logistics/ControlTower';
 import { PiecesOnStreet } from './pages/admin/PiecesOnStreet';
 import { AgencyCounts } from './pages/admin/AgencyCounts';
@@ -106,6 +107,8 @@ function App() {
       <BrowserRouter>
         <AgencyChatGateModal />
         <CancelReasonPrompt />
+        {/* .224: «¿Qué motorizado lo lleva?» al pasar un pedido de la agencia a «Asignado a repartidor» o «En ruta» */}
+        <RiderNamePrompt />
         <Routes>
           <Route path="/" element={<Login />} />
           <Route path="/recover-password" element={<RecoverPassword />} />

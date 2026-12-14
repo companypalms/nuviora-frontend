@@ -13,6 +13,8 @@ export type CustodyPiece = {
     client: string;
     agency_id: number;
     agency: string;
+    /** .224: el motorizado que tenía la pieza cuando se abrió el caso (null: «Sin motorizado anotado») */
+    rider?: string | null;
     product: string;
     size: string | null;
     remaining: number;
@@ -42,6 +44,7 @@ export type CustodyPiece = {
 /** .206: el justificante de un faltante. */
 export type Statement = {
     case_id: number; agency: string; piece: string; why: string; missing: number; price: number; value: number; status: string; decision: string | null;
+    rider?: string | null; // .224: lo tenía el motorizado
 } & (
     | { kind: "count"; balance: { qty: number; text: string }; lines: { at: string; qty: number; text: string }[]; expected: number; counted: number; counted_text: string; explanation?: string }
     | { kind: "history"; history: { when: string; text: string }[] }
@@ -78,6 +81,7 @@ export type StreetOrder = {
     order_id: number;
     order: string;
     agency: string;
+    rider?: string | null; // .224
     status: string;
     pieces: number;
     products: string;
@@ -86,7 +90,79 @@ export type StreetOrder = {
     after_close: boolean;
 };
 
-export type MorningStreet = { id: number; name: string; status: string; agency: string; since: string; product: string };
+export type MorningStreet = { id: number; name: string; status: string; agency: string; since: string; product: string; rider?: string | null };
+
+/** .224: lo que dice la barra cuando no hay nombre (el mismo texto del servidor, AgencyRiders::NONE). */
+export const NO_RIDER = "Sin motorizado anotado";
+
+/** .224: una pieza que el motorizado no ha devuelto, como la lee la barra de la agencia (sin montos). */
+export type RiderBarItem = {
+    case_id: number;
+    kind: string;
+    order_id: number;
+    order: string;
+    product: string;
+    size: string | null;
+    quantity: number;
+    why: string;
+    status: string;
+    overdue: boolean;
+    signal: "red" | "amber";
+    signal_label: string;
+    deadline: string | null;
+    deadline_at: string | null;
+    /** cuando se abrió el caso: desde ahí cuenta «hace 3 h 20 min» */
+    since_at: string;
+    elapsed: string;
+    left_at: string | null;
+    /** false: no tiene tarjeta en «Por recibir» (la agencia dijo que se perdió en la calle: lo decide el dueño) */
+    in_column: boolean;
+    note: string | null;
+};
+
+export type RiderBarGroup = { rider: string | null; label: string; pieces: number; overdue_pieces: number; overdue: boolean; items: RiderBarItem[] };
+
+/** .224: un pedido que sigue con el motorizado después del cierre de la agencia (la regla 60, también con Novedades). */
+export type RiderBarStreet = {
+    order_id: number;
+    order: string;
+    rider: string | null;
+    rider_label: string;
+    status: string;
+    since_at: string;
+    since: string;
+    label: string;
+    left_at: string | null;
+    products: string;
+};
+
+/** .224: GET /custody/rider-bar, la barra fija de la agencia. */
+export type RiderBar = {
+    agency_id: number | null;
+    switch_on: boolean;
+    owed: { pieces: number; overdue_pieces: number; summary: string; riders: RiderBarGroup[] };
+    street: { count: number; orders: RiderBarStreet[] };
+    checked_at: string;
+};
+
+/**
+ * .224: «hace menos de 1 min», «hace 25 min», «hace 3 h 20 min», «hace 2 días 3 h» (lo mismo que el servidor,
+ * RiderDebts::elapsed), contado en vivo desde «since» (ISO con su zona).
+ */
+export const elapsedSince = (since: string | null | undefined, now = Date.now()): string | null => {
+    if (!since) return null;
+    const at = new Date(since).getTime();
+    if (Number.isNaN(at)) return null;
+    const min = Math.max(0, Math.floor((now - at) / 60_000));
+    if (min < 1) return "hace menos de 1 min";
+    if (min < 60) return `hace ${min} min`;
+    const h = Math.floor(min / 60);
+    const m = min % 60;
+    if (h < 24) return `hace ${h} h${m ? ` ${m} min` : ""}`;
+    const d = Math.floor(h / 24);
+    const rest = h % 24;
+    return `hace ${d} ${d === 1 ? "día" : "días"}${rest ? ` ${rest} h` : ""}`;
+};
 
 export type Overview = {
     scoreboard: { street: number; to_return: number; overdue: number; to_decide_value: number; to_decide: number };
@@ -151,4 +227,8 @@ export const custodyApi = {
     count: (type: Receipt["type"], id: number, counts: { product_id: number; variant_id: number | null; quantity: number }[]) =>
         call<null>("/custody/receipts/count", "POST", { type, id, counts, signed: true }),
     swap: (id: number, withId: number) => call<null>(`/custody/cases/${id}/swap`, "POST", { with: withId }),
+    // .224
+    riderBar: () => call<RiderBar>("/custody/rider-bar", "GET"),
+    riders: (orderId?: number | string) =>
+        call<{ agency_id: number | null; names: string[]; current: string | null }>(`/custody/riders${orderId ? `?order_id=${orderId}` : ""}`, "GET"),
 };

@@ -1,0 +1,40 @@
+// .224 El motorizado de cada salida (dueño, 14/12/2026: «debe ser algo muy utilizable, muy fácil de entender, muy visible,
+// que el motorizado no ha devuelto»): cuando la agencia pasa un pedido a «Asignado a repartidor» o a «En ruta», dice qué
+// motorizado lo lleva. Sin nombre no sale (el servidor responde 422 «Elige el motorizado que lleva el pedido.»). Así, si
+// la pieza no vuelve, la barra de arriba dice quién la tiene. Lo pregunta sendOrderStatus (common/orderStatus.ts) desde
+// cualquier pantalla (el menú de la tarjeta, la ventana del pedido, la vista simple); la ventana es RiderNamePrompt,
+// montada una vez en App, como la del motivo de cancelación.
+import { create } from "zustand";
+import { ORDER_STATUS } from "../../constants/OrderStatus";
+
+/** Los estados en los que el pedido sale con el motorizado. */
+export const RIDER_STATUSES: string[] = [ORDER_STATUS.ASIGNADO_REPARTIDOR, ORDER_STATUS.EN_RUTA];
+
+/** El largo máximo que acepta el servidor (OrderController: «máximo 60 letras»). */
+export const RIDER_NAME_MAX = 60;
+
+/** Sin espacios de más ni invisibles (el servidor también lo limpia y le pone la mayúscula inicial). */
+export const cleanRiderName = (raw: string) => raw.replace(/\p{Cf}/gu, "").replace(/\s+/g, " ").trim();
+
+export type RiderAsk = {
+    orderId: number | string;
+    /** «Asignado a repartidor» o «En ruta» */
+    status: string;
+    /** El nombre que ya traía (si el servidor lo rechazó, para corregirlo) */
+    current?: string | null;
+    /** Lo que dijo el servidor (por ejemplo, «El nombre del motorizado es muy largo…») */
+    error?: string | null;
+};
+
+type PromptState = {
+    ask: RiderAsk | null;
+    resolve: ((name: string | null) => void) | null;
+};
+
+export const useRiderPrompt = create<PromptState>(() => ({ ask: null, resolve: null }));
+
+/** Abre «¿Qué motorizado lo lleva?» y espera: el nombre, o null si la agencia volvió sin elegir (no cambia nada). */
+export const askRiderName = (ask: RiderAsk): Promise<string | null> => {
+    if (useRiderPrompt.getState().ask) return Promise.resolve(null);
+    return new Promise((resolve) => useRiderPrompt.setState({ ask, resolve }));
+};

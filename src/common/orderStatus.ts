@@ -1,5 +1,7 @@
 import { request } from "./request";
 import { askCancelReason } from "../components/orders/cancelReason";
+import { RIDER_STATUSES, askRiderName } from "../components/orders/riderName";
+import { useUserStore } from "../store/user/UserStore";
 
 /**
  * Un doble toque en "Confirmar entrega" o "En ruta" mandaba dos cambios de estado iguales en el mismo segundo, y cada
@@ -7,6 +9,19 @@ import { askCancelReason } from "../components/orders/cancelReason";
  * no sale: devuelve null y quien llamó no hace nada. El servidor también lo frena (OrderController::updateStatus).
  */
 const inFlight = new Set<string>();
+
+/** .224: la agencia dice qué motorizado lleva el pedido al pasarlo a «Asignado a repartidor» o «En ruta». */
+const needsRider = (body: URLSearchParams) =>
+    useUserStore.getState().user?.role?.description === "Agencia"
+    && RIDER_STATUSES.includes(body.get("status") ?? "")
+    && !(body.get("rider_name") ?? "").trim();
+
+/** .224: el servidor pidió el motorizado (422 con rider_name_required): su mensaje, o null si fue otro error. */
+const riderRefused = async (res: Awaited<ReturnType<typeof request>>) => {
+    if (res.status !== 422) return null;
+    const data = await res.response.clone().json().catch(() => null);
+    return data?.rider_name_required ? String(data.message ?? "Elige el motorizado que lleva el pedido.") : null;
+};
 
 export const sendOrderStatus = async (orderId: number | string, body: URLSearchParams) => {
     const key = String(orderId);
@@ -22,9 +37,28 @@ export const sendOrderStatus = async (orderId: number | string, body: URLSearchP
         if (inFlight.has(key)) return null;
     }
 
+    // .224 (dueño, 14/12/2026, el motorizado obligatorio para la agencia): desde cualquier pantalla, la agencia elige qué
+    // motorizado lo lleva. Si vuelve sin elegir, no cambia nada (null, como el doble toque).
+    if (needsRider(body)) {
+        const name = await askRiderName({ orderId, status: body.get("status") ?? "" });
+        if (!name) return null;
+        body.set("rider_name", name);
+        if (inFlight.has(key)) return null;
+    }
+
     inFlight.add(key);
     try {
-        return await request(`/orders/${orderId}/status`, "PUT", body);
+        let res = await request(`/orders/${orderId}/status`, "PUT", body);
+        // .224: si el servidor igual lo pide (o el nombre es muy largo), se pregunta otra vez con su mensaje
+        for (let tries = 0; tries < 3; tries++) {
+            const refused = await riderRefused(res);
+            if (!refused) break;
+            const name = await askRiderName({ orderId, status: body.get("status") ?? "", current: body.get("rider_name"), error: refused });
+            if (!name) return null;
+            body.set("rider_name", name);
+            res = await request(`/orders/${orderId}/status`, "PUT", body);
+        }
+        return res;
     } finally {
         inFlight.delete(key);
     }
