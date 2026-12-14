@@ -11,6 +11,8 @@
 // campañas"): con el código de prueba guardado, "Probar el Purchase al entregar".
 // .171 (dueño, 2026-11-21: "sin duplicar campañas"): "Purchase según cómo paga el cliente" se prende por producto, y
 // "¿Funciona?" lo compara con el mismo producto antes.
+// .223 (tienda-2): el código de prueba de Meta solo lo usa "Probar el Purchase al entregar" (los pedidos de verdad nunca lo
+// llevan); mientras esté guardado, un aviso rojo arriba con "Ir a «Meta»".
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import { Autocomplete, Box, Button, Checkbox, FormControlLabel, MenuItem, Skeleton, Stack, Switch, TextField, ToggleButton, ToggleButtonGroup, Typography } from "@mui/material";
 import { ContentCopyRounded, ReportProblemRounded } from "@mui/icons-material";
@@ -99,7 +101,7 @@ const MetaCard: React.FC<{ data: Data; form: StoreFormSettingsInput & { capi_set
             )}
         </Box>
         <TextField size="small" label="Código de prueba de eventos (opcional)" value={form.capi_test_code} onChange={(e) => set({ ...form, capi_test_code: e.target.value })}
-            helperText="Solo mientras pruebas en «Probar eventos» de Meta; después bórralo. Con él guardado, en «Pedidos del formulario» puedes probar el Purchase al entregar."
+            helperText="Solo lo usa «Probar el Purchase al entregar» (en «Pedidos del formulario»): tus pedidos de verdad nunca lo llevan. Bórralo cuando termines de probar."
             sx={{ maxWidth: 360 }} />
         <Stack direction={{ xs: "column", sm: "row" }} spacing={1.5}>
             <TextField select size="small" label="Formato del Content ID" value={form.content_id_format} onChange={(e) => set({ ...form, content_id_format: e.target.value })} sx={{ minWidth: 240 }}>
@@ -602,6 +604,18 @@ export const StoreFormPage: React.FC = () => {
                     </Box>
                 ) : (
                     <>
+                        {data.settings.capi_test_code && (
+                            <Box role="alert" sx={{ ...cardSx(t), borderColor: t.red, p: "12px 14px", mt: 2, display: "flex", gap: 1, alignItems: "flex-start" }}>
+                                <ReportProblemRounded sx={{ color: t.red, fontSize: 20, mt: "1px" }} />
+                                <Box sx={{ minWidth: 0 }}>
+                                    <Typography sx={{ fontSize: 15, fontWeight: 600 }}>Tienes guardado el código de prueba de Meta</Typography>
+                                    <Typography sx={{ fontSize: 13, color: t.muted, mt: 0.25 }}>
+                                        Ya no toca tus pedidos de verdad: solo lo usa «Probar el Purchase al entregar». Cuando termines de probar, bórralo en «Meta» y toca «Guardar ajustes».
+                                    </Typography>
+                                    <TextAction onClick={() => document.getElementById("meta")?.scrollIntoView({ behavior: "smooth" })} sx={{ fontSize: 13, mt: 0.5 }}>Ir a «Meta»</TextAction>
+                                </Box>
+                            </Box>
+                        )}
                         <Scoreboard tiles={[
                             { label: "En la landing", value: data.settings.enabled ? "Prendido" : "Apagado", color: data.settings.enabled ? t.green : undefined,
                                 help: "Apagado, tu landing muestra el formulario de Releasit. Lo prendes en «Ajustes»." },
@@ -688,7 +702,7 @@ export const StoreFormPage: React.FC = () => {
                             </Section>
                         )}
 
-                        <Section name="Meta" hint="Como en Releasit">
+                        <Section id="meta" name="Meta" hint="Como en Releasit">
                             <Box sx={{ ...cardSx(t), p: { xs: 1.5, sm: 2 } }}>
                                 <MetaCard data={data} form={form} set={setForm} t={t} />
                                 {saveBar}
