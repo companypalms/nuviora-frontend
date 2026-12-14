@@ -2,6 +2,8 @@
 // .224 «Lo que el motorizado no ha devuelto»: lo que lee la barra fija de la agencia (GET /custody/rider-bar), guardado una
 // sola vez para todas sus pantallas. La columna «Por recibir» lo usa para el contador de cada pieza («hace 3 h 20 min sin
 // devolver») y para resaltar la tarjeta que se tocó en la barra.
+// Revisión de la .224: si la primera consulta falla (sin red, o el servidor respondió con error), la barra no se queda
+// callada: «failedFor» dice de qué usuario falló, para mostrar «No pude revisar…» hasta que vuelva a responder.
 import { useEffect, useState } from "react";
 import { create } from "zustand";
 import { custodyApi, type RiderBar } from "./custodyApi";
@@ -10,6 +12,8 @@ type State = {
     data: RiderBar | null;
     /** de qué usuario es lo guardado (si entra otra agencia en el mismo navegador, no ve lo de la anterior) */
     forUser: number | null;
+    /** la última consulta de este usuario falló (null: respondió bien) */
+    failedFor: number | null;
     load: (userId: number) => Promise<void>;
     /** el pedido cuya tarjeta de «Por recibir» hay que resaltar (se tocó su pieza en la barra) */
     focus: { orderId: number; at: number } | null;
@@ -21,12 +25,17 @@ let seq = 0;
 export const useRiderBar = create<State>((set) => ({
     data: null,
     forUser: null,
+    failedFor: null,
     load: async (userId) => {
         const mine = ++seq;
-        const res = await custodyApi.riderBar();
+        const res = await custodyApi.riderBar().catch(() => null);
         // Si mientras tanto salió otra consulta, vale la última. Si falla, queda lo último que se supo (no desaparece).
-        if (mine !== seq || !res.ok || !res.data) return;
-        set({ data: res.data, forUser: userId });
+        if (mine !== seq) return;
+        if (!res || !res.ok || !res.data) {
+            set({ failedFor: userId });
+            return;
+        }
+        set({ data: res.data, forUser: userId, failedFor: null });
     },
     focus: null,
     setFocus: (orderId) => set({ focus: orderId ? { orderId, at: Date.now() } : null }),

@@ -6,18 +6,22 @@
 // de todas sus pantallas (Layout), también encima del Kanban.
 //
 // La pregunta: ¿qué me debe cada motorizado y qué sigue en la calle después del cierre?
-// - Una línea: «Pedro no ha devuelto 2 piezas · María 1», ámbar mientras está en plazo y roja con «Vencida» cuando venció.
-//   No se cierra ni se esconde: se va sola cuando la agencia confirma la pieza en «Por recibir» o el dueño la decide
-//   («Apareció», «Pérdida», «Descontar a la agencia»). «Esperar» y el plazo extra no la quitan.
+// - Una línea: «Te deben 3 · 1 vencida | Pedro no ha devuelto 2 piezas · María 1», ámbar mientras está en plazo y roja con
+//   «vencida» cuando venció. No se cierra ni se esconde: se va sola cuando la agencia confirma la pieza en «Por recibir» o el
+//   dueño la decide («Apareció», «Pérdida», «Descontar a la agencia»). «Esperar» y el plazo extra no la quitan.
 // - Un toque la despliega: cada pieza con su producto, el pedido, qué pasó y cuánto lleva sin devolverse. Tocar una pieza
 //   lleva al Kanban y resalta su tarjeta en «Por recibir» para confirmarla.
 // - Debajo, lo que sigue con el motorizado después del cierre de la agencia (la regla 60, también con «Novedades» que
 //   salieron con él): tocar uno abre ese pedido. Esto sale aunque «Por devolver» esté apagado.
 // Se pone al día sola cada minuto y cuando cambia un pedido de la agencia (CUSTODY_EVENT). Sin montos.
+// Revisión de la .224: el total y si venció quedan siempre a la vista (en el celular el resumen se corta, el total no); las
+// «Novedades» tienen su propio texto (las decide la vendedora: la agencia le pide la pieza al motorizado); si no se pudo
+// revisar, lo dice en vez de quedarse callada; y lo que oye un lector de pantalla está siempre montado.
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { Box, ButtonBase, ClickAwayListener, Stack, Typography, alpha, useTheme } from "@mui/material";
 import { ChevronRightRounded, ExpandMoreRounded } from "@mui/icons-material";
 import { useLocation, useNavigate } from "react-router-dom";
+import { ORDER_STATUS } from "../../../constants/OrderStatus";
 import { usePermissions } from "../../../hooks/usePermissions";
 import { useUserStore } from "../../../store/user/UserStore";
 import { appear, cardSx, geist, plural, useTokens, type Tokens } from "../../ui/design";
@@ -28,9 +32,16 @@ import { useNow, useRiderBar } from "./riderBarStore";
 const PANEL_ID = "rider-bar-panel";
 /** Lo que solo escucha quien usa un lector de pantalla. */
 const visuallyHidden = { position: "absolute", width: "1px", height: "1px", p: 0, m: "-1px", overflow: "hidden", clip: "rect(0 0 0 0)", whiteSpace: "nowrap", border: 0 } as const;
+/** Un texto de una línea que se corta con «…» (dentro de un botón: span, no p ni div). */
+const oneLine = { minWidth: 0, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" } as const;
+/** Solo en el celular / solo en pantallas más grandes. */
+const onPhone = { display: { xs: "inline", sm: "none" } } as const;
+const offPhone = { display: { xs: "none", sm: "inline" } } as const;
 
 const pieceText = (it: Pick<RiderBarItem, "product" | "size" | "quantity">) =>
     `${it.product}${it.size ? ` · talla ${it.size}` : ""}${it.quantity > 1 ? ` · ${it.quantity} piezas` : ""}`;
+
+const isNovedad = (o: RiderBarStreet) => o.status === ORDER_STATUS.NOVEDADES;
 
 /** La línea de lo que sigue en la calle después del cierre. */
 const streetLine = (orders: RiderBarStreet[]) =>
@@ -38,12 +49,17 @@ const streetLine = (orders: RiderBarStreet[]) =>
         ? `${orders[0].order} sigue con ${orders[0].rider ?? "el motorizado"} después del cierre`
         : `${orders.length} pedidos siguen con el motorizado después del cierre`;
 
+/** Revisión de la .224: el resumen corto del celular, «Pedro 2 · María 1 · sin nombre 1». */
+const shortOwed = (groups: RiderBarGroup[]) => groups.map((g) => `${g.rider ?? "sin nombre"} ${g.pieces}`).join(" · ");
+const shortStreet = (orders: RiderBarStreet[]) => orders.map((o) => `${o.order} ${o.rider ?? "sin nombre"}`).join(" · ");
+
 export const RiderBar = ({ onHeight }: { onHeight?: (px: number) => void }) => {
     const { isAgency } = usePermissions();
     const userId = useUserStore((s) => s.user?.id ?? 0);
     const t = useTokens();
     const dark = useTheme().palette.mode === "dark";
     const data = useRiderBar((s) => (s.forUser === userId ? s.data : null));
+    const failed = useRiderBar((s) => s.failedFor === userId);
     const load = useRiderBar((s) => s.load);
     const setFocus = useRiderBar((s) => s.setFocus);
     const [open, setOpen] = useState(false);
@@ -68,7 +84,10 @@ export const RiderBar = ({ onHeight }: { onHeight?: (px: number) => void }) => {
 
     const owed = data?.owed;
     const street = data?.street;
-    const visible = isAgency && !!owed && !!street && (owed.pieces > 0 || street.count > 0);
+    const hasSomething = !!owed && !!street && (owed.pieces > 0 || street.count > 0);
+    // Revisión de la .224: sin datos y con la consulta fallida, una barra neutra que lo dice (no se queda callada)
+    const unknown = isAgency && !data && failed;
+    const visible = isAgency && (hasSomething || unknown);
 
     // El alto de la barra, para que el Kanban (que ocupa el alto de la ventana) no quede tapado ni se salga
     useLayoutEffect(() => {
@@ -93,12 +112,44 @@ export const RiderBar = ({ onHeight }: { onHeight?: (px: number) => void }) => {
         return () => window.removeEventListener("keydown", onKey);
     }, [open]);
 
-    if (!visible || !owed || !street) return null;
+    if (!isAgency) return null;
 
-    const overdue = owed.overdue_pieces > 0;
+    const overdue = !!owed && owed.overdue_pieces > 0;
     const color = overdue ? t.red : t.amber;
-    const word = overdue ? plural(owed.overdue_pieces, "vencida", "vencidas") : owed.pieces > 0 ? "En plazo" : "Después del cierre";
-    const line = [owed.pieces > 0 ? owed.summary : "", street.count > 0 ? streetLine(street.orders) : ""].filter(Boolean).join(" · ");
+    // Lo fijo de la izquierda (nunca se corta): cuánto deben y si venció, o cuántos siguen en la calle
+    const word = !owed || !street ? "" : owed.pieces > 0
+        ? `Te deben ${owed.pieces} · ${overdue ? plural(owed.overdue_pieces, "vencida", "vencidas") : "en plazo"}`
+        : `${street.count} después del cierre`;
+    const longLine = !owed || !street ? "" : [
+        owed.pieces > 0 ? owed.summary : "",
+        street.count > 0 ? (owed.pieces > 0 ? streetLine(street.orders) : `Siguen con el motorizado: ${shortStreet(street.orders)}`) : "",
+    ].filter(Boolean).join(" · ");
+    const shortLine = !owed || !street ? "" : [
+        owed.pieces > 0 ? shortOwed(owed.riders) : "",
+        street.count > 0 ? (owed.pieces > 0 ? `${street.count} después del cierre` : shortStreet(street.orders)) : "",
+    ].filter(Boolean).join(" · ");
+    const spoken = unknown ? "No pude revisar lo que te deben los motorizados." : hasSomething ? `${word}: ${longLine}` : "";
+
+    // Lo que oye un lector de pantalla, siempre montado (así también se anuncia la primera vez que aparece)
+    const live = <Box component="span" role="status" sx={visuallyHidden}>{spoken}</Box>;
+    if (!visible) return live;
+
+    if (unknown) {
+        return (
+            <Box ref={ref} sx={{ ...geist, position: "sticky", top: 0, zIndex: 1100, px: 2, pt: 1.5, background: "inherit", color: t.ink }}>
+                {live}
+                <Box sx={{ minHeight: { xs: 48, sm: 44 }, px: 1.5, display: "flex", alignItems: "center", borderRadius: "10px", border: `1px solid ${t.line}`, bgcolor: t.soft }}>
+                    <Typography sx={{ fontSize: 13, color: t.muted }}>
+                        No pude revisar lo que te deben los motorizados. Vuelvo a intentar en 1 min.
+                    </Typography>
+                </Box>
+            </Box>
+        );
+    }
+    if (!owed || !street) return live;
+
+    const onStreet = street.orders.filter((o) => !isNovedad(o));
+    const inNovedades = street.orders.filter(isNovedad);
 
     const goToPiece = (it: RiderBarItem) => {
         setOpen(false);
@@ -109,12 +160,19 @@ export const RiderBar = ({ onHeight }: { onHeight?: (px: number) => void }) => {
         setOpen(false);
         navigate("/orders", { state: { openOrderId: o.order_id } });
     };
+    const streetRow = (o: RiderBarStreet) => (
+        <Box component="li" key={o.order_id} sx={{ borderTop: `1px solid ${t.line}` }}>
+            <RowButton onClick={() => openOrder(o)} hint="Abrir el pedido" t={t}>
+                <Box component="span" sx={{ display: "block", fontSize: 14, fontWeight: 600, overflowWrap: "anywhere" }}>{o.order} · {o.rider_label}</Box>
+                <Box component="span" sx={{ display: "block", fontSize: 12, color: t.muted, overflowWrap: "anywhere" }}>{o.label}{o.products ? ` · ${o.products}` : ""}</Box>
+            </RowButton>
+        </Box>
+    );
 
     return (
         <ClickAwayListener onClickAway={() => open && setOpen(false)}>
             <Box ref={ref} sx={{ ...geist, position: "sticky", top: 0, zIndex: 1100, px: 2, pt: 1.5, background: "inherit", color: t.ink }}>
-                {/* Quien no ve la pantalla escucha cuando cambia lo que se debe */}
-                <Box component="span" role="status" sx={visuallyHidden}>{word}: {line}</Box>
+                {live}
                 <ButtonBase
                     onClick={() => setOpen((o) => !o)}
                     aria-expanded={open}
@@ -126,15 +184,16 @@ export const RiderBar = ({ onHeight }: { onHeight?: (px: number) => void }) => {
                         "&.Mui-focusVisible": { outline: `2px solid ${t.ink}`, outlineOffset: 2 },
                     }}
                 >
-                    <Stack direction="row" alignItems="center" spacing={0.75} sx={{ flex: "none", fontSize: 13, fontWeight: 600, color: overdue ? t.red : t.ink }}>
+                    <Stack component="span" direction="row" alignItems="center" spacing={0.75} sx={{ flex: "none", fontSize: 13, fontWeight: 600, color: overdue ? t.red : t.ink }}>
                         <Dot color={color} />
                         <span>{word}</span>
                     </Stack>
-                    <Typography component="span" sx={{ flex: 1, minWidth: 0, fontSize: 14, fontWeight: 500, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
-                        {line}
-                    </Typography>
-                    <Stack direction="row" alignItems="center" sx={{ flex: "none", fontSize: 13, color: t.muted }}>
-                        <Box component="span" sx={{ display: { xs: "none", sm: "inline" } }}>{open ? "Ver menos" : owed.pieces > 0 ? "Ver piezas" : "Ver pedidos"}</Box>
+                    <Box component="span" sx={{ ...oneLine, flex: 1, fontSize: 14, fontWeight: 500 }}>
+                        <Box component="span" sx={offPhone}>{longLine}</Box>
+                        <Box component="span" sx={onPhone}>{shortLine}</Box>
+                    </Box>
+                    <Stack component="span" direction="row" alignItems="center" sx={{ flex: "none", fontSize: 13, color: t.muted }}>
+                        <Box component="span" sx={offPhone}>{open ? "Ver menos" : owed.pieces > 0 ? "Ver piezas" : "Ver pedidos"}</Box>
                         <ExpandMoreRounded aria-hidden sx={{ fontSize: 22, transition: "transform 200ms", transform: open ? "rotate(180deg)" : "none" }} />
                     </Stack>
                 </ButtonBase>
@@ -149,26 +208,30 @@ export const RiderBar = ({ onHeight }: { onHeight?: (px: number) => void }) => {
                                 <Typography sx={{ fontSize: 13, color: t.muted, mt: 0.25 }}>
                                     Pídele que lo traiga. Se quita cuando lo confirmes en «Por recibir»: toca una pieza para ir a confirmarla.
                                 </Typography>
-                                {owed.riders.map((g) => <RiderGroup key={g.label} group={g} now={now} t={t} onPiece={goToPiece} />)}
+                                {owed.riders.map((g) => <RiderGroup key={g.rider === null ? "sin-nombre" : `r:${g.rider}`} group={g} now={now} t={t} onPiece={goToPiece} />)}
                             </Box>
                         )}
-                        {street.count > 0 && (
+                        {onStreet.length > 0 && (
                             <Box component="section" aria-labelledby="rider-bar-street" sx={{ mt: owed.pieces > 0 ? 2.5 : 0 }}>
                                 <Stack direction="row" spacing={1} alignItems="center">
                                     <Dot color={t.amber} />
                                     <Typography id="rider-bar-street" component="h2" sx={{ fontSize: 15, fontWeight: 600 }}>Siguen con el motorizado después del cierre</Typography>
                                 </Stack>
-                                <Typography sx={{ fontSize: 13, color: t.muted, mt: 0.25 }}>Márcalos «Entregado» o reporta qué pasó. Toca uno para abrirlo.</Typography>
-                                <Box component="ul" sx={{ listStyle: "none", p: 0, m: 0, mt: 1 }}>
-                                    {street.orders.map((o) => (
-                                        <Box component="li" key={o.order_id} sx={{ borderTop: `1px solid ${t.line}` }}>
-                                            <RowButton onClick={() => openOrder(o)} hint="Abrir el pedido" t={t}>
-                                                <Typography sx={{ fontSize: 14, fontWeight: 600, overflowWrap: "anywhere" }}>{o.order} · {o.rider_label}</Typography>
-                                                <Typography sx={{ fontSize: 12, color: t.muted, overflowWrap: "anywhere" }}>{o.label}{o.products ? ` · ${o.products}` : ""}</Typography>
-                                            </RowButton>
-                                        </Box>
-                                    ))}
-                                </Box>
+                                <Typography sx={{ fontSize: 13, color: t.muted, mt: 0.25 }}>Márcalos «Entregado» o reporta la novedad. Toca uno para abrirlo.</Typography>
+                                <Box component="ul" sx={{ listStyle: "none", p: 0, m: 0, mt: 1 }}>{onStreet.map(streetRow)}</Box>
+                            </Box>
+                        )}
+                        {inNovedades.length > 0 && (
+                            <Box component="section" aria-labelledby="rider-bar-novedades" sx={{ mt: owed.pieces > 0 || onStreet.length > 0 ? 2.5 : 0 }}>
+                                <Stack direction="row" spacing={1} alignItems="center">
+                                    <Dot color={t.amber} />
+                                    <Typography id="rider-bar-novedades" component="h2" sx={{ fontSize: 15, fontWeight: 600 }}>En Novedades, con el motorizado después del cierre</Typography>
+                                </Stack>
+                                {/* Revisión de la .224: la agencia no los puede mover (los decide la vendedora); lo suyo es que la pieza vuelva */}
+                                <Typography sx={{ fontSize: 13, color: t.muted, mt: 0.25 }}>
+                                    Los decide la vendedora. Pídele al motorizado que traiga la pieza; si ya la trajo, avísale a la vendedora.
+                                </Typography>
+                                <Box component="ul" sx={{ listStyle: "none", p: 0, m: 0, mt: 1 }}>{inNovedades.map(streetRow)}</Box>
                             </Box>
                         )}
                         <Stack direction="row" justifyContent="space-between" alignItems="center" sx={{ mt: 1.5, pt: 1, borderTop: `1px solid ${t.line}` }}>
@@ -195,16 +258,17 @@ const RiderGroup = ({ group: g, now, t, onPiece }: { group: RiderBarGroup; now: 
         <Box component="ul" sx={{ listStyle: "none", p: 0, m: 0, mt: 0.5 }} aria-label={`Piezas de ${g.label}`}>
             {g.items.map((it) => {
                 const red = it.signal === "red";
+                // Dentro de un botón: solo spans (un p o un div ahí no es HTML válido)
                 const body = (
                     <>
-                        <Typography sx={{ fontSize: 14, overflowWrap: "anywhere" }}>{pieceText(it)}</Typography>
-                        <Stack direction="row" alignItems="center" columnGap={0.75} rowGap={0} flexWrap="wrap" sx={{ fontSize: 12, mt: 0.25 }}>
+                        <Box component="span" sx={{ display: "block", fontSize: 14, overflowWrap: "anywhere" }}>{pieceText(it)}</Box>
+                        <Stack component="span" direction="row" alignItems="center" columnGap={0.75} rowGap={0} flexWrap="wrap" sx={{ fontSize: 12, mt: 0.25 }}>
                             <Dot color={red ? t.red : t.amber} size={8} />
                             <Box component="span" sx={{ color: red ? t.red : t.ink, fontWeight: 600 }}>{it.signal_label}</Box>
                             <Box component="span" sx={{ color: t.ink }}>· {elapsedSince(it.since_at, now) ?? it.elapsed} sin devolver</Box>
                         </Stack>
-                        <Typography sx={{ fontSize: 12, color: t.muted, overflowWrap: "anywhere" }}>{it.order} · {it.why}</Typography>
-                        {it.note && <Typography sx={{ fontSize: 12, color: t.muted, overflowWrap: "anywhere" }}>{it.note}</Typography>}
+                        <Box component="span" sx={{ display: "block", fontSize: 12, color: t.muted, overflowWrap: "anywhere" }}>{it.order} · {it.why}</Box>
+                        {it.note && <Box component="span" sx={{ display: "block", fontSize: 12, color: t.muted, overflowWrap: "anywhere" }}>{it.note}</Box>}
                     </>
                 );
                 return (
@@ -224,7 +288,7 @@ const RowButton = ({ onClick, hint, t, children }: { onClick: () => void; hint: 
     <ButtonBase onClick={onClick}
         sx={{ width: "100%", py: 1, gap: 1, justifyContent: "space-between", alignItems: "center", textAlign: "left", borderRadius: 1,
             "&:hover": { bgcolor: t.soft }, "&.Mui-focusVisible": { outline: `2px solid ${t.ink}`, outlineOffset: 2 } }}>
-        <Box sx={{ minWidth: 0, flex: 1 }}>
+        <Box component="span" sx={{ display: "block", minWidth: 0, flex: 1 }}>
             {children}
             <Box component="span" sx={visuallyHidden}>{hint}</Box>
         </Box>
