@@ -73,14 +73,16 @@ type Data = {
     forecast?: Forecast | null; unfilled?: Unfilled[];
     settings: { batch_pieces: number; due_days: number; bank_min: number; bank_max: number; video_editors: number; capacity: number };
     statuses: Record<Status, string>; kinds: Record<string, string>; formats: Record<string, string>; styles?: Record<string, string>;
-    last_run: { at: string; created: number; replaced: number; learnings: number; status: "ok" | "example" | "no_ai" | "error" | "nothing"; model: string | null; error: string | null;
+    last_run: { at: string; created: number; replaced: number; learnings: number; status: "ok" | "example" | "no_ai" | "error" | "nothing" | "template"; model: string | null; error: string | null;
         /** .64: los productos que no recibieron encargos porque les falta la ficha. */
         missing_profile?: string[] } | null;
     editors: EditorOption[];
     landing_tests?: { product_id: number; code: string | null; landing: string | null; published_at: string | null; max_days: number }[];
 };
 const RUN_STATUS: Record<string, string> = { ok: "redactados por la IA", example: "con una plantilla (en esta PC no hay IA)", no_ai: "con una plantilla (la IA no está configurada)",
-    error: "con una plantilla (la IA falló)" };
+    error: "con una plantilla (la IA falló)",
+    // .224: solo variaciones urgentes de productos sin ficha (sin ficha, la IA no escribe)
+    template: "con la plantilla del sistema (sin ficha, la IA no escribe)" };
 type Options = {
     angles: { code: string; name: string | null; hypothesis: string | null }[];
     creatives: { id: number; label: string; status: string | null; angle_code: string | null; batch_code: string | null }[];
