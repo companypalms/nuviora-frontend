@@ -3,6 +3,8 @@
 // los motorizados no han entregado un pedido, cuánto tiempo tiene el motorizado con ese pedido, y tener un historial de qué
 // pasó"): ¿qué piezas están fuera de la bodega y desde cuándo? Lo que te toca decidir arriba, después lo por devolver, lo
 // que está con los motorizados ahora y el historial de 30 días. Cada pieza abre su línea de tiempo.
+// .224 (dueño, 14/12/2026: «si hay algún error podamos compararlo de manera objetiva a ver si el error es del sistema o el
+// error es de la agencia»): cada pieza dice qué motorizado la tenía, y cada pedido en la calle, con quién salió.
 import { useCallback, useEffect, useState } from "react";
 import { Box, Button, Collapse, Dialog, MenuItem, Skeleton, Stack, TextField, Typography } from "@mui/material";
 import { ReportProblemRounded } from "@mui/icons-material";
@@ -12,7 +14,7 @@ import { useValidateSession } from "../../hooks/useValidateSession";
 import { cardSx, geist, inkSx, lineSx, plural, tapSx, useTokens, type Tokens } from "../../components/ui/design";
 import { Dot, Scoreboard, Section, TextAction } from "../../components/ui/designParts";
 import { fmt } from "../../components/meta-ads/metaAds";
-import { custodyApi, pieceLabel, type CustodyPiece, type Overview, type ReturnsSwitch } from "../../components/orders/custody/custodyApi";
+import { NO_RIDER, custodyApi, pieceLabel, type CustodyPiece, type Overview, type ReturnsSwitch } from "../../components/orders/custody/custodyApi";
 import { StatementDialog } from "../../components/orders/custody/StatementDialog";
 
 const STATUS: Record<string, string> = {
@@ -167,13 +169,13 @@ export const PiecesOnStreet = () => {
                         <Section dot={data.to_decide.length ? t.red : undefined} name="Te toca decidir" hint={data.to_decide.length ? plural(data.to_decide.length, "pieza", "piezas") : undefined}>
                             {data.to_decide.length === 0
                                 ? <Empty text="Nada por decidir: todo lo que salió volvió o tiene plazo." />
-                                : data.to_decide.map((p) => <PieceRow key={p.id} piece={p} decide onChanged={load} />)}
+                                : data.to_decide.map((p) => <PieceRow key={p.id} piece={p} decide showNoRider onChanged={load} />)}
                         </Section>
 
                         <Section name="Por devolver" hint={data.open.length ? plural(data.open.reduce((n, p) => n + p.remaining, 0), "pieza", "piezas") : undefined}>
                             {data.open.length === 0
                                 ? <Empty text="Ninguna agencia tiene piezas por devolver." />
-                                : data.open.map((p) => <PieceRow key={p.id} piece={p} confirm onChanged={load} />)}
+                                : data.open.map((p) => <PieceRow key={p.id} piece={p} confirm showNoRider onChanged={load} />)}
                         </Section>
 
                         <Section name="Con los motorizados ahora" hint={data.street.length ? plural(data.street.length, "pedido", "pedidos") : undefined}>
@@ -184,7 +186,7 @@ export const PiecesOnStreet = () => {
                                             <Typography sx={{ fontSize: 14, fontWeight: 600, width: 76, flex: "none" }}>{o.order}</Typography>
                                             <Box sx={{ flex: 1, minWidth: 0 }}>
                                                 <Typography sx={{ fontSize: 14 }}>{o.products || "Sin pieza apartada"}</Typography>
-                                                <Typography sx={{ fontSize: 12, color: t.muted }}>{o.agency} · {o.status} desde el {o.since}</Typography>
+                                                <Typography sx={{ fontSize: 12, color: t.muted }}>{o.agency} · {o.rider ? <>lo lleva <Box component="b" sx={{ color: t.ink }}>{o.rider}</Box></> : NO_RIDER} · {o.status} desde el {o.since}</Typography>
                                             </Box>
                                             {o.after_close && (
                                                 <Stack direction="row" spacing={0.75} alignItems="center" sx={{ fontSize: 12, color: t.ink, flex: "none" }}>
@@ -214,7 +216,7 @@ const Empty = ({ text }: { text: string }) => {
 };
 
 /** Una pieza: qué es, de qué agencia, desde cuándo; al tocarla, su historial. Con decide/confirm, sus botones. */
-const PieceRow = ({ piece: p, decide, confirm, onChanged }: { piece: CustodyPiece; decide?: boolean; confirm?: boolean; onChanged: () => void }) => {
+const PieceRow = ({ piece: p, decide, confirm, showNoRider, onChanged }: { piece: CustodyPiece; decide?: boolean; confirm?: boolean; showNoRider?: boolean; onChanged: () => void }) => {
     const t = useTokens();
     const [open, setOpen] = useState(false);
     const [history, setHistory] = useState<{ when: string; text: string }[] | null>(null);
@@ -288,6 +290,10 @@ const PieceRow = ({ piece: p, decide, confirm, onChanged }: { piece: CustodyPiec
                 <Typography sx={{ fontSize: 14, fontWeight: 600, minWidth: 76, maxWidth: 120, flex: "none" }}>{p.order}</Typography>
                 <Box sx={{ flex: 1, minWidth: 0 }}>
                     <Typography sx={{ fontSize: 14 }}>{pieceLabel(p)} · {p.agency}</Typography>
+                    {/* .224: el motorizado que la tenía al abrirse el caso (lo que debe la agencia o él, comparable con la carrera) */}
+                    {(p.rider || (showNoRider && ["return", "exchange"].includes(p.kind))) && (
+                        <Typography sx={{ fontSize: 13, color: t.ink }}>{["pending", "extended", "late", "missing"].includes(p.status) ? "Lo tiene" : "Lo tenía"}: <b>{p.rider || NO_RIDER}</b></Typography>
+                    )}
                     <Typography sx={{ fontSize: 12, color: t.muted }}>
                         {p.why}{p.left ? ` · salió ${p.left}` : ""}{p.no_reason_label ? ` · la agencia dijo: ${p.no_reason_label.toLowerCase()}${p.no_note ? ` (${p.no_note})` : ""}` : ""}
                         {p.reminders ? ` · ${plural(p.reminders, "recordatorio", "recordatorios")}` : ""}
@@ -336,7 +342,7 @@ const PieceRow = ({ piece: p, decide, confirm, onChanged }: { piece: CustodyPiec
             {statement && <StatementDialog caseId={p.id} onClose={() => setStatement(false)} />}
             <Dialog open={!!asking} onClose={busy ? undefined : () => setAsking(null)} fullWidth maxWidth="xs" PaperProps={{ sx: { ...geist, borderRadius: "12px", p: 2.5 } }}>
                 <Typography component="h2" sx={{ fontSize: 18, fontWeight: 600 }}>{asking ? titles[asking] : ""}: {p.order}</Typography>
-                <Typography sx={{ fontSize: 14, color: t.muted, mt: 0.5 }}>{pieceLabel(p)} · {p.agency}</Typography>
+                <Typography sx={{ fontSize: 14, color: t.muted, mt: 0.5 }}>{pieceLabel(p)} · {p.agency}{p.rider ? ` · lo tiene ${p.rider}` : ""}</Typography>
                 <Typography sx={{ fontSize: 14, mt: 1.5 }}>{asking ? explain[asking] : ""}</Typography>
                 {asking === "charge" && (
                     <TextField fullWidth size="small" sx={{ mt: 2 }} value={amount} onChange={(e) => setAmount(e.target.value.replace(/[^\d.,]/g, ""))}

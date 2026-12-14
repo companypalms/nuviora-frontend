@@ -3,6 +3,7 @@
 // entró contado y firmado, cada pedido que salió con el motorizado, cada devolución confirmada…), lo que debería haber, lo que
 // contó la agencia y lo que falta al precio de venta. De una devolución o una recepción, su historial. Lo ve el dueño y la
 // agencia (solo lo suyo), y se descarga en PDF.
+// .224: de una devolución, también quién la tenía («Lo tenía el motorizado: Pedro»), como en el PDF.
 import { useEffect, useState } from "react";
 import { Box, Button, Dialog, Skeleton, Stack, Typography, useMediaQuery, useTheme } from "@mui/material";
 import { geist, inkSx, lineSx, plural, tapSx, useTokens } from "../../ui/design";
@@ -40,6 +41,7 @@ export const StatementDialog = ({ caseId, onClose }: { caseId: number; onClose: 
                         <Box>
                             <Typography sx={{ fontSize: 15, fontWeight: 600 }}>{s.piece} · {s.agency}</Typography>
                             <Typography sx={{ fontSize: 13, color: t.muted }}>{s.why}</Typography>
+                            {s.rider && <Typography sx={{ fontSize: 13, color: t.ink }}>Lo tenía el motorizado: <b>{s.rider}</b></Typography>}
                         </Box>
                         {s.kind === "count" && s.explanation && (
                             <Typography sx={{ fontSize: 14, bgcolor: t.soft, borderRadius: "8px", px: 1.5, py: 1 }}>{s.explanation}</Typography>
