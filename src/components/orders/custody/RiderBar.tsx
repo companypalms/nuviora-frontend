@@ -17,16 +17,23 @@
 // Revisión de la .224: el total y si venció quedan siempre a la vista (en el celular el resumen se corta, el total no); las
 // «Novedades» tienen su propio texto (las decide la vendedora: la agencia le pide la pieza al motorizado); si no se pudo
 // revisar, lo dice en vez de quedarse callada; y lo que oye un lector de pantalla está siempre montado.
+// Revisión de la .224 (dueño: «no le deja de aparecer el aviso a la agencia hasta que el motorizado regrese el producto»;
+// «que nunca pase por alto eso»): si el pedido volvió a salir con la pieza antes de que la agencia la confirmara, la pieza
+// NO se va: dice «La pieza de #1240 la tiene Pedro: ¿ya te la trajo?» con «Sí, ya la trajo» aquí mismo (no está en «Por
+// recibir»). Si además falta (salió con otro motorizado), va en rojo, «Falta». Y en la vista Lite (que no tiene Kanban), la
+// barra está igual: tocar una pieza abre «Por recibir» en una ventana (onOpenReturns) y tocar un pedido lo abre ahí mismo
+// (onOpenOrder).
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
-import { Box, ButtonBase, ClickAwayListener, Stack, Typography, alpha, useTheme } from "@mui/material";
+import { Box, Button, ButtonBase, ClickAwayListener, Stack, Typography, alpha, useTheme } from "@mui/material";
 import { ChevronRightRounded, ExpandMoreRounded } from "@mui/icons-material";
 import { useLocation, useNavigate } from "react-router-dom";
+import { toast } from "react-toastify";
 import { ORDER_STATUS } from "../../../constants/OrderStatus";
 import { usePermissions } from "../../../hooks/usePermissions";
 import { useUserStore } from "../../../store/user/UserStore";
-import { appear, cardSx, geist, plural, useTokens, type Tokens } from "../../ui/design";
+import { appear, cardSx, geist, inkSx, plural, useTokens, type Tokens } from "../../ui/design";
 import { Dot, TextAction } from "../../ui/designParts";
-import { CUSTODY_EVENT, elapsedSince, type RiderBarGroup, type RiderBarItem, type RiderBarStreet } from "./custodyApi";
+import { CUSTODY_EVENT, custodyApi, elapsedSince, type RiderBarGroup, type RiderBarItem, type RiderBarStreet } from "./custodyApi";
 import { useNow, useRiderBar } from "./riderBarStore";
 
 const PANEL_ID = "rider-bar-panel";
@@ -53,7 +60,18 @@ const streetLine = (orders: RiderBarStreet[]) =>
 const shortOwed = (groups: RiderBarGroup[]) => groups.map((g) => `${g.rider ?? "sin nombre"} ${g.pieces}`).join(" · ");
 const shortStreet = (orders: RiderBarStreet[]) => orders.map((o) => `${o.order} ${o.rider ?? "sin nombre"}`).join(" · ");
 
-export const RiderBar = ({ onHeight }: { onHeight?: (px: number) => void }) => {
+/** Lo que avisa el panel cuando cambia algo de la custodia (la barra y la columna se ponen al día). */
+const changed = () => window.dispatchEvent(new Event(CUSTODY_EVENT));
+
+type Props = {
+    onHeight?: (px: number) => void;
+    /** Revisión de la .224, vista Lite: abre «Por recibir» en una ventana (sin Kanban). Sin esto, lleva al Kanban. */
+    onOpenReturns?: () => void;
+    /** Revisión de la .224, vista Lite: abre el pedido ahí mismo. Sin esto, lleva al Kanban y lo abre. */
+    onOpenOrder?: (orderId: number) => void;
+};
+
+export const RiderBar = ({ onHeight, onOpenReturns, onOpenOrder }: Props) => {
     const { isAgency } = usePermissions();
     const userId = useUserStore((s) => s.user?.id ?? 0);
     const t = useTokens();
@@ -63,6 +81,8 @@ export const RiderBar = ({ onHeight }: { onHeight?: (px: number) => void }) => {
     const load = useRiderBar((s) => s.load);
     const setFocus = useRiderBar((s) => s.setFocus);
     const [open, setOpen] = useState(false);
+    // Revisión de la .224: la pieza cuyo «Sí, ya la trajo» se está guardando
+    const [saving, setSaving] = useState<number | null>(null);
     const now = useNow(30_000);
     const navigate = useNavigate();
     const { pathname } = useLocation();
@@ -154,12 +174,38 @@ export const RiderBar = ({ onHeight }: { onHeight?: (px: number) => void }) => {
     const goToPiece = (it: RiderBarItem) => {
         setOpen(false);
         setFocus(it.order_id);
-        if (pathname !== "/orders") navigate("/orders");
+        if (onOpenReturns) onOpenReturns();
+        else if (pathname !== "/orders") navigate("/orders");
     };
     const openOrder = (o: RiderBarStreet) => {
         setOpen(false);
-        navigate("/orders", { state: { openOrderId: o.order_id } });
+        if (onOpenOrder) onOpenOrder(o.order_id);
+        else navigate("/orders", { state: { openOrderId: o.order_id } });
     };
+    // Revisión de la .224: «Sí, ya la trajo» de la pieza que el pedido volvió a usar (queda quién y cuándo; 1 minuto para deshacer)
+    const brought = async (it: RiderBarItem) => {
+        setSaving(it.case_id);
+        const res = await custodyApi.owedBrought([it.case_id]);
+        setSaving(null);
+        if (!res.ok) {
+            toast.error(res.message);
+            return;
+        }
+        changed();
+        toast.success(
+            <span>
+                Listo: la pieza de {it.order} ya volvió.{" "}
+                <TextAction onClick={async () => {
+                    const undo = await custodyApi.undo([it.case_id]);
+                    if (undo.ok) toast.info(undo.message);
+                    else toast.error(undo.message);
+                    changed();
+                }}>Deshacer</TextAction>
+            </span>,
+            { autoClose: 60_000 },
+        );
+    };
+    const hasOwed = owed.riders.some((g) => g.items.some((it) => it.owed));
     const streetRow = (o: RiderBarStreet) => (
         <Box component="li" key={o.order_id} sx={{ borderTop: `1px solid ${t.line}` }}>
             <RowButton onClick={() => openOrder(o)} hint="Abrir el pedido" t={t}>
@@ -207,8 +253,12 @@ export const RiderBar = ({ onHeight }: { onHeight?: (px: number) => void }) => {
                                 <Typography id="rider-bar-owed" component="h2" sx={{ fontSize: 15, fontWeight: 600 }}>Lo que el motorizado no ha devuelto</Typography>
                                 <Typography sx={{ fontSize: 13, color: t.muted, mt: 0.25 }}>
                                     Pídele que lo traiga. Se quita cuando lo confirmes en «Por recibir»: toca una pieza para ir a confirmarla.
+                                    {hasOwed && " Si el pedido ya volvió a salir, confírmala aquí mismo: «Sí, ya la trajo»."}
                                 </Typography>
-                                {owed.riders.map((g) => <RiderGroup key={g.rider === null ? "sin-nombre" : `r:${g.rider}`} group={g} now={now} t={t} onPiece={goToPiece} />)}
+                                {owed.riders.map((g) => (
+                                    <RiderGroup key={g.rider === null ? "sin-nombre" : `r:${g.rider}`} group={g} now={now} t={t} onPiece={goToPiece}
+                                        onBrought={brought} saving={saving} />
+                                ))}
                             </Box>
                         )}
                         {onStreet.length > 0 && (
@@ -234,9 +284,14 @@ export const RiderBar = ({ onHeight }: { onHeight?: (px: number) => void }) => {
                                 <Box component="ul" sx={{ listStyle: "none", p: 0, m: 0, mt: 1 }}>{inNovedades.map(streetRow)}</Box>
                             </Box>
                         )}
-                        <Stack direction="row" justifyContent="space-between" alignItems="center" sx={{ mt: 1.5, pt: 1, borderTop: `1px solid ${t.line}` }}>
+                        <Stack direction="row" justifyContent="space-between" alignItems="center" columnGap={2} rowGap={0.5} flexWrap="wrap"
+                            sx={{ mt: 1.5, pt: 1, borderTop: `1px solid ${t.line}` }}>
                             <Typography sx={{ fontSize: 12, color: t.faint }}>Se pone al día sola cada minuto.</Typography>
-                            <TextAction onClick={() => setOpen(false)} sx={{ fontSize: 13 }}>Ver menos</TextAction>
+                            <Stack direction="row" columnGap={2}>
+                                {/* Revisión de la .224, vista Lite: «Por recibir» no está en la pantalla; se abre en una ventana */}
+                                {onOpenReturns && <TextAction onClick={() => { setOpen(false); onOpenReturns(); }} sx={{ fontSize: 13 }}>Abrir «Por recibir»</TextAction>}
+                                <TextAction onClick={() => setOpen(false)} sx={{ fontSize: 13 }}>Ver menos</TextAction>
+                            </Stack>
                         </Stack>
                     </Box>
                 )}
@@ -246,7 +301,9 @@ export const RiderBar = ({ onHeight }: { onHeight?: (px: number) => void }) => {
 };
 
 /** Un motorizado y lo que debe. */
-const RiderGroup = ({ group: g, now, t, onPiece }: { group: RiderBarGroup; now: number; t: Tokens; onPiece: (it: RiderBarItem) => void }) => (
+const RiderGroup = ({ group: g, now, t, onPiece, onBrought, saving }: {
+    group: RiderBarGroup; now: number; t: Tokens; onPiece: (it: RiderBarItem) => void; onBrought: (it: RiderBarItem) => void; saving: number | null;
+}) => (
     <Box sx={{ mt: 1.5 }}>
         <Stack direction="row" alignItems="center" columnGap={1} rowGap={0} flexWrap="wrap">
             <Dot color={g.overdue ? t.red : t.amber} />
@@ -261,6 +318,10 @@ const RiderGroup = ({ group: g, now, t, onPiece }: { group: RiderBarGroup; now: 
                 // Dentro de un botón: solo spans (un p o un div ahí no es HTML válido)
                 const body = (
                     <>
+                        {/* Revisión de la .224: la pieza que el pedido volvió a usar, como pregunta */}
+                        {it.owed && it.question && (
+                            <Box component="span" sx={{ display: "block", fontSize: 14, fontWeight: 600, overflowWrap: "anywhere" }}>{it.question}</Box>
+                        )}
                         <Box component="span" sx={{ display: "block", fontSize: 14, overflowWrap: "anywhere" }}>{pieceText(it)}</Box>
                         <Stack component="span" direction="row" alignItems="center" columnGap={0.75} rowGap={0} flexWrap="wrap" sx={{ fontSize: 12, mt: 0.25 }}>
                             <Dot color={red ? t.red : t.amber} size={8} />
@@ -272,10 +333,20 @@ const RiderGroup = ({ group: g, now, t, onPiece }: { group: RiderBarGroup; now: 
                     </>
                 );
                 return (
-                    <Box component="li" key={it.case_id} sx={{ borderTop: `1px solid ${t.line}` }}>
+                    <Box component="li" key={`${it.owed ? "debe" : "caso"}-${it.case_id}`} sx={{ borderTop: `1px solid ${t.line}` }}>
                         {it.in_column
                             ? <RowButton onClick={() => onPiece(it)} hint="Ir a confirmarla en «Por recibir»" t={t}>{body}</RowButton>
-                            : <Box sx={{ py: 1 }}>{body}</Box>}
+                            : it.owed ? (
+                                // Revisión de la .224: no está en «Por recibir»: se confirma aquí («Sí, ya la trajo»)
+                                <Stack direction={{ xs: "column", sm: "row" }} alignItems={{ xs: "stretch", sm: "center" }} columnGap={1.5} rowGap={1} sx={{ py: 1 }}>
+                                    <Box sx={{ minWidth: 0, flex: 1 }}>{body}</Box>
+                                    <Button variant="contained" disableElevation disabled={saving === it.case_id} onClick={() => onBrought(it)}
+                                        aria-label={`Sí, ya la trajo: ${it.order}`}
+                                        sx={{ ...inkSx(t), minHeight: { xs: 48, sm: 40 }, flex: "none", textTransform: "none", fontWeight: 600, whiteSpace: "nowrap" }}>
+                                        {saving === it.case_id ? "Guardando…" : "Sí, ya la trajo"}
+                                    </Button>
+                                </Stack>
+                            ) : <Box sx={{ py: 1 }}>{body}</Box>}
                     </Box>
                 );
             })}

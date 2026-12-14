@@ -39,6 +39,23 @@ export type CustodyPiece = {
     purchase_id: number | null;
     swap_with: { id: number; size: string; quantity: number } | null;
     sale_value: number; // .206: lo que se le descuenta a la agencia, al precio de venta
+    /**
+     * Revisión de la .224: lo que el motorizado todavía debe de un pedido que volvió a salir con esta pieza sin que la agencia
+     * la confirmara (null: nada). En «Piezas en la calle» esas piezas llegan con status «owed» (la agencia no la ha
+     * confirmado) u «owed_missing» (además falta una pieza) y una sola decisión, «Ya la trajo».
+     */
+    owed?: OwedInfo | null;
+};
+
+/** Revisión de la .224: la marca de lo que el motorizado todavía debe, en palabras (CustodyCases::owedInfo). */
+export type OwedInfo = {
+    state: "open" | "missing" | "closed";
+    qty: number;
+    since: string | null;
+    note: string | null;
+    other_rider: string | null;
+    closed_how: "brought" | "same_rider" | "owner" | null;
+    text: string | null;
 };
 
 /** .206: el justificante de un faltante. */
@@ -118,6 +135,13 @@ export type RiderBarItem = {
     /** false: no tiene tarjeta en «Por recibir» (la agencia dijo que se perdió en la calle: lo decide el dueño) */
     in_column: boolean;
     note: string | null;
+    /**
+     * Revisión de la .224: true si el pedido volvió a salir con esta pieza sin que la agencia la confirmara (status «owed», o
+     * «owed_missing» si además falta). No está en «Por recibir»: se confirma en la barra («Sí, ya la trajo»).
+     */
+    owed?: boolean;
+    /** «La pieza de #1240 la tiene Pedro: ¿ya te la trajo?» (solo con owed) */
+    question?: string | null;
 };
 
 export type RiderBarGroup = { rider: string | null; label: string; pieces: number; overdue_pieces: number; overdue: boolean; items: RiderBarItem[] };
@@ -231,4 +255,6 @@ export const custodyApi = {
     riderBar: () => call<RiderBar>("/custody/rider-bar", "GET"),
     riders: (orderId?: number | string) =>
         call<{ agency_id: number | null; names: string[]; current: string | null }>(`/custody/riders${orderId ? `?order_id=${orderId}` : ""}`, "GET"),
+    // Revisión de la .224: «Sí, ya la trajo» (la agencia; el dueño por ella, con un motivo). Se deshace dentro del minuto con undo
+    owedBrought: (caseIds: number[], note?: string) => call<null>("/custody/owed", "POST", { case_ids: caseIds, note }),
 };

@@ -13,6 +13,9 @@
 // motorizado que tiene que devolver el producto»): con piezas pendientes, el encabezado dice «Te deben N piezas» en ámbar (o
 // rojo si alguna venció), cada devolución dice «Lo tiene: Pedro» y cuánto lleva sin devolverse, y la tarjeta que se toca en
 // la barra de arriba (RiderBar) se resalta aquí para confirmarla.
+// Revisión de la .224: la pieza que el pedido volvió a usar antes de que la agencia la confirmara no está aquí (el caso ya se
+// cerró en el stock): sigue en la barra con «Sí, ya la trajo», y aquí se dice cuántas son. En la vista Lite de la agencia, esta
+// columna se abre en una ventana desde la barra (embedded).
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Box, Button, ButtonBase, CircularProgress, Stack, Typography, alpha } from "@mui/material";
 import { CheckRounded, Inventory2Outlined } from "@mui/icons-material";
@@ -35,7 +38,11 @@ const deadlineSignal = (card: Pick<CustodyCard, "overdue" | "deadline" | "deadli
     return { color: t.faint, text: `Hasta ${card.deadline}` };
 };
 
-export const ReturnsColumn = () => {
+/**
+ * Revisión de la .224: con «embedded», la columna va dentro de una ventana (la vista Lite de la agencia, que no tiene Kanban):
+ * ocupa el ancho de la ventana y crece con lo que tiene.
+ */
+export const ReturnsColumn = ({ embedded = false }: { embedded?: boolean }) => {
     const t = useTokens();
     const [cards, setCards] = useState<CustodyCard[] | null>(null);
     const [receipts, setReceipts] = useState<Receipt[]>([]);
@@ -60,7 +67,10 @@ export const ReturnsColumn = () => {
     }, [bar]);
     // Revisión de la .224: lo que la agencia dijo que se perdió en la calle ya no está en esta columna (lo decide el dueño),
     // pero la barra de arriba lo sigue contando: aquí se dice, para que los dos números se entiendan
-    const ownerDecides = useMemo(() => (bar?.owed.riders ?? []).reduce((n, g) => n + g.items.filter((it) => !it.in_column).reduce((m, it) => m + it.quantity, 0), 0), [bar]);
+    const ownerDecides = useMemo(() => (bar?.owed.riders ?? []).reduce((n, g) => n + g.items.filter((it) => !it.owed && it.status === "missing").reduce((m, it) => m + it.quantity, 0), 0), [bar]);
+    // Revisión de la .224: las piezas que el pedido volvió a usar sin que confirmaras que llegaron tampoco están aquí: se
+    // confirman en la barra («Sí, ya la trajo»)
+    const owedInBar = useMemo(() => (bar?.owed.riders ?? []).reduce((n, g) => n + g.items.filter((it) => it.owed).reduce((m, it) => m + it.quantity, 0), 0), [bar]);
 
     const load = useCallback(async () => {
         const [res, incoming, count] = await Promise.all([custodyApi.agency(), custodyApi.receipts(), countsApi.agency()]);
@@ -123,7 +133,8 @@ export const ReturnsColumn = () => {
         <Box
             component="section"
             aria-label="Por recibir"
-            sx={{ ...geist, display: "flex", flexDirection: "column", width: 300, flexShrink: 0, height: "100%", borderRadius: "10px", overflow: "hidden",
+            sx={{ ...geist, display: "flex", flexDirection: "column", width: embedded ? "100%" : 300, flexShrink: 0, height: embedded ? "auto" : "100%",
+                borderRadius: "10px", overflow: "hidden",
                 bgcolor: t.soft, border: pieces > 0 ? `2px solid ${owedColor}` : `1px solid ${pending > 0 ? t.ink : t.line}` }}
         >
             <Box sx={{ px: 2, py: 1.25, borderBottom: `1px solid ${t.line}`, flexShrink: 0 }}>
@@ -146,6 +157,11 @@ export const ReturnsColumn = () => {
                 {ownerDecides > 0 && (
                     <Typography sx={{ mt: 0.75, fontSize: 12, color: t.muted }}>
                         Y {plural(ownerDecides, "pieza que dijiste perdida", "piezas que dijiste perdidas")} en la calle: la decide el dueño (sigue en la barra de arriba).
+                    </Typography>
+                )}
+                {owedInBar > 0 && (
+                    <Typography sx={{ mt: 0.75, fontSize: 12, color: t.muted }}>
+                        Y {plural(owedInBar, "pieza", "piezas")} de pedidos que volvieron a salir antes de que confirmaras que llegaron: confírmalas en la barra de lo que el motorizado no ha devuelto («Sí, ya la trajo»).
                     </Typography>
                 )}
             </Box>
