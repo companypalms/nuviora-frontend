@@ -75,7 +75,9 @@ type Data = {
     statuses: Record<Status, string>; kinds: Record<string, string>; formats: Record<string, string>; styles?: Record<string, string>;
     last_run: { at: string; created: number; replaced: number; learnings: number; status: "ok" | "example" | "no_ai" | "error" | "nothing" | "template"; model: string | null; error: string | null;
         /** .64: los productos que no recibieron encargos porque les falta la ficha. */
-        missing_profile?: string[] } | null;
+        missing_profile?: string[];
+        /** .224: los productos sin ficha cuyo batch urgente salió con la plantilla (sin ficha, la IA no escribe). */
+        template_urgent?: string[] } | null;
     editors: EditorOption[];
     landing_tests?: { product_id: number; code: string | null; landing: string | null; published_at: string | null; max_days: number }[];
 };
@@ -518,6 +520,9 @@ export const MetaQueuePage: React.FC = () => {
     );
     const s = data.settings;
     const noCity = (data.unfilled ?? []).filter((u) => !u.blocked.startsWith("Falta la ficha"));
+    // .224: sin ficha, el que sí recibió su batch urgente (una variación con la plantilla) y los que no recibieron nada
+    const urgentOnly = (data.last_run?.missing_profile ?? []).filter((n) => (data.last_run?.template_urgent ?? []).includes(n));
+    const noProfile = (data.last_run?.missing_profile ?? []).filter((n) => !urgentOnly.includes(n));
 
     return (
         <Layout>
@@ -554,6 +559,9 @@ export const MetaQueuePage: React.FC = () => {
                     <Typography variant="caption" color="text.secondary" component="div" sx={{ mb: 1.5 }}>
                         Última propuesta de tus reglas: {dateTime(data.last_run.at)} · {data.last_run.status === "nothing" ? "no faltaba ningún encargo"
                             : `${data.last_run.created} ${data.last_run.created === 1 ? "encargo" : "encargos"} ${RUN_STATUS[data.last_run.status] ?? ""}`}
+                        {/* .224: con la IA, el batch urgente de un producto sin ficha igual sale con la plantilla */}
+                        {data.last_run.status === "ok" && (data.last_run.template_urgent ?? []).length > 0
+                            ? ` (salvo el batch urgente de ${(data.last_run.template_urgent ?? []).join(", ")}: sin ficha, la IA no escribe y sale con la plantilla del sistema)` : ""}
                         {data.last_run.replaced > 0 ? ` · ${data.last_run.replaced} de días anteriores reemplazados` : ""}
                         {data.last_run.learnings > 0 ? ` · ${data.last_run.learnings} aprendizajes escritos` : ""}. Se propone sola cada día a las 12:30 a. m.
                     </Typography>
@@ -562,7 +570,10 @@ export const MetaQueuePage: React.FC = () => {
                 {(data.last_run?.missing_profile ?? []).length > 0 && (
                     <Alert severity="warning" sx={{ mb: 1.5 }}
                         action={<Button size="small" component={RouterLink} to="/admin/integraciones?seccion=meta&tab=profile">Llenar la ficha</Button>}>
-                        No propuse encargos para <b>{(data.last_run?.missing_profile ?? []).join(", ")}</b>: le falta la ficha del producto. Llénala o pásale la información a tu asistente.
+                        {/* .224: el que sí recibió su batch urgente (una variación, con la plantilla) no sale como «No propuse encargos» */}
+                        {noProfile.length > 0 && <>No propuse encargos para <b>{noProfile.join(", ")}</b>: le falta la ficha del producto. </>}
+                        {urgentOnly.length > 0 && <>A <b>{urgentOnly.join(", ")}</b> le falta la ficha del producto: solo le pedí su batch urgente, como variación de un creativo que funciona y con la plantilla del sistema. </>}
+                        Llénala o pásale la información a tu asistente.
                     </Alert>
                 )}
                 <Stack spacing={2}>
