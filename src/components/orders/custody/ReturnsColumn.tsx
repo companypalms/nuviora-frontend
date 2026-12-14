@@ -9,13 +9,18 @@
 // «Devoluciones del motorizado», como antes.
 // .205 (dueño, 05/12/2026: "que cuenten todos los sábados al finalizar la jornada"): arriba de todo, el conteo abierto de la
 // agencia («Conteo de la semana» o el que pidió el dueño), con su plazo y «Contar».
-import { useCallback, useEffect, useState } from "react";
-import { Box, Button, ButtonBase, CircularProgress, Stack, Typography } from "@mui/material";
+// .224 (dueño, 14/12/2026: «que se vea en el Kanban de las agencias para que las agencias estén fastidiando y repitiéndole al
+// motorizado que tiene que devolver el producto»): con piezas pendientes, el encabezado dice «Te deben N piezas» en ámbar (o
+// rojo si alguna venció), cada devolución dice «Lo tiene: Pedro» y cuánto lleva sin devolverse, y la tarjeta que se toca en
+// la barra de arriba (RiderBar) se resalta aquí para confirmarla.
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Box, Button, ButtonBase, CircularProgress, Stack, Typography, alpha } from "@mui/material";
 import { CheckRounded, Inventory2Outlined } from "@mui/icons-material";
 import { toast } from "react-toastify";
 import { cardSx, geist, inkSx, plural, tapSx, useTokens, type Tokens } from "../../ui/design";
 import { Dot, TextAction } from "../../ui/designParts";
-import { CUSTODY_EVENT, custodyApi, pieceLabel, type CustodyCard, type Receipt } from "./custodyApi";
+import { CUSTODY_EVENT, NO_RIDER, custodyApi, elapsedSince, pieceLabel, type CustodyCard, type Receipt } from "./custodyApi";
+import { useNow, useRiderBar } from "./riderBarStore";
 import { ReceiptCountDialog } from "./ReceiptCountDialog";
 import { countsApi, type AgencyCount } from "../../inventory/counts/countsApi";
 import { StockCountDialog } from "../../inventory/counts/StockCountDialog";
@@ -37,6 +42,19 @@ export const ReturnsColumn = () => {
     const [stockCount, setStockCount] = useState<AgencyCount | null>(null);
     const [countOpen, setCountOpen] = useState(false);
     const [failed, setFailed] = useState(false);
+    // .224: la tarjeta que se tocó en la barra de arriba, resaltada unos segundos
+    const focus = useRiderBar((s) => s.focus);
+    const setFocus = useRiderBar((s) => s.setFocus);
+    const bar = useRiderBar((s) => s.data);
+    const [highlight, setHighlight] = useState<{ orderId: number; at: number } | null>(null);
+    const reloadedFor = useRef<number | null>(null);
+    const now = useNow(30_000);
+    // .224: desde cuándo se debe cada pieza (cuando se abrió su caso), de lo que ya leyó la barra
+    const sinceByCase = useMemo(() => {
+        const map: Record<number, string> = {};
+        bar?.owed.riders.forEach((g) => g.items.forEach((it) => { map[it.case_id] = it.since_at; }));
+        return map;
+    }, [bar]);
 
     const load = useCallback(async () => {
         const [res, incoming, count] = await Promise.all([custodyApi.agency(), custodyApi.receipts(), countsApi.agency()]);
@@ -61,29 +79,65 @@ export const ReturnsColumn = () => {
         };
     }, [load]);
 
-    const overdue = (cards ?? []).filter((c) => c.overdue || c.status === "late").length;
+    // .224: al tocar una pieza en la barra, su tarjeta se busca aquí (si todavía no estaba, se carga una vez más)
+    useEffect(() => {
+        if (!focus || cards === null) return;
+        if (cards.some((c) => c.order_id === focus.orderId)) {
+            setHighlight(focus);
+            setFocus(null);
+            return;
+        }
+        if (reloadedFor.current !== focus.at) {
+            reloadedFor.current = focus.at;
+            load();
+            return;
+        }
+        setFocus(null);
+        toast.info("Esa pieza ya no está en «Por recibir».");
+    }, [focus, cards, load, setFocus]);
+
+    useEffect(() => {
+        if (!highlight) return;
+        const timer = window.setTimeout(() => setHighlight(null), 6000);
+        return () => window.clearTimeout(timer);
+    }, [highlight]);
+
+    // Lo confirmado (o deshecho) también quita o vuelve a poner la pieza en la barra de arriba
+    const changed = useCallback(() => window.dispatchEvent(new Event(CUSTODY_EVENT)), []);
+
+    const lateCards = (cards ?? []).filter((c) => c.overdue || c.status === "late");
+    const overdue = lateCards.length;
+    const overduePieces = lateCards.reduce((n, c) => n + c.pieces.reduce((m, p) => m + p.remaining, 0), 0);
     const pieces = (cards ?? []).reduce((n, c) => n + c.pieces.reduce((m, p) => m + p.remaining, 0), 0);
     const pending = pieces + receipts.length + (stockCount ? 1 : 0);
+    // .224: la señal de lo que le deben: roja si algo venció, ámbar si está en plazo
+    const owedColor = overdue > 0 ? t.red : t.amber;
 
     return (
         <Box
             component="section"
             aria-label="Por recibir"
             sx={{ ...geist, display: "flex", flexDirection: "column", width: 300, flexShrink: 0, height: "100%", borderRadius: "10px", overflow: "hidden",
-                bgcolor: t.soft, border: `1px solid ${pending > 0 ? t.ink : t.line}` }}
+                bgcolor: t.soft, border: pieces > 0 ? `2px solid ${owedColor}` : `1px solid ${pending > 0 ? t.ink : t.line}` }}
         >
-            <Stack direction="row" alignItems="center" spacing={1} sx={{ px: 2, py: 1.25, borderBottom: `1px solid ${t.line}`, flexShrink: 0 }}>
-                <Inventory2Outlined sx={{ fontSize: 18, color: t.muted }} aria-hidden />
-                <Typography component="h2" sx={{ fontSize: 15, fontWeight: 600, flex: 1, minWidth: 0 }} noWrap>
-                    Por recibir{pending > 0 ? ` · ${pending}` : ""}
-                </Typography>
-                {overdue > 0 && (
-                    <Stack direction="row" alignItems="center" spacing={0.75} sx={{ color: t.red, fontSize: 12, flexShrink: 0 }} role="status">
-                        <Dot color={t.red} size={8} />
-                        <span>{plural(overdue, "vencida", "vencidas")}</span>
+            <Box sx={{ px: 2, py: 1.25, borderBottom: `1px solid ${t.line}`, flexShrink: 0 }}>
+                <Stack direction="row" alignItems="center" spacing={1}>
+                    <Inventory2Outlined sx={{ fontSize: 18, color: t.muted }} aria-hidden />
+                    <Typography component="h2" sx={{ fontSize: 15, fontWeight: 600, flex: 1, minWidth: 0 }} noWrap>
+                        Por recibir{pending > 0 ? ` · ${pending}` : ""}
+                    </Typography>
+                </Stack>
+                {/* .224: lo que el motorizado le debe a la agencia, con su señal y su palabra */}
+                {pieces > 0 && (
+                    <Stack direction="row" alignItems="center" spacing={0.75} role="status"
+                        sx={{ mt: 0.75, px: 1, py: 0.5, borderRadius: "8px", bgcolor: alpha(owedColor, 0.12), fontSize: 13, fontWeight: 600, color: overdue > 0 ? t.red : t.ink }}>
+                        <Dot color={owedColor} size={8} />
+                        <span>
+                            Te deben {plural(pieces, "pieza", "piezas")} · {overduePieces > 0 ? (overduePieces === pieces ? "vencidas" : `${overduePieces} vencidas`) : "en plazo"}
+                        </span>
                     </Stack>
                 )}
-            </Stack>
+            </Box>
             <Box sx={{ flex: 1, minHeight: 0, overflowY: "auto", p: 1.5, display: "flex", flexDirection: "column", gap: 1.5 }}>
                 {cards === null && !failed && (
                     <Box py={3} display="flex" justifyContent="center"><CircularProgress size={22} /></Box>
@@ -102,7 +156,10 @@ export const ReturnsColumn = () => {
                 {receipts.length > 0 && <GroupTitle text="Mercancía en camino" count={receipts.length} />}
                 {receipts.map((r) => <ReceiptCard key={`${r.type}-${r.id}`} receipt={r} onCount={() => setCounting(r)} />)}
                 {receipts.length > 0 && (cards ?? []).length > 0 && <GroupTitle text="Devoluciones del motorizado" count={pieces} />}
-                {(cards ?? []).map((card) => <ReturnCard key={card.order_id} card={card} onDone={load} />)}
+                {(cards ?? []).map((card) => (
+                    <ReturnCard key={card.order_id} card={card} onDone={changed} now={now} sinceByCase={sinceByCase}
+                        highlight={highlight?.orderId === card.order_id ? highlight.at : null} />
+                ))}
             </Box>
             {counting && (
                 <ReceiptCountDialog receipt={counting} onClose={() => setCounting(null)} onDone={() => { setCounting(null); load(); }} />
@@ -189,8 +246,24 @@ const ReceiptCard = ({ receipt, onCount }: { receipt: Receipt; onCount: () => vo
 };
 
 /** Una tarjeta: el pedido y sus piezas. Se toca cada pieza que llegó (dos veces: llegó dañada) y se confirma. */
-const ReturnCard = ({ card, onDone }: { card: CustodyCard; onDone: () => void }) => {
+const ReturnCard = ({ card, onDone, now, sinceByCase, highlight }: {
+    card: CustodyCard; onDone: () => void; now: number; sinceByCase: Record<number, string>; highlight: number | null;
+}) => {
     const t = useTokens();
+    const ref = useRef<HTMLDivElement>(null);
+    // .224: quién la tiene (el motorizado anotado al abrirse el caso) y desde cuándo se debe (la pieza más vieja)
+    const riders = [...new Set(card.pieces.map((p) => p.rider).filter((r): r is string => !!r))];
+    const since = card.pieces.map((p) => sinceByCase[p.id]).filter(Boolean).sort((a, b) => new Date(a).getTime() - new Date(b).getTime())[0] ?? null;
+    const elapsed = elapsedSince(since, now);
+    const late = card.overdue || card.status === "late";
+    const ring = late ? t.red : t.amber;
+
+    // .224: la que se tocó en la barra de arriba: se lleva a la vista y se resalta
+    useEffect(() => {
+        if (!highlight || !ref.current) return;
+        ref.current.scrollIntoView({ behavior: "smooth", block: "center", inline: "nearest" });
+        ref.current.focus({ preventScroll: true });
+    }, [highlight]);
     // id de la pieza → "ok" (llegó bien) o "damaged" (llegó dañada)
     const [marks, setMarks] = useState<Record<number, "ok" | "damaged">>({});
     const [saving, setSaving] = useState(false);
@@ -238,7 +311,13 @@ const ReturnCard = ({ card, onDone }: { card: CustodyCard; onDone: () => void })
     };
 
     return (
-        <Box sx={{ ...cardSx(t), p: 1.5, borderColor: card.overdue || card.status === "late" ? t.red : t.line }}>
+        <Box ref={ref} tabIndex={-1}
+            sx={{ ...cardSx(t), p: 1.5, borderColor: late ? t.red : t.line, outline: "none",
+                ...(highlight ? {
+                    boxShadow: `0 0 0 3px ${ring}`, animation: "nx-ping 900ms ease-out 3",
+                    "@keyframes nx-ping": { "0%": { boxShadow: `0 0 0 3px ${ring}, 0 0 0 3px ${alpha(ring, 0.6)}` }, "100%": { boxShadow: `0 0 0 3px ${ring}, 0 0 0 14px ${alpha(ring, 0)}` } },
+                    "@media (prefers-reduced-motion: reduce)": { animation: "none" },
+                } : {}) }}>
             <Stack direction="row" justifyContent="space-between" alignItems="baseline" spacing={1}>
                 <Typography sx={{ fontSize: 14, fontWeight: 600 }} noWrap>
                     {card.order}{card.client ? ` · ${card.client}` : ""}
@@ -248,6 +327,13 @@ const ReturnCard = ({ card, onDone }: { card: CustodyCard; onDone: () => void })
                     <span>{signal.text}</span>
                 </Stack>
             </Stack>
+            {/* .224: a quién hay que pedírsela y cuánto lleva sin devolverla */}
+            <Typography sx={{ fontSize: 13, color: t.ink, mt: 0.5, overflowWrap: "anywhere" }}>
+                Lo tiene: <b>{riders.length ? riders.join(", ") : NO_RIDER}</b>
+            </Typography>
+            {elapsed && (
+                <Typography sx={{ fontSize: 12, color: late ? t.red : t.ink, fontWeight: 600 }}>{elapsed} sin devolver</Typography>
+            )}
             <Typography sx={{ fontSize: 12, color: t.muted, mt: 0.25 }}>
                 {card.why}{card.left ? ` · salió ${card.left}` : ""}
             </Typography>

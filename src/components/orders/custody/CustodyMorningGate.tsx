@@ -4,13 +4,14 @@
 // ventana de la mañana. Sale en cualquier pantalla de la agencia y no se cierra hasta responder cada pieza que venció ayer.
 // «No ha llegado» da un solo plazo extra (hasta el cierre de hoy); «Se perdió o se dañó en la calle» lo decide el dueño, y
 // «La tiene el cliente» le avisa al dueño en el momento.
+// .224: cada pieza dice qué motorizado la tenía («Lo tiene: Pedro»), y lo de la calle, con quién salió.
 import { useCallback, useEffect, useState } from "react";
 import { Box, Button, Dialog, Stack, TextField, Typography } from "@mui/material";
 import { toast } from "react-toastify";
 import { usePermissions } from "../../../hooks/usePermissions";
 import { geist, inkSx, lineSx, plural, tapSx, useTokens } from "../../ui/design";
 import { Dot } from "../../ui/designParts";
-import { CUSTODY_EVENT, REASONS, custodyApi, pieceLabel, type CustodyPiece, type MorningStreet } from "./custodyApi";
+import { CUSTODY_EVENT, NO_RIDER, REASONS, custodyApi, pieceLabel, type CustodyPiece, type MorningStreet } from "./custodyApi";
 
 type Answer = { arrived?: boolean; damaged?: boolean; reason?: string; note?: string };
 
@@ -101,6 +102,7 @@ export const CustodyMorningGate = () => {
                         <Stack direction={{ xs: "column", sm: "row" }} justifyContent="space-between" alignItems={{ sm: "center" }} spacing={1}>
                             <Box sx={{ minWidth: 0 }}>
                                 <Typography sx={{ fontSize: 14, fontWeight: 600 }}>{p.order} · {pieceLabel(p)}</Typography>
+                                <Typography sx={{ fontSize: 13, color: t.ink }}>Lo tiene: <b>{p.rider || NO_RIDER}</b></Typography>
                                 <Typography sx={{ fontSize: 12, color: t.muted }}>{p.why}{p.left ? ` · salió ${p.left}` : ""}</Typography>
                             </Box>
                             <Stack direction="row" spacing={1} sx={{ flexShrink: 0 }}>
@@ -161,7 +163,7 @@ export const CustodyMorningGate = () => {
                     </Typography>
                     <Typography sx={{ fontSize: 12, color: t.muted, mb: 0.5 }}>Resuélvelos en el Kanban: márcalos «Entregado» o reporta la novedad.</Typography>
                     {street.slice(0, 8).map((o) => (
-                        <Typography key={o.id} sx={{ fontSize: 13 }}>#{o.name.replace(/^#/, "")} · {o.status} desde el {o.since}{o.product ? ` · ${o.product}` : ""}</Typography>
+                        <Typography key={o.id} sx={{ fontSize: 13 }}>#{o.name.replace(/^#/, "")} · {o.rider || NO_RIDER} · {o.status} desde el {o.since}{o.product ? ` · ${o.product}` : ""}</Typography>
                     ))}
                 </Box>
             )}
