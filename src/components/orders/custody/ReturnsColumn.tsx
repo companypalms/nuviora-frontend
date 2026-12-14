@@ -133,7 +133,7 @@ export const ReturnsColumn = () => {
                         sx={{ mt: 0.75, px: 1, py: 0.5, borderRadius: "8px", bgcolor: alpha(owedColor, 0.12), fontSize: 13, fontWeight: 600, color: overdue > 0 ? t.red : t.ink }}>
                         <Dot color={owedColor} size={8} />
                         <span>
-                            Te deben {plural(pieces, "pieza", "piezas")} · {overduePieces > 0 ? (overduePieces === pieces ? "vencidas" : `${overduePieces} vencidas`) : "en plazo"}
+                            Te deben {plural(pieces, "pieza", "piezas")} · {overduePieces === 0 ? "en plazo" : overduePieces === pieces ? (pieces === 1 ? "vencida" : "todas vencidas") : plural(overduePieces, "vencida", "vencidas")}
                         </span>
                     </Stack>
                 )}
@@ -329,7 +329,7 @@ const ReturnCard = ({ card, onDone, now, sinceByCase, highlight }: {
             </Stack>
             {/* .224: a quién hay que pedírsela y cuánto lleva sin devolverla */}
             <Typography sx={{ fontSize: 13, color: t.ink, mt: 0.5, overflowWrap: "anywhere" }}>
-                Lo tiene: <b>{riders.length ? riders.join(", ") : NO_RIDER}</b>
+                {riders.length ? <>Lo tiene: <b>{riders.join(", ")}</b></> : NO_RIDER}
             </Typography>
             {elapsed && (
                 <Typography sx={{ fontSize: 12, color: late ? t.red : t.ink, fontWeight: 600 }}>{elapsed} sin devolver</Typography>

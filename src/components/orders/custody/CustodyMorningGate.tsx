@@ -102,7 +102,7 @@ export const CustodyMorningGate = () => {
                         <Stack direction={{ xs: "column", sm: "row" }} justifyContent="space-between" alignItems={{ sm: "center" }} spacing={1}>
                             <Box sx={{ minWidth: 0 }}>
                                 <Typography sx={{ fontSize: 14, fontWeight: 600 }}>{p.order} · {pieceLabel(p)}</Typography>
-                                <Typography sx={{ fontSize: 13, color: t.ink }}>Lo tiene: <b>{p.rider || NO_RIDER}</b></Typography>
+                                <Typography sx={{ fontSize: 13, color: t.ink }}>{p.rider ? <>Lo tiene: <b>{p.rider}</b></> : NO_RIDER}</Typography>
                                 <Typography sx={{ fontSize: 12, color: t.muted }}>{p.why}{p.left ? ` · salió ${p.left}` : ""}</Typography>
                             </Box>
                             <Stack direction="row" spacing={1} sx={{ flexShrink: 0 }}>

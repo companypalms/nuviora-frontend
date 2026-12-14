@@ -113,6 +113,8 @@ export const RiderBar = ({ onHeight }: { onHeight?: (px: number) => void }) => {
     return (
         <ClickAwayListener onClickAway={() => open && setOpen(false)}>
             <Box ref={ref} sx={{ ...geist, position: "sticky", top: 0, zIndex: 1100, px: 2, pt: 1.5, background: "inherit", color: t.ink }}>
+                {/* Quien no ve la pantalla escucha cuando cambia lo que se debe */}
+                <Box component="span" role="status" sx={visuallyHidden}>{word}: {line}</Box>
                 <ButtonBase
                     onClick={() => setOpen((o) => !o)}
                     aria-expanded={open}
@@ -128,8 +130,7 @@ export const RiderBar = ({ onHeight }: { onHeight?: (px: number) => void }) => {
                         <Dot color={color} />
                         <span>{word}</span>
                     </Stack>
-                    {/* role="status": quien no ve la pantalla escucha cuando cambia lo que se debe */}
-                    <Typography role="status" component="span" sx={{ flex: 1, minWidth: 0, fontSize: 14, fontWeight: 500, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
+                    <Typography component="span" sx={{ flex: 1, minWidth: 0, fontSize: 14, fontWeight: 500, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
                         {line}
                     </Typography>
                     <Stack direction="row" alignItems="center" sx={{ flex: "none", fontSize: 13, color: t.muted }}>

@@ -292,7 +292,7 @@ const PieceRow = ({ piece: p, decide, confirm, showNoRider, onChanged }: { piece
                     <Typography sx={{ fontSize: 14 }}>{pieceLabel(p)} · {p.agency}</Typography>
                     {/* .224: el motorizado que la tenía al abrirse el caso (lo que debe la agencia o él, comparable con la carrera) */}
                     {(p.rider || (showNoRider && ["return", "exchange"].includes(p.kind))) && (
-                        <Typography sx={{ fontSize: 13, color: t.ink }}>{["pending", "extended", "late", "missing"].includes(p.status) ? "Lo tiene" : "Lo tenía"}: <b>{p.rider || NO_RIDER}</b></Typography>
+                        <Typography sx={{ fontSize: 13, color: t.ink }}>{p.rider ? <>{["pending", "extended", "late", "missing"].includes(p.status) ? "Lo tiene" : "Lo tenía"}: <b>{p.rider}</b></> : NO_RIDER}</Typography>
                     )}
                     <Typography sx={{ fontSize: 12, color: t.muted }}>
                         {p.why}{p.left ? ` · salió ${p.left}` : ""}{p.no_reason_label ? ` · la agencia dijo: ${p.no_reason_label.toLowerCase()}${p.no_note ? ` (${p.no_note})` : ""}` : ""}
