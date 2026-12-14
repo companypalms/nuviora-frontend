@@ -155,8 +155,9 @@ export const Orders = () => {
 
     return (
         <Layout>
-            {/* El Kanban ocupa el alto de la ventana: encabezado, filtros y un tablero donde cada columna baja por su cuenta */}
-            <Box sx={{ display: "flex", flexDirection: "column", gap: 1.5, height: "calc(100dvh - 32px)", minHeight: 560 }}>
+            {/* El Kanban ocupa el alto de la ventana: encabezado, filtros y un tablero donde cada columna baja por su cuenta.
+                .224: menos el alto de la barra de la agencia (lo que el motorizado no ha devuelto), si la tiene */}
+            <Box sx={{ display: "flex", flexDirection: "column", gap: 1.5, height: "calc(100dvh - 32px - var(--nx-agency-bar, 0px))", minHeight: 560 }}>
                 <Stack direction="row" alignItems="flex-end" justifyContent="space-between" gap={2} flexWrap="wrap">
                     <DescripcionDeVista title="Kanban de órdenes" description="Gestiona el flujo de entregas y novedades" />
                     <Stack direction="row" alignItems="center" gap={1} sx={{ mb: 2 }}>

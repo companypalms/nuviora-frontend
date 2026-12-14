@@ -1,5 +1,5 @@
-import { FC } from 'react';
-import { Box, darken, lighten } from '@mui/material';
+import { FC, useState } from 'react';
+import { Box, darken, lighten, type Theme } from '@mui/material';
 // import { Footer } from './footer';
 
 import { useUserStore } from '../../store/user/UserStore';
@@ -11,6 +11,7 @@ import { HelpChat } from '../help/HelpChat';
 import { EDITOR_ROLES } from '../meta-ads/editorShared';
 import { CalendarTimerMonitor } from '../calendar/CalendarTimerMonitor';
 import { CustodyMorningGate } from '../orders/custody/CustodyMorningGate';
+import { RiderBar } from '../orders/custody/RiderBar';
 type Props = {
     children: React.ReactNode;
     noMargin?: boolean;
@@ -21,6 +22,23 @@ export const Layout: FC<Props> = ({ children, container = true, noMargin = false
     const user = useUserStore((state) => state.user);
     // .96: los editores tienen el botón "¿Dudas?" abajo a la derecha; se deja lugar para que no tape lo último de la pantalla
     const helpRoom = EDITOR_ROLES.includes(user.role?.description ?? '');
+    // .224: la agencia tiene arriba de todas sus pantallas la barra de lo que el motorizado no ha devuelto. Su alto queda en
+    // --nx-agency-bar, para que lo que ocupa el alto de la ventana (el Kanban, el chat interno) se achique y no se salga
+    const isAgency = user.role?.description === 'Agencia';
+    const [barHeight, setBarHeight] = useState(0);
+    const pageBg = (theme: Theme) => theme.palette.mode === 'dark' ? darken(user.color, 0.9) : lighten(user.color, 0.97);
+    const content = (
+        <Box sx={{
+            flex: 1,
+            minHeight: isAgency ? 'calc(100vh - var(--nx-agency-bar, 0px))' : '100vh',
+            p: noMargin ? 0 : 2,
+            ...(helpRoom ? { pb: 10 } : {}),
+            background: pageBg,
+            overflowX: 'hidden'
+        }}>
+            {children}
+        </Box>
+    );
     return (
         <Box sx={{ display: 'flex', flexDirection: 'row', minHeight: '100vh', justifyContent: 'space-between' }}>
             <NotificationMonitor />
@@ -30,20 +48,16 @@ export const Layout: FC<Props> = ({ children, container = true, noMargin = false
             {/* .202: a la agencia, al día siguiente, la ventana de lo que no ha vuelto (no se cierra sin responder) */}
             <CustodyMorningGate />
             <SideBar />
-            <Box sx={{
-                flex: 1,
-                minHeight: '100vh',
-                p: noMargin ? 0 : 2,
-                ...(helpRoom ? { pb: 10 } : {}),
-                background: (theme) => theme.palette.mode === 'dark' ? darken(user.color, 0.9) : lighten(user.color, 0.97),
-                overflowX: 'hidden'
-            }}>
-                {children}
-            </Box>
+            {isAgency ? (
+                <Box sx={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', background: pageBg, '--nx-agency-bar': `${barHeight}px` }}>
+                    {/* .224: «Pedro no ha devuelto 2 piezas · María 1»: fija arriba, no se cierra (RiderBar.tsx) */}
+                    <RiderBar onHeight={setBarHeight} />
+                    {content}
+                </Box>
+            ) : content}
             {/* <Footer /> */}
             <AppToasts />
             <HelpChat />
         </Box >
     )
 }
-

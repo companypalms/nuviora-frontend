@@ -170,7 +170,8 @@ export const InternalChatPage = () => {
 
     return (
         <Layout noMargin>
-            <Box sx={{ display: "flex", height: "100dvh", overflow: "hidden" }}>
+            {/* .224: menos el alto de la barra de la agencia (lo que el motorizado no ha devuelto), si la tiene */}
+            <Box sx={{ display: "flex", height: "calc(100dvh - var(--nx-agency-bar, 0px))", overflow: "hidden" }}>
                 {showInbox && (
                     <Box sx={{ width: { xs: "100%", md: 360 }, flexShrink: 0, borderRight: { md: "1px solid" }, borderColor: { md: "divider" }, display: "flex", flexDirection: "column", bgcolor: "background.paper" }}>
                         <Stack direction="row" alignItems="center" spacing={0.5} sx={{ px: 1.5, pt: 1.5, pb: 1 }}>
