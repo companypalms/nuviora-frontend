@@ -79,7 +79,7 @@ export const OrderList: FC<OrderListProps> = ({ title }) => {
             const { ok, response } = await request(`/orders?${params.toString()}`, 'GET', undefined, abortControllerRef.current.signal);
             if (ok && typeof response.json === 'function') {
                 const data = await response.json();
-                setColumnsOrder(title, data.data, more, data.meta.has_more, data.meta.total, data.meta.next_cursor);
+                setColumnsOrder(title, data.data, more, data.meta.has_more, data.meta.total, data.meta.next_cursor, more ? after : undefined);
             }
         } catch (e: any) {
             if (e.name !== 'AbortError') {

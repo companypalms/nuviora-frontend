@@ -42,7 +42,7 @@ interface OrdersState {
 
     // Actions
     setFilters: (filters: Partial<OrdersState['filters']>) => void;
-    setColumnsOrder: (status: string, orders: any[], isAppend?: boolean, hasMore?: boolean, total?: number, nextCursor?: string | null) => void;
+    setColumnsOrder: (status: string, orders: any[], isAppend?: boolean, hasMore?: boolean, total?: number, nextCursor?: string | null, requestedAfter?: string | null) => void;
     setColumnLoading: (status: string, loading: boolean) => void;
 
     updateOrderInColumns: (order: any) => void; // Para realtime updates o ediciones
@@ -85,9 +85,15 @@ export const useOrdersStore = create<OrdersState>((set, get) => ({
 
     setFilters: (newFilters) => set((state) => ({ filters: { ...state.filters, ...newFilters } })),
 
-    setColumnsOrder: (status, orders, isAppend = false, hasMore = true, total = 0, nextCursor) =>
+    setColumnsOrder: (status, orders, isAppend = false, hasMore = true, total = 0, nextCursor, requestedAfter) =>
         set((state) => {
             const currentCol = state.columns[status] || { id: status, items: [], cursor: null, hasMore: true, isLoading: false, total: 0 };
+
+            // .222: si mientras se pedían más la columna se volvió a cargar (otro cursor), esa respuesta ya no sigue a
+            // la última tarjeta: pegarla dejaría un hueco. Se descarta y el próximo scroll pide desde el cursor de ahora
+            if (isAppend && requestedAfter !== undefined && currentCol.cursor !== requestedAfter) {
+                return { columns: state.columns };
+            }
 
             // Deduplicación simple
             const existingIds = new Set(isAppend ? currentCol.items.map(o => o.id) : []);
