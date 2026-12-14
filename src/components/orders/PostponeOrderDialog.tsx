@@ -9,6 +9,7 @@ import { request } from "../../common/request";
 import { IResponse } from "../../interfaces/response-type";
 import { toast } from "react-toastify";
 import { useOrdersStore } from "../../store/orders/OrdersStore";
+import { day, nowTimeCaracas, todayCaracas } from "../delivery-tariffs/deliveryTariffs";
 
 interface Props {
     open: boolean;
@@ -35,15 +36,17 @@ export const PostponeOrderDialog: FC<Props> = ({ open, onClose, orderId, targetS
 
         let finalScheduled = scheduledFor;
         const now = new Date();
-        const todayStr = now.toISOString().split('T')[0];
+        // .222 (diseno-7): el día de hoy es el de Venezuela. Con la fecha UTC, desde las 8:00 p. m. quedaba para mañana.
+        const todayStr = todayCaracas();
 
         // Si solo capturamos hora (HH:mm), lo unimos a la fecha de hoy
         if (isTodayOnly && scheduledFor.length === 5) {
             finalScheduled = `${todayStr}T${scheduledFor}`;
 
-            const selectedDateTime = new Date(finalScheduled);
-            if (selectedDateTime <= now) {
-                toast.error("La hora seleccionada debe ser mayor a la hora actual ⏰");
+            // Se compara con la hora de Venezuela como texto HH:mm (también vale desde Portugal)
+            const nowVe = nowTimeCaracas();
+            if (scheduledFor <= nowVe) {
+                toast.error(`Elige una hora que todavía no haya pasado: en Venezuela son las ${nowVe}.`);
                 return;
             }
         } else if (!isTodayOnly) {
@@ -99,13 +102,13 @@ export const PostponeOrderDialog: FC<Props> = ({ open, onClose, orderId, targetS
 
             <DialogContent sx={{ display: "flex", flexDirection: "column", gap: 2 }}>
                 <TextField
-                    label={isTodayOnly ? "Seleccionar hora para hoy" : "Fecha y hora"}
+                    label={isTodayOnly ? "Hora de hoy" : "Fecha y hora"}
                     type={isTodayOnly ? "time" : "datetime-local"}
                     value={scheduledFor}
                     onChange={(e) => setScheduledFor(e.target.value)}
                     InputLabelProps={{ shrink: true }}
                     fullWidth
-                    helperText={isTodayOnly ? "La orden se mantendrá programada para la fecha actual." : ""}
+                    helperText={isTodayOnly ? `Para hoy, ${day(todayCaracas()).slice(0, 5)}, hora de Venezuela.` : ""}
                 />
                 <TextFieldCustom
                     label="Motivo (opcional)"

@@ -35,6 +35,9 @@ export const money = (v: number | null | undefined) => (v === null || v === unde
 export const km = (v: number | null | undefined) => (v === null || v === undefined ? "—" : `${nf(3).format(v)} km`);
 export const day = (ymd: string | null | undefined) => (ymd ? ymd.split("-").reverse().join("/") : "—");
 export const todayCaracas = () => new Date().toLocaleDateString("en-CA", { timeZone: "America/Caracas" });
+/** La hora de Venezuela como HH:mm (.222, diseno-7): no la de la computadora, que puede estar en Portugal. */
+export const nowTimeCaracas = () =>
+    new Date().toLocaleTimeString("en-GB", { timeZone: "America/Caracas", hourCycle: "h23", hour: "2-digit", minute: "2-digit" });
 export const mapsLink = (lat: number, lng: number) => `https://www.google.com/maps?q=${lat},${lng}`;
 
 /** Color del estado de una ruta. */
