@@ -1,6 +1,7 @@
 // src/components/store-form/storeForm.ts
 // .164: los datos de "Formulario de la tienda" (nuestro formulario de pedido en la landing, con Releasit de respaldo).
 // .168: el pago anticipado, la asesora, las encomiendas (MRW y Zoom) y las campañas "Purchase al entregar".
+// .223: «La tasa de hoy» y las dos tasas de cada pago por adelantado.
 
 export interface StoreFormSettings {
     enabled: boolean;
@@ -152,6 +153,23 @@ export interface StoreFormOrder {
     courier: string | null;
     confirm: string | null;
     after_hours: boolean;
+    // .223: la tasa de la landing con que pagó, la Binance del sistema de ese momento (null = de antes de la .223; 0 = no
+    // había), cuánto se alejan y, si fue más de 5 % en un pago por adelantado, si falta revisarlo o ya se revisó
+    rate: number | null;
+    system_rate: number | null;
+    rate_gap_pct: number | null;
+    rate_review: "pending" | "done" | null;
+}
+
+/** .223: «La tasa de hoy»: la última tasa que mandó tu landing al lado de la Binance del sistema. */
+export interface StoreFormRateCheck {
+    page: number | null;
+    /** "2026-12-14 10:42:00", hora de Venezuela */
+    page_at: string | null;
+    system: number;
+    gap_pct: number | null;
+    off: boolean;
+    max_pct: number;
 }
 
 /** .181: una plantilla de Meta de los casos nuevos: su nombre exacto, cuándo sale y su texto (con {{1}}, {{2}}…). */
@@ -174,6 +192,8 @@ export interface StoreFormData {
     colors: Record<string, string>;
     formats: Record<string, string>;
     rate: number;
+    /** .223 */
+    rate_check: StoreFormRateCheck;
     // .168
     cod_cities: { id: number; name: string }[];
     couriers: string[];
@@ -228,6 +248,12 @@ export const bsText = (n: number | null | undefined) => (n === null || n === und
 
 /** "$66,33". */
 export const usdText = (n: number) => `$${n.toLocaleString("es-VE", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+
+/** .223: una tasa, "Bs 380,00". */
+export const rateText = (n: number) => `Bs ${n.toLocaleString("es-VE", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+
+/** .223: cuánto se aleja una tasa de otra, "−5,0 %" o "+5,0 %" (sin signo si es 0). */
+export const pctText = (n: number) => `${n > 0 ? "+" : n < 0 ? "−" : ""}${Math.abs(n).toLocaleString("es-VE", { minimumFractionDigits: 1, maximumFractionDigits: 1 })} %`;
 
 /** El precio de una oferta, como lo calcula el formulario: unidades × precio × (1 − %). */
 export const offerUsd = (price: number, units: number, pct: number) => Math.round(units * price * (1 - Math.min(90, Math.max(0, pct)) / 100) * 100) / 100;

@@ -13,6 +13,9 @@
 // "¿Funciona?" lo compara con el mismo producto antes.
 // .223 (tienda-2): el código de prueba de Meta solo lo usa "Probar el Purchase al entregar" (los pedidos de verdad nunca lo
 // llevan); mientras esté guardado, un aviso rojo arriba con "Ir a «Meta»".
+// .223 (tienda-1, dueño 14/12: "si la tasa de la tienda se aleja >5 % de Binance → «Revisar pago»… ver ambas tasas en
+// Formulario de la tienda"): «La tasa de hoy» (tu landing al lado de la Binance del sistema) y, en «Pedidos del formulario»,
+// las dos tasas de cada pago por adelantado y si falta revisarlo.
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import { Autocomplete, Box, Button, Checkbox, FormControlLabel, MenuItem, Skeleton, Stack, Switch, TextField, ToggleButton, ToggleButtonGroup, Typography } from "@mui/material";
 import { ContentCopyRounded, ReportProblemRounded } from "@mui/icons-material";
@@ -23,8 +26,8 @@ import { api, dateTime } from "../../components/meta-ads/metaAds";
 import { appear, cardSx, geist, inkSx, lineSx, tapSx, Tokens, useTokens } from "../../components/ui/design";
 import { Dot, NumberedSteps, Scoreboard, Section, TextAction } from "../../components/ui/designParts";
 import {
-    bsText, COLOR_LABELS, CourierOffice, ExperimentArm, ExperimentNow, offerUsd, snippet, StoreFormData as Data, StoreFormDesign, StoreFormKpi, StoreFormOffer, StoreFormProduct,
-    StoreFormSettings as Settings, StoreFormSettingsInput, StoreFormTemplate, TEXT_LABELS, usdText, WA_CODES,
+    bsText, COLOR_LABELS, CourierOffice, ExperimentArm, ExperimentNow, offerUsd, pctText, rateText, snippet, StoreFormData as Data, StoreFormDesign, StoreFormKpi, StoreFormOffer,
+    StoreFormOrder, StoreFormProduct, StoreFormRateCheck, StoreFormSettings as Settings, StoreFormSettingsInput, StoreFormTemplate, TEXT_LABELS, usdText, WA_CODES,
 } from "../../components/store-form/storeForm";
 
 const stateColor = (t: Tokens, s: StoreFormKpi["state"]) => ({ ok: t.green, bad: t.red, wait: t.gray, info: t.faint }[s]);
@@ -382,6 +385,58 @@ const ExperimentCard: React.FC<{ before: ExperimentArm | null; after: Experiment
     );
 };
 
+/**
+ * .223: "2026-12-14 10:42:00" (hora de Venezuela, como la guarda el servidor) → "14/12 a las 10:42", sin pasarla por la hora
+ * de la computadora (el dueño puede estar en Portugal).
+ */
+const caracasAt = (at: string) => {
+    const [day = "", time = ""] = at.split(" ");
+    const [, m, d] = day.split("-");
+    return `${d}/${m} a las ${Number(time.slice(0, 2))}${time.slice(2, 5)}`;
+};
+
+/** .223: «La tasa de hoy»: la última tasa que mandó tu landing al lado de la Binance del sistema, cuánto se alejan y qué pasa. */
+const RateToday: React.FC<{ rc: StoreFormRateCheck; t: Tokens }> = ({ rc, t }) => {
+    const [color, text] = rc.page === null ? [t.gray, "Cuando alguien abra tu landing, aquí sale su tasa."]
+        : rc.page <= 0 ? [t.gray, "Tu landing manda 0: el formulario usa la del sistema."]
+            : rc.system <= 0 ? [t.red, "El sistema no tiene la tasa Binance: cada pago por adelantado queda en «Revisar». Ponla en «Tasa y pagos»."]
+                : rc.off ? [t.red, `Se alejan ${pctText(Math.abs(rc.gap_pct ?? 0))} (más de ${rc.max_pct} %): cada pago por adelantado queda en «Revisar» y al cliente no le llega solo el «ya confirmamos». Pon la misma tasa en Shopify (binance_rate) y en «Tasa y pagos».`]
+                    : [t.green, `Se parecen (${pctText(rc.gap_pct ?? 0)}): los pagos por adelantado se confirman solos.`];
+    const tile = (label: string, value: string, note: string | null) => (
+        <Box sx={{ bgcolor: t.soft, borderRadius: "8px", p: "10px 12px", minWidth: 0 }}>
+            <Typography sx={{ fontSize: 12, color: t.muted }}>{label}</Typography>
+            <Typography sx={{ fontSize: { xs: 15, sm: 18 }, fontWeight: 600, mt: 0.25, lineHeight: 1.3, fontVariantNumeric: "tabular-nums" }}>{value}</Typography>
+            {note && <Typography sx={{ fontSize: 12, color: t.muted, mt: 0.25 }}>{note}</Typography>}
+        </Box>
+    );
+    return (
+        <Box sx={{ ...cardSx(t), p: { xs: 1.5, sm: 2 } }}>
+            <Box sx={{ display: "grid", gridTemplateColumns: "repeat(2, minmax(0, 1fr))", gap: 1 }}>
+                {tile("Tu landing", rc.page === null ? "—" : rateText(rc.page), rc.page_at ? `la mandó el ${caracasAt(rc.page_at)} (hora de Venezuela)` : null)}
+                {tile("Binance del sistema", rc.system > 0 ? rateText(rc.system) : "—", "la de «Tasa y pagos»")}
+            </Box>
+            <Stack direction="row" spacing={0.75} alignItems="flex-start" sx={{ fontSize: 13, mt: 1.25 }}>
+                <Box sx={{ pt: "5px" }}><Dot color={color} size={8} /></Box><span>{text}</span>
+            </Stack>
+        </Box>
+    );
+};
+
+/** .223: la tasa de un pago por adelantado en «Pedidos del formulario»: las dos tasas y, si se alejaron más de 5 %, si falta revisarlo. */
+const OrderRate: React.FC<{ o: StoreFormOrder; t: Tokens }> = ({ o, t }) => {
+    if (o.payment !== "pago_movil" || o.system_rate === null || o.rate === null) return null;
+    const gap = o.rate_gap_pct === null ? "no se pudo comparar la tasa" : `la tasa se alejó ${pctText(Math.abs(o.rate_gap_pct))}`;
+    return (
+        <>
+            <span>Tasa: {rateText(o.rate)} (tu landing) · {o.system_rate > 0 ? `${rateText(o.system_rate)} (sistema)` : "el sistema no tenía tasa"}</span>
+            {o.rate_review === "pending" && (
+                <Box component="span" sx={{ display: "inline-flex", alignItems: "center", gap: 0.75, color: t.ink }}><Dot color={t.red} size={8} />Revisar pago: {gap}</Box>
+            )}
+            {o.rate_review === "done" && <span>{gap.charAt(0).toUpperCase() + gap.slice(1)}: ya se revisó</span>}
+        </>
+    );
+};
+
 const PAYMENT_TEXT = { cod: "Al recibir", pago_movil: "Pagó por pago móvil", asesora: "Con asesora" } as const;
 const CONFIRM_TEXT: Record<string, string> = { sent: "Se le confirmó el pago por WhatsApp", seller: "La vendedora confirma el pago", skip: "Cancelado",
     advisor: "Se le escribió para pagar con la asesora" }; // .181
@@ -687,6 +742,10 @@ export const StoreFormPage: React.FC = () => {
                             </React.Fragment>
                         ))}
 
+                        <Section dot={data.rate_check.off ? t.red : undefined} name="La tasa de hoy" hint="Tu landing contra la del sistema">
+                            <RateToday rc={data.rate_check} t={t} />
+                        </Section>
+
                         <Section name="Pago anticipado, asesora y encomiendas">
                             <Box sx={{ ...cardSx(t), p: { xs: 1.5, sm: 2 } }}>
                                 <PrepaidCard data={data} form={form} set={(f) => setForm({ ...form, ...f })} t={t} />
@@ -735,6 +794,7 @@ export const StoreFormPage: React.FC = () => {
                                                 <span>{o.units} {o.units === 1 ? "unidad" : "unidades"}</span>
                                                 <span>{bsText(o.total_bs)} ({usdText(o.total_usd)})</span>
                                                 <span>{o.courier ? `Encomienda ${o.courier}` : PAYMENT_TEXT[o.payment] ?? o.payment}</span>
+                                                <OrderRate o={o} t={t} />
                                                 {o.express && <span>⚡ Express</span>}
                                                 {o.city && <span>{o.city}</span>}
                                                 {o.status && <span>{o.status}</span>}
