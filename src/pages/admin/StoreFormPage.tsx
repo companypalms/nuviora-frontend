@@ -403,7 +403,7 @@ const RateToday: React.FC<{ rc: StoreFormRateCheck; t: Tokens }> = ({ rc, t }) =
     const [color, text] = rc.page === null ? [t.gray, "Cuando alguien abra tu landing, aquí sale su tasa."]
         : rc.page <= 0 ? [t.gray, "Tu landing manda 0: el formulario usa la del sistema."]
             : rc.system <= 0 ? [t.red, "El sistema no tiene la tasa Binance: cada pago por adelantado queda en «Revisar». Ponla en «Tasa y pagos»."]
-                : rc.off ? [t.red, `Se alejan ${pctText(Math.abs(rc.gap_pct ?? 0))} (más de ${rc.max_pct} %): cada pago por adelantado queda en «Revisar» y al cliente no le llega solo el «ya confirmamos». Pon la misma tasa en Shopify (binance_rate) y en «Tasa y pagos».`]
+                : rc.off ? [t.red, `Se alejan ${pctText(rc.gap_pct ?? 0, false)} (más de ${rc.max_pct} %): cada pago por adelantado queda en «Revisar» y al cliente no le llega solo el «ya confirmamos». Pon la misma tasa en Shopify (binance_rate) y en «Tasa y pagos».`]
                     : [t.green, `Se parecen (${pctText(rc.gap_pct ?? 0)}): los pagos por adelantado se confirman solos.`];
     const tile = (label: string, value: string, note: string | null) => (
         <Box sx={{ bgcolor: t.soft, borderRadius: "8px", p: "10px 12px", minWidth: 0 }}>
@@ -428,7 +428,7 @@ const RateToday: React.FC<{ rc: StoreFormRateCheck; t: Tokens }> = ({ rc, t }) =
 /** .223: la tasa de un pago por adelantado en «Pedidos del formulario»: las dos tasas y, si se alejaron más de 5 %, si falta revisarlo. */
 const OrderRate: React.FC<{ o: StoreFormOrder; t: Tokens }> = ({ o, t }) => {
     if (o.payment !== "pago_movil" || o.system_rate === null || o.rate === null) return null;
-    const gap = o.rate_gap_pct === null ? "no se pudo comparar la tasa" : `la tasa se alejó ${pctText(Math.abs(o.rate_gap_pct))}`;
+    const gap = o.rate_gap_pct === null ? "no se pudo comparar la tasa" : `la tasa se alejó ${pctText(o.rate_gap_pct, false)}`;
     return (
         <>
             <span>Tasa: {rateText(o.rate)} (tu landing) · {o.system_rate > 0 ? `${rateText(o.system_rate)} (sistema)` : "el sistema no tenía tasa"}</span>

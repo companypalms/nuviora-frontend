@@ -256,8 +256,9 @@ export const usdText = (n: number) => `$${n.toLocaleString("es-VE", { minimumFra
 /** .223: una tasa, "Bs 380,00". */
 export const rateText = (n: number) => `Bs ${n.toLocaleString("es-VE", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 
-/** .223: cuánto se aleja una tasa de otra, "−5,0 %" o "+5,0 %" (sin signo si es 0). */
-export const pctText = (n: number) => `${n > 0 ? "+" : n < 0 ? "−" : ""}${Math.abs(n).toLocaleString("es-VE", { minimumFractionDigits: 1, maximumFractionDigits: 1 })} %`;
+/** .223: cuánto se aleja una tasa de otra, "−5,0 %" o "+5,0 %" (sin signo si es 0); con sign false, solo cuánto: "25,0 %". */
+export const pctText = (n: number, sign = true) =>
+    `${sign && n > 0 ? "+" : sign && n < 0 ? "−" : ""}${Math.abs(n).toLocaleString("es-VE", { minimumFractionDigits: 1, maximumFractionDigits: 1 })} %`;
 
 /** El precio de una oferta, como lo calcula el formulario: unidades × precio × (1 − %). */
 export const offerUsd = (price: number, units: number, pct: number) => Math.round(units * price * (1 - Math.min(90, Math.max(0, pct)) / 100) * 100) / 100;
