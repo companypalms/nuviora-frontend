@@ -22,6 +22,7 @@ import {
     InputAdornment,
     Button,
     Collapse,
+    Dialog,
     useMediaQuery
 } from '@mui/material';
 import { useUserStore } from '../../store/user/UserStore';
@@ -42,6 +43,9 @@ import { useOrdersStore } from '../../store/orders/OrdersStore';
 import { LeaderViewSelect } from '../my-group/LeaderViewSelect';
 import { LeaderView, MY_ORDERS, appendLeaderView } from '../my-group/leaderView';
 import { orderNo } from "../../lib/functions";
+import { RiderBar } from '../../components/orders/custody/RiderBar';
+import { CustodyMorningGate } from '../../components/orders/custody/CustodyMorningGate';
+import { ReturnsColumn } from '../../components/orders/custody/ReturnsColumn';
 
 // Componente simple de Tabla Lite
 const LiteOrderTable = ({ statusTitle, searchTerm, onRefresh, onDataUpdate, leaderView = MY_ORDERS }: any) => {
@@ -328,6 +332,14 @@ export const SalesLite = () => {
     // Solo la Líder: ver sus órdenes, las de su grupo o las de una vendedora
     const [leaderView, setLeaderView] = useState<LeaderView>(MY_ORDERS);
     const leaderViewRef = useRef<LeaderView>(MY_ORDERS);
+    // Revisión de la .224 (hallazgo roles-y-permisos-14; dueño: «que nunca pase por alto eso»): una agencia con la vista Lite
+    // también tiene arriba la barra de lo que el motorizado no ha devuelto y, al día siguiente, la ventana de lo que no volvió.
+    // Como aquí no hay Kanban, «Por recibir» se abre en una ventana desde la barra, y un pedido de la barra se abre aquí mismo.
+    const isAgency = user.role?.description === 'Agencia';
+    const phone = useMediaQuery(theme.breakpoints.down('sm'));
+    const [returnsOpen, setReturnsOpen] = useState(false);
+    const [barOrderId, setBarOrderId] = useState<number | undefined>(undefined);
+    const [barOrderOpen, setBarOrderOpen] = useState(false);
 
     useEffect(() => {
         leaderViewRef.current = leaderView;
@@ -463,16 +475,52 @@ export const SalesLite = () => {
 
     return (
         <Box sx={{ minHeight: '100vh', bgcolor: 'background.default', fontFamily: 'inherit', transition: 'background-color 0.3s' }}>
-            <LiteTopBar
-                commissions={commissions}
-                loadingCommissions={loadingCommissions}
-                onRefresh={() => { fetchCommissions(); fetchCounts(); }}
-                onCreate={() => setOpenCreateDialog(true)}
-                onBankAccounts={() => setOpenBankDialog(true)}
-                onRates={() => setOpenRatesDialog(true)}
-                onToggleTestPanel={() => setShowTestPanel((v) => !v)}
-                onLogout={handleLogout}
-            />
+            {/* Revisión de la .224: la barra de la agencia queda fija debajo de la barra de arriba, como en la vista normal */}
+            <Box sx={isAgency ? { position: 'sticky', top: 0, zIndex: (th) => th.zIndex.appBar, bgcolor: 'background.default' } : undefined}>
+                <LiteTopBar
+                    commissions={commissions}
+                    loadingCommissions={loadingCommissions}
+                    onRefresh={() => { fetchCommissions(); fetchCounts(); }}
+                    onCreate={() => setOpenCreateDialog(true)}
+                    onBankAccounts={() => setOpenBankDialog(true)}
+                    onRates={() => setOpenRatesDialog(true)}
+                    onToggleTestPanel={() => setShowTestPanel((v) => !v)}
+                    onLogout={handleLogout}
+                />
+                {isAgency && (
+                    <Box sx={{ maxWidth: 1000, mx: 'auto', pb: 1 }}>
+                        <RiderBar
+                            onOpenReturns={() => setReturnsOpen(true)}
+                            onOpenOrder={(id) => { setBarOrderId(id); setBarOrderOpen(true); }}
+                        />
+                    </Box>
+                )}
+            </Box>
+            {isAgency && <CustodyMorningGate />}
+            {isAgency && (
+                <Dialog open={returnsOpen} onClose={() => setReturnsOpen(false)} fullScreen={phone} fullWidth maxWidth="sm" aria-labelledby="lite-returns-title"
+                    PaperProps={{ sx: { borderRadius: phone ? 0 : '12px' } }}>
+                    <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 1, px: 2, pt: 1.5, pb: 1 }}>
+                        <Typography id="lite-returns-title" component="h2" sx={{ fontSize: 18, fontWeight: 600 }}>Por recibir</Typography>
+                        <Button onClick={() => setReturnsOpen(false)} sx={{ textTransform: 'none', minHeight: { xs: 48, sm: 40 } }}>Cerrar</Button>
+                    </Box>
+                    <Box sx={{ px: 2, pb: 2 }}>
+                        <ReturnsColumn embedded />
+                    </Box>
+                </Dialog>
+            )}
+            {isAgency && barOrderId !== undefined && (
+                <LiteOrderDialog
+                    open={barOrderOpen}
+                    setOpen={setBarOrderOpen}
+                    id={barOrderId}
+                    onClose={() => {
+                        setBarOrderId(undefined);
+                        if (refreshRef.current) refreshRef.current();
+                        fetchCounts();
+                    }}
+                />
+            )}
 
             {/* CONTENIDO PRINCIPAL */}
             <Box sx={{ maxWidth: 1000, margin: '0 auto', width: '100%', p: { xs: 1, md: 3 } }}>
