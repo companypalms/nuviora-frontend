@@ -21,6 +21,7 @@ import { cardSx, geist, inkSx, plural, tapSx, useTokens, type Tokens } from "../
 import { Dot, TextAction } from "../../ui/designParts";
 import { CUSTODY_EVENT, NO_RIDER, custodyApi, elapsedSince, pieceLabel, type CustodyCard, type Receipt } from "./custodyApi";
 import { useNow, useRiderBar } from "./riderBarStore";
+import { useUserStore } from "../../../store/user/UserStore";
 import { ReceiptCountDialog } from "./ReceiptCountDialog";
 import { countsApi, type AgencyCount } from "../../inventory/counts/countsApi";
 import { StockCountDialog } from "../../inventory/counts/StockCountDialog";
@@ -45,7 +46,9 @@ export const ReturnsColumn = () => {
     // .224: la tarjeta que se tocó en la barra de arriba, resaltada unos segundos
     const focus = useRiderBar((s) => s.focus);
     const setFocus = useRiderBar((s) => s.setFocus);
-    const bar = useRiderBar((s) => s.data);
+    // (revisión de la .224: la de esta agencia; si entra otra en el mismo navegador, no usa la de la anterior)
+    const userId = useUserStore((s) => s.user?.id ?? 0);
+    const bar = useRiderBar((s) => (s.forUser === userId ? s.data : null));
     const [highlight, setHighlight] = useState<{ orderId: number; at: number } | null>(null);
     const reloadedFor = useRef<number | null>(null);
     const now = useNow(30_000);
@@ -55,6 +58,9 @@ export const ReturnsColumn = () => {
         bar?.owed.riders.forEach((g) => g.items.forEach((it) => { map[it.case_id] = it.since_at; }));
         return map;
     }, [bar]);
+    // Revisión de la .224: lo que la agencia dijo que se perdió en la calle ya no está en esta columna (lo decide el dueño),
+    // pero la barra de arriba lo sigue contando: aquí se dice, para que los dos números se entiendan
+    const ownerDecides = useMemo(() => (bar?.owed.riders ?? []).reduce((n, g) => n + g.items.filter((it) => !it.in_column).reduce((m, it) => m + it.quantity, 0), 0), [bar]);
 
     const load = useCallback(async () => {
         const [res, incoming, count] = await Promise.all([custodyApi.agency(), custodyApi.receipts(), countsApi.agency()]);
@@ -136,6 +142,11 @@ export const ReturnsColumn = () => {
                             Te deben {plural(pieces, "pieza", "piezas")} · {overduePieces === 0 ? "en plazo" : overduePieces === pieces ? (pieces === 1 ? "vencida" : "todas vencidas") : plural(overduePieces, "vencida", "vencidas")}
                         </span>
                     </Stack>
+                )}
+                {ownerDecides > 0 && (
+                    <Typography sx={{ mt: 0.75, fontSize: 12, color: t.muted }}>
+                        Y {plural(ownerDecides, "pieza que dijiste perdida", "piezas que dijiste perdidas")} en la calle: la decide el dueño (sigue en la barra de arriba).
+                    </Typography>
                 )}
             </Box>
             <Box sx={{ flex: 1, minHeight: 0, overflowY: "auto", p: 1.5, display: "flex", flexDirection: "column", gap: 1.5 }}>
