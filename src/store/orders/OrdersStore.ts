@@ -143,7 +143,7 @@ export const useOrdersStore = create<OrdersState>((set, get) => ({
                     if (newStatus && newStatus !== colKey) {
                         // Remover de esta columna
                         const newItems = col.items.filter(o => o.id !== order.id);
-                        newCols[colKey] = { ...col, items: newItems };
+                        newCols[colKey] = { ...col, items: newItems, total: Math.max(0, col.total - 1) };
                         moved = true; // Marcamos para insertar en la nueva
                     }
                     // Caso B: El status sigue igual (o es update parcial sin cambio de columna)
@@ -169,12 +169,15 @@ export const useOrdersStore = create<OrdersState>((set, get) => ({
                     // Ordenar por updated_at descendente para mantener consistencia
                     uniqueItems.sort((a, b) => new Date(b.updated_at).getTime() - new Date(a.updated_at).getTime());
 
+                    // .222: si vino de otra columna, el número de arriba también sube (el de la vieja ya bajó)
+                    const isNewHere = uniqueItems.length > newCols[newStatus].items.length;
                     newCols[newStatus] = {
                         ...newCols[newStatus],
-                        items: uniqueItems
+                        items: uniqueItems,
+                        total: moved && isNewHere ? newCols[newStatus].total + 1 : newCols[newStatus].total
                     };
                 }
-                // Si no existe la columna destino en memoria (ej. no scrolleada aun), no hacemos nada, 
+                // Si no existe la columna destino en memoria (ej. no scrolleada aun), no hacemos nada,
                 // cuando el usuario vaya allá, se cargará.
             }
 
