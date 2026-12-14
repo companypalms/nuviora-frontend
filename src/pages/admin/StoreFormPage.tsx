@@ -400,9 +400,10 @@ const caracasAt = (at: string) => {
 
 /** .223: «La tasa de hoy»: la última tasa que mandó tu landing al lado de la Binance del sistema, cuánto se alejan y qué pasa. */
 const RateToday: React.FC<{ rc: StoreFormRateCheck; t: Tokens }> = ({ rc, t }) => {
-    const [color, text] = rc.page === null ? [t.gray, "Cuando alguien abra tu landing, aquí sale su tasa."]
-        : rc.page <= 0 ? [t.gray, "Tu landing manda 0: el formulario usa la del sistema."]
-            : rc.system <= 0 ? [t.red, "El sistema no tiene la tasa Binance: cada pago por adelantado queda en «Revisar». Ponla en «Tasa y pagos»."]
+    // sin la del sistema, en rojo mande lo que mande la landing (con 0, o sin abrirla todavía, el formulario no tiene ninguna)
+    const [color, text] = rc.system <= 0 ? [t.red, "El sistema no tiene la tasa Binance: cada pago por adelantado queda en «Revisar». Ponla en «Tasa y pagos»."]
+        : rc.page === null ? [t.gray, "Cuando alguien abra tu landing, aquí sale su tasa."]
+            : rc.page <= 0 ? [t.gray, "Tu landing manda 0: el formulario usa la del sistema."]
                 : rc.off ? [t.red, `Se alejan ${pctText(rc.gap_pct ?? 0, false)} (más de ${rc.max_pct} %): cada pago por adelantado queda en «Revisar» y al cliente no le llega solo el «ya confirmamos». Pon la misma tasa en Shopify (binance_rate) y en «Tasa y pagos».`]
                     : [t.green, `Se parecen (${pctText(rc.gap_pct ?? 0)}): los pagos por adelantado se confirman solos.`];
     const tile = (label: string, value: string, note: string | null) => (
@@ -427,11 +428,12 @@ const RateToday: React.FC<{ rc: StoreFormRateCheck; t: Tokens }> = ({ rc, t }) =
 
 /** .223: la tasa de un pago por adelantado en «Pedidos del formulario»: las dos tasas y, si se alejaron más de 5 %, si falta revisarlo. */
 const OrderRate: React.FC<{ o: StoreFormOrder; t: Tokens }> = ({ o, t }) => {
-    if (o.payment !== "pago_movil" || o.system_rate === null || o.rate === null) return null;
+    // sin tasa del pedido solo cuando el sistema tampoco tenía (si no, el formulario usa la del sistema)
+    if (o.payment !== "pago_movil" || o.system_rate === null || (o.rate === null && o.system_rate > 0)) return null;
     const gap = o.rate_gap_pct === null ? "no se pudo comparar la tasa" : `la tasa se alejó ${pctText(o.rate_gap_pct, false)}`;
     return (
         <>
-            <span>Tasa: {rateText(o.rate)} (tu landing) · {o.system_rate > 0 ? `${rateText(o.system_rate)} (sistema)` : "el sistema no tenía tasa"}</span>
+            <span>Tasa: {o.rate !== null ? `${rateText(o.rate)} (tu landing)` : "tu landing no mandó"} · {o.system_rate > 0 ? `${rateText(o.system_rate)} (sistema)` : "el sistema no tenía tasa"}</span>
             {o.rate_review === "pending" && (
                 <Box component="span" sx={{ display: "inline-flex", alignItems: "center", gap: 0.75, color: t.ink }}><Dot color={t.red} size={8} />Revisar pago: {gap}</Box>
             )}
