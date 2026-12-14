@@ -16,6 +16,20 @@ export const RIDER_NAME_MAX = 60;
 /** Sin espacios de más ni invisibles (el servidor también lo limpia y le pone la mayúscula inicial). */
 export const cleanRiderName = (raw: string) => raw.replace(/\p{Cf}/gu, "").replace(/\s+/g, " ").trim();
 
+/** Lo que dice la barra de una pieza sin nombre (AgencyRiders::NONE): no vale como nombre. */
+const NO_RIDER_KEY = "sin motorizado anotado";
+
+/**
+ * Revisión de la .224: lo que tiene de malo un nombre ya limpio, con el mismo texto que el servidor (AgencyRiders::problem),
+ * o null si sirve. «x», «.», «123» o «-» no dicen quién lo lleva.
+ */
+export const riderNameProblem = (clean: string): string | null => {
+    if (clean.length > RIDER_NAME_MAX) return `El nombre del motorizado es muy largo (máximo ${RIDER_NAME_MAX} letras).`;
+    if ((clean.match(/\p{L}/gu) ?? []).length < 2) return "Escribe el nombre del motorizado (al menos 2 letras).";
+    if (clean.toLocaleLowerCase("es") === NO_RIDER_KEY) return "Escribe el nombre del motorizado que lo lleva (no «Sin motorizado anotado»).";
+    return null;
+};
+
 export type RiderAsk = {
     orderId: number | string;
     /** «Asignado a repartidor» o «En ruta» */

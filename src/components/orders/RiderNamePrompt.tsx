@@ -8,7 +8,8 @@ import { Box, Button, Dialog, Skeleton, Stack, TextField, Typography } from "@mu
 import { geist, inkSx, lineSx, tapSx, useTokens } from "../ui/design";
 import { custodyApi } from "./custody/custodyApi";
 import { useOrdersStore } from "../../store/orders/OrdersStore";
-import { RIDER_NAME_MAX, cleanRiderName, useRiderPrompt } from "./riderName";
+import { ORDER_STATUS } from "../../constants/OrderStatus";
+import { cleanRiderName, riderNameProblem, useRiderPrompt } from "./riderName";
 
 const ellipsis = { overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", minWidth: 0 } as const;
 
@@ -38,8 +39,10 @@ export const RiderNamePrompt = () => {
             if (!alive) return;
             const list = res.ok && res.data ? res.data.names : [];
             setNames(list);
-            // De «Asignado a repartidor» a «En ruta», viene puesto el mismo (se puede cambiar)
-            if (!ask.current && res.ok && res.data?.current) setValue(res.data.current);
+            // De «Asignado a repartidor» a «En ruta», viene puesto el mismo (se puede cambiar). Revisión de la .224: solo
+            // entonces (el servidor tampoco lo manda si el pedido no está en «Asignado a repartidor»): el nombre de una salida
+            // vieja no viene puesto
+            if (!ask.current && ask.status === ORDER_STATUS.EN_RUTA && res.ok && res.data?.current) setValue(res.data.current);
         });
         return () => { alive = false; };
     }, [ask]);
@@ -58,8 +61,10 @@ export const RiderNamePrompt = () => {
             setError("Elige el motorizado que lleva el pedido.");
             return;
         }
-        if (clean.length > RIDER_NAME_MAX) {
-            setError(`El nombre es muy largo (máximo ${RIDER_NAME_MAX} letras).`);
+        // Revisión de la .224: al menos 2 letras, y no «Sin motorizado anotado» (lo mismo que revisa el servidor)
+        const problem = riderNameProblem(clean);
+        if (problem) {
+            setError(problem);
             return;
         }
         finish(known ?? clean);
@@ -106,7 +111,7 @@ export const RiderNamePrompt = () => {
                 value={value}
                 onChange={(e) => { setValue(e.target.value); setError(null); }}
                 onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); confirm(); } }}
-                inputProps={{ maxLength: RIDER_NAME_MAX + 10, autoComplete: "off", "aria-describedby": error ? "rider-prompt-error" : undefined }}
+                inputProps={{ maxLength: 70, autoComplete: "off", "aria-describedby": error ? "rider-prompt-error" : undefined }}
             />
             {error && <Typography id="rider-prompt-error" role="alert" sx={{ fontSize: 13, color: t.red, mt: 0.75 }}>{error}</Typography>}
 
