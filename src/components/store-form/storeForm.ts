@@ -159,6 +159,10 @@ export interface StoreFormOrder {
     system_rate: number | null;
     rate_gap_pct: number | null;
     rate_review: "pending" | "done" | null;
+    // .223 (tienda-3): por qué Meta no recibió el "pedido hecho", y si es de los últimos 10 minutos (todavía se está
+    // mandando por la cola; lo calcula el servidor)
+    placed_error: string | null;
+    recent: boolean;
 }
 
 /** .223: «La tasa de hoy»: la última tasa que mandó tu landing al lado de la Binance del sistema. */

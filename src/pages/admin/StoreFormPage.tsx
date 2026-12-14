@@ -16,6 +16,9 @@
 // .223 (tienda-1, dueño 14/12: "si la tasa de la tienda se aleja >5 % de Binance → «Revisar pago»… ver ambas tasas en
 // Formulario de la tienda"): «La tasa de hoy» (tu landing al lado de la Binance del sistema) y, en «Pedidos del formulario»,
 // las dos tasas de cada pago por adelantado y si falta revisarlo.
+// .223 (tienda-3, dueño 14/12: "los avisos a Meta por la cola normal que reintenta… el que no llegó se ve en «Pedidos del
+// formulario»"): «Mandando la compra a Meta…» mientras sale por la cola; en rojo, la compra o el «pedido hecho» que
+// todavía no salió a los 10 minutos, y el «pedido hecho» que Meta no recibió (con su motivo).
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import { Autocomplete, Box, Button, Checkbox, FormControlLabel, MenuItem, Skeleton, Stack, Switch, TextField, ToggleButton, ToggleButtonGroup, Typography } from "@mui/material";
 import { ContentCopyRounded, ReportProblemRounded } from "@mui/icons-material";
@@ -437,6 +440,11 @@ const OrderRate: React.FC<{ o: StoreFormOrder; t: Tokens }> = ({ o, t }) => {
     );
 };
 
+/** .223 (tienda-3): una falla con Meta en «Pedidos del formulario»: punto rojo y su palabra. */
+const MetaFail: React.FC<{ t: Tokens; children: React.ReactNode }> = ({ t, children }) => (
+    <Box component="span" sx={{ display: "inline-flex", alignItems: "center", gap: 0.75, color: t.ink }}><Dot color={t.red} size={8} />{children}</Box>
+);
+
 const PAYMENT_TEXT = { cod: "Al recibir", pago_movil: "Pagó por pago móvil", asesora: "Con asesora" } as const;
 const CONFIRM_TEXT: Record<string, string> = { sent: "Se le confirmó el pago por WhatsApp", seller: "La vendedora confirma el pago", skip: "Cancelado",
     advisor: "Se le escribió para pagar con la asesora" }; // .181
@@ -799,13 +807,22 @@ export const StoreFormPage: React.FC = () => {
                                                 {o.city && <span>{o.city}</span>}
                                                 {o.status && <span>{o.status}</span>}
                                                 <span>{o.whatsapp ? "Pasó a WhatsApp" : "No pasó a WhatsApp"}</span>
-                                                <span>{o.capi === "sent" ? (o.purchase_sent_at ? "Meta recibió la compra al entregar" : "Meta recibió la compra")
-                                                    : o.capi === "failed" ? "Meta no recibió la compra"
-                                                        : o.purchase_mode === "delivery" && o.payment !== "pago_movil" ? "La compra le llega a Meta al entregar" : "Sin API de Meta"}</span>
+                                                {o.capi === "sent" ? <span>{o.purchase_sent_at ? "Meta recibió la compra al entregar" : "Meta recibió la compra"}</span>
+                                                    : o.capi === "failed" ? <span>Meta no recibió la compra</span>
+                                                        : o.purchase_mode === "delivery" && o.payment !== "pago_movil" ? <span>La compra le llega a Meta al entregar</span>
+                                                            // .223 (tienda-3): con la API puesta, la compra sale por la cola; a los 10 minutos sin salir, en rojo
+                                                            : !(data.settings.capi_set && data.settings.pixel_id) ? <span>Sin API de Meta</span>
+                                                                : o.recent ? <span>Mandando la compra a Meta…</span>
+                                                                    : <MetaFail t={t}>La compra todavía no salió hacia Meta</MetaFail>}
                                                 {data.settings.capi_test_code && o.purchase_mode === "delivery" && o.payment !== "pago_movil" && o.capi !== "sent" && (
                                                     <TextAction onClick={() => testPurchase(o.id)} disabled={testing !== null} sx={{ fontSize: 13, color: t.ink }}>
                                                         {testing === o.id ? "Mandando…" : "Probar el Purchase al entregar"}
                                                     </TextAction>
+                                                )}
+                                                {/* .223 (tienda-3): el «pedido hecho» que no llegó (después de sus 3 intentos), o que todavía no salió */}
+                                                {o.placed === "failed" && <MetaFail t={t}>Meta no recibió el «pedido hecho»{o.placed_error ? `: ${o.placed_error}` : ""}</MetaFail>}
+                                                {o.placed === null && data.settings.capi_set && !!data.settings.pixel_id && !o.recent && (
+                                                    <MetaFail t={t}>El «pedido hecho» todavía no salió hacia Meta</MetaFail>
                                                 )}
                                                 {o.confirm && CONFIRM_TEXT[o.confirm] && <span>{CONFIRM_TEXT[o.confirm]}</span>}
                                             </Stack>
