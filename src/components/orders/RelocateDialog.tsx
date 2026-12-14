@@ -134,8 +134,10 @@ export const RelocateDialog: React.FC<{
             const data = await response.json().catch(() => ({}));
             if (status >= 200 && status < 300) {
                 // .222 (pedidos-6): saliendo de «Sin Stock», el pedido que era «Nuevo» (o nació sin stock) se reparte y le
-                // puede tocar a otra: sale de su tablero y la ventana de la orden se cierra (si no, le saldría «No tienes permiso»)
-                if (user?.role?.description === "Vendedor" && Number(data.order?.agent_id) !== Number(user.id) && filters.scope !== "group") {
+                // puede tocar a otra: sale de su tablero y la ventana de la orden se cierra (si no, le saldría «No tienes permiso»).
+                // La líder en su grupo lo sigue viendo solo si quedó con una de su grupo (can_view lo dice el servidor)
+                const mine = Number(data.order?.agent_id) === Number(user?.id);
+                if (user?.role?.description === "Vendedor" && (data.can_view === false || (!mine && filters.scope !== "group"))) {
                     removeOrderFromColumns(orderId);
                     toast.success(data.message || "Listo.");
                     onClose();
