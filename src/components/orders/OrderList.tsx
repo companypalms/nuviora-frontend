@@ -29,7 +29,7 @@ export const OrderList: FC<OrderListProps> = ({ title }) => {
 
     // Derivar estado local de los props obtenidos
     const items = column?.items || [];
-    const currentPage = column?.page || 0;
+    const cursor = column?.cursor ?? null;
     const hasMore = column?.hasMore ?? true;
     const isLoading = column?.isLoading || false;
 
@@ -38,9 +38,12 @@ export const OrderList: FC<OrderListProps> = ({ title }) => {
     // Ref para el AbortController
     const abortControllerRef = useRef<AbortController | null>(null);
 
-    // Función de carga
-    const fetchColumnData = useCallback(async (pageToLoad = 1) => {
-        if (loadingRef.current && pageToLoad === 1) return; // Permitir scroll pero no doble refresh 1
+    // Función de carga. .222 (diseno-1): «more» sigue desde la última tarjeta que mandó el servidor (after = su cursor),
+    // no por páginas, así no se salta pedidos si mientras tanto salen tarjetas de la columna; sin «more», la primera tanda
+    const fetchColumnData = useCallback(async (more = false) => {
+        if (loadingRef.current && !more) return; // Permitir scroll pero no doble refresh
+        const after = more ? useOrdersStore.getState().columns[title]?.cursor : null;
+        if (more && !after) return;
 
         // Cancelar petición anterior si existe
         if (abortControllerRef.current) {
@@ -54,7 +57,8 @@ export const OrderList: FC<OrderListProps> = ({ title }) => {
         try {
             const params = new URLSearchParams();
             params.append('per_page', '25');
-            params.append('page', pageToLoad.toString());
+            if (after) params.append('after', after);
+            else params.append('page', '1');
 
             // Filtros Globales (Leer directamente del store para mantener estable el callback)
             const { filters, searchTerm } = useOrdersStore.getState();
@@ -75,8 +79,7 @@ export const OrderList: FC<OrderListProps> = ({ title }) => {
             const { ok, response } = await request(`/orders?${params.toString()}`, 'GET', undefined, abortControllerRef.current.signal);
             if (ok && typeof response.json === 'function') {
                 const data = await response.json();
-                const isAppend = pageToLoad > 1;
-                setColumnsOrder(title, data.data, isAppend, data.meta.last_page > pageToLoad, data.meta.total);
+                setColumnsOrder(title, data.data, more, data.meta.has_more, data.meta.total, data.meta.next_cursor);
             }
         } catch (e: any) {
             if (e.name !== 'AbortError') {
@@ -97,7 +100,7 @@ export const OrderList: FC<OrderListProps> = ({ title }) => {
             // 2. Refresh signal was explicitly triggered
             const isFresh = items.length === 0;
             if (isFresh || refreshSignal > 0) {
-                fetchColumnData(1);
+                fetchColumnData(false);
             }
         }, 0);
 
@@ -152,7 +155,7 @@ export const OrderList: FC<OrderListProps> = ({ title }) => {
     const enablePolling = false; // Forced to false - using WebSocket
 
     const handleManualRefresh = () => {
-        fetchColumnData(1);
+        fetchColumnData(false);
     };
 
     // Scroll Infinito Handler
@@ -160,8 +163,8 @@ export const OrderList: FC<OrderListProps> = ({ title }) => {
         const target = e.target as HTMLDivElement;
         const bottom = target.scrollHeight - target.scrollTop <= target.clientHeight + 100; // 100px buffer
 
-        if (bottom && hasMore && !isLoading && !loadingRef.current && currentPage > 0) {
-            fetchColumnData(currentPage + 1);
+        if (bottom && hasMore && !isLoading && !loadingRef.current && cursor) {
+            fetchColumnData(true);
         }
     };
 

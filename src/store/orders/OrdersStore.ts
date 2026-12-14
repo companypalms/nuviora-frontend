@@ -6,7 +6,8 @@ import { toast } from "react-toastify";
 interface ColumnState {
     id: string; // "Nuevo", "Asignado a vendedor", etc.
     items: any[];
-    page: number;
+    /** .222 (diseno-1): updated_at|id de la última tarjeta que mandó el servidor; al bajar, la columna sigue desde ahí */
+    cursor: string | null;
     hasMore: boolean;
     isLoading: boolean;
     total: number;
@@ -41,7 +42,7 @@ interface OrdersState {
 
     // Actions
     setFilters: (filters: Partial<OrdersState['filters']>) => void;
-    setColumnsOrder: (status: string, orders: any[], isAppend?: boolean, hasMore?: boolean, total?: number) => void;
+    setColumnsOrder: (status: string, orders: any[], isAppend?: boolean, hasMore?: boolean, total?: number, nextCursor?: string | null) => void;
     setColumnLoading: (status: string, loading: boolean) => void;
 
     updateOrderInColumns: (order: any) => void; // Para realtime updates o ediciones
@@ -55,7 +56,7 @@ interface OrdersState {
     setSearchTerm: (term: string) => void;
     setRefreshSignal: (signal: number) => void;
     setActiveModal: (type: OrdersState['activeModal']['type'], data?: any) => void;
-    setBulkColumns: (data: Record<string, { items: any[], total: number }>) => void;
+    setBulkColumns: (data: Record<string, { items: any[], total: number, next_cursor?: string | null }>) => void;
     changeStatus: (orderId: number, status: string, extraData?: any) => Promise<boolean>;
     registerNovelty: (orderId: number, type: string, description: string) => Promise<boolean>;
 }
@@ -82,9 +83,9 @@ export const useOrdersStore = create<OrdersState>((set, get) => ({
 
     setFilters: (newFilters) => set((state) => ({ filters: { ...state.filters, ...newFilters } })),
 
-    setColumnsOrder: (status, orders, isAppend = false, hasMore = true, total = 0) =>
+    setColumnsOrder: (status, orders, isAppend = false, hasMore = true, total = 0, nextCursor) =>
         set((state) => {
-            const currentCol = state.columns[status] || { id: status, items: [], page: 1, hasMore: true, isLoading: false, total: 0 };
+            const currentCol = state.columns[status] || { id: status, items: [], cursor: null, hasMore: true, isLoading: false, total: 0 };
 
             // Deduplicación simple
             const existingIds = new Set(isAppend ? currentCol.items.map(o => o.id) : []);
@@ -100,7 +101,8 @@ export const useOrdersStore = create<OrdersState>((set, get) => ({
                     [status]: {
                         ...currentCol,
                         items: nextItems,
-                        page: isAppend ? currentCol.page + 1 : 1, // Si es replace, reset page to 1? Ojo aqui
+                        // Al agregar, sigue desde el cursor nuevo (o el de antes, si no vino); al reemplazar, desde el que vino
+                        cursor: isAppend ? (nextCursor ?? currentCol.cursor) : (nextCursor ?? null),
                         hasMore: hasMore,
                         isLoading: false,
                         total: total || (isAppend ? currentCol.total : orders.length)
@@ -111,7 +113,7 @@ export const useOrdersStore = create<OrdersState>((set, get) => ({
 
     setColumnLoading: (status, loading) =>
         set((state) => {
-            const currentCol = state.columns[status] || { id: status, items: [], page: 1, hasMore: true, isLoading: false, total: 0 };
+            const currentCol = state.columns[status] || { id: status, items: [], cursor: null, hasMore: true, isLoading: false, total: 0 };
             return {
                 columns: {
                     ...state.columns,
@@ -197,7 +199,7 @@ export const useOrdersStore = create<OrdersState>((set, get) => ({
             // 2. Add to destination (al principio o ordenado por fecha)
             if (!newCols[toStatus]) {
                 // Si la columna destino no está inicializada aún en el store
-                newCols[toStatus] = { id: toStatus, items: [], page: 1, hasMore: true, isLoading: false, total: 0 };
+                newCols[toStatus] = { id: toStatus, items: [], cursor: null, hasMore: true, isLoading: false, total: 0 };
             }
 
             // Asumimos que queremos verlo arriba de todo por ahora para feedback inmediato
@@ -247,7 +249,7 @@ export const useOrdersStore = create<OrdersState>((set, get) => ({
                     items: [],
                     total: 0,
                     hasMore: false,
-                    page: 1,
+                    cursor: null,
                     isLoading: false
                 };
             });
@@ -257,7 +259,7 @@ export const useOrdersStore = create<OrdersState>((set, get) => ({
                 newColumns[status] = {
                     id: status,
                     items: data[status].items,
-                    page: 1,
+                    cursor: data[status].next_cursor ?? null,
                     hasMore: data[status].total > data[status].items.length,
                     isLoading: false,
                     total: data[status].total,
