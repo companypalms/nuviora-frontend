@@ -475,8 +475,9 @@ export const SalesLite = () => {
 
     return (
         <Box sx={{ minHeight: '100vh', bgcolor: 'background.default', fontFamily: 'inherit', transition: 'background-color 0.3s' }}>
-            {/* Revisión de la .224: la barra de la agencia queda fija debajo de la barra de arriba, como en la vista normal */}
-            <Box sx={isAgency ? { position: 'sticky', top: 0, zIndex: (th) => th.zIndex.appBar, bgcolor: 'background.default' } : undefined}>
+            {/* Revisión de la .224: la barra de la agencia queda fija debajo de la barra de arriba, como en la vista normal. El
+                contenedor es el que queda fijo para todos (la barra de arriba sola dentro de él dejaría de estarlo al bajar). */}
+            <Box sx={{ position: 'sticky', top: 0, zIndex: (th) => th.zIndex.appBar, bgcolor: 'background.default' }}>
                 <LiteTopBar
                     commissions={commissions}
                     loadingCommissions={loadingCommissions}
