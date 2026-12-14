@@ -104,8 +104,9 @@ export const AssignAgentDialog: FC<AssignAgentDialogProps> = ({
                 updateOrderInColumns(fresh ?? data.order);
                 if (fresh && selectedOrder?.id === fresh.id) setSelectedOrder(fresh);
                 if (onAssigned) onAssigned(data.order.agent);
+                // .222: el servidor dice dónde quedó (un «Nuevo» pasa a «Asignado a vendedor»)
                 toast.success(
-                    `Orden ${orderNo(data.order.name)} asignada a ${data.order.agent.names} 👩‍💼`
+                    data.message || `Orden ${orderNo(data.order.name)} asignada a ${data.order.agent.names} 👩‍💼`
                 );
                 onClose();
             } else {

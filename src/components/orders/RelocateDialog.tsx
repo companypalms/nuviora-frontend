@@ -13,6 +13,7 @@ import { toast } from "react-toastify";
 import { request } from "../../common/request";
 import { IResponse } from "../../interfaces/response-type";
 import { useOrdersStore } from "../../store/orders/OrdersStore";
+import { useUserStore } from "../../store/user/UserStore";
 import { orderNo } from "../../lib/functions";
 import { geist, inkSx, lineSx, tapSx, useTokens } from "../ui/design";
 import { Dot } from "../ui/designParts";
@@ -56,10 +57,13 @@ const AgencyHint: React.FC<{ a: Agency; today: boolean }> = ({ a, today }) => {
 
 export const RelocateDialog: React.FC<{
     open: boolean; onClose: () => void; orderId: number; orderName?: string | number | null; onDone?: () => void; sendToAgency?: boolean;
-}> = ({ open, onClose, orderId, orderName, onDone, sendToAgency = false }) => {
+    /** .222: el pedido se repartió a otra vendedora (o quedó sin ninguna) y ya no es de quien lo movió (en vez de onDone) */
+    onGone?: () => void;
+}> = ({ open, onClose, orderId, orderName, onDone, sendToAgency = false, onGone }) => {
     const t = useTokens();
     const phone = useMediaQuery(useTheme().breakpoints.down("sm"));
-    const { updateOrderInColumns, changeStatus } = useOrdersStore();
+    const { updateOrderInColumns, removeOrderFromColumns, changeStatus, filters } = useOrdersStore();
+    const user = useUserStore((state) => state.user);
     const [opts, setOpts] = useState<Options | null>(null);
     const [loadError, setLoadError] = useState<string | null>(null);
     const [cityId, setCityId] = useState<number | null>(null);
@@ -129,6 +133,15 @@ export const RelocateDialog: React.FC<{
             const { status, response }: IResponse = await request(`/orders/${orderId}/logistics`, "PUT", body);
             const data = await response.json().catch(() => ({}));
             if (status >= 200 && status < 300) {
+                // .222 (pedidos-6): saliendo de «Sin Stock», el pedido que era «Nuevo» (o nació sin stock) se reparte y le
+                // puede tocar a otra: sale de su tablero y la ventana de la orden se cierra (si no, le saldría «No tienes permiso»)
+                if (user?.role?.description === "Vendedor" && Number(data.order?.agent_id) !== Number(user.id) && filters.scope !== "group") {
+                    removeOrderFromColumns(orderId);
+                    toast.success(data.message || "Listo.");
+                    onClose();
+                    onGone?.();
+                    return;
+                }
                 updateOrderInColumns(data.order);
                 if (sendToAgency) {
                     // El cambio de estado de siempre (con sus revisiones); si algo falta, lo dice y el pedido queda en su ciudad nueva

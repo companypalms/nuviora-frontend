@@ -46,6 +46,8 @@ interface OrdersState {
     setColumnLoading: (status: string, loading: boolean) => void;
 
     updateOrderInColumns: (order: any) => void; // Para realtime updates o ediciones
+    /** .222 (pedidos-6): el pedido ya no es de quien lo mira (se repartió a otra): sale del tablero */
+    removeOrderFromColumns: (orderId: number) => void;
     moveOrder: (orderId: number, fromStatus: string, toStatus: string, orderData: any) => void; // Optimistic UI
 
     setSelectedOrder: (order: any | null, initialTab?: string) => void;
@@ -182,6 +184,18 @@ export const useOrdersStore = create<OrdersState>((set, get) => ({
                 : state.selectedOrder;
 
             return { columns: newCols, selectedOrder: newSelected };
+        }),
+
+    removeOrderFromColumns: (orderId) =>
+        set((state) => {
+            const newCols = { ...state.columns };
+            Object.keys(newCols).forEach(colKey => {
+                const col = newCols[colKey];
+                if (col.items.some(o => o.id === orderId)) {
+                    newCols[colKey] = { ...col, items: col.items.filter(o => o.id !== orderId), total: Math.max(0, col.total - 1) };
+                }
+            });
+            return { columns: newCols };
         }),
 
     moveOrder: (orderId, fromStatus, toStatus, orderData) =>

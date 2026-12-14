@@ -672,7 +672,8 @@ export const LiteOrderDialog: FC<LiteOrderDialogProps> = ({ id, open, setOpen, o
             <AssignAgentDialog open={openAssign} onClose={() => setOpenAssign(false)} orderId={order.id} />
             {!!user.leader_group && <LeaderMoveOrderDialog open={openLeaderMove} onClose={() => setOpenLeaderMove(false)} order={{ id: order.id, name: order.name, agent_id: order.agent_id ?? order.agent?.id }} />}
             <AssignDelivererDialog open={openAssignDeliverer} onClose={() => setOpenAssignDeliverer(false)} orderId={order.id} />
-            <RelocateDialog open={openLogistics} onClose={() => setOpenLogistics(false)} orderId={order.id} orderName={order.name} onDone={refreshOrder} />
+            <RelocateDialog open={openLogistics} onClose={() => setOpenLogistics(false)} orderId={order.id} orderName={order.name} onDone={refreshOrder}
+                onGone={handleCloseWrapper} />
             <DailyRatesDialog open={openRates} onClose={() => setOpenRates(false)} />
 
             {/* Upsell Dialog */}
