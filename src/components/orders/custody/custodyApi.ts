@@ -91,7 +91,21 @@ export type Receipt = {
     since: string;
     since_at: string | null;
     products: { product_id: number; product: string; sizes: { variant_id: number | null; size: string | null }[] }[];
+    /** S10: el compromiso que la agencia lee y acepta al firmar (Receipts::PLEDGE) */
+    pledge?: string;
 };
+
+/** S10: lo que espera el conteo de la agencia, como lo lee la barra («Mercancía por contar», sin cantidades). */
+export type RiderBarReceipt = { type: Receipt["type"]; id: number; label: string; from: string; since: string; since_at: string | null };
+
+/**
+ * S10, la pregunta de un número: «¿Cuántas Wake Easy tienes ahora en el estante?», sin el número del sistema
+ * (Inventory\ShelfChecks::present).
+ */
+export type ShelfCheck = { id: number; product: string; size: string | null; question: string; help: string };
+
+/** S10: el interruptor de la recepción a ciegas de una agencia (since: desde cuándo, «Y-m-d H:i:s»). */
+export type ReceiptsSwitch = { agency_id: number; on: boolean; switch: boolean; since: string | null; by_punto_cero: boolean };
 
 export type CustodyCard = {
     /** S1: «street_hold» si es una tarjeta «Por confirmar»; «return» si es lo de siempre */
@@ -183,6 +197,10 @@ export type RiderBar = {
     switch_on: boolean;
     owed: { pieces: number; to_confirm?: number; overdue_pieces: number; summary: string; riders: RiderBarGroup[] };
     street: { count: number; orders: RiderBarStreet[] };
+    /** S10: lo que le llegó y espera que lo cuente (opcional: un servidor de antes no lo manda) */
+    receipts?: { count: number; items: RiderBarReceipt[] };
+    /** S10: la pregunta de un número que todavía no respondió */
+    shelf_check?: ShelfCheck | null;
     checked_at: string;
 };
 
@@ -245,7 +263,8 @@ const call = async <T,>(url: string, method: "GET" | "POST", body?: unknown): Pr
 export const custodyApi = {
     agency: (agencyId?: number) => call<CustodyCard[]>(`/custody/agency${agencyId ? `?agency_id=${agencyId}` : ""}`, "GET"),
     morning: () => call<{ pieces: CustodyPiece[]; street: MorningStreet[] }>("/custody/morning", "GET"),
-    arrive: (lines: { case_id: number; qty: number; damaged?: boolean }[], note?: string) => call<null>("/custody/arrive", "POST", { lines, note }),
+    arrive: (lines: { case_id: number; qty: number; damaged?: boolean }[], note?: string) =>
+        call<{ shelf_check: ShelfCheck | null }>("/custody/arrive", "POST", { lines, note }),
     undo: (caseIds: number[]) => call<null>("/custody/undo", "POST", { case_ids: caseIds }),
     answer: (answers: { case_id: number; arrived: boolean; damaged?: boolean; reason?: string; note?: string }[]) => call<null>("/custody/answer", "POST", { answers }),
     overview: (agencyId?: number, q?: string) => {
@@ -265,8 +284,13 @@ export const custodyApi = {
     cancelCharge: (id: number, reason?: string) => call<null>(`/custody/charges/${id}/cancel`, "POST", { reason }),
     // .204
     receipts: () => call<Receipt[]>("/custody/receipts", "GET"),
+    // S10: «Acepto y firmo»: además de «Conté yo estas piezas», el compromiso
     count: (type: Receipt["type"], id: number, counts: { product_id: number; variant_id: number | null; quantity: number }[]) =>
-        call<null>("/custody/receipts/count", "POST", { type, id, counts, signed: true }),
+        call<null>("/custody/receipts/count", "POST", { type, id, counts, signed: true, pledge: true }),
+    // S10: el interruptor de cada agencia (solo el dueño) y la pregunta de un número (null: «No puedo contar ahora»)
+    receiptsSwitch: (agencyId: number, on: boolean) => call<ReceiptsSwitch>("/custody/receipts/switch", "POST", { agency_id: agencyId, on }),
+    answerShelfCheck: (id: number, quantity: number | null) =>
+        call<null>(`/custody/shelf-checks/${id}/answer`, "POST", quantity === null ? { skip: true } : { quantity }),
     swap: (id: number, withId: number) => call<null>(`/custody/cases/${id}/swap`, "POST", { with: withId }),
     // .224
     riderBar: () => call<RiderBar>("/custody/rider-bar", "GET"),

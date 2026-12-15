@@ -2,6 +2,9 @@
 // .204 (dueño, 05/12/2026): lo que llega a una agencia se cuenta y se firma. La lista de lo que vino, producto por producto y
 // talla por talla, con los campos vacíos (no dice cuánto mandaron). La agencia escribe lo que contó, marca «Conté yo estas
 // piezas» y firma: si cuadra, entra a la venta; lo que no cuadra lo revisa el dueño.
+// S10 (dueño, 14/12/2026: «no hay compromiso de parte de la agencia de que ellos digan que sí recibieron X mercancía»; 15/12/2026:
+// «vamos a hacerlo ya»): antes de firmar, la agencia lee el compromiso y lo acepta con el botón «Acepto y firmo». Sigue sin
+// decir cuántas vienen: se cuenta a ciegas.
 import { useState } from "react";
 import { Box, Button, Checkbox, Dialog, FormControlLabel, Stack, TextField, Typography, useMediaQuery, useTheme } from "@mui/material";
 import { toast } from "react-toastify";
@@ -9,6 +12,9 @@ import { geist, inkSx, lineSx, tapSx, useTokens } from "../../ui/design";
 import { custodyApi, type Receipt } from "./custodyApi";
 
 const key = (productId: number, variantId: number | null) => `${productId}|${variantId ?? 0}`;
+
+/** S10: el compromiso, si el servidor todavía no lo manda (el mismo texto de Receipts::PLEDGE). */
+const PLEDGE = "Recibí y conté estas piezas. Desde ahora respondo por ellas: lo que falte o no vuelva se descuenta al precio de venta.";
 
 export const ReceiptCountDialog = ({ receipt, onClose, onDone }: { receipt: Receipt; onClose: () => void; onDone: () => void }) => {
     const t = useTokens();
@@ -87,10 +93,17 @@ export const ReceiptCountDialog = ({ receipt, onClose, onDone }: { receipt: Rece
                     </Typography>
                 </Box>
 
+                {/* S10: el compromiso que acepta al firmar */}
+                <Box component="figure" aria-label="El compromiso que aceptas al firmar"
+                    sx={{ m: 0, px: 1.5, py: 1.25, borderRadius: "10px", border: `1px solid ${t.line}`, borderLeft: `4px solid ${t.ink}`, bgcolor: t.soft }}>
+                    <Typography component="figcaption" sx={{ fontSize: 12, color: t.muted }}>Al firmar aceptas:</Typography>
+                    <Typography component="blockquote" sx={{ m: 0, mt: 0.25, fontSize: 14, fontWeight: 500 }}>«{receipt.pledge ?? PLEDGE}»</Typography>
+                </Box>
+
                 <Stack direction={{ xs: "column-reverse", sm: "row" }} spacing={1} justifyContent="flex-end">
                     <Button onClick={onClose} disabled={saving} variant="outlined" sx={{ ...lineSx(t), ...tapSx, textTransform: "none" }}>Todavía no</Button>
                     <Button onClick={save} disabled={saving} disableElevation variant="contained" sx={{ ...inkSx(t), ...tapSx, textTransform: "none", fontWeight: 600 }}>
-                        {saving ? "Guardando…" : "Firmar y recibir"}
+                        {saving ? "Guardando…" : "Acepto y firmo"}
                     </Button>
                 </Stack>
             </Box>

@@ -273,7 +273,7 @@ const ReceiptCard = ({ receipt, onCount }: { receipt: Receipt; onCount: () => vo
                 {receipt.type === "purchase" ? "Del proveedor" : `De ${receipt.from}`}: {receipt.products.map((p) => p.product).join(", ")}
             </Typography>
             <Typography sx={{ fontSize: 12, color: t.muted, mt: 0.75 }}>
-                No se puede vender hasta que la cuentes y la firmes.
+                Cuéntala pieza por pieza: no se puede vender hasta que la cuentes y la firmes.
             </Typography>
             <Button fullWidth disableElevation variant="contained" onClick={onCount}
                 sx={{ ...inkSx(t), ...tapSx, mt: 1, textTransform: "none", fontWeight: 600 }}>
