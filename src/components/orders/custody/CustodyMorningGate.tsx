@@ -5,13 +5,15 @@
 // «No ha llegado» da un solo plazo extra (hasta el cierre de hoy); «Se perdió o se dañó en la calle» lo decide el dueño, y
 // «La tiene el cliente» le avisa al dueño en el momento.
 // .224: cada pieza dice qué motorizado la tenía («Lo tiene: Pedro»), y lo de la calle, con quién salió.
+// S1 (dueño, 15/12/2026): también pregunta por las piezas «Por confirmar» (un pedido que volvió de la calle como novedad o
+// reprogramado y la sigue apartando): «Sí, está aquí» solo anota que volvió a la bodega; no se marcan dañadas.
 import { useCallback, useEffect, useState } from "react";
 import { Box, Button, Dialog, Stack, TextField, Typography } from "@mui/material";
 import { toast } from "react-toastify";
 import { usePermissions } from "../../../hooks/usePermissions";
 import { geist, inkSx, lineSx, plural, tapSx, useTokens } from "../../ui/design";
 import { Dot } from "../../ui/designParts";
-import { CUSTODY_EVENT, NO_RIDER, REASONS, custodyApi, pieceLabel, type CustodyPiece, type MorningStreet } from "./custodyApi";
+import { CUSTODY_EVENT, HOLD, NO_RIDER, REASONS, custodyApi, pieceLabel, type CustodyPiece, type MorningStreet } from "./custodyApi";
 
 type Answer = { arrived?: boolean; damaged?: boolean; reason?: string; note?: string };
 
@@ -101,9 +103,10 @@ export const CustodyMorningGate = () => {
                     <Box key={p.id} sx={{ borderTop: `1px solid ${t.line}`, py: 1.5 }}>
                         <Stack direction={{ xs: "column", sm: "row" }} justifyContent="space-between" alignItems={{ sm: "center" }} spacing={1}>
                             <Box sx={{ minWidth: 0 }}>
-                                <Typography sx={{ fontSize: 14, fontWeight: 600 }}>{p.order} · {pieceLabel(p)}</Typography>
+                                <Typography sx={{ fontSize: 14, fontWeight: 600 }}>{p.order} · {p.kind === HOLD ? "Por confirmar: " : ""}{pieceLabel(p)}</Typography>
                                 <Typography sx={{ fontSize: 13, color: t.ink }}>{p.rider ? <>Lo tiene: <b>{p.rider}</b></> : NO_RIDER}</Typography>
                                 <Typography sx={{ fontSize: 12, color: t.muted }}>{p.why}{p.left ? ` · salió ${p.left}` : ""}</Typography>
+                                {p.kind === HOLD && <Typography sx={{ fontSize: 12, color: t.muted }}>El pedido la sigue apartando: dinos si la pieza volvió a la bodega.</Typography>}
                             </Box>
                             <Stack direction="row" spacing={1} sx={{ flexShrink: 0 }}>
                                 <Button variant={a.arrived === true ? "contained" : "outlined"} disableElevation onClick={() => set(p.id, { arrived: true, reason: undefined })}
@@ -117,7 +120,7 @@ export const CustodyMorningGate = () => {
                             </Stack>
                         </Stack>
 
-                        {a.arrived === true && (
+                        {a.arrived === true && p.kind !== HOLD && (
                             <Button size="small" onClick={() => set(p.id, { damaged: !a.damaged })} aria-pressed={!!a.damaged}
                                 sx={{ mt: 1, textTransform: "none", color: a.damaged ? t.amber : t.muted, px: 0 }}>
                                 {a.damaged ? "Vino dañada (queda en revisión) · cambiar" : "¿Vino dañada? Tócalo"}

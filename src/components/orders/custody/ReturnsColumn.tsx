@@ -16,13 +16,17 @@
 // Revisión de la .224: la pieza que el pedido volvió a usar antes de que la agencia la confirmara no está aquí (el caso ya se
 // cerró en el stock): sigue en la barra con «Sí, ya la trajo», y aquí se dice cuántas son. En la vista Lite de la agencia, esta
 // columna se abre en una ventana desde la barra (embedded).
+// S1 «Las novedades también se confirman» (dueño, 15/12/2026: «no le deja de aparecer el aviso a la agencia hasta que el
+// motorizado regrese el producto»): un pedido que salió y volvió como novedad o reprogramado tiene su tarjeta «Por confirmar».
+// La pieza no se mueve (sigue apartada para su pedido): «Llegó» solo anota que está en la bodega. Si la novedad se marcó sin
+// salir a la calle, también «Nunca salió: está en el estante».
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Box, Button, ButtonBase, CircularProgress, Stack, Typography, alpha } from "@mui/material";
 import { CheckRounded, Inventory2Outlined } from "@mui/icons-material";
 import { toast } from "react-toastify";
 import { cardSx, geist, inkSx, plural, tapSx, useTokens, type Tokens } from "../../ui/design";
 import { Dot, TextAction } from "../../ui/designParts";
-import { CUSTODY_EVENT, NO_RIDER, custodyApi, elapsedSince, pieceLabel, type CustodyCard, type Receipt } from "./custodyApi";
+import { CUSTODY_EVENT, HOLD, NO_RIDER, custodyApi, elapsedSince, pieceLabel, type CustodyCard, type Receipt } from "./custodyApi";
 import { useNow, useRiderBar } from "./riderBarStore";
 import { useUserStore } from "../../../store/user/UserStore";
 import { ReceiptCountDialog } from "./ReceiptCountDialog";
@@ -125,6 +129,8 @@ export const ReturnsColumn = ({ embedded = false }: { embedded?: boolean }) => {
     const overdue = lateCards.length;
     const overduePieces = lateCards.reduce((n, c) => n + c.pieces.reduce((m, p) => m + p.remaining, 0), 0);
     const pieces = (cards ?? []).reduce((n, c) => n + c.pieces.reduce((m, p) => m + p.remaining, 0), 0);
+    // S1: de ellas, las «Por confirmar» (el pedido volvió de la calle y la sigue apartando)
+    const toConfirm = (cards ?? []).filter((c) => c.kind === HOLD).reduce((n, c) => n + c.pieces.reduce((m, p) => m + p.remaining, 0), 0);
     const pending = pieces + receipts.length + (stockCount ? 1 : 0);
     // .224: la señal de lo que le deben: roja si algo venció, ámbar si está en plazo
     const owedColor = overdue > 0 ? t.red : t.amber;
@@ -150,7 +156,7 @@ export const ReturnsColumn = ({ embedded = false }: { embedded?: boolean }) => {
                         sx={{ mt: 0.75, px: 1, py: 0.5, borderRadius: "8px", bgcolor: alpha(owedColor, 0.12), fontSize: 13, fontWeight: 600, color: overdue > 0 ? t.red : t.ink }}>
                         <Dot color={owedColor} size={8} />
                         <span>
-                            Te deben {plural(pieces, "pieza", "piezas")} · {overduePieces === 0 ? "en plazo" : overduePieces === pieces ? (pieces === 1 ? "vencida" : "todas vencidas") : plural(overduePieces, "vencida", "vencidas")}
+                            Te deben {plural(pieces, "pieza", "piezas")}{toConfirm > 0 ? ` (${toConfirm} por confirmar)` : ""} · {overduePieces === 0 ? "en plazo" : overduePieces === pieces ? (pieces === 1 ? "vencida" : "todas vencidas") : plural(overduePieces, "vencida", "vencidas")}
                         </span>
                     </Stack>
                 )}
@@ -183,8 +189,11 @@ export const ReturnsColumn = ({ embedded = false }: { embedded?: boolean }) => {
                 {receipts.length > 0 && <GroupTitle text="Mercancía en camino" count={receipts.length} />}
                 {receipts.map((r) => <ReceiptCard key={`${r.type}-${r.id}`} receipt={r} onCount={() => setCounting(r)} />)}
                 {receipts.length > 0 && (cards ?? []).length > 0 && <GroupTitle text="Devoluciones del motorizado" count={pieces} />}
-                {(cards ?? []).map((card) => (
-                    <ReturnCard key={card.order_id} card={card} onDone={changed} now={now} sinceByCase={sinceByCase}
+                {(cards ?? []).map((card) => card.kind === HOLD ? (
+                    <HoldCard key={`por-confirmar-${card.order_id}`} card={card} onDone={changed} now={now} sinceByCase={sinceByCase}
+                        highlight={highlight?.orderId === card.order_id ? highlight.at : null} />
+                ) : (
+                    <ReturnCard key={`por-devolver-${card.order_id}`} card={card} onDone={changed} now={now} sinceByCase={sinceByCase}
                         highlight={highlight?.orderId === card.order_id ? highlight.at : null} />
                 ))}
             </Box>
@@ -403,6 +412,105 @@ const ReturnCard = ({ card, onDone, now, sinceByCase, highlight }: {
                 <Typography sx={{ fontSize: 12, color: t.muted, mt: 0.75 }}>
                     Lo que falte sigue aquí hasta que llegue.
                 </Typography>
+            )}
+        </Box>
+    );
+};
+
+/** El resaltado de la tarjeta que se tocó en la barra de arriba (el mismo de ReturnCard). */
+const highlightSx = (ring: string) => ({
+    boxShadow: `0 0 0 3px ${ring}`, animation: "nx-ping 900ms ease-out 3",
+    "@keyframes nx-ping": { "0%": { boxShadow: `0 0 0 3px ${ring}, 0 0 0 3px ${alpha(ring, 0.6)}` }, "100%": { boxShadow: `0 0 0 3px ${ring}, 0 0 0 14px ${alpha(ring, 0)}` } },
+    "@media (prefers-reduced-motion: reduce)": { animation: "none" },
+});
+
+/**
+ * S1: una tarjeta «Por confirmar»: el pedido volvió de la calle (novedad o reprogramado) y la pieza tiene que volver a la
+ * bodega, aunque el pedido la siga apartando. Un toque: «Llegó». Si la novedad se marcó sin salir: «Nunca salió». Un minuto
+ * para deshacer. Sin montos.
+ */
+const HoldCard = ({ card, onDone, now, sinceByCase, highlight }: {
+    card: CustodyCard; onDone: () => void; now: number; sinceByCase: Record<number, string>; highlight: number | null;
+}) => {
+    const t = useTokens();
+    const ref = useRef<HTMLDivElement>(null);
+    const [saving, setSaving] = useState(false);
+    const riders = [...new Set(card.pieces.map((p) => p.rider).filter((r): r is string => !!r))];
+    const since = card.pieces.map((p) => sinceByCase[p.id]).filter(Boolean).sort((a, b) => new Date(a).getTime() - new Date(b).getTime())[0] ?? null;
+    const elapsed = elapsedSince(since, now);
+    const late = card.overdue || card.status === "late";
+    const signal = deadlineSignal(card, t);
+    const total = card.pieces.reduce((n, p) => n + p.remaining, 0);
+    const neverLeft = card.pieces.some((p) => p.never_left);
+
+    useEffect(() => {
+        if (!highlight || !ref.current) return;
+        ref.current.scrollIntoView({ behavior: "smooth", block: "center", inline: "nearest" });
+        ref.current.focus({ preventScroll: true });
+    }, [highlight]);
+
+    const run = async (how: "arrived" | "never_left") => {
+        setSaving(true);
+        const ids = card.pieces.map((p) => p.id);
+        const res = how === "arrived"
+            ? await custodyApi.arrive(card.pieces.map((p) => ({ case_id: p.id, qty: p.remaining })))
+            : await custodyApi.neverLeft(ids);
+        setSaving(false);
+        if (!res.ok) {
+            toast.error(res.message);
+            return;
+        }
+        toast.success(
+            <span>
+                {how === "arrived" ? `Listo: ${total === 1 ? "la pieza está" : "las piezas están"} en la bodega, apartada${total === 1 ? "" : "s"} para ${card.order}.` : `Listo: ${card.order} nunca salió.`}{" "}
+                <TextAction onClick={async () => {
+                    const undo = await custodyApi.undo(ids);
+                    if (undo.ok) toast.info(undo.message);
+                    else toast.error(undo.message);
+                    onDone();
+                }}>Deshacer</TextAction>
+            </span>,
+            { autoClose: 60_000 },
+        );
+        onDone();
+    };
+
+    return (
+        <Box ref={ref} tabIndex={-1} aria-label={`Por confirmar: ${card.order}`}
+            sx={{ ...cardSx(t), p: 1.5, borderColor: late ? t.red : t.line, outline: "none", ...(highlight ? highlightSx(late ? t.red : t.amber) : {}) }}>
+            <Stack direction="row" justifyContent="space-between" alignItems="baseline" spacing={1}>
+                <Typography sx={{ fontSize: 14, fontWeight: 600 }} noWrap>
+                    {card.order}{card.client ? ` · ${card.client}` : ""}
+                </Typography>
+                <Stack direction="row" alignItems="center" spacing={0.75} sx={{ color: signal.color === t.red ? t.red : signal.color === t.amber ? t.ink : t.muted, fontSize: 12, flexShrink: 0 }}>
+                    <Dot color={signal.color} size={8} />
+                    <span>{signal.text}</span>
+                </Stack>
+            </Stack>
+            <Typography sx={{ fontSize: 12, fontWeight: 600, color: t.muted, textTransform: "uppercase", letterSpacing: "0.04em", mt: 0.5 }}>Por confirmar</Typography>
+            <Typography sx={{ fontSize: 13, color: t.ink, mt: 0.25, overflowWrap: "anywhere" }}>
+                {riders.length ? <>Lo tiene: <b>{riders.join(", ")}</b></> : NO_RIDER}
+            </Typography>
+            {elapsed && <Typography sx={{ fontSize: 12, color: late ? t.red : t.ink, fontWeight: 600 }}>{elapsed} sin confirmar</Typography>}
+            <Typography sx={{ fontSize: 12, color: t.muted, mt: 0.25 }}>
+                {card.why}{card.left ? ` · salió ${card.left}` : ""}
+            </Typography>
+            <Box component="ul" sx={{ listStyle: "none", p: 0, m: 0, mt: 1 }} aria-label="Piezas del pedido">
+                {card.pieces.map((p) => (
+                    <Box component="li" key={p.id} sx={{ borderTop: `1px solid ${t.line}`, py: 0.75, fontSize: 14 }}>{pieceLabel(p)}</Box>
+                ))}
+            </Box>
+            <Typography sx={{ fontSize: 12, color: t.muted, mt: 0.5 }}>
+                El pedido la sigue apartando para su cliente. Cuando el motorizado la traiga, toca «Llegó».
+            </Typography>
+            <Button fullWidth disableElevation variant="contained" onClick={() => run("arrived")} disabled={saving}
+                sx={{ ...inkSx(t), ...tapSx, mt: 1, textTransform: "none", fontWeight: 600 }}>
+                {saving ? "Guardando…" : "Llegó"}
+            </Button>
+            {neverLeft && (
+                <Box sx={{ mt: 1, textAlign: "center" }}>
+                    <TextAction onClick={() => run("never_left")} disabled={saving} sx={{ fontSize: 13 }}>Nunca salió: está en el estante</TextAction>
+                </Box>
             )}
         </Box>
     );

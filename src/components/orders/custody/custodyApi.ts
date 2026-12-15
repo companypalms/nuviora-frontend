@@ -7,7 +7,8 @@ import { request } from "../../../common/request";
 
 export type CustodyPiece = {
     id: number;
-    kind: "return" | "exchange" | "transfer_short" | "transfer_over" | "purchase_short" | "purchase_diff" | "count_short";
+    /** S1: street_hold = «Por confirmar» (volvió de la calle como novedad o reprogramado; la pieza sigue apartada para su pedido) */
+    kind: "return" | "exchange" | "street_hold" | "transfer_short" | "transfer_over" | "purchase_short" | "purchase_diff" | "count_short";
     order_id: number;
     order: string;
     client: string;
@@ -45,7 +46,12 @@ export type CustodyPiece = {
      * confirmado) u «owed_missing» (además falta una pieza) y una sola decisión, «Ya la trajo».
      */
     owed?: OwedInfo | null;
+    /** S1: la novedad se marcó sin salir a la calle: se puede cerrar con «Nunca salió: está en el estante» */
+    never_left?: boolean;
 };
+
+/** S1: la pieza «Por confirmar» (sigue apartada para su pedido: «Llegó» no la mueve). */
+export const HOLD = "street_hold";
 
 /** Revisión de la .224: la marca de lo que el motorizado todavía debe, en palabras (CustodyCases::owedInfo). */
 export type OwedInfo = {
@@ -82,6 +88,8 @@ export type Receipt = {
 };
 
 export type CustodyCard = {
+    /** S1: «street_hold» si es una tarjeta «Por confirmar»; «return» si es lo de siempre */
+    kind?: "street_hold" | "return";
     order_id: number;
     order: string;
     client: string;
@@ -142,9 +150,12 @@ export type RiderBarItem = {
     owed?: boolean;
     /** «La pieza de #1240 la tiene Pedro: ¿ya te la trajo?» (solo con owed) */
     question?: string | null;
+    /** S1: «Por confirmar»: el pedido volvió de la calle y la sigue apartando (se confirma en «Por recibir») */
+    to_confirm?: boolean;
 };
 
-export type RiderBarGroup = { rider: string | null; label: string; pieces: number; overdue_pieces: number; overdue: boolean; items: RiderBarItem[] };
+/** to_confirm (S1): de sus piezas, cuántas están «Por confirmar» */
+export type RiderBarGroup = { rider: string | null; label: string; pieces: number; to_confirm?: number; overdue_pieces: number; overdue: boolean; items: RiderBarItem[] };
 
 /** .224: un pedido que sigue con el motorizado después del cierre de la agencia (la regla 60, también con Novedades). */
 export type RiderBarStreet = {
@@ -164,7 +175,7 @@ export type RiderBarStreet = {
 export type RiderBar = {
     agency_id: number | null;
     switch_on: boolean;
-    owed: { pieces: number; overdue_pieces: number; summary: string; riders: RiderBarGroup[] };
+    owed: { pieces: number; to_confirm?: number; overdue_pieces: number; summary: string; riders: RiderBarGroup[] };
     street: { count: number; orders: RiderBarStreet[] };
     checked_at: string;
 };
@@ -257,4 +268,6 @@ export const custodyApi = {
         call<{ agency_id: number | null; names: string[]; current: string | null }>(`/custody/riders${orderId ? `?order_id=${orderId}` : ""}`, "GET"),
     // Revisión de la .224: «Sí, ya la trajo» (la agencia; el dueño por ella, con un motivo). Se deshace dentro del minuto con undo
     owedBrought: (caseIds: number[], note?: string) => call<null>("/custody/owed", "POST", { case_ids: caseIds, note }),
+    // S1: «Nunca salió: está en el estante» (la novedad marcada sin salir; el dueño por la agencia, con un motivo). Se deshace con undo
+    neverLeft: (caseIds: number[], note?: string) => call<null>("/custody/never-left", "POST", { case_ids: caseIds, note }),
 };
