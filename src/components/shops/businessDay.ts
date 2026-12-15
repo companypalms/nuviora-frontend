@@ -27,4 +27,6 @@ export type BusinessStatus = {
     can_reopen: boolean;
     reopen_blocked: string | null;
     closed_summary: { moved: number; cancelled: number } | null;
+    /** Cuántos pedidos de la tienda recuperaron stock con ella cerrada y salen de «Sin Stock» al reabrir (eso sí avisa al cliente). */
+    waiting_open?: number;
 };

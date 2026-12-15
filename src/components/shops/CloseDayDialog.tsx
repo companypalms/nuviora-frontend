@@ -38,7 +38,8 @@ export const CloseDayDialog: React.FC<{
         if (open) load();
     }, [open, load]);
 
-    const nothing = preview && preview.to_new === 0 && preview.to_cancel === 0 && preview.to_tomorrow === 0;
+    // La revisión del 15/12/2026: también cuenta los programados que sueltan su vendedora (released), que el cierre sí mueve
+    const nothing = preview && preview.to_new === 0 && preview.to_cancel === 0 && preview.to_tomorrow === 0 && preview.released === 0;
 
     return (
         <Dialog open={open} onClose={closing ? undefined : onCancel} fullWidth maxWidth="xs" aria-labelledby="close-day-title" aria-describedby="close-day-help"
@@ -88,6 +89,13 @@ export const CloseDayDialog: React.FC<{
                             {preview.to_tomorrow === 1
                                 ? "1 «Reprogramado para hoy» pasa a mañana a las 9:00."
                                 : `${preview.to_tomorrow} «Reprogramado para hoy» pasan a mañana a las 9:00.`}
+                        </Typography>
+                    )}
+                    {preview.released > 0 && (
+                        <Typography sx={{ fontSize: 13, color: t.muted, mt: 1 }}>
+                            {preview.released === 1
+                                ? "1 programado para otro día se queda sin vendedora hasta su día: ese día se reparte de nuevo."
+                                : `${preview.released} programados para otro día se quedan sin vendedora hasta su día: ese día se reparten de nuevo.`}
                         </Typography>
                     )}
                     {nothing && (
