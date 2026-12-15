@@ -225,8 +225,9 @@ export const BroadcastMonitor = () => {
             }
         });
 
-        // cadenas-4: la líder escucha además el canal de su grupo (solo ella entra). Lo que llega mueve su Kanban solo si está
-        // viendo «Mi grupo» (y, si eligió una vendedora, solo los de esa vendedora); lo suyo ya llega por su propio canal
+        // cadenas-4: la líder escucha además el canal de su grupo (solo ella entra). Lo que llega mueve su Kanban solo si en
+        // «Órdenes», arriba en «Ver», eligió «Todo mi grupo» (filters.scope = 'group') o una vendedora (entonces, solo los de
+        // esa vendedora); lo suyo ya llega por su propio canal. La página «Mi grupo» del menú (/mi-grupo) es otra: no usa el Kanban y no se mueve en vivo
         const groupChannelName = role.includes('vendedor') && leaderGroupId ? `orders.group.${leaderGroupId}` : null;
         const groupChannel = groupChannelName ? echo.private(groupChannelName) : null;
         groupChannel?.listen('.App\\Events\\OrderUpdated', (e: { order?: { id: number; agent_id?: number | null } }) => {
