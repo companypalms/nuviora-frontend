@@ -15,6 +15,10 @@ export type StreetHoldPiece = {
     rider: string | null;
     /** cuándo salió con él («hoy 10:00 a. m.», «ayer…», «05/12…») */
     left: string | null;
+    /** Revisión de la S1: lo que la agencia respondió antes en la ventana de la mañana («La tiene el cliente») */
+    said?: string | null;
+    /** Revisión de la S1 (m2): si hay otra pieza de esa talla en el estante (sin ella no se puede responder «No ha vuelto») */
+    other_on_shelf?: boolean;
 };
 
 /** «here»: «Sí, está aquí» (la confirma); «not_back»: «No ha vuelto» (se le pasa al dueño y el pedido sale igual). */
@@ -27,6 +31,10 @@ export type StreetHoldAsk = {
     /** «Antes de salir: ¿está aquí la Wake Easy del #55600?» */
     message: string;
     pieces: StreetHoldPiece[];
+    /** Revisión de la S1 (G2): la pregunta es antes de marcarlo «Entregado» (la re-entrega desde «Novedad Solucionada») */
+    delivering?: boolean;
+    /** Revisión de la S1 (m2): se puede responder «No ha vuelto» (hay otra pieza en el estante) */
+    notBack?: boolean;
 };
 
 type PromptState = {

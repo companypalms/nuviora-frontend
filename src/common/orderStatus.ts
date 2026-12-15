@@ -28,11 +28,13 @@ const riderRefused = async (res: Awaited<ReturnType<typeof request>>) => {
  * S1: el servidor pide confirmar las piezas antes de volver a salir (422 con street_hold_required): su pregunta y las piezas,
  * o null si fue otro error.
  */
-const holdAsked = async (res: Awaited<ReturnType<typeof request>>): Promise<{ message: string; pieces: StreetHoldPiece[] } | null> => {
+const holdAsked = async (res: Awaited<ReturnType<typeof request>>): Promise<{ message: string; pieces: StreetHoldPiece[]; delivering: boolean; notBack: boolean } | null> => {
     if (res.status !== 422) return null;
     const data = await res.response.clone().json().catch(() => null);
+    // Revisión de la S1: también antes de «Entregado» (delivering) y sin otra pieza en el estante (not_back: false)
     return data?.street_hold_required
-        ? { message: String(data.message ?? "Antes de salir: ¿está aquí la pieza?"), pieces: Array.isArray(data.pieces) ? data.pieces : [] }
+        ? { message: String(data.message ?? "Antes de salir: ¿está aquí la pieza?"), pieces: Array.isArray(data.pieces) ? data.pieces : [],
+            delivering: !!data.delivering, notBack: data.not_back !== false }
         : null;
 };
 
