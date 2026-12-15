@@ -9,6 +9,9 @@
 // que llegó sigue aquí: en «Por devolver» («La agencia no la ha confirmado», con «Confirmar por la agencia») y, si además
 // falta (el pedido salió con otro motorizado), en «Te toca decidir» con «Ya la trajo». «Pérdida» y «Descontar» no están para
 // esa pieza: moverían el stock (pregunta abierta al dueño).
+// S1 «Las novedades también se confirman» (dueño, 15/12/2026): lo que volvió de la calle como novedad o reprogramado sale en
+// «Por devolver» como «Por confirmar», con su motivo («Volvió de la calle como «Novedades»»). La pieza sigue apartada para su
+// pedido: si no vuelve, en «Te toca decidir» solo tiene «Ya volvió» y «Esperar» (sin mover el stock).
 import { useCallback, useEffect, useState } from "react";
 import { Box, Button, Collapse, Dialog, MenuItem, Skeleton, Stack, TextField, Typography } from "@mui/material";
 import { ReportProblemRounded } from "@mui/icons-material";
@@ -18,7 +21,7 @@ import { useValidateSession } from "../../hooks/useValidateSession";
 import { cardSx, geist, inkSx, lineSx, plural, tapSx, useTokens, type Tokens } from "../../components/ui/design";
 import { Dot, Scoreboard, Section, TextAction } from "../../components/ui/designParts";
 import { fmt } from "../../components/meta-ads/metaAds";
-import { NO_RIDER, custodyApi, pieceLabel, type CustodyPiece, type Overview, type ReturnsSwitch } from "../../components/orders/custody/custodyApi";
+import { HOLD, NO_RIDER, custodyApi, pieceLabel, type CustodyPiece, type Overview, type ReturnsSwitch } from "../../components/orders/custody/custodyApi";
 import { StatementDialog } from "../../components/orders/custody/StatementDialog";
 
 const STATUS: Record<string, string> = {
@@ -28,6 +31,8 @@ const STATUS: Record<string, string> = {
     origin: "Se quedó en el origen", added: "Sumada", ignored: "No se sumó", settled: "Resuelta",
     // Revisión de la .224: la pieza que el pedido volvió a usar sin que la agencia la confirmara
     owed: "La agencia no la ha confirmado", owed_missing: "Falta",
+    // S1: la pieza «Por confirmar»
+    never_left: "Nunca salió", delivered: "Se entregó",
 };
 
 /** Revisión de la .224: los estados en que el motorizado todavía tiene la pieza («Lo tiene: Pedro»). */
@@ -40,14 +45,15 @@ const OPEN_RECEIPT: Record<string, string> = {
     count_short: "Faltó en el conteo", // .205
 };
 const statusText = (p: CustodyPiece) =>
-    p.status === "missing" && OPEN_RECEIPT[p.kind] ? OPEN_RECEIPT[p.kind]
+    p.kind === HOLD && p.status === "pending" ? "Por confirmar" // S1
+        : p.status === "missing" && OPEN_RECEIPT[p.kind] ? OPEN_RECEIPT[p.kind]
         : p.no_reason === "client_has" && ["extended", "late"].includes(p.status) ? "La tiene el cliente"
             : STATUS[p.status] ?? p.status;
 
 const signal = (p: CustodyPiece, t: Tokens) =>
     p.status === "late" || p.status === "missing" || p.status === "owed_missing" || p.no_reason === "client_has" ? t.red
         : p.overdue || p.status === "extended" || p.status === "owed" ? t.amber
-            : ["returned", "found", "reclaimed", "origin", "added", "settled"].includes(p.status) ? t.green : t.gray;
+            : ["returned", "found", "reclaimed", "origin", "added", "settled", "never_left", "delivered"].includes(p.status) ? t.green : t.gray;
 
 /**
  * .218 (dueño, 09/12/2026: «No vamos a tener limpieza ni punto cero»; «con interruptor… solo por devolver»): el interruptor
@@ -97,6 +103,7 @@ const ReturnsSwitchCard = ({ state, onChanged }: { state: ReturnsSwitch; onChang
                         <li>Hasta que la toquen, esa pieza no se vende.</li>
                         <li>Al día siguiente, una ventana les pregunta por lo que no volvió.</li>
                         <li>Lo que no vuelve te llega a ti, y lo puedes descontar de su cierre.</li>
+                        <li>Las novedades y los reprogramados que salieron con el motorizado también se confirman («Por confirmar»), sin quitarle la pieza al pedido. Si el pedido vuelve a salir otro día sin confirmarla, primero les preguntamos si la pieza está.</li>
                     </Box>
                 ) : (
                     <Typography sx={{ fontSize: 14, color: t.muted, mt: 1 }}>
@@ -275,8 +282,9 @@ const PieceRow = ({ piece: p, decide, confirm, showNoRider, onChanged }: { piece
     const decisions = p.decisions?.length ? p.decisions : [
         { key: "found", label: "Apareció" }, { key: "lost", label: "Pérdida" }, { key: "charge", label: "Descontar a la agencia" }, { key: "wait", label: "Esperar" },
     ];
+    const hold = p.kind === HOLD; // S1: la pieza «Por confirmar» sigue apartada para su pedido
     const primary = decisions.some((d) => d.key === "charge") ? "charge" : decisions.some((d) => d.key === "add") ? "add"
-        : decisions.some((d) => d.key === "owed_brought") ? "owed_brought" : "counted";
+        : decisions.some((d) => d.key === "owed_brought") ? "owed_brought" : hold ? "found" : "counted";
     const who = p.rider ?? "el motorizado";
     const titles: Record<string, string> = {
         confirm: "Confirmar por la agencia", swap: "Corregir tallas", ...Object.fromEntries(decisions.map((d) => [d.key, d.label])),
@@ -284,10 +292,12 @@ const PieceRow = ({ piece: p, decide, confirm, showNoRider, onChanged }: { piece
     const explain: Record<string, string> = {
         confirm: isOwed(p)
             ? `El pedido ya volvió a usar esta pieza, pero la agencia no confirmó que ${who} la trajo. Si te consta, sale de aquí y de la barra de la agencia. Queda anotado que fuiste tú y por qué. El stock no cambia.`
+            : hold ? "Queda confirmada como si la agencia hubiera tocado «Llegó»: la pieza sigue apartada para su pedido y el stock no cambia. Queda anotado que fuiste tú y por qué."
             : "La pieza vuelve a la venta en su agencia como si la agencia la hubiera marcado. Queda anotado que fuiste tú y por qué.",
         // Revisión de la .224
         owed_brought: `${who} ya trajo la pieza: sale de aquí, de «Tu día» y de la barra de la agencia. El stock no cambia: el sistema ya la contaba en la bodega.`,
-        found: "La pieza vuelve a la venta en su agencia.",
+        found: hold ? `${who} ya la trajo: sale de aquí, de «Tu día» y de la barra de la agencia. Sigue apartada para su pedido: el stock no cambia.`
+            : "La pieza vuelve a la venta en su agencia.",
         lost: `Sale del stock y cuenta como merma (${fmt.money(p.value)}).`,
         charge: "Sale del stock y se le descuenta a la agencia de su próximo cierre, al precio de venta (puedes cambiar el monto). Lo ves en «Cierres de agencias» antes de pagar y lo puedes deshacer hasta pagarlo.",
         wait: receipt ? "Sigue pendiente; en 2 días te vuelve a salir aquí y en «Tu día»."
@@ -310,7 +320,7 @@ const PieceRow = ({ piece: p, decide, confirm, showNoRider, onChanged }: { piece
                 <Box sx={{ flex: 1, minWidth: 0 }}>
                     <Typography sx={{ fontSize: 14 }}>{pieceLabel(p)} · {p.agency}</Typography>
                     {/* .224: el motorizado que la tenía al abrirse el caso (lo que debe la agencia o él, comparable con la carrera) */}
-                    {(p.rider || (showNoRider && ["return", "exchange"].includes(p.kind))) && (
+                    {(p.rider || (showNoRider && ["return", "exchange", HOLD].includes(p.kind))) && (
                         <Typography sx={{ fontSize: 13, color: t.ink }}>{p.rider ? <>{STILL_OUT.includes(p.status) ? "Lo tiene" : "Lo tenía"}: <b>{p.rider}</b></> : NO_RIDER}</Typography>
                     )}
                     {/* Revisión de la .224: el pedido volvió a usar la pieza sin que la agencia la confirmara (o ya se cerró: cómo) */}
@@ -347,6 +357,12 @@ const PieceRow = ({ piece: p, decide, confirm, showNoRider, onChanged }: { piece
                     )}
                     {decide && !isOwed(p) && <TextAction onClick={() => setStatement(true)} sx={{ fontSize: 13, alignSelf: "center" }}>Justificante</TextAction>}
                     {/* Revisión de la .224: lo que falta todavía no tiene «Pérdida» ni «Descontar» (moverían el stock: pregunta abierta) */}
+                    {/* S1: la pieza «Por confirmar» tampoco: sigue apartada para su pedido */}
+                    {decide && hold && !isOwed(p) && (
+                        <Typography sx={{ width: "100%", fontSize: 12, color: t.muted }}>
+                            «Pérdida» y «Descontar a la agencia» todavía no están para esta pieza: sigue apartada para su pedido en {p.agency}.
+                        </Typography>
+                    )}
                     {decide && p.status === "owed_missing" && (
                         <Typography sx={{ width: "100%", fontSize: 12, color: t.muted }}>
                             «Pérdida» y «Descontar a la agencia» todavía no están para esta pieza: el sistema la sigue contando en la bodega de {p.agency}.
