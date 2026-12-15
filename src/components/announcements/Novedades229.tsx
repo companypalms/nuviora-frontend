@@ -1,5 +1,5 @@
-// src/components/announcements/NovedadesCierres.tsx
-// CLIENTE «Novedades» para las agencias (S5 y S9 del estudio de la seguridad del inventario), con el tono que pidió el dueño
+// src/components/announcements/Novedades229.tsx
+// .229 «Novedades» para las agencias (S5 y S9 del estudio de la seguridad del inventario), con el tono que pidió el dueño
 // (15/12/2026: «que sea un lenguaje de decidimos hacer estos cambios para ayudarte como agencia a hacer tu trabajo un poco más
 // fácil… y explicas por qué esto es necesario»; y «sin darle información de más que me pueda perjudicar a mí»). Lo que cambia en
 // su cierre de la semana, en palabras de la agencia: la línea «Retenido hasta que el dueño decida» (lo que está por aclarar, sin
@@ -8,7 +8,7 @@
 // móvil ya recibe la cuenta de la tienda (la regla 6: ningún motorizado le da otra; sin decir en qué momento le llega). Nada
 // sobre la pregunta al cliente, IA, montos ni la tasa.
 // Los dibujitos copian cómo se ve cada línea en «Cierres / Servicios» › «Descuentos de tu cierre» (solo dibujo: no hacen nada).
-// La clave lleva el número de la versión al cerrarla (aquí y en App\Services\Announcements\Announcements).
+// La clave es novedades-229 (aquí y en App\Services\Announcements\Announcements).
 import type { FC } from "react";
 import { Box, Typography } from "@mui/material";
 import CampaignOutlined from "@mui/icons-material/CampaignOutlined";
@@ -39,7 +39,7 @@ const AccountPicture = () => {
     );
 };
 
-export const NovedadesCierres: FC = () => (
+export const Novedades229: FC = () => (
     <>
         <AnnouncementEyebrow icon={<CampaignOutlined />}>Novedades en tu sistema · 1 minuto</AnnouncementEyebrow>
         <AnnouncementTitle>Tu cierre de la semana, más claro</AnnouncementTitle>

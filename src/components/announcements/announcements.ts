@@ -10,7 +10,7 @@ import { request } from "../../common/request";
 import { Novedades224 } from "./Novedades224";
 import { Novedades226 } from "./Novedades226";
 import { Novedades227 } from "./Novedades227";
-import { NovedadesCierres } from "./NovedadesCierres";
+import { Novedades229 } from "./Novedades229";
 
 export type Announcement = {
     /** La clave, igual que en el servidor («novedades-224»). */
@@ -29,9 +29,9 @@ export const ANNOUNCEMENTS: Announcement[] = [
     { key: "novedades-226", roles: ["Agencia"], Content: Novedades226 },
     // .227: lo de la S10 explicado a las agencias (lo que llega se cuenta y se firma en «Por recibir», y la pregunta del estante)
     { key: "novedades-227", roles: ["Agencia"], Content: Novedades227 },
-    // CLIENTE (S5 y S9): lo que cambia en su cierre (lo retenido, la venta no reportada) y la cuenta de la tienda que recibe el
-    // cliente de pago móvil. La clave lleva el número de la versión al cerrarla (aquí y en el servidor)
-    { key: "novedades-cierres", roles: ["Agencia"], Content: NovedadesCierres },
+    // .229: lo de la S5 y la S9 explicado a las agencias (lo que cambia en su cierre: lo retenido y la venta no reportada; y la
+    // cuenta de la tienda que recibe el cliente de pago móvil)
+    { key: "novedades-229", roles: ["Agencia"], Content: Novedades229 },
 ];
 
 /** Las claves que esta persona todavía no leyó. null: no llegó la respuesta (no se traba a nadie: se pregunta otra vez después). */
