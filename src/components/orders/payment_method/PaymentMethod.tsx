@@ -196,17 +196,29 @@ const PaymentMethodsSelector: React.FC<PaymentMethodsSelectorProps> = ({
         onSave?.(result);
     };
 
-    const handleApplyMixedCalc = () => {
+    // Plan «.236» (dinero-18, dueño 14/12/2026): «Cálculo Mixto» anota el resto EN DÓLARES (las filas de pago son en dólares) y
+    // muestra sus Bs a la tasa Binance de la orden, la misma de la «Ref. Binance» de cada fila (antes ponía Bs a la tasa BCV
+    // como si fueran dólares). El descuento sigue como estaba: no se anota y el pedido queda debiendo lo descontado (por
+    // decidir, secciones/dinero › parte 7)
+    const mixedRate = binanceRate || rates.binance_usd;
+    const mixedCalc = (): { paid: number; restUsd: number } | null => {
         const mp = Number(calcData.amountUsd);
-        const d = Number(calcData.discountPercent) / 100;
-        if (isNaN(mp) || isNaN(d) || rates.bcv_usd === 0) return;
-        const me = mp / (1 - d);
-        const mapd = totalPrice - me;
-        const mapbs = Math.max(0, mapd * rates.bcv_usd);
+        const d = Number(calcData.discountPercent || 0) / 100;
+        if (!Number.isFinite(mp) || mp <= 0 || !Number.isFinite(d) || d < 0 || d >= 1 || !(mixedRate > 0)) return null;
+        const covered = mp / (1 - d);
+        return { paid: mp, restUsd: Math.max(0, Math.round((totalPrice - covered) * 100) / 100) };
+    };
 
+    const mixed = mixedCalc();
+
+    const handleApplyMixedCalc = () => {
+        const calc = mixedCalc();
+        if (!calc) return;
+
+        // Una fila de 0 no deja guardar: si no queda resto, solo la de dólares
         const newRows: PaymentRowState[] = [
-            { method: "DOLARES_EFECTIVO", amount: mp.toFixed(2) },
-            { method: "TRANSFERENCIA_BANCARIA_BOLIVARES", amount: (mapbs).toFixed(2) }
+            { method: "DOLARES_EFECTIVO", amount: calc.paid.toFixed(2) },
+            ...(calc.restUsd > 0 ? [{ method: "TRANSFERENCIA_BANCARIA_BOLIVARES" as PaymentMethodType, amount: calc.restUsd.toFixed(2) }] : []),
         ];
 
         setRows(newRows);
@@ -479,15 +491,24 @@ const PaymentMethodsSelector: React.FC<PaymentMethodsSelectorProps> = ({
 
                         <Box sx={{ p: 2, border: '1px dashed', borderColor: 'divider', borderRadius: 3 }}>
                             <Box sx={{ display: 'flex', justifyContent: 'space-between', mb: 1 }}>
-                                <Typography variant="caption" color="text.secondary">Tasa BCV:</Typography>
-                                <Typography variant="caption" fontWeight="bold">{rates.bcv_usd.toFixed(2)} Bs/$</Typography>
+                                <Typography variant="caption" color="text.secondary">Tasa Binance:</Typography>
+                                <Typography variant="caption" fontWeight="bold">{mixedRate.toLocaleString('es-VE', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} Bs/$</Typography>
                             </Box>
 
-                            {Number(calcData.amountUsd) > 0 && (
+                            {!(mixedRate > 0) && (
+                                <Typography variant="body2" color="warning.main" sx={{ mt: 1 }}>
+                                    Falta la tasa Binance del día: pídele al Admin que la guarde.
+                                </Typography>
+                            )}
+
+                            {mixed && (
                                 <Box sx={{ mt: 2, pt: 2, borderTop: '1px solid', borderColor: 'divider' }}>
-                                    <Typography variant="subtitle2" color="primary" gutterBottom>Restante en Bolívares:</Typography>
+                                    <Typography variant="subtitle2" color="primary" gutterBottom>Resto en dólares:</Typography>
                                     <Typography variant="h5" fontWeight="black" color={isDark ? blue[400] : "primary"}>
-                                        Bs. {Math.max(0, (totalPrice - (Number(calcData.amountUsd) / (1 - (Number(calcData.discountPercent || 0) / 100)))) * rates.bcv_usd).toLocaleString('es-VE', { minimumFractionDigits: 2 })}
+                                        ${mixed.restUsd.toLocaleString('es-VE', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                                    </Typography>
+                                    <Typography variant="body2" color="text.secondary">
+                                        = Bs {(mixed.restUsd * mixedRate).toLocaleString('es-VE', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} a la tasa Binance
                                     </Typography>
                                 </Box>
                             )}
@@ -498,7 +519,7 @@ const PaymentMethodsSelector: React.FC<PaymentMethodsSelectorProps> = ({
                     <Button onClick={() => setShowMixedCalc(false)} color="inherit">Cancelar</Button>
                     <ButtonCustom
                         onClick={handleApplyMixedCalc}
-                        disabled={!calcData.amountUsd || rates.bcv_usd === 0}
+                        disabled={!mixed}
                     >
                         Aplicar Cálculo
                     </ButtonCustom>
