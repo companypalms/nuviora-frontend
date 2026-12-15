@@ -16,7 +16,11 @@ export const atLeast = async <T>(ms: number, promise: Promise<T>): Promise<T> =>
     return result;
 };
 
-export type StoreChatSettings = { enabled: boolean; product_ids: number[]; daily_answers: number; per_visitor: number; support_phone: string; hours: string; policies: string };
+/** read_landing: lee lo que dice la landing (sin precios); unasked_phone: guarda el WhatsApp que el cliente escribe sin que se lo pidan. */
+export type StoreChatSettings = {
+    enabled: boolean; product_ids: number[]; daily_answers: number; per_visitor: number; support_phone: string; hours: string; policies: string;
+    read_landing: boolean; unasked_phone: boolean;
+};
 
 /** .161 un cliente "Por contactar": lo que el chat no supo responder y el WhatsApp que dejó. */
 export type Callback = { id: number; product: string; question: string; phone: string; wa: string; test: boolean; at: string | null };
@@ -32,7 +36,7 @@ export type ChatKnowledge = {
     product_id: number; name: string; has_profile: boolean; has_ficha: boolean; ficha: Record<string, string | null>;
     labels: Record<string, string>; details: string; max: number;
     price_bs: number | null; form_on: boolean; how: string[]; offers: string[]; sizes: { on: string[]; out: string[] };
-    landings: ChatLanding[]; landing: LandingRead | null; landing_max: number; landing_hours: number;
+    landings: ChatLanding[]; landing: LandingRead | null; landing_on: boolean; landing_max: number; landing_hours: number;
 };
 
 /** La landing de entrada: la de más visitas que se puede leer (o la primera). */

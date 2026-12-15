@@ -171,6 +171,15 @@ const TryChat: React.FC<{ data: Data; t: Tokens; onAsked: () => void }> = ({ dat
     );
 };
 
+/** Un interruptor de «Ajustes» con su explicación debajo (cada cosa nueva con su «apagar»). */
+const SwitchLine: React.FC<{ checked: boolean; onChange: (v: boolean) => void; label: string; help: string; t: Tokens }> = ({ checked, onChange, label, help, t }) => (
+    <Box>
+        <FormControlLabel sx={{ m: 0, gap: 1, minHeight: 44, alignItems: "center" }} label={<Box component="span" sx={{ fontSize: 14 }}>{label}</Box>}
+            control={<Switch checked={checked} onChange={(e) => onChange(e.target.checked)} />} />
+        <Typography sx={{ fontSize: 13, color: t.muted }}>{help}</Typography>
+    </Box>
+);
+
 const SettingsCard: React.FC<{ data: Data; t: Tokens; onSaved: (d: Settings) => void }> = ({ data, t, onSaved }) => {
     const [form, setForm] = useState<Settings>(data.settings);
     const [saving, setSaving] = useState(false);
@@ -203,6 +212,14 @@ const SettingsCard: React.FC<{ data: Data; t: Tokens; onSaved: (d: Settings) => 
                     <FormControlLabel key={p.id} sx={{ m: 0, minHeight: 44 }} control={<Checkbox checked={form.product_ids.includes(p.id)} onChange={() => toggle(p.id)} />}
                         label={<Box component="span" sx={{ fontSize: 14 }}>{p.name}<Box component="span" sx={{ color: t.muted }}>{priceText(p)}</Box></Box>} />
                 ))}
+            </Stack>
+
+            <Typography sx={{ fontSize: 14, fontWeight: 600, mt: 2 }}>Lo que hace el chat</Typography>
+            <Stack sx={{ mt: 0.5 }} spacing={0.5}>
+                <SwitchLine checked={form.read_landing} onChange={(v) => setForm({ ...form, read_landing: v })} t={t} label="Leer lo que dice tu landing"
+                    help="Una vez al día, sin precios ni reseñas. Si dice distinto que la ficha, vale la ficha. Apagado, responde solo con la ficha." />
+                <SwitchLine checked={form.unasked_phone} onChange={(v) => setForm({ ...form, unasked_phone: v })} t={t} label="Guardar el WhatsApp que el cliente escribe sin que se lo pidan"
+                    help="Queda en «Por contactar» con su última pregunta y te avisa (hasta 3 por cliente al día). Apagado, solo se guarda cuando el chat se lo pide." />
             </Stack>
 
             <Typography sx={{ fontSize: 14, fontWeight: 600, mt: 2 }}>Atención al cliente</Typography>

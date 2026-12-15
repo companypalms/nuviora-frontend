@@ -180,14 +180,20 @@ export const ChatKnowledgeSection: React.FC<{ products: StoreChatProduct[]; t: T
                     )}
 
                     <Heading>Lo que leyó de tu landing</Heading>
-                    {k.landings.length > 1 && (
-                        <TextField select size="small" label="¿Qué landing?" value={url} onChange={(e) => setUrl(e.target.value)} fullWidth sx={{ mt: 1 }}>
-                            {k.landings.map((l) => (
-                                <MenuItem key={l.url} value={l.url}>{l.label} · {plural(l.visits, "visita", "visitas")} en 30 días{l.readable ? "" : " · no está en tus direcciones"}</MenuItem>
-                            ))}
-                        </TextField>
+                    {!k.landing_on ? (
+                        <Typography sx={{ fontSize: 14, color: t.muted, mt: 0.5 }}>Apagado: el chat no lee tu landing y responde solo con la ficha. Lo prendes en «Ajustes» (Leer lo que dice tu landing).</Typography>
+                    ) : (
+                        <>
+                            {k.landings.length > 1 && (
+                                <TextField select size="small" label="¿Qué landing?" value={url} onChange={(e) => setUrl(e.target.value)} fullWidth sx={{ mt: 1 }}>
+                                    {k.landings.map((l) => (
+                                        <MenuItem key={l.url} value={l.url}>{l.label} · {plural(l.visits, "visita", "visitas")} en 30 días{l.readable ? "" : " · no está en tus direcciones"}</MenuItem>
+                                    ))}
+                                </TextField>
+                            )}
+                            <LandingBox k={k} url={url || k.landing?.url || ""} t={t} onReread={setK} />
+                        </>
                     )}
-                    <LandingBox k={k} url={url || k.landing?.url || ""} t={t} onReread={setK} />
 
                     <Heading>Más detalles (solo para el chat)</Heading>
                     <Box sx={{ mt: 1 }}><DetailsBox k={k} onSaved={(details) => setK({ ...k, details })} t={t} /></Box>
