@@ -198,8 +198,12 @@ export type RiderBarItem = {
     to_confirm?: boolean;
 };
 
-/** to_confirm (S1): de sus piezas, cuántas están «Por confirmar» */
-export type RiderBarGroup = { rider: string | null; label: string; pieces: number; to_confirm?: number; overdue_pieces: number; overdue: boolean; items: RiderBarItem[] };
+/**
+ * to_confirm (S1): de sus piezas, cuántas están «Por confirmar». Arreglo de la .232: rider es el nombre de HOY de su fila de
+ * «Mis motorizados» («Pedro G.» aunque salió como «Pedro») y rider_id, esa fila (null: un nombre suelto o sin motorizado; el
+ * servidor de antes no lo manda).
+ */
+export type RiderBarGroup = { rider: string | null; rider_id?: number | null; label: string; pieces: number; to_confirm?: number; overdue_pieces: number; overdue: boolean; items: RiderBarItem[] };
 
 /** .224: un pedido que sigue con el motorizado después del cierre de la agencia (la regla 60, también con Novedades). */
 export type RiderBarStreet = {

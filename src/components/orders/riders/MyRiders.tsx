@@ -15,14 +15,23 @@ import { cleanRiderName, riderNameProblem } from "../riderName";
 import { ridersApi, type ListedRider, type RidersData } from "./ridersApi";
 import { useMyRiders } from "./myRidersStore";
 
+/**
+ * Lo que respondió el servidor, para mostrarlo debajo del campo. Revisión de la .232: «Pedro ya está en tu lista…» salía solo
+ * como aviso flotante (se va solo y en el celular tapa la pantalla); ahora también queda debajo del nombre, hasta que la
+ * agencia lo cambie. «notice» (no se agregó a nadie: ámbar) o «error» (no se pudo: rojo).
+ */
+type FormMessage = { text: string; tone: "notice" | "error" };
+
 /** El formulario de un motorizado (agregar o corregir): solo el nombre. */
-const RiderForm = ({ initial, saving, onSave, onCancel, saveLabel }: {
+const RiderForm = ({ initial, saving, onSave, onCancel, saveLabel, message, onTyping }: {
     initial?: { name: string }; saving: boolean; saveLabel: string;
     onSave: (name: string) => void; onCancel?: () => void;
+    message?: FormMessage | null; onTyping?: () => void;
 }) => {
     const t = useTokens();
     const [name, setName] = useState(initial?.name ?? "");
     const [error, setError] = useState<string | null>(null);
+    const shown: FormMessage | null = error ? { text: error, tone: "error" } : message ?? null;
     const submit = () => {
         const clean = cleanRiderName(name);
         const problem = !clean ? "Escribe el nombre del motorizado." : riderNameProblem(clean);
@@ -35,10 +44,16 @@ const RiderForm = ({ initial, saving, onSave, onCancel, saveLabel }: {
 
     return (
         <Box component="form" noValidate onSubmit={(e) => { e.preventDefault(); submit(); }}>
-            <TextField size="small" fullWidth label="Nombre" value={name} onChange={(e) => { setName(e.target.value); setError(null); }}
+            <TextField size="small" fullWidth label="Nombre" value={name} onChange={(e) => { setName(e.target.value); setError(null); onTyping?.(); }}
                 helperText="Si tienes dos con el mismo nombre, agrégale algo que los distinga, como «Pedro G.»."
                 inputProps={{ maxLength: 70, autoComplete: "off" }} autoFocus />
-            {error && <Typography role="alert" sx={{ fontSize: 13, color: t.red, mt: 0.75 }}>{error}</Typography>}
+            {shown?.tone === "error" && <Typography role="alert" sx={{ fontSize: 13, color: t.red, mt: 0.75 }}>{shown.text}</Typography>}
+            {shown?.tone === "notice" && (
+                <Stack role="alert" direction="row" spacing={0.75} alignItems="flex-start" sx={{ mt: 0.75 }}>
+                    <Box sx={{ mt: "5px", flex: "none" }}><Dot color={t.amber} size={8} /></Box>
+                    <Typography sx={{ fontSize: 13, color: t.ink }}>{shown.text}</Typography>
+                </Stack>
+            )}
             <Stack direction="row" spacing={1} justifyContent="flex-end" sx={{ mt: 1.25 }}>
                 {onCancel && <Button variant="outlined" onClick={onCancel} disabled={saving} sx={{ ...lineSx(t), ...tapSx, textTransform: "none" }}>Cancelar</Button>}
                 <Button type="submit" variant="contained" disableElevation disabled={saving} sx={{ ...inkSx(t), ...tapSx, textTransform: "none", fontWeight: 600 }}>
@@ -54,6 +69,7 @@ const RiderRow = ({ rider, first, onChanged }: { rider: ListedRider; first: bool
     const t = useTokens();
     const [mode, setMode] = useState<"view" | "edit" | "remove">("view");
     const [saving, setSaving] = useState(false);
+    const [message, setMessage] = useState<FormMessage | null>(null);
     const brake = rider.brake;
 
     const save = async (name: string) => {
@@ -63,9 +79,12 @@ const RiderRow = ({ rider, first, onChanged }: { rider: ListedRider; first: bool
         setSaving(false);
         if (!res.ok) {
             toast.error(res.message);
+            // Revisión de la .232: también debajo del campo («Juan ya está en tu lista.»)
+            setMessage(res.message ? { text: res.message, tone: "error" } : null);
             return;
         }
         toast.success(res.message);
+        setMessage(null);
         setMode("view");
         onChanged();
     };
@@ -86,7 +105,8 @@ const RiderRow = ({ rider, first, onChanged }: { rider: ListedRider; first: bool
     return (
         <Box component="li" sx={{ listStyle: "none", px: 2, py: 1.5, borderTop: first ? "none" : `1px solid ${t.line}` }}>
             {mode === "edit" ? (
-                <RiderForm initial={{ name: rider.name }} saving={saving} saveLabel="Guardar" onSave={save} onCancel={() => setMode("view")} />
+                <RiderForm initial={{ name: rider.name }} saving={saving} saveLabel="Guardar" onSave={save}
+                    onCancel={() => { setMessage(null); setMode("view"); }} message={message} onTyping={() => setMessage(null)} />
             ) : (
                 <>
                     <Stack direction="row" spacing={1.5} alignItems="center">
@@ -129,6 +149,7 @@ export const MyRidersPanel = ({ onChanged }: { onChanged?: () => void }) => {
     const [error, setError] = useState<string | null>(null);
     const [adding, setAdding] = useState(false);
     const [saving, setSaving] = useState(false);
+    const [addMessage, setAddMessage] = useState<FormMessage | null>(null);
 
     const load = useCallback(async () => {
         const res = await ridersApi.list();
@@ -151,15 +172,19 @@ export const MyRidersPanel = ({ onChanged }: { onChanged?: () => void }) => {
         setSaving(false);
         if (!res.ok) {
             toast.error(res.message);
+            setAddMessage(res.message ? { text: res.message, tone: "error" } : null);
             return;
         }
         // Revisión del cambio sin teléfono (pantallas): ese nombre ya estaba y no se agregó a nadie. Sin teléfono, el nombre es lo
-        // único que separa a dos motorizados: no se dice «listo» y el formulario queda abierto para distinguirlo («Pedro G.»)
+        // único que separa a dos motorizados: no se dice «listo» y el formulario queda abierto para distinguirlo («Pedro G.»).
+        // Revisión de la .232: el aviso también queda debajo del campo (el flotante se va solo)
         if (res.data?.already) {
             toast.info(res.message);
+            setAddMessage(res.message ? { text: res.message, tone: "notice" } : null);
             return;
         }
         toast.success(res.message);
+        setAddMessage(null);
         setAdding(false);
         changed();
     };
@@ -200,7 +225,8 @@ export const MyRidersPanel = ({ onChanged }: { onChanged?: () => void }) => {
                         {adding ? (
                             <Box sx={{ ...cardSx(t), p: 2 }}>
                                 <Typography sx={{ fontSize: 15, fontWeight: 600, mb: 1.25 }}>Agregar motorizado</Typography>
-                                <RiderForm saving={saving} saveLabel="Agregar" onSave={add} onCancel={() => setAdding(false)} />
+                                <RiderForm saving={saving} saveLabel="Agregar" onSave={add} onCancel={() => { setAddMessage(null); setAdding(false); }}
+                                    message={addMessage} onTyping={() => setAddMessage(null)} />
                             </Box>
                         ) : (
                             <Button variant="outlined" onClick={() => setAdding(true)} sx={{ ...lineSx(t), ...tapSx, textTransform: "none" }}>Agregar motorizado</Button>

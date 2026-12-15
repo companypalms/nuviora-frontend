@@ -277,8 +277,9 @@ export const RiderBar = ({ onHeight, onOpenReturns, onOpenOrder }: Props) => {
                                     Pídele que lo traiga. Se quita cuando lo confirmes en «Por recibir»: toca una pieza para ir a confirmarla.
                                     {hasOwed && " Si el pedido ya volvió a salir, confírmala aquí mismo: «Sí, ya la trajo»."}
                                 </Typography>
+                                {/* Arreglo de la .232: cada grupo es un motorizado (su fila); dos con el mismo nombre no se pisan */}
                                 {owed.riders.map((g) => (
-                                    <RiderGroup key={g.rider === null ? "sin-nombre" : `r:${g.rider}`} group={g} now={now} t={t} onPiece={goToPiece}
+                                    <RiderGroup key={g.rider_id != null ? `id:${g.rider_id}` : g.rider === null ? "sin-nombre" : `r:${g.rider}`} group={g} now={now} t={t} onPiece={goToPiece}
                                         onBrought={brought} saving={saving} />
                                 ))}
                             </Box>

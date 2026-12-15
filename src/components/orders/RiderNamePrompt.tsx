@@ -283,15 +283,19 @@ export const RiderNamePrompt = () => {
                 <Typography id="rider-prompt-error" role="alert" sx={{ fontSize: 13, color: t.red, mt: 0.75 }}>{error}</Typography>
             )}
 
-            <Stack direction={{ xs: "column-reverse", sm: "row" }} spacing={1} alignItems={{ sm: "center" }} sx={{ mt: 2.5 }}>
-                <Box sx={{ flex: 1, fontSize: 13, textAlign: { xs: "center", sm: "left" }, py: { xs: 1, sm: 0 } }}>
+            {/* Revisión de la .232: con un nombre largo («Lo lleva Luis Prueba»), «Editar mis motorizados» se partía en dos líneas.
+                Ahora no se parte: si no cabe junto a los botones, los botones bajan juntos a la línea de abajo */}
+            <Stack direction={{ xs: "column-reverse", sm: "row" }} useFlexGap spacing={1} alignItems={{ sm: "center" }} sx={{ mt: 2.5, flexWrap: { xs: "nowrap", sm: "wrap" } }}>
+                <Box sx={{ flex: { sm: "1 0 auto" }, fontSize: 13, whiteSpace: "nowrap", textAlign: { xs: "center", sm: "left" }, py: { xs: 1, sm: 0 } }}>
                     <TextAction onClick={() => openMyRiders(() => setReload((n) => n + 1))}>Editar mis motorizados</TextAction>
                 </Box>
-                <Button variant="outlined" onClick={() => finish(null)} sx={{ ...lineSx(t), ...tapSx, textTransform: "none" }}>Volver</Button>
-                <Button variant="contained" disableElevation onClick={confirm} disabled={blocked || (!chosen && !(selected === NEW && typedName))}
-                    sx={{ ...inkSx(t), ...tapSx, textTransform: "none", fontWeight: 600, minWidth: 0, "&.Mui-disabled": { bgcolor: t.soft, color: t.faint } }}>
-                    <Box component="span" sx={ellipsis}>{buttonText}</Box>
-                </Button>
+                <Stack direction={{ xs: "column-reverse", sm: "row" }} useFlexGap spacing={1} sx={{ ml: { sm: "auto" }, minWidth: 0, maxWidth: "100%" }}>
+                    <Button variant="outlined" onClick={() => finish(null)} sx={{ ...lineSx(t), ...tapSx, textTransform: "none", flex: "none" }}>Volver</Button>
+                    <Button variant="contained" disableElevation onClick={confirm} disabled={blocked || (!chosen && !(selected === NEW && typedName))}
+                        sx={{ ...inkSx(t), ...tapSx, textTransform: "none", fontWeight: 600, minWidth: 0, "&.Mui-disabled": { bgcolor: t.soft, color: t.faint } }}>
+                        <Box component="span" sx={ellipsis}>{buttonText}</Box>
+                    </Button>
+                </Stack>
             </Stack>
         </Dialog>
     );
