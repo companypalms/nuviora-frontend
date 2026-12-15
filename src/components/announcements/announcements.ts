@@ -8,6 +8,7 @@
 import type { ComponentType } from "react";
 import { request } from "../../common/request";
 import { Novedades224 } from "./Novedades224";
+import { Novedades226 } from "./Novedades226";
 
 export type Announcement = {
     /** La clave, igual que en el servidor («novedades-224»). */
@@ -22,6 +23,8 @@ export type Announcement = {
 export const ANNOUNCEMENTS: Announcement[] = [
     // .225: lo de la .224 explicado a las agencias (el motorizado de cada salida, «Por recibir» y la barra de arriba)
     { key: "novedades-224", roles: ["Agencia"], Content: Novedades224 },
+    // .226: lo de la S1 explicado a las agencias («Por confirmar», la pregunta antes de volver a salir y que una novedad no se pospone)
+    { key: "novedades-226", roles: ["Agencia"], Content: Novedades226 },
 ];
 
 /** Las claves que esta persona todavía no leyó. null: no llegó la respuesta (no se traba a nadie: se pregunta otra vez después). */
