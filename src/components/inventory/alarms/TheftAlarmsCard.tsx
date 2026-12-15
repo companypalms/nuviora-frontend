@@ -55,7 +55,7 @@ export const TheftAlarmsCard = ({ state, onChanged, link = false, mt = 2 }: { st
                     </Stack>
                     <Typography sx={{ fontSize: 14, color: t.muted, mt: 0.5 }}>
                         {state.on
-                            ? "Cada día a las 4:30 a. m. (hora de Venezuela) comparan cada motorizado con los demás de su agencia y cada agencia con lo normal suyo o con las otras de su ciudad. Te llegan en «Tu día»: «Seguridad del inventario»."
+                            ? "Cada día a las 4:30 a. m. (hora de Venezuela) comparan cada motorizado con los demás de su agencia y cada agencia con lo normal suyo y con las otras de su ciudad. Te llegan en «Tu día»: «Seguridad del inventario»."
                             : "Avisan cuando un motorizado o una agencia hace algo distinto de los demás: pedidos sin entregar, piezas que no vuelven, un pago a otra cuenta. Nunca mueven stock ni cobran."}
                     </Typography>
                     {state.on && !state.returns_on && (
@@ -82,7 +82,7 @@ export const TheftAlarmsCard = ({ state, onChanged, link = false, mt = 2 }: { st
                 <Typography id={titleId} component="h2" sx={{ fontSize: 18, fontWeight: 600 }}>{confirm === "on" ? "¿Encender las alarmas de robo?" : "¿Apagar las alarmas de robo?"}</Typography>
                 {confirm === "on" ? (
                     <Box component="ul" sx={{ m: 0, mt: 1, pl: 2.5, fontSize: 14, color: t.ink, "& li": { mt: 0.5 } }}>
-                        <li>Cada día a las 4:30 a. m. (hora de Venezuela) comparan cada motorizado con los demás de su agencia (si no hay, con los de su ciudad) y cada agencia con lo normal suyo o con las otras de su ciudad: pedidos sin entregar, piezas que no vuelven (también las «Por confirmar»), «Llegó» raros, pedidos quietos, lo que llega corto al recibir, pagos a otra cuenta o que no se ven y el teléfono del cliente que cambió.</li>
+                        <li>Cada día a las 4:30 a. m. (hora de Venezuela) comparan cada motorizado con los demás de su agencia (si no hay, con los de su ciudad) y cada agencia con lo normal suyo y con las otras de su ciudad: pedidos sin entregar, piezas que no vuelven (también las «Por confirmar»), «Llegó» raros, pedidos quietos, lo que llega corto al recibir, pagos a otra cuenta o que no se ven y el teléfono del cliente que cambió.</li>
                         <li>{state.ai
                             ? `La IA lee lo que escribió el cliente después de un rechazo o una cancelación (hasta ${state.ai_daily} por día), con su nombre, su dirección, sus teléfonos y el motorizado tapados.`
                             : "Sin la clave de la IA no se leen los mensajes del cliente: solo los números."}</li>
