@@ -5,7 +5,7 @@
 // tarjeta va en «Piezas en la calle» (debajo de «Por devolver», con «Decidir aquí», que abre la misma ventana que «Tu día») y
 // en «Conteos de las agencias» › «Vigilante» (ahí las alertas van debajo). Las reglas, en el servidor (app/Services/Inventory/Watch/TheftAlarms.php).
 // La pregunta de la tarjeta: «¿Están encendidas las alarmas de robo?».
-import { useState } from "react";
+import { useId, useState } from "react";
 import { Box, Button, Dialog, Stack, Typography, useMediaQuery, useTheme } from "@mui/material";
 import { toast } from "react-toastify";
 import { SecurityAlarmsDialog } from "./SecurityAlarmsDialog";
@@ -13,8 +13,12 @@ import { cardSx, geist, inkSx, lineSx, plural, tapSx, useTokens } from "../../ui
 import { Dot, TextAction } from "../../ui/designParts";
 import { countsApi, type AlarmsState } from "../counts/countsApi";
 
-/** «15/12 a las 10:20» (la hora que guarda el servidor, de Venezuela). */
-const sinceText = (since: string | null) => (since ? `${since.slice(8, 10)}/${since.slice(5, 7)} a las ${since.slice(11, 16)}` : null);
+/** «15/12 a las 10:20 a. m. (hora de Venezuela)»: la hora que guarda el servidor, que es la de Venezuela (revisión: antes en 24 horas y sin decirlo). */
+const sinceText = (since: string | null) => {
+    if (!since) return null;
+    const h = Number(since.slice(11, 13));
+    return `${since.slice(8, 10)}/${since.slice(5, 7)} a las ${h % 12 || 12}:${since.slice(14, 16)} ${h < 12 ? "a. m." : "p. m."} (hora de Venezuela)`;
+};
 
 export const TheftAlarmsCard = ({ state, onChanged, link = false, mt = 2 }: { state: AlarmsState; onChanged: () => void; link?: boolean; mt?: number }) => {
     const t = useTokens();
@@ -23,6 +27,7 @@ export const TheftAlarmsCard = ({ state, onChanged, link = false, mt = 2 }: { st
     const [confirm, setConfirm] = useState<"on" | "off" | null>(null);
     const [busy, setBusy] = useState(false);
     const since = sinceText(state.since);
+    const titleId = useId(); // revisión: la ventana de confirmar se anuncia con su pregunta (regla 42 de diseño)
 
     const save = async () => {
         setBusy(true);
@@ -49,7 +54,7 @@ export const TheftAlarmsCard = ({ state, onChanged, link = false, mt = 2 }: { st
                     </Stack>
                     <Typography sx={{ fontSize: 14, color: t.muted, mt: 0.5 }}>
                         {state.on
-                            ? "Cada día a las 4:30 a. m. (hora de Venezuela) comparan cada agencia y cada motorizado con los demás. Te llegan en «Tu día»: «Seguridad del inventario»."
+                            ? "Cada día a las 4:30 a. m. (hora de Venezuela) comparan cada motorizado con los demás de su agencia y cada agencia con lo normal suyo o con las otras de su ciudad. Te llegan en «Tu día»: «Seguridad del inventario»."
                             : "Avisan cuando un motorizado o una agencia hace algo distinto de los demás: pedidos sin entregar, piezas que no vuelven, un pago a otra cuenta. Nunca mueven stock ni cobran."}
                     </Typography>
                     {state.on && !state.returns_on && (
@@ -71,12 +76,12 @@ export const TheftAlarmsCard = ({ state, onChanged, link = false, mt = 2 }: { st
                     {state.on ? "Apagar las alarmas" : "Encender las alarmas"}
                 </Button>
             </Stack>
-            <Dialog open={confirm !== null} onClose={() => !busy && setConfirm(null)} maxWidth="xs" fullWidth fullScreen={phone}
+            <Dialog open={confirm !== null} onClose={() => !busy && setConfirm(null)} maxWidth="xs" fullWidth fullScreen={phone} aria-labelledby={titleId}
                 PaperProps={{ sx: { ...geist, p: 2.5, borderRadius: phone ? 0 : "14px" } }}>
-                <Typography component="h2" sx={{ fontSize: 18, fontWeight: 600 }}>{confirm === "on" ? "¿Encender las alarmas de robo?" : "¿Apagar las alarmas de robo?"}</Typography>
+                <Typography id={titleId} component="h2" sx={{ fontSize: 18, fontWeight: 600 }}>{confirm === "on" ? "¿Encender las alarmas de robo?" : "¿Apagar las alarmas de robo?"}</Typography>
                 {confirm === "on" ? (
                     <Box component="ul" sx={{ m: 0, mt: 1, pl: 2.5, fontSize: 14, color: t.ink, "& li": { mt: 0.5 } }}>
-                        <li>Cada día a las 4:30 a. m. (hora de Venezuela) comparan cada agencia y cada motorizado con los demás de su ciudad: pedidos sin entregar, piezas que no vuelven, «Llegó» raros, pedidos quietos, pagos a otra cuenta y el teléfono del cliente que cambió.</li>
+                        <li>Cada día a las 4:30 a. m. (hora de Venezuela) comparan cada motorizado con los demás de su agencia (si no hay, con los de su ciudad) y cada agencia con lo normal suyo o con las otras de su ciudad: pedidos sin entregar, piezas que no vuelven, «Llegó» raros, pedidos quietos, pagos a otra cuenta o que no se ven y el teléfono del cliente que cambió.</li>
                         <li>{state.ai
                             ? `La IA lee lo que escribió el cliente después de un rechazo o una cancelación (hasta ${state.ai_daily} por día), con su nombre, su dirección, sus teléfonos y el motorizado tapados.`
                             : "Sin la clave de la IA no se leen los mensajes del cliente: solo los números."}</li>

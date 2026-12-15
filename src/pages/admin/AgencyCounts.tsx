@@ -135,23 +135,26 @@ const WatchSection = () => {
             {w.alarms && <Box sx={{ mb: 1.5 }}><TheftAlarmsCard state={w.alarms} onChanged={load} mt={0} /></Box>}
             <Stack direction="row" alignItems="center" justifyContent="space-between" sx={{ mb: 1 }}>
                 <Typography sx={{ fontSize: 13, color: t.muted }}>
-                    Cada noche revisa el libro, lo que vuelve de la calle, los conteos, las recepciones y los mensajes de los clientes de lo que volvió. Nunca mueve stock ni cobra.
+                    {w.punto_cero === false
+                        // S8 (revisión): los textos de inventario-8 (trabajo/plan-graves-medianas/plan-238.md)
+                        ? "El reporte de cada mañana, los conteos y las recepciones esperaban el punto cero, que decidiste no hacer (09/12/2026)."
+                        : "Cada noche revisa el libro, lo que vuelve de la calle, los conteos, las recepciones y los mensajes de los clientes de lo que volvió. Nunca mueve stock ni cobra."}
                 </Typography>
                 {w.punto_cero === false ? (
                     // S8: sin el punto cero el vigilante completo no corre, aunque su interruptor diga «Encendido» (inventario-8)
-                    <Typography sx={{ fontSize: 13, ml: 1, flexShrink: 0, textAlign: "right" }}>Apagado: esperaba el punto cero</Typography>
+                    <Stack direction="row" spacing={0.75} alignItems="center" sx={{ ml: 1, flexShrink: 0 }}>
+                        <Dot color={t.gray} size={8} />
+                        <Typography sx={{ fontSize: 13, textAlign: "right" }}>Apagado: esperaba el punto cero</Typography>
+                    </Stack>
                 ) : (
                     <FormControlLabel sx={{ ml: 1, flexShrink: 0 }} control={<Switch size="small" checked={w.enabled} onChange={(e) => toggle(e.target.checked)} />}
                         label={<Typography sx={{ fontSize: 13 }}>{w.enabled ? "Encendido" : "Apagado"}</Typography>} />
                 )}
             </Stack>
-            <Box sx={{ ...cardSx(t), p: 2, mb: 1.5 }}>
+            {/* S8 (revisión, inventario-8): sin el punto cero no hay reporte de la mañana: sin la tarjeta «Todavía no hay reporte de hoy…» */}
+            {(w.punto_cero !== false || w.report) && <Box sx={{ ...cardSx(t), p: 2, mb: 1.5 }}>
                 {!w.report ? (
-                    <Typography sx={{ fontSize: 14, color: t.muted }}>
-                        {w.punto_cero === false
-                            ? "El reporte completo de la mañana esperaba el punto cero, que no se hará. Las alarmas de robo de arriba no lo necesitan: sus alertas salen aquí debajo y en «Tu día»."
-                            : "Todavía no hay reporte de hoy: sale cada mañana a las 4:30 a. m."}
-                    </Typography>
+                    <Typography sx={{ fontSize: 14, color: t.muted }}>Todavía no hay reporte de hoy: sale cada mañana a las 4:30 a. m.</Typography>
                 ) : (
                     <>
                         <Stack direction="row" spacing={1} alignItems="center">
@@ -172,7 +175,7 @@ const WatchSection = () => {
                         ))}
                     </>
                 )}
-            </Box>
+            </Box>}
             {w.proposals.map((p) => <SurpriseCard key={p.id} proposal={p} onChanged={load} />)}
             {w.open.length === 0
                 ? <Typography sx={{ fontSize: 14, color: t.muted }}>Sin alertas abiertas.</Typography>
