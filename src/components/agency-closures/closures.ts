@@ -36,8 +36,30 @@ export type Closure = {
     uploaded_at: string | null; processed_at: string | null; paid_at: string | null; file: { name: string; version: number } | null;
     reminder_at: string; reminder_due: boolean;
     // .206: lo que se le descuenta a la agencia por faltantes y lo que queda por pagar
-    charges?: { id: number; case_id: number | null; description: string; amount: number; status: string; status_label: string }[];
+    // CLIENTE (S5): también las ventas no reportadas (sale), lo retenido hasta que decidas (kind hold, «Soltar» si releasable) y
+    // lo que se le devuelve de lo retenido (kind release, monto negativo)
+    charges?: ClosureCharge[];
     charges_total?: number; to_pay?: number | null;
+};
+
+export type ClosureCharge = {
+    id: number; case_id: number | null; description: string; amount: number; status: string; status_label: string;
+    kind?: "charge" | "hold" | "release"; sale?: boolean; releasable?: boolean;
+};
+
+/** CLIENTE (S5): los descuentos de un cierre en sus grupos, como se leen en la pantalla (cada total en positivo). */
+export const chargeGroups = (charges: ClosureCharge[]) => {
+    const sum = (list: ClosureCharge[]) => Math.round(list.reduce((n, c) => n + Math.abs(c.amount), 0) * 100) / 100;
+    const missing = charges.filter((c) => (c.kind ?? "charge") === "charge" && !c.sale);
+    const sales = charges.filter((c) => (c.kind ?? "charge") === "charge" && c.sale);
+    const held = charges.filter((c) => c.kind === "hold");
+    const released = charges.filter((c) => c.kind === "release");
+    return [
+        { key: "missing", label: "Descuentos por faltantes", sign: "−", items: missing, total: sum(missing) },
+        { key: "sales", label: "Ventas no reportadas", sign: "−", items: sales, total: sum(sales) },
+        { key: "held", label: "Retenido hasta que decidas", sign: "−", items: held, total: sum(held) },
+        { key: "released", label: "Se devuelve lo retenido", sign: "+", items: released, total: sum(released) },
+    ].filter((g) => g.items.length > 0);
 };
 
 export type ClosureDetail = Closure & {

@@ -81,7 +81,9 @@ export type Statement = {
 );
 
 /** .206: un descuento a la agencia por un faltante. */
-export type AgencyChargeRow = { id: number; case_id: number | null; description: string; quantity: number; amount: number; status: string; status_label: string; closure_id: number | null; created: string };
+export type AgencyChargeRow = { id: number; case_id: number | null; description: string; quantity: number; amount: number; status: string; status_label: string; closure_id: number | null; created: string;
+    /** CLIENTE (S5): un faltante o una venta no reportada (charge), lo retenido (hold) o lo devuelto de lo retenido (release, monto negativo) */
+    kind?: "charge" | "hold" | "release"; sale?: boolean; releasable?: boolean };
 
 /** .204: lo que viene hacia la agencia y espera que lo cuente (sin cantidades: los campos van vacíos). */
 export type Receipt = {

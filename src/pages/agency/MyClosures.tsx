@@ -58,9 +58,11 @@ const MyCharges: React.FC = () => {
 
     return (
         <Panel sx={{ p: 0, overflow: "hidden", mt: 2 }}>
-            <Typography variant="subtitle1" fontWeight={600} sx={{ px: 2, pt: 2 }}>Descuentos por faltantes</Typography>
+            <Typography variant="subtitle1" fontWeight={600} sx={{ px: 2, pt: 2 }}>Descuentos de tu cierre</Typography>
             <Typography variant="body2" color="text.secondary" sx={{ px: 2, pb: 1 }}>
                 Piezas que faltaron y se descuentan de tu cierre, al precio de venta. Cada una trae su justificante: lo que había, lo que entró y salió, y lo que contaste.
+                {/* CLIENTE (S5): la venta no reportada y lo retenido, sin decir de dónde salió la prueba */}
+                {" "}También las ventas que no se reportaron (se comprobó la entrega) y lo que queda retenido hasta que el dueño decida: si no se cobra, se te paga en el próximo cierre.
             </Typography>
             {charges.map((c) => (
                 <Stack key={c.id} direction={{ xs: "column", sm: "row" }} gap={1} alignItems={{ sm: "center" }} sx={{ px: 2, py: 1.5, borderTop: "1px solid", borderColor: "divider" }}>
@@ -68,8 +70,8 @@ const MyCharges: React.FC = () => {
                         <Typography variant="body2" fontWeight={600}>{c.description}</Typography>
                         <Typography variant="caption" color="text.secondary">{c.created} · {c.status_label}</Typography>
                     </Box>
-                    <Typography variant="body2" fontWeight={600}>−{money(c.amount)}</Typography>
-                    {c.case_id && <Button size="small" onClick={() => setOpen(c.case_id)}>Ver justificante</Button>}
+                    <Typography variant="body2" fontWeight={600}>{c.amount < 0 ? `+${money(-c.amount)}` : `−${money(c.amount)}`}</Typography>
+                    {c.case_id && (c.kind ?? "charge") === "charge" && <Button size="small" onClick={() => setOpen(c.case_id)}>Ver justificante</Button>}
                 </Stack>
             ))}
             {open && <StatementDialog caseId={open} onClose={() => setOpen(null)} />}
