@@ -123,8 +123,8 @@ export const TableData = ({ data, showDeactivation = false, canManage = false, i
         <TableCell sx={{ whiteSpace: 'nowrap', textAlign: 'center' }}>
             {roleName}
             {news && (
-                <Typography variant="caption" color="text.secondary" display="block" title={news.read_at_text ? 'Hora de Venezuela' : undefined}>
-                    {news.read_at_text ? `Leyó las novedades: ${news.read_at_text}` : 'Todavía no leyó las novedades'}
+                <Typography variant="caption" color="text.secondary" display="block">
+                    {news.read_at_text ? `Leyó las novedades: ${news.read_at_text} (hora de Venezuela)` : 'Todavía no leyó las novedades'}
                 </Typography>
             )}
         </TableCell>

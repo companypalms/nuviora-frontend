@@ -24,13 +24,14 @@ const RiderChip: FC<{ kind: "on" | "off" | "add"; children: ReactNode }> = ({ ki
     );
 };
 
+// Revisión de la .225: igual que el cuadro de verdad (las fichas de los que ya usaste y el campo para escribir otro)
 const RiderPicture = () => (
     <>
         <Typography sx={{ fontSize: 13, fontWeight: 600 }}>¿Qué motorizado lo lleva?</Typography>
         <Stack direction="row" flexWrap="wrap" gap={1} sx={{ mt: 1 }}>
             <RiderChip kind="on">Pedro</RiderChip>
             <RiderChip kind="off">María</RiderChip>
-            <RiderChip kind="add">+ Otro</RiderChip>
+            <RiderChip kind="add">U otro: escribe su nombre</RiderChip>
         </Stack>
     </>
 );
@@ -59,7 +60,7 @@ const BarPicture = () => {
             border: `1px solid ${t.amber}`, borderLeft: `5px solid ${t.amber}`, bgcolor: alpha(t.amber, dark ? 0.16 : 0.12) }}>
             <Stack component="span" direction="row" alignItems="center" spacing={0.75} sx={{ fontSize: 12, fontWeight: 600 }}>
                 <Dot color={t.amber} size={8} />
-                <span>Vence hoy 7:00 p. m.</span>
+                <span>Te deben 1 · en plazo</span>
             </Stack>
             <Box component="span" sx={{ fontSize: 13, fontWeight: 500 }}>Pedro no ha devuelto 1 pieza</Box>
         </Box>
