@@ -40,15 +40,13 @@ export type RiderAsk = {
     currentId?: number | null;
     /** Lo que dijo el servidor (por ejemplo, «El nombre del motorizado es muy largo…») */
     error?: string | null;
-    /** S6: el servidor pidió el teléfono (un motorizado que no está en «Mis motorizados») */
-    phoneRequired?: boolean;
 };
 
 /**
- * S6: lo que se eligió. Uno de «Mis motorizados» (id), o un nombre con su teléfono (uno nuevo, o uno de antes sin teléfono):
- * el servidor lo agrega a la lista.
+ * S6: lo que se eligió. Uno de «Mis motorizados» (id), o solo un nombre (uno nuevo, o uno de antes que todavía no está en la
+ * lista): el servidor lo agrega a la lista solo (dueño, 15/12/2026: «simplemente el nombre del motorizado»).
  */
-export type RiderChoice = { name: string; id: number | null; phone: string | null };
+export type RiderChoice = { name: string; id: number | null };
 
 type PromptState = {
     ask: RiderAsk | null;
@@ -64,13 +62,10 @@ export const askRiderName = (ask: RiderAsk): Promise<RiderChoice | null> => {
 };
 
 /**
- * S6: lo elegido va en el cambio de estado (rider_name siempre; rider_id o rider_phone si los hay). Revisión de la S7 (trampa 1):
- * rider_ui=s6 le dice al servidor que este panel sabe pedir el teléfono; sin esa marca (una pestaña abierta desde antes de
- * publicar) el servidor deja salir el pedido solo con el nombre, como en la .224, en vez de trabarlo.
+ * S6: lo elegido va en el cambio de estado: rider_name siempre, y rider_id si es uno de «Mis motorizados». Con el motorizado
+ * solo con su nombre, el panel de antes y este mandan lo mismo: no hace falta ninguna marca para el servidor.
  */
 export const putRiderChoice = (body: URLSearchParams, choice: RiderChoice) => {
-    body.set("rider_ui", "s6");
     body.set("rider_name", choice.name);
     if (choice.id !== null) body.set("rider_id", String(choice.id)); else body.delete("rider_id");
-    if (choice.phone) body.set("rider_phone", choice.phone); else body.delete("rider_phone");
 };

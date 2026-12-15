@@ -219,7 +219,7 @@ function App() {
           <Route path="/admin/cierres-agencias" element={<RequireRole allowedRoles={['Admin']}><AgencyClosures /></RequireRole>} />
           <Route path="/admin/cierres-agencias/:id" element={<RequireRole allowedRoles={['Admin']}><AgencyClosures /></RequireRole>} />
           <Route path="/cierres" element={<RequireRole allowedRoles={['Agencia']}><MyClosures /></RequireRole>} />
-          {/* S6: la lista de motorizados de la agencia (nombre y teléfono) */}
+          {/* S6: la lista de motorizados de la agencia (sus nombres) */}
           <Route path="/mis-motorizados" element={<RequireRole allowedRoles={['Agencia']}><MyRidersPage /></RequireRole>} />
           <Route path="/mi-grupo/vueltos" element={<RequireRole allowedRoles={['Vendedor']}><PendingVueltos /></RequireRole>} />
           <Route path="/admin/integraciones" element={<RequireRole allowedRoles={['Admin', 'Gerente']}><Integrations /></RequireRole>} />

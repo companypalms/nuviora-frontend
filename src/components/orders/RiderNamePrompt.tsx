@@ -3,13 +3,15 @@
 // uno (de «Asignado a repartidor» a «En ruta»), viene puesto y se puede cambiar. Sin motorizado no se puede seguir. Se monta una
 // sola vez, en App; la abre askRiderName (riderName.ts).
 // S6 (dueño, 15/12/2026, con la recomendada de la pregunta 13: «lo agrega la agencia»): arriba, un botón por cada uno de «Mis
-// motorizados» (nombre y teléfono) y los nombres que la agencia ya usó antes, que piden su teléfono una sola vez; «Otro
-// motorizado» agrega uno nuevo con su teléfono (queda en la lista). «Editar mis motorizados» abre la lista para corregirla.
+// motorizados» y los nombres que la agencia ya usó antes; «Otro motorizado» agrega uno nuevo con su nombre (queda en la lista).
+// «Editar mis motorizados» abre la lista para corregirla.
+// Motorizado sin teléfono (dueño, 15/12/2026: «la agencia nada más debería colocar el nombre del motorizado… no es necesario el
+// número de teléfono»): aquí no se pide nada más que el nombre; el servidor anota al nuevo en «Mis motorizados» solo.
 // S7 «Sin devolver, no sale»: el motorizado con piezas sin devolver sale con su punto rojo y «No puede salir»; al tocarlo, el
 // cuadro dice en palabras simples qué tiene, cómo se destraba y deja «Pedir permiso al dueño». Con el freno todavía en su fecha,
 // un aviso en ámbar dice lo que pasará desde ese día. Sin montos ni nada de cómo se comprobó.
-// Revisión de la S7: con el servidor de antes (sin «riders»), el cuadro no se rompe; un nombre de antes (sin teléfono) que está
-// frenado se agrega ahí mismo a «Mis motorizados» con su teléfono, y así ya puede pedir permiso.
+// Revisión de la S7: con el servidor de antes (sin «riders»), el cuadro no se rompe; un nombre de antes (que todavía no está en
+// la lista) que está frenado se agrega ahí mismo a «Mis motorizados», y así ya puede pedir permiso.
 import { useEffect, useState } from "react";
 import { Box, Button, Dialog, Skeleton, Stack, TextField, Typography } from "@mui/material";
 import { toast } from "react-toastify";
@@ -18,7 +20,7 @@ import { Dot, TextAction } from "../ui/designParts";
 import { useOrdersStore } from "../../store/orders/OrdersStore";
 import { ORDER_STATUS } from "../../constants/OrderStatus";
 import { cleanRiderName, riderNameProblem, useRiderPrompt, type RiderChoice } from "./riderName";
-import { phoneProblem, ridersApi, type ListedRider, type RidersData } from "./riders/ridersApi";
+import { ridersApi, type ListedRider, type RidersData } from "./riders/ridersApi";
 import { openMyRiders } from "./riders/myRidersStore";
 
 const ellipsis = { overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", minWidth: 0 } as const;
@@ -44,7 +46,6 @@ export const RiderNamePrompt = () => {
     const [reload, setReload] = useState(0);
     const [selected, setSelected] = useState<string | null>(null);
     const [newName, setNewName] = useState("");
-    const [phone, setPhone] = useState("");
     const [error, setError] = useState<string | null>(null);
     const [askOpen, setAskOpen] = useState(false);
     const [askReason, setAskReason] = useState("");
@@ -58,7 +59,6 @@ export const RiderNamePrompt = () => {
         setFailed(false);
         setSelected(null);
         setNewName("");
-        setPhone("");
         setError(ask.error ?? null);
         setAskOpen(false);
         setAskReason("");
@@ -100,7 +100,6 @@ export const RiderNamePrompt = () => {
     const label = orderLabel(ask.orderId);
     const riders = data?.riders ?? [];
     const chosen = selected && selected !== NEW ? riders.find((r) => keyOf(r) === selected) ?? null : null;
-    const phoneRequired = (data?.phone_required ?? false) || !!ask.phoneRequired;
     const blocked = !!chosen?.brake?.blocked;
     const typedName = cleanRiderName(newName);
 
@@ -108,7 +107,6 @@ export const RiderNamePrompt = () => {
         setSelected(key);
         setError(null);
         setAskOpen(false);
-        setPhone("");
     };
 
     const confirm = () => {
@@ -117,16 +115,7 @@ export const RiderNamePrompt = () => {
                 setError("Elige a otro motorizado o pide permiso al dueño.");
                 return;
             }
-            if (!chosen.needs_phone) {
-                finish({ name: chosen.name, id: chosen.id, phone: null });
-                return;
-            }
-            const problem = phoneRequired || phone.trim() ? phoneProblem(phone) : null;
-            if (problem) {
-                setError(problem);
-                return;
-            }
-            finish({ name: chosen.name, id: null, phone: phone.trim() || null });
+            finish({ name: chosen.name, id: chosen.id });
             return;
         }
         if (selected !== NEW) {
@@ -145,17 +134,12 @@ export const RiderNamePrompt = () => {
         }
         // «pedro» y «Pedro» son el mismo: si ya está en la lista, se usa ese (y se ve si está frenado)
         const known = riders.find((r) => sameName(r.name, typedName));
-        if (known && (known.id !== null || known.brake?.blocked)) {
+        if (known) {
             pick(keyOf(known));
-            if (!known.brake?.blocked) finish({ name: known.name, id: known.id, phone: null });
+            if (!known.brake?.blocked) finish({ name: known.name, id: known.id });
             return;
         }
-        const phoneIssue = phoneRequired || phone.trim() ? phoneProblem(phone) : null;
-        if (phoneIssue) {
-            setError(phoneIssue);
-            return;
-        }
-        finish({ name: known?.name ?? typedName, id: null, phone: phone.trim() || null });
+        finish({ name: typedName, id: null });
     };
 
     const sendAsk = async () => {
@@ -177,23 +161,18 @@ export const RiderNamePrompt = () => {
         setReload((n) => n + 1);
     };
 
-    // Revisión de la S7 (fidelidad 10): el nombre de antes frenado no tiene número en la lista; se agrega con su teléfono
+    // Revisión de la S7 (fidelidad 10): el nombre de antes frenado no está en la lista (no tiene id para pedir permiso); se
+    // agrega con su nombre y ya puede pedirlo
     const addLegacy = async () => {
         if (!chosen) return;
-        const problem = phoneProblem(phone);
-        if (problem) {
-            setError(problem);
-            return;
-        }
         setAdding(true);
-        const res = await ridersApi.add(chosen.name, phone.trim());
+        const res = await ridersApi.add(chosen.name);
         setAdding(false);
         if (!res.ok || !res.data) {
             setError(res.message ?? "No se pudo agregar. Inténtalo otra vez.");
             return;
         }
         toast.success(res.message);
-        setPhone("");
         setError(null);
         setSelected(`id:${res.data.rider.id}`);
         setReload((n) => n + 1);
@@ -225,13 +204,12 @@ export const RiderNamePrompt = () => {
                             const stop = !!r.brake?.blocked;
                             return (
                                 <Button key={key} variant={on ? "contained" : "outlined"} disableElevation aria-pressed={on} onClick={() => pick(key)}
-                                    aria-label={stop ? `${r.name}: no puede salir (${r.brake?.short ?? ""})` : r.needs_phone ? `${r.name}: falta su teléfono` : r.name}
+                                    aria-label={stop ? `${r.name}: no puede salir (${r.brake?.short ?? ""})` : r.name}
                                     sx={{ ...(on ? inkSx(t) : lineSx(t)), ...tapSx, textTransform: "none", fontSize: 14, maxWidth: "100%", gap: 0.75,
                                         ...(stop && !on ? { color: t.muted } : {}) }}>
                                     {(stop || r.brake?.warning) && <Dot color={stop ? t.red : t.amber} size={8} />}
                                     <Box component="span" sx={ellipsis}>{r.name}</Box>
                                     {stop && <Box component="span" sx={{ fontSize: 12, opacity: 0.85, flex: "none" }}>· No puede salir</Box>}
-                                    {!stop && r.needs_phone && <Box component="span" sx={{ fontSize: 12, opacity: 0.75, flex: "none" }}>· sin teléfono</Box>}
                                 </Button>
                             );
                         })}
@@ -256,16 +234,10 @@ export const RiderNamePrompt = () => {
                         <Typography sx={{ fontSize: 13, color: t.muted, mt: 1 }}>Ya pediste permiso hoy: el dueño lo está revisando.</Typography>
                     ) : chosen.id === null ? (
                         <Box sx={{ mt: 1.25 }}>
-                            <Typography sx={{ fontSize: 13 }}>Para pedir permiso al dueño, agrégalo primero a «Mis motorizados» con su teléfono.</Typography>
-                            <Stack direction={{ xs: "column", sm: "row" }} spacing={1} sx={{ mt: 1 }}>
-                                <TextField fullWidth size="small" label={`Teléfono de ${chosen.name}`} placeholder="0414-1234567" value={phone}
-                                    onChange={(e) => { setPhone(e.target.value); setError(null); }}
-                                    onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); void addLegacy(); } }}
-                                    inputProps={{ inputMode: "tel", maxLength: 24, autoComplete: "off" }} />
-                                <Button variant="outlined" onClick={addLegacy} disabled={adding} sx={{ ...lineSx(t), ...tapSx, textTransform: "none", flex: "none" }}>
-                                    {adding ? "Agregando…" : "Agregar"}
-                                </Button>
-                            </Stack>
+                            <Typography sx={{ fontSize: 13 }}>Para pedir permiso al dueño, agrégalo primero a «Mis motorizados».</Typography>
+                            <Button variant="outlined" onClick={addLegacy} disabled={adding} sx={{ ...lineSx(t), ...tapSx, textTransform: "none", mt: 1 }}>
+                                {adding ? "Agregando…" : "Agregar a mis motorizados"}
+                            </Button>
                         </Box>
                     ) : chosen.brake.can_ask && (askOpen ? (
                         <Box sx={{ mt: 1.25 }}>
@@ -295,23 +267,13 @@ export const RiderNamePrompt = () => {
                 </Box>
             )}
 
-            {/* S6: el de antes, sin teléfono, lo escribe una vez */}
-            {chosen?.needs_phone && !chosen.brake?.blocked && (
-                <TextField fullWidth size="small" sx={{ mt: 2 }} autoFocus label={`Teléfono de ${chosen.name}`} placeholder="0414-1234567"
-                    helperText="Solo esta vez: queda en «Mis motorizados»." value={phone} onChange={(e) => { setPhone(e.target.value); setError(null); }}
-                    onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); confirm(); } }}
-                    inputProps={{ inputMode: "tel", maxLength: 24, autoComplete: "off" }} />
-            )}
             {selected === NEW && (
-                <Stack spacing={1.25} sx={{ mt: 2 }}>
-                    <TextField fullWidth size="small" autoFocus label="Nombre del motorizado" value={newName}
-                        onChange={(e) => { setNewName(e.target.value); setError(null); }}
-                        inputProps={{ maxLength: 70, autoComplete: "off", "aria-describedby": error ? "rider-prompt-error" : undefined }} />
-                    <TextField fullWidth size="small" label={phoneRequired ? "Su teléfono" : "Su teléfono (si lo tienes)"} placeholder="0414-1234567"
-                        helperText="Queda en «Mis motorizados» para la próxima vez." value={phone} onChange={(e) => { setPhone(e.target.value); setError(null); }}
-                        onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); confirm(); } }}
-                        inputProps={{ inputMode: "tel", maxLength: 24, autoComplete: "off" }} />
-                </Stack>
+                <TextField id="rider-prompt-name" fullWidth size="small" sx={{ mt: 2 }} autoFocus label="Nombre del motorizado" value={newName}
+                    helperText="Queda en «Mis motorizados» para la próxima vez."
+                    onChange={(e) => { setNewName(e.target.value); setError(null); }}
+                    onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); confirm(); } }}
+                    inputProps={{ maxLength: 70, autoComplete: "off",
+                        "aria-describedby": `rider-prompt-name-helper-text${error ? " rider-prompt-error" : ""}` }} />
             )}
             {/* Lo que dijo el servidor; si es el freno, ya lo dice el recuadro rojo de arriba */}
             {error && !(blocked && error === chosen?.brake?.message) && (

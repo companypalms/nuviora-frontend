@@ -18,14 +18,14 @@ const needsRider = (body: URLSearchParams) =>
     && !(body.get("rider_name") ?? "").trim();
 
 /**
- * .224: el servidor pidió el motorizado (422 con rider_name_required): su mensaje, o null si fue otro error. S6: también si pide
- * su teléfono (rider_phone_required); S7: si el elegido no puede llevar pedidos nuevos (rider_blocked), el cuadro lo dice.
+ * .224: el servidor pidió el motorizado (422 con rider_name_required): su mensaje, o null si fue otro error. S7: si el elegido no
+ * puede llevar pedidos nuevos (rider_blocked), el cuadro lo dice.
  */
 const riderRefused = async (res: Awaited<ReturnType<typeof request>>) => {
     if (res.status !== 422) return null;
     const data = await res.response.clone().json().catch(() => null);
     return data?.rider_name_required
-        ? { message: String(data.rider_blocked?.message ?? data.message ?? "Elige el motorizado que lleva el pedido."), phone: !!data.rider_phone_required }
+        ? { message: String(data.rider_blocked?.message ?? data.message ?? "Elige el motorizado que lleva el pedido.") }
         : null;
 };
 
@@ -62,7 +62,7 @@ export const sendOrderStatus = async (orderId: number | string, body: URLSearchP
     if (needsRider(body)) {
         const choice = await askRiderName({ orderId, status: body.get("status") ?? "" });
         if (!choice) return null;
-        putRiderChoice(body, choice); // S6: uno de «Mis motorizados», o uno nuevo con su teléfono
+        putRiderChoice(body, choice); // S6: uno de «Mis motorizados», o uno nuevo con su nombre
         if (inFlight.has(key)) return null;
     }
 
@@ -75,7 +75,7 @@ export const sendOrderStatus = async (orderId: number | string, body: URLSearchP
             const refused = await riderRefused(res);
             if (refused) {
                 const choice = await askRiderName({ orderId, status: body.get("status") ?? "", current: body.get("rider_name"),
-                    currentId: Number(body.get("rider_id")) || null, error: refused.message, phoneRequired: refused.phone });
+                    currentId: Number(body.get("rider_id")) || null, error: refused.message });
                 if (!choice) return null;
                 putRiderChoice(body, choice);
             } else {

@@ -245,7 +245,7 @@ export const PiecesOnStreet = () => {
                             )}
                         </Section>
 
-                        {/* S6, S7 y S3: los motorizados frenados y dudosos, el freno y el acuerdo de cada agencia */}
+                        {/* S6 y S7: los motorizados frenados y dudosos y el freno */}
                         <RidersOwnerSection />
 
                         <Section name="Historial (30 días)" hint="Toca una pieza para ver qué pasó">

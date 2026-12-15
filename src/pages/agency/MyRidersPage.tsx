@@ -1,5 +1,5 @@
 // src/pages/agency/MyRidersPage.tsx
-// S6 «Mis motorizados» (dueño, 15/12/2026): la pantalla de la agencia con su lista de motorizados (nombre y teléfono). La lista
+// S6 «Mis motorizados» (dueño, 15/12/2026): la pantalla de la agencia con su lista de motorizados (sus nombres). La lista
 // misma es MyRidersPanel; la agencia con la vista Lite la abre desde el cuadro «¿Qué motorizado lo lleva?».
 import { Box, Typography } from "@mui/material";
 import { Layout } from "../../components/ui/Layout";

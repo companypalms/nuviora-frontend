@@ -1,45 +1,43 @@
 // src/components/orders/riders/MyRiders.tsx
 // S6 «Mis motorizados» (dueño, 15/12/2026, con la recomendada de la pregunta 13: «lo agrega la agencia»): la lista de la agencia,
-// con nombre y teléfono, que ella misma administra: agregar, corregir y quitar (no se puede quitar a uno que todavía tiene
-// piezas por devolver o un pedido en la calle: el servidor lo dice). Un motorizado frenado (S7) sale con su punto rojo y su
-// palabra. Se usa en la pantalla «Mis motorizados» (menú de la agencia) y en una ventana que se abre desde «¿Qué motorizado lo
-// lleva?» (así también la usa la agencia con la vista Lite). Sistema de diseño: Geist, tinta y grises; color solo para señales.
+// con sus nombres, que ella misma administra: agregar, corregir y quitar (no se puede quitar a uno que todavía tiene piezas por
+// devolver o un pedido en la calle: el servidor lo dice). Un motorizado frenado (S7) sale con su punto rojo y su palabra. Se usa
+// en la pantalla «Mis motorizados» (menú de la agencia) y en una ventana que se abre desde «¿Qué motorizado lo lleva?» (así
+// también la usa la agencia con la vista Lite). Sistema de diseño: Geist, tinta y grises; color solo para señales.
+// Motorizado sin teléfono (dueño, 15/12/2026: «la agencia nada más debería colocar el nombre del motorizado… no es necesario el
+// número de teléfono, simplemente el nombre del motorizado para que ellos puedan tener el orden»): solo el nombre.
 import { useCallback, useEffect, useState } from "react";
 import { Box, Button, Dialog, Skeleton, Stack, TextField, Typography, useMediaQuery, useTheme } from "@mui/material";
 import { toast } from "react-toastify";
 import { cardSx, geist, inkSx, lineSx, plural, tapSx, useTokens } from "../../ui/design";
 import { Dot, TextAction } from "../../ui/designParts";
 import { cleanRiderName, riderNameProblem } from "../riderName";
-import { phoneProblem, ridersApi, type ListedRider, type RidersData } from "./ridersApi";
+import { ridersApi, type ListedRider, type RidersData } from "./ridersApi";
 import { useMyRiders } from "./myRidersStore";
 
-/** El formulario de un motorizado (agregar o corregir): nombre y teléfono, los dos obligatorios. */
+/** El formulario de un motorizado (agregar o corregir): solo el nombre. */
 const RiderForm = ({ initial, saving, onSave, onCancel, saveLabel }: {
-    initial?: { name: string; phone: string }; saving: boolean; saveLabel: string;
-    onSave: (name: string, phone: string) => void; onCancel?: () => void;
+    initial?: { name: string }; saving: boolean; saveLabel: string;
+    onSave: (name: string) => void; onCancel?: () => void;
 }) => {
     const t = useTokens();
     const [name, setName] = useState(initial?.name ?? "");
-    const [phone, setPhone] = useState(initial?.phone ?? "");
     const [error, setError] = useState<string | null>(null);
     const submit = () => {
         const clean = cleanRiderName(name);
-        const problem = !clean ? "Escribe el nombre del motorizado." : riderNameProblem(clean) ?? phoneProblem(phone);
+        const problem = !clean ? "Escribe el nombre del motorizado." : riderNameProblem(clean);
         if (problem) {
             setError(problem);
             return;
         }
-        onSave(clean, phone.trim());
+        onSave(clean);
     };
 
     return (
         <Box component="form" noValidate onSubmit={(e) => { e.preventDefault(); submit(); }}>
-            <Stack direction={{ xs: "column", sm: "row" }} spacing={1}>
-                <TextField size="small" label="Nombre" value={name} onChange={(e) => { setName(e.target.value); setError(null); }}
-                    inputProps={{ maxLength: 70, autoComplete: "off" }} sx={{ flex: 1 }} autoFocus />
-                <TextField size="small" label="Teléfono" placeholder="0414-1234567" value={phone} onChange={(e) => { setPhone(e.target.value); setError(null); }}
-                    inputProps={{ inputMode: "tel", maxLength: 24, autoComplete: "off" }} sx={{ flex: 1 }} />
-            </Stack>
+            <TextField size="small" fullWidth label="Nombre" value={name} onChange={(e) => { setName(e.target.value); setError(null); }}
+                helperText="Si tienes dos con el mismo nombre, agrégale algo que los distinga, como «Pedro G.»."
+                inputProps={{ maxLength: 70, autoComplete: "off" }} autoFocus />
             {error && <Typography role="alert" sx={{ fontSize: 13, color: t.red, mt: 0.75 }}>{error}</Typography>}
             <Stack direction="row" spacing={1} justifyContent="flex-end" sx={{ mt: 1.25 }}>
                 {onCancel && <Button variant="outlined" onClick={onCancel} disabled={saving} sx={{ ...lineSx(t), ...tapSx, textTransform: "none" }}>Cancelar</Button>}
@@ -51,17 +49,17 @@ const RiderForm = ({ initial, saving, onSave, onCancel, saveLabel }: {
     );
 };
 
-/** Una fila de la lista: el nombre, el teléfono, si está frenado (S7), y «Corregir» y «Quitar». */
+/** Una fila de la lista: el nombre, si está frenado (S7), y «Corregir» y «Quitar». */
 const RiderRow = ({ rider, first, onChanged }: { rider: ListedRider; first: boolean; onChanged: () => void }) => {
     const t = useTokens();
     const [mode, setMode] = useState<"view" | "edit" | "remove">("view");
     const [saving, setSaving] = useState(false);
     const brake = rider.brake;
 
-    const save = async (name: string, phone: string) => {
+    const save = async (name: string) => {
         if (rider.id === null) return;
         setSaving(true);
-        const res = await ridersApi.edit(rider.id, name, phone);
+        const res = await ridersApi.edit(rider.id, name);
         setSaving(false);
         if (!res.ok) {
             toast.error(res.message);
@@ -88,14 +86,11 @@ const RiderRow = ({ rider, first, onChanged }: { rider: ListedRider; first: bool
     return (
         <Box component="li" sx={{ listStyle: "none", px: 2, py: 1.5, borderTop: first ? "none" : `1px solid ${t.line}` }}>
             {mode === "edit" ? (
-                <RiderForm initial={{ name: rider.name, phone: rider.phone ?? "" }} saving={saving} saveLabel="Guardar" onSave={save} onCancel={() => setMode("view")} />
+                <RiderForm initial={{ name: rider.name }} saving={saving} saveLabel="Guardar" onSave={save} onCancel={() => setMode("view")} />
             ) : (
                 <>
                     <Stack direction="row" spacing={1.5} alignItems="center">
-                        <Box sx={{ flex: 1, minWidth: 0 }}>
-                            <Typography sx={{ fontSize: 15, fontWeight: 600, overflowWrap: "anywhere" }}>{rider.name}</Typography>
-                            <Typography sx={{ fontSize: 13, color: t.muted }}>{rider.phone ?? "Sin teléfono"}</Typography>
-                        </Box>
+                        <Typography sx={{ flex: 1, minWidth: 0, fontSize: 15, fontWeight: 600, overflowWrap: "anywhere" }}>{rider.name}</Typography>
                         {brake?.blocked ? (
                             <Stack direction="row" spacing={0.75} alignItems="center" sx={{ fontSize: 12, color: t.ink, flex: "none" }}>
                                 <Dot color={t.red} size={8} /><span>No puede salir</span>
@@ -150,9 +145,9 @@ export const MyRidersPanel = ({ onChanged }: { onChanged?: () => void }) => {
         void load();
         onChanged?.();
     };
-    const add = async (name: string, phone: string) => {
+    const add = async (name: string) => {
         setSaving(true);
-        const res = await ridersApi.add(name, phone);
+        const res = await ridersApi.add(name);
         setSaving(false);
         if (!res.ok) {
             toast.error(res.message);
@@ -169,7 +164,7 @@ export const MyRidersPanel = ({ onChanged }: { onChanged?: () => void }) => {
     return (
         <Box sx={{ ...geist, color: t.ink }}>
             <Typography sx={{ fontSize: 14, color: t.muted }}>
-                Los motorizados que llevan tus pedidos, con su teléfono. En cada salida eliges uno de aquí; así siempre sabes quién tiene cada pieza.
+                Los motorizados que llevan tus pedidos, con su nombre. En cada salida eliges uno de aquí; así siempre sabes quién tiene cada pieza.
             </Typography>
 
             {error && !data ? (
@@ -208,7 +203,7 @@ export const MyRidersPanel = ({ onChanged }: { onChanged?: () => void }) => {
 
                     {legacy.length > 0 && (
                         <Typography sx={{ fontSize: 13, color: t.muted, mt: 2 }}>
-                            Ya usaste antes a {legacy.map((r) => r.name).join(", ")}: la próxima vez que salgan, te pedimos su teléfono una sola vez.
+                            Ya usaste antes a {legacy.map((r) => r.name).join(", ")}: la próxima vez que salgan, quedan en tu lista.
                         </Typography>
                     )}
                 </>

@@ -1,23 +1,24 @@
 // src/components/orders/riders/RidersOwnerSection.tsx
-// «Piezas en la calle» › «Motorizados» (solo el dueño). ¿Qué motorizado no puede salir, quién pide permiso, cuál es dudoso y qué
-// agencia aceptó el acuerdo?
+// «Piezas en la calle» › «Motorizados» (solo el dueño). ¿Qué motorizado no puede salir, quién pide permiso y cuál es dudoso?
 // - S7 «Sin devolver, no sale» (dueño, 15/12/2026, con las recomendadas de las preguntas 13 y 14): el freno nace con su fecha
 //   (dos semanas después de publicar) y aquí se enciende antes o se apaga. Los frenados (o los que se frenarían) con lo que
 //   tienen; los que piden permiso, primero; «Dejar salir hoy» con un motivo.
-// - S6: los motorizados dudosos (el mismo teléfono en otra agencia, o el nuevo de una agencia con otro frenado), con «Ya lo
-//   revisé». La primera semana no llega la campanita, pero aquí se ven igual.
-// - S3: el acuerdo de cada agencia (quién aceptó y cuándo), con «Aceptado por teléfono» y una nota.
-// Los teléfonos de los motorizados son datos personales: solo los ve el dueño (y su agencia).
-// Revisión de la S7: el interruptor «Pedir el motorizado» (la lista con teléfono), para apagarla si un día traba a las agencias;
-// lo de otra agencia se ve con su nombre en cada pedido; y el freno dice que solo deja de frenar lo que la agencia te pasó.
+// - S6: los motorizados dudosos (el nuevo de una agencia que tiene a otro frenado), con «Ya lo revisé». La primera semana no
+//   llega la campanita, pero aquí se ven igual.
+// Revisión de la S7: el interruptor de la lista, para apagarla si un día traba a las agencias; y el freno dice que solo deja de
+// frenar lo que la agencia te pasó.
+// Motorizado sin teléfono (dueño, 15/12/2026: «la agencia nada más debería colocar el nombre del motorizado… no es necesario el
+// número de teléfono… No mandes nada de ningún acuerdo, simplemente darles las notificaciones y ya»): cada motorizado es su
+// nombre y su agencia; aquí ya no está el acuerdo de las agencias. El interruptor queda como el «apagar» de anotar al motorizado
+// nuevo en «Mis motorizados».
 import { useCallback, useEffect, useState, type ReactNode } from "react";
 import { Box, Button, Skeleton, Stack, TextField, Typography } from "@mui/material";
 import { toast } from "react-toastify";
-import { cardSx, inkSx, lineSx, plural, tapSx, useTokens, type Tokens } from "../../ui/design";
+import { cardSx, inkSx, lineSx, plural, tapSx, useTokens } from "../../ui/design";
 import { Dot, Section, TextAction } from "../../ui/designParts";
 import { ridersApi, type OwnerRider, type RidersOverview } from "./ridersApi";
 
-/** Un botón que pide un motivo antes de hacer algo («Dejar salir hoy», «Aceptado por teléfono»). */
+/** Un botón que pide un motivo antes de hacer algo («Dejar salir hoy»). */
 const WithReason = ({ label, field, done, onSend }: { label: string; field: string; done: string; onSend: (reason: string) => Promise<boolean> }) => {
     const t = useTokens();
     const [open, setOpen] = useState(false);
@@ -108,7 +109,7 @@ const BrakeCard = ({ data, onChanged }: { data: RidersOverview; onChanged: () =>
     );
 };
 
-/** Revisión de la S7 (regresiones 5, trampa 1): «Pedir el motorizado», la lista con teléfono, con su «apagar». */
+/** Revisión de la S7 (regresiones 5): anotar al motorizado nuevo en «Mis motorizados», con su «apagar». */
 const ListCard = ({ data, onChanged }: { data: RidersOverview; onChanged: () => void }) => {
     const t = useTokens();
     const [confirm, setConfirm] = useState(false);
@@ -131,16 +132,16 @@ const ListCard = ({ data, onChanged }: { data: RidersOverview; onChanged: () => 
         <Box sx={{ ...cardSx(t), p: 2, mt: 1 }}>
             <Stack direction="row" spacing={1} alignItems="center">
                 <Dot color={on ? t.green : t.gray} />
-                <Typography sx={{ fontSize: 15, fontWeight: 600 }}>{on ? "Pedir el motorizado de la lista: encendido" : "Pedir el motorizado de la lista: apagado"}</Typography>
+                <Typography sx={{ fontSize: 15, fontWeight: 600 }}>{on ? "Anotar los motorizados en «Mis motorizados»: encendido" : "Anotar los motorizados en «Mis motorizados»: apagado"}</Typography>
             </Stack>
             <Typography sx={{ fontSize: 13, color: t.muted, mt: 0.5 }}>
-                {on ? "En cada salida, la agencia elige un motorizado de «Mis motorizados», con su teléfono. Si un día eso traba a las agencias, apágalo: sacan el pedido solo con el nombre, como antes."
-                    : "Las agencias sacan el pedido solo con el nombre del motorizado, sin teléfono. Así el freno no reconoce al mismo motorizado en otra agencia."}
+                {on ? "Cuando una agencia despacha con un motorizado nuevo, queda en su lista con su nombre (no se le pide nada más). Si un día prefieres que no, apágalo: sacan el pedido solo con el nombre, como antes."
+                    : "Las agencias sacan el pedido solo con el nombre del motorizado, sin guardarlo en su lista."}
             </Typography>
             {confirm ? (
                 <Stack direction={{ xs: "column", sm: "row" }} spacing={1} alignItems={{ sm: "center" }} sx={{ mt: 1.5 }}>
                     <Typography sx={{ fontSize: 13, flex: 1 }}>
-                        {on ? "¿Apagarlo? Las agencias vuelven a sacar el pedido solo con el nombre." : "¿Encenderlo? Las agencias vuelven a elegir de su lista, con el teléfono."}
+                        {on ? "¿Apagarlo? Los motorizados nuevos ya no quedan en la lista de la agencia." : "¿Encenderlo? Los motorizados nuevos vuelven a quedar en la lista de cada agencia."}
                     </Typography>
                     <Button variant="outlined" onClick={() => setConfirm(false)} disabled={busy} sx={{ ...lineSx(t), ...tapSx, textTransform: "none" }}>Cancelar</Button>
                     <Button variant="contained" disableElevation onClick={save} disabled={busy} sx={{ ...inkSx(t), ...tapSx, textTransform: "none" }}>
@@ -166,7 +167,7 @@ const RiderCard = ({ r, on, onChanged }: { r: OwnerRider; on: boolean; onChanged
             <Stack direction="row" spacing={1} alignItems="flex-start">
                 <Box sx={{ flex: 1, minWidth: 0 }}>
                     <Typography sx={{ fontSize: 15, fontWeight: 600, overflowWrap: "anywhere" }}>{r.name}</Typography>
-                    <Typography sx={{ fontSize: 13, color: t.muted }}>{r.agency} · {r.phone}</Typography>
+                    <Typography sx={{ fontSize: 13, color: t.muted }}>{r.agency}</Typography>
                 </Box>
                 {r.pass ? <Signal color={t.green}>Sale hoy con tu permiso</Signal>
                     : r.blocked ? <Signal color={t.red}>Frenado</Signal>
@@ -195,8 +196,6 @@ const RiderCard = ({ r, on, onChanged }: { r: OwnerRider; on: boolean; onChanged
         </Box>
     );
 };
-
-const agreementColor = (answer: string | null, t: Tokens) => (answer === "accept" || answer === "phone" ? t.green : answer === "talk" ? t.amber : t.gray);
 
 export const RidersOwnerSection = () => {
     const t = useTokens();
@@ -231,7 +230,6 @@ export const RidersOwnerSection = () => {
 
     const asking = data.riders.filter((r) => r.asked && !r.asked.answered).length;
     const braked = data.riders.filter((r) => r.blocked).length;
-    const accepted = data.agreements.filter((a) => a.answer === "accept" || a.answer === "phone").length;
 
     return (
         <>
@@ -262,7 +260,7 @@ export const RidersOwnerSection = () => {
                                     <Typography sx={{ fontSize: 14, fontWeight: 600, flex: 1, minWidth: 0, overflowWrap: "anywhere" }}>{d.name} · {d.agency}</Typography>
                                     <Signal color={t.amber}>Dudoso</Signal>
                                 </Stack>
-                                <Typography sx={{ fontSize: 13, color: t.muted }}>{d.phone}{d.at ? ` · ${d.at}` : ""}</Typography>
+                                {d.at && <Typography sx={{ fontSize: 13, color: t.muted }}>{d.at}</Typography>}
                                 <Typography sx={{ fontSize: 13, mt: 0.5 }}>{d.flag}</Typography>
                                 <Box sx={{ fontSize: 13, mt: 0.75 }}>
                                     <TextAction onClick={async () => {
@@ -279,38 +277,6 @@ export const RidersOwnerSection = () => {
                         ))}
                     </Box>
                 )}
-            </Section>
-
-            <Section name="El acuerdo de las agencias" hint={`${accepted} de ${data.agreements.length} lo aceptaron`}>
-                <Box sx={{ ...cardSx(t) }}>
-                    {data.agreements.map((a, i) => (
-                        <Box key={a.agency_id} sx={{ px: 2, py: 1.25, borderTop: i ? `1px solid ${t.line}` : "none" }}>
-                            <Stack direction="row" spacing={1} alignItems="center">
-                                <Typography sx={{ fontSize: 14, fontWeight: 600, flex: 1, minWidth: 0 }}>{a.agency}</Typography>
-                                <Signal color={agreementColor(a.answer, t)}>{a.label}</Signal>
-                            </Stack>
-                            {a.at_text && (
-                                <Typography sx={{ fontSize: 13, color: t.muted }}>
-                                    {a.answer === "accept" ? `${a.name ?? "La agencia"}, el ${a.at_text}` : a.answer === "phone" ? `El ${a.at_text}: «${a.note ?? ""}»`
-                                        : `El ${a.at_text}. Le vuelve a salir a las 24 horas.`}
-                                </Typography>
-                            )}
-                            {a.answer !== "accept" && a.answer !== "phone" && (
-                                <WithReason label="Aceptado por teléfono" field="¿Con quién hablaste y qué acordaron?" done="Guardar"
-                                    onSend={async (note) => {
-                                        const res = await ridersApi.agreementByPhone(a.agency_id, note);
-                                        if (!res.ok) {
-                                            toast.error(res.message);
-                                            return false;
-                                        }
-                                        toast.success(res.message);
-                                        void load();
-                                        return true;
-                                    }} />
-                            )}
-                        </Box>
-                    ))}
-                </Box>
             </Section>
         </>
     );
