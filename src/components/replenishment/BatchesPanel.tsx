@@ -9,7 +9,8 @@
 // Revisión del 15/12/2026: y avisa que lo de los otros almacenes lo reparte el plan cuando llegue la compra; mientras esté por
 // recibir, el plan puede volver a pedirlo (un almacén solo presta lo que tiene hoy, .211), para no comprarlo dos veces.
 // Ajuste del dueño 1 (15/12/2026, la (B)): con el interruptor encendido, cada uno dice «Se crea solo cuando registres la
-// compra: 18 a PYP, 4 a Dalgo»; al registrarla nacen esos traslados «Pendiente», atados a la compra.
+// compra: 18 a PYP, 4 a Dalgo»; al registrarla nacen esos traslados «Pendiente», atados a la compra. Revisión: pide registrarla
+// con sus tallas (sin la talla, los de esa talla no se crean) y avisa que si al recibirla llega menos, bajan solos.
 import React, { useCallback, useEffect, useState } from "react";
 import { Box, Button, Stack, Typography } from "@mui/material";
 import { toast } from "react-toastify";
@@ -96,7 +97,7 @@ export const BatchesPanel: React.FC = () => {
                         </Box>
                         <Typography sx={{ fontSize: 13, color: t.muted, mt: 1 }}>
                             {toGet.some((g) => (g.transfers ?? []).length > 0)
-                                ? "Regístrala en el almacén donde llega: sus traslados nacen «Pendiente» y salen cuando toques «Salió» (el mismo día o el siguiente: tú decides). Si llega a otro almacén, no se crean y te avisa."
+                                ? "Regístrala en el almacén donde llega y con sus tallas: sus traslados nacen «Pendiente» y salen cuando toques «Salió» (el mismo día o el siguiente: tú decides). Si llega a otro almacén, no se crean y te avisa; si al recibirla llega menos, bajan solos."
                                 : "Lo que va a otros almacenes lo reparte el plan cuando llegue la compra. Mientras esté por recibir, el plan puede volver a pedirlo: no lo compres dos veces."}
                         </Typography>
                     </Box>

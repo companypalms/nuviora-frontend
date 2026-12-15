@@ -194,7 +194,11 @@ export const PlanDecide: React.FC<{ plan: Plan; config: ReplConfig; onDraft: (p:
     const units = buying.reduce((a, p) => a + p.recommended, 0);
     const counted = shown.transfers.filter((tr) => autoBuild || !waitsBuy(tr)); // .235: los que arma el plan después no cuentan aquí (ajuste 1: los que se crean solos, sí)
     const later = shown.transfers.length - counted.length;
-    const onBuy = autoBuild ? shown.transfers.filter(waitsBuy).length : 0; // ajuste 1: los que nacen al registrar la compra
+    // Revisión del ajuste 1 (15/12/2026): se cuentan los traslados como nacen (las tallas van juntas en uno por origen, destino y
+    // compra), así «Aprobar», el mensaje al aprobar y el de la compra dicen el mismo número («2 traslados», no 3 por las tallas)
+    const groupOf = (tr: Transfer) => `${tr.from_warehouse_id}|${tr.to_warehouse_id}|${tr.depends_on_purchase ? tr.product_id : 0}`;
+    const countedGroups = new Set(counted.map(groupOf)).size;
+    const onBuy = autoBuild ? new Set(shown.transfers.filter(waitsBuy).map(groupOf)).size : 0; // ajuste 1: los que nacen al registrar la compra
     const moved = counted.reduce((a, tr) => a + tr.quantity, 0);
     const orders = new Set(buying.filter((p) => supplierOf(p)).map((p) => supplierOf(p))).size;
     const n = changes(c);
@@ -378,7 +382,7 @@ export const PlanDecide: React.FC<{ plan: Plan; config: ReplConfig; onDraft: (p:
                     <Box sx={{ ...cardSx(t), p: 2 }}>
                         <Typography sx={{ fontSize: 15 }}><b>Compras:</b> {plural(units, "pieza", "piezas")} · {money(shown.capital.required_usd)} · {plural(orders, "pedido", "pedidos")} (uno por proveedor)
                             {toGet.length > 0 && ` · ${toGet.length} por conseguir (sin proveedor)`}</Typography>
-                        <Typography sx={{ fontSize: 15, mt: 0.5 }}><b>Traslados:</b> {plural(counted.length, "traslado", "traslados")} · {plural(moved, "pieza", "piezas")}
+                        <Typography sx={{ fontSize: 15, mt: 0.5 }}><b>Traslados:</b> {plural(countedGroups, "traslado", "traslados")} · {plural(moved, "pieza", "piezas")}
                             {later > 0 && ` · ${later} ${later === 1 ? "lo arma" : "los arma"} el plan cuando llegue la compra`}
                             {onBuy > 0 && ` · ${onBuy} ${onBuy === 1 ? "se crea solo" : "se crean solos"} cuando registres la compra`}</Typography>
                         <Typography sx={{ fontSize: 14, color: t.muted, mt: 0.5 }}>
