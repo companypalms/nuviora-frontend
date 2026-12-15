@@ -14,6 +14,9 @@ import {
 import { Edit as EditIcon, Delete as DeleteIcon, Add as AddIcon, PersonAdd as PersonAddIcon } from "@mui/icons-material";
 import { toast } from "react-toastify";
 import { TypographyCustom } from "../../components/custom";
+import { CloseDayDialog } from "../../components/shops/CloseDayDialog";
+import { ReopenDayBox } from "../../components/shops/ReopenDayBox";
+import { NO_ANSWER, readJson, type BusinessStatus } from "../../components/shops/businessDay";
 
 const DAY_LABELS = ['Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb', 'Dom'];
 const ALL_DAYS = [1, 2, 3, 4, 5, 6, 7];
@@ -224,20 +227,48 @@ export const Shops: React.FC<{ isEmbedded?: boolean }> = ({ isEmbedded }) => {
         } catch { toast.error("Error al abrir"); }
     };
 
-    const closeDay = async () => {
+    // pedidos-8 (dueño, 14/12/2026): antes de cerrar, la ventana que dice cuántos vuelven a «Nuevo» y cuántos se cancelan
+    // (CloseDayDialog); con la jornada cerrada, «Reabrir jornada» solo para el Admin (ReopenDayBox)
+    const [closeOpen, setCloseOpen] = useState(false);
+    const [closing, setClosing] = useState(false);
+    const [reopening, setReopening] = useState(false);
+    const isAdmin = user.role?.description === 'Admin';
+
+    const closeDay = () => {
         if (!editingShop) return;
-        if (!confirm("¿Cerrar jornada? Esto desasignará vendedores.")) return;
-        try {
-            const { status, response }: IResponse = await request(`/business/close?shop_id=${editingShop.id}`, "POST");
-            if (status) {
-                const data = await response.json();
-                toast.success(data.message || "Jornada CERRADA");
-                loadBusinessStatus(editingShop.id);
-            } else {
-                toast.error("No se pudo cerrar");
-            }
-        } catch { toast.error("Error al cerrar"); }
+        setCloseOpen(true);
     };
+
+    const confirmCloseDay = async () => {
+        if (!editingShop) return;
+        setClosing(true);
+        const { ok, response } = await request(`/business/close?shop_id=${editingShop.id}`, "POST");
+        const data = await readJson(response);
+        setClosing(false);
+        if (ok) {
+            toast.success(data?.message || "Jornada cerrada.");
+            setCloseOpen(false);
+        } else {
+            toast.error(data?.message || NO_ANSWER);
+        }
+        loadBusinessStatus(editingShop.id);
+    };
+
+    const reopenDay = async () => {
+        if (!editingShop) return;
+        setReopening(true);
+        const { ok, response } = await request(`/business/reopen?shop_id=${editingShop.id}`, "POST");
+        const data = await readJson(response);
+        setReopening(false);
+        if (ok) {
+            toast.success(data?.message || "Jornada reabierta.", { autoClose: 12000 });
+            loadDailyRoster(editingShop.id);
+        } else {
+            toast.error(data?.message || NO_ANSWER);
+        }
+        loadBusinessStatus(editingShop.id);
+    };
+    const dayClosed = !!businessStatus?.open_at && !!businessStatus?.close_at;
 
     const assignBacklog = async () => {
         if (!editingShop) return;
@@ -555,7 +586,7 @@ export const Shops: React.FC<{ isEmbedded?: boolean }> = ({ isEmbedded }) => {
                                             variant="contained"
                                             color="success"
                                             onClick={openDay}
-                                            disabled={businessStatus?.is_open}
+                                            disabled={businessStatus?.is_open || dayClosed}
                                             fullWidth
                                         >
                                             Abrir Jornada
@@ -574,6 +605,9 @@ export const Shops: React.FC<{ isEmbedded?: boolean }> = ({ isEmbedded }) => {
                                         <Typography variant="caption" display="block" mt={1} align="center">
                                             Abierto a las: {new Date(businessStatus.open_at).toLocaleTimeString()}
                                         </Typography>
+                                    )}
+                                    {dayClosed && (
+                                        <ReopenDayBox status={businessStatus as BusinessStatus} isAdmin={isAdmin} reopening={reopening} onReopen={reopenDay} />
                                     )}
                                 </CardContent>
                             </Card>
@@ -602,6 +636,9 @@ export const Shops: React.FC<{ isEmbedded?: boolean }> = ({ isEmbedded }) => {
                     <Button onClick={handleCloseRoster}>Cerrar</Button>
                 </DialogActions>
             </Dialog>
+
+            <CloseDayDialog open={closeOpen} shopId={editingShop?.id ?? null} shopName={editingShop?.name ?? ''} isAdmin={isAdmin}
+                closing={closing} onCancel={() => setCloseOpen(false)} onConfirm={confirmCloseDay} />
         </PageLayout>
     );
 };
