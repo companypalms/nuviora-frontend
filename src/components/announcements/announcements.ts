@@ -10,6 +10,7 @@ import { request } from "../../common/request";
 import { Novedades224 } from "./Novedades224";
 import { Novedades226 } from "./Novedades226";
 import { Novedades227 } from "./Novedades227";
+import { NovedadesS7 } from "./NovedadesS7";
 
 export type Announcement = {
     /** La clave, igual que en el servidor («novedades-224»). */
@@ -18,7 +19,16 @@ export type Announcement = {
     roles: string[];
     /** Lo que dice (las piezas, en AnnouncementParts.tsx). */
     Content: ComponentType;
+    /**
+     * S3: el acuerdo de la agencia. No se cierra con «Entendido» sino con «Acepto» o «Lo hablo con el dueño» (AgreementDialog), y
+     * su constancia es la suya (el servidor no lo marca como leído).
+     */
+    agreement?: boolean;
 };
+
+/** S3: el acuerdo de la agencia (la misma clave que App\Services\Agencies\AgencyAgreements::KEY). Su texto lo manda el servidor. */
+export const AGREEMENT_KEY = "acuerdo-agencia-1";
+const NoContent: ComponentType = () => null;
 
 /** En orden: si a alguien le faltan dos, primero el de arriba. */
 export const ANNOUNCEMENTS: Announcement[] = [
@@ -28,6 +38,10 @@ export const ANNOUNCEMENTS: Announcement[] = [
     { key: "novedades-226", roles: ["Agencia"], Content: Novedades226 },
     // .227: lo de la S10 explicado a las agencias (lo que llega se cuenta y se firma en «Por recibir», y la pregunta del estante)
     { key: "novedades-227", roles: ["Agencia"], Content: Novedades227 },
+    // S7: lo de la S6 y la S7 explicado a las agencias («Mis motorizados» con su teléfono y «Sin devolver, no sale»)
+    { key: "novedades-s7", roles: ["Agencia"], Content: NovedadesS7 },
+    // S3: el acuerdo de la agencia, siempre al final (sale hasta que lo acepta; el servidor dice si le falta)
+    { key: AGREEMENT_KEY, roles: ["Agencia"], Content: NoContent, agreement: true },
 ];
 
 /** Las claves que esta persona todavía no leyó. null: no llegó la respuesta (no se traba a nadie: se pregunta otra vez después). */

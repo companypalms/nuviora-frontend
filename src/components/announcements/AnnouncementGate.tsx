@@ -10,6 +10,7 @@ import { useUserStore } from "../../store/user/UserStore";
 import { geist, inkSx, tapSx, useTokens } from "../ui/design";
 import { ANNOUNCEMENTS, fetchPendingAnnouncements, markAnnouncementRead, type Announcement } from "./announcements";
 import { ANNOUNCEMENT_INTRO_ID, ANNOUNCEMENT_TITLE_ID } from "./AnnouncementParts";
+import { AgreementDialog } from "./AgreementDialog";
 
 // Lo que el servidor dijo que falta, para no volver a preguntar en cada pantalla (el menú vuelve a montar todo al cambiar de
 // página). Es de una persona: si entra otra en el mismo navegador, se pregunta de nuevo. Se pierde al recargar.
@@ -88,9 +89,12 @@ export const AnnouncementGate: FC<{ children?: ReactNode }> = ({ children }) => 
             // Se cierra al momento; si la constancia no llega al servidor, el aviso vuelve a salir la próxima vez que entre
             if (userId && known?.userId === userId) known = { userId, pending: known.pending.filter((k) => k !== current.key) };
             setVersion((v) => v + 1);
-            void markAnnouncementRead(current.key);
+            // S3: el acuerdo ya dejó su constancia al responder (AgreementDialog); no se marca como leído
+            if (!current.agreement) void markAnnouncementRead(current.key);
         };
-        return <AnnouncementDialog key={current.key} announcement={current} onDone={done} />;
+        return current.agreement
+            ? <AgreementDialog key={current.key} onDone={done} />
+            : <AnnouncementDialog key={current.key} announcement={current} onDone={done} />;
     }
 
     return <>{children}</>;
