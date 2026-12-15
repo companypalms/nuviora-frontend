@@ -82,6 +82,16 @@ const GeneralCard: React.FC<{ data: Data; form: Settings; set: (f: Settings) => 
                 <TextField size="small" type="number" label="Pedidos por día (tope)" value={form.daily_max} onChange={(e) => set({ ...form, daily_max: Number(e.target.value) })}
                     helperText="Para que un ataque no te llene de pedidos falsos." slotProps={{ htmlInput: { min: 10, max: 5000 } }} />
             </Stack>
+            {/* Plan «.234» (tienda-5): el tope por hora de una misma conexión, para subirlo si «Técnico» muestra frenados */}
+            <TextField size="small" type="number" label="Pedidos por hora desde una misma conexión (tope)" value={form.ip_hour_max}
+                onChange={(e) => set({ ...form, ip_hour_max: Number(e.target.value) })} sx={{ maxWidth: 360 }} slotProps={{ htmlInput: { min: 10, max: 200 } }}
+                helperText="De 10 a 200. En Venezuela muchos teléfonos salen por la misma conexión. Si en «¿Funciona?» › «Técnico» ves frenados, súbelo." />
+            {/* Plan «.234» (negocio-1): un producto en testeo sin stock se pide igual (NEGOCIO.md, principio 7) */}
+            <Box>
+                <FormControlLabel sx={{ m: 0, gap: 1 }} label={<Typography sx={{ fontSize: 15, fontWeight: 600 }}>Productos en testeo sin stock: dejar pedir igual</Typography>}
+                    control={<Switch checked={form.testing_no_stock} onChange={(e) => set({ ...form, testing_no_stock: e.target.checked })} />} />
+                <Typography sx={{ fontSize: 13, color: t.muted }}>Se testea sin mercancía: el cliente pide pagando al recibir y el pedido entra a «Sin Stock», como con Releasit. Vale para los productos con la ficha «En testeo».</Typography>
+            </Box>
             <TextField size="small" label="Direcciones de tu tienda" value={form.allowed_origins.join("\n")} multiline minRows={2}
                 onChange={(e) => set({ ...form, allowed_origins: e.target.value.split(/[\n,]+/).map((x) => x.trim()).filter(Boolean) })}
                 helperText="Una por línea, como https://tutienda.com y https://tutienda.myshopify.com. El formulario solo funciona en estas." />
@@ -306,12 +316,15 @@ const StockToday: React.FC<{ p: StoreFormProduct; t: Tokens }> = ({ p, t }) => {
     const off = p.stock.cities.filter((c) => !c.ok);
     const courier = p.stock.courier;
     const nothing = on.length === 0 && !courier?.ok;
+    // Plan «.234» (negocio-1): en testeo, donde no hay stock se pide igual (solo al recibir) y entra a «Sin Stock»
+    const testing = !!p.stock.testing && p.stock.cities.length > 0;
     return (
         <Stack direction="row" spacing={0.75} alignItems="flex-start" sx={{ fontSize: 13, mt: 0.75 }}>
-            <Box sx={{ pt: "5px" }}><Dot color={nothing ? t.red : off.length || (courier && !courier.ok) ? t.amber : t.green} size={8} /></Box>
+            <Box sx={{ pt: "5px" }}><Dot color={nothing && !testing ? t.red : off.length || (courier && !courier.ok) ? t.amber : t.green} size={8} /></Box>
             <span>
-                {nothing ? "Hoy no sale en el formulario: no hay stock en ninguna ciudad." : `Hoy sale en: ${on.map((c) => `${c.name} (${c.units})`).join(", ") || "ninguna ciudad con delivery"}.`}
-                {off.length > 0 && ` Sin stock: ${off.map((c) => c.name).join(", ")}${courier?.ok ? " (ahí pueden pedir por encomienda)" : ""}.`}
+                {nothing && testing ? "Hoy no hay stock en ninguna ciudad: como está en testeo, se pide igual (solo pagar al recibir) y los pedidos entran a «Sin Stock»."
+                    : nothing ? "Hoy no sale en el formulario: no hay stock en ninguna ciudad." : `Hoy sale en: ${on.map((c) => `${c.name} (${c.units})`).join(", ") || "ninguna ciudad con delivery"}.`}
+                {off.length > 0 && !(nothing && testing) && ` Sin stock: ${off.map((c) => c.name).join(", ")}${testing ? " (en testeo: ahí se pide igual, solo al recibir, y entra a «Sin Stock»)" : courier?.ok ? " (ahí pueden pedir por encomienda)" : ""}.`}
                 {courier && ` Encomiendas: ${courier.ok ? `desde ${courier.name} (${courier.units})` : `no salen (sin stock en ${courier.name})`}.`}
             </span>
         </Stack>

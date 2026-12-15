@@ -33,6 +33,10 @@ export interface StoreFormSettings {
     whatsapp_message_courier: string;
     /** .174: lo que cobra MRW o Zoom por envío, en promedio (null = falta): un costo de cada encomienda en «Resto de Venezuela» */
     courier_fee_usd: number | null;
+    /** Plan «.234» (negocio-1): un producto «En testeo» sin stock se pide igual (al recibir) y entra a «Sin Stock» */
+    testing_no_stock: boolean;
+    /** Plan «.234» (tienda-5): cuántos pedidos por hora desde una misma conexión (de 10 a 200) */
+    ip_hour_max: number;
 }
 
 /** Lo que se guarda: la clave solo si se escribe una nueva. */
@@ -69,8 +73,9 @@ export interface StoreFormProduct {
     cities: { id: number; name: string }[];
     /** .171: desde cuándo manda el Purchase según cómo paga el cliente (null = apagado) */
     purchase_by_payment: string | null;
-    /** .172: qué sale hoy en el formulario: cada ciudad y la de las encomiendas, con lo que puede entregar (ok = sale) */
-    stock: { cities: StockPlace[]; courier: StockPlace | null };
+    /** .172: qué sale hoy en el formulario: cada ciudad y la de las encomiendas, con lo que puede entregar (ok = sale).
+     * Plan «.234»: testing = está «En testeo» con el ajuste prendido (donde no hay stock se pide igual, al recibir) */
+    stock: { cities: StockPlace[]; courier: StockPlace | null; testing?: boolean };
 }
 
 export interface StockPlace {
@@ -238,7 +243,11 @@ export const TEXT_LABELS: Record<string, string> = {
     button_note_advisor: "Botón (debajo) con asesora", footnote: "Nota al pie", saving: "Lo que ahorra ({ahorro})", thanks_title: "Gracias ({pedido} = WEB-12)",
     thanks_text: "Gracias (texto)", thanks_prepaid_title: "Gracias si pagó ({pedido})", thanks_prepaid_open: "Gracias si pagó (tienda abierta)",
     thanks_prepaid_closed: "Gracias si pagó (tienda cerrada: {horario} y {cuando})", thanks_advisor: "Gracias con asesora", thanks_go_whatsapp: "Gracias: pasa a WhatsApp",
-    thanks_button: "Botón de WhatsApp", repeat_text: "Si lo vuelve a enviar ({pedido})", error_required: "Error: falta un dato", error_phone: "Error: el WhatsApp",
+    thanks_button: "Botón de WhatsApp", repeat_text: "Si lo vuelve a enviar ({pedido})", repeat_changed_text: "Si lo vuelve a enviar con cambios ({pedido})",
+    send_failed: "Pagó y no se pudo enviar", send_busy: "Pagó y su conexión mandó muchos pedidos", send_contact: "Pagó y no se envía: tu número ({numero})",
+    send_contact_button: "Pagó y no se envía: botón de WhatsApp",
+    send_contact_message: "Pagó y no se envía: su mensaje ({nombre}, {telefono}, {oferta}, {talla}, {entrega}, {monto})",
+    error_required: "Error: falta un dato", error_phone: "Error: el WhatsApp",
     error_where: "Error: el estado o ciudad", error_receipt: "Error: falta el comprobante", error_id: "Error: la cédula", error_office: "Error: la agencia", error_stock: "Error: se agotó en su ciudad ({ciudad})",
 };
 

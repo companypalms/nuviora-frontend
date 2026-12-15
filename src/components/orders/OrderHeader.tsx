@@ -11,6 +11,7 @@ import MapIcon from '@mui/icons-material/Map';
 import { PhoneActionMenu } from './PhoneActionMenu';
 import { CourierShipmentSection } from './CourierShipmentSection';
 import { PrepaidBox } from './PrepaidBox';
+import { StorefrontChangesBox } from './StorefrontChangesBox';
 import { CourierBox } from './CourierBox';
 import { canRelocate } from '../../common/relocate';
 
@@ -40,6 +41,13 @@ export const OrderHeader: React.FC<OrderHeaderProps> = ({
                 <Grid size={{ xs: 12 }}>
                     {/* .234: «Aprobar el pago» (solo el Admin) deja el pedido con su recuadro nuevo */}
                     <PrepaidBox prepaid={order.prepaid} orderId={order.id} onApproved={(prepaid) => onOrderSaved?.({ ...order, prepaid })} />
+                </Grid>
+            )}
+
+            {/* Plan «.234» (tienda-4): el cliente volvió a enviar el formulario con cambios (la agencia no lo recibe) */}
+            {order.storefront_changes?.length > 0 && (
+                <Grid size={{ xs: 12 }}>
+                    <StorefrontChangesBox changes={order.storefront_changes} status={order.status?.description} />
                 </Grid>
             )}
 

@@ -5,6 +5,7 @@ import { Link } from "react-router-dom";
 import { PhoneActionMenu } from '../../components/orders/PhoneActionMenu';
 import { CourierShipmentSection } from '../../components/orders/CourierShipmentSection';
 import { PrepaidBox } from '../../components/orders/PrepaidBox';
+import { StorefrontChangesBox } from '../../components/orders/StorefrontChangesBox';
 import { CourierBox } from '../../components/orders/CourierBox';
 import MapIcon from '@mui/icons-material/Map';
 import StorefrontIcon from '@mui/icons-material/Storefront';
@@ -66,6 +67,13 @@ export const LiteOrderHeader: React.FC<LiteOrderHeaderProps> = ({
                 <Grid size={{ xs: 12 }}>
                     {/* .234: «Aprobar el pago» (solo el Admin) deja el pedido con su recuadro nuevo */}
                     <PrepaidBox prepaid={order.prepaid} orderId={order.id} onApproved={(prepaid) => onOrderSaved?.({ ...order, prepaid })} />
+                </Grid>
+            )}
+
+            {/* Plan «.234» (tienda-4): el cliente volvió a enviar el formulario con cambios (la agencia no lo recibe) */}
+            {order.storefront_changes?.length > 0 && (
+                <Grid size={{ xs: 12 }}>
+                    <StorefrontChangesBox changes={order.storefront_changes} status={order.status?.description} />
                 </Grid>
             )}
 
