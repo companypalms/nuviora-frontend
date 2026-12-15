@@ -13,6 +13,7 @@ import { CalendarTimerMonitor } from '../calendar/CalendarTimerMonitor';
 import { CustodyMorningGate } from '../orders/custody/CustodyMorningGate';
 import { AnnouncementGate } from '../announcements/AnnouncementGate';
 import { RiderBar } from '../orders/custody/RiderBar';
+import { ShelfCheckGate } from '../orders/custody/ShelfCheckGate';
 type Props = {
     children: React.ReactNode;
     noMargin?: boolean;
@@ -56,6 +57,8 @@ export const Layout: FC<Props> = ({ children, container = true, noMargin = false
                 <Box sx={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', background: pageBg, '--nx-agency-bar': `${barHeight}px` }}>
                     {/* .224: «Pedro no ha devuelto 2 piezas · María 1»: fija arriba, no se cierra (RiderBar.tsx) */}
                     <RiderBar onHeight={setBarHeight} />
+                    {/* S10: «¿Cuántas Wake Easy tienes ahora en el estante?» después de confirmar una devolución (viaja con la barra) */}
+                    <ShelfCheckGate />
                     {content}
                 </Box>
             ) : content}

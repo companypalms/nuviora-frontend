@@ -45,6 +45,7 @@ import { LeaderView, MY_ORDERS, appendLeaderView } from '../my-group/leaderView'
 import { orderNo } from "../../lib/functions";
 import { RiderBar } from '../../components/orders/custody/RiderBar';
 import { CustodyMorningGate } from '../../components/orders/custody/CustodyMorningGate';
+import { ShelfCheckGate } from '../../components/orders/custody/ShelfCheckGate';
 import { AnnouncementGate } from '../../components/announcements/AnnouncementGate';
 import { ReturnsColumn } from '../../components/orders/custody/ReturnsColumn';
 
@@ -504,6 +505,8 @@ export const SalesLite = () => {
                     <CustodyMorningGate />
                 </AnnouncementGate>
             )}
+            {/* S10: la pregunta de un número también en la vista Lite (viaja con la barra) */}
+            {isAgency && <ShelfCheckGate />}
             {isAgency && (
                 <Dialog open={returnsOpen} onClose={() => setReturnsOpen(false)} fullScreen={phone} fullWidth maxWidth="sm" aria-labelledby="lite-returns-title"
                     PaperProps={{ sx: { borderRadius: phone ? 0 : '12px' } }}>
