@@ -393,12 +393,25 @@ export type ReportsResponse = {
 
 /** §77: un reembolso cuyo método no dice de qué cuenta salió (efectivo, "Otro"): lo dice el Admin. */
 export type RefundWithoutAccount = { id: number; order_id: number; order: string | null; amount_usd: number; method: string | null; refunded_at: string };
+/**
+ * Plan «.237» (dinero-9): un vuelto de la empresa que no sale de ninguna cuenta («Dólares efectivo», pago móvil con cuentas en
+ * cuentas de la caja distintas, o «sin decir por dónde»). paid: ya se le devolvió al cliente (tiene su comprobante).
+ */
+export type ChangeWithoutAccount = { order_id: number; order: string | null; amount_usd: number; method: string; delivered_on: string; paid: boolean };
+/** Plan «.237» (dinero-13): lo que la operadora le pagó a un repartidor propio y todavía no dice de qué cuenta salió. */
+export type RiderPayoutWithoutAccount = { id: number; rider: string; center: string | null; amount_usd: number; method_label: string; pay_date: string };
+/** "20/11" (el día y el mes, sin ceros delante). */
+export const dayMonth = (ymd: string) => `${Number(ymd.slice(8, 10))}/${Number(ymd.slice(5, 7))}`;
 
 export type CashResponse = {
     start_date: string; binance_rate: number; accounts: CashAccount[];
     totals: { available_usd: number; agencies_usd: number; pending_usd: number; not_found_usd: number; not_found_count: number; without_opening: number };
     company_accounts: CashCompanyAccount[];
-    warnings: { unlinked: string[]; items_without_account: number; refunds_without_account: RefundWithoutAccount[] };
+    warnings: {
+        unlinked: string[]; items_without_account: number; refunds_without_account: RefundWithoutAccount[];
+        /** Plan «.237»: los vueltos y los pagos a repartidores que no salen de ninguna cuenta. */
+        changes_without_account: ChangeWithoutAccount[]; rider_payouts_without_account: RiderPayoutWithoutAccount[];
+    };
     kinds: Record<string, string>; currencies: CashCurrency[]; transaction_kinds: Record<string, string>; statuses: Record<string, string>;
     movement_kinds: Record<string, string>;
 };
