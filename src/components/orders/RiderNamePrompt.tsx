@@ -6,7 +6,8 @@
 // motorizados» y los nombres que la agencia ya usó antes; «Otro motorizado» agrega uno nuevo con su nombre (queda en la lista).
 // «Editar mis motorizados» abre la lista para corregirla.
 // Motorizado sin teléfono (dueño, 15/12/2026: «la agencia nada más debería colocar el nombre del motorizado… no es necesario el
-// número de teléfono»): aquí no se pide nada más que el nombre; el servidor anota al nuevo en «Mis motorizados» solo.
+// número de teléfono»): aquí no se pide nada más que el nombre; con el interruptor del dueño encendido (list_on), el servidor
+// anota al nuevo en «Mis motorizados» solo.
 // S7 «Sin devolver, no sale»: el motorizado con piezas sin devolver sale con su punto rojo y «No puede salir»; al tocarlo, el
 // cuadro dice en palabras simples qué tiene, cómo se destraba y deja «Pedir permiso al dueño». Con el freno todavía en su fecha,
 // un aviso en ámbar dice lo que pasará desde ese día. Sin montos ni nada de cómo se comprobó.
@@ -267,13 +268,15 @@ export const RiderNamePrompt = () => {
                 </Box>
             )}
 
+            {/* Revisión del cambio sin teléfono: «queda en tu lista» solo si el interruptor del dueño está encendido (list_on);
+                apagado, el servidor no lo guarda en la lista y el cuadro no promete nada */}
             {selected === NEW && (
                 <TextField id="rider-prompt-name" fullWidth size="small" sx={{ mt: 2 }} autoFocus label="Nombre del motorizado" value={newName}
-                    helperText="Queda en «Mis motorizados» para la próxima vez."
+                    helperText={data?.list_on ? "Queda en «Mis motorizados» para la próxima vez." : undefined}
                     onChange={(e) => { setNewName(e.target.value); setError(null); }}
                     onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); confirm(); } }}
                     inputProps={{ maxLength: 70, autoComplete: "off",
-                        "aria-describedby": `rider-prompt-name-helper-text${error ? " rider-prompt-error" : ""}` }} />
+                        "aria-describedby": [data?.list_on ? "rider-prompt-name-helper-text" : null, error ? "rider-prompt-error" : null].filter(Boolean).join(" ") || undefined }} />
             )}
             {/* Lo que dijo el servidor; si es el freno, ya lo dice el recuadro rojo de arriba */}
             {error && !(blocked && error === chosen?.brake?.message) && (

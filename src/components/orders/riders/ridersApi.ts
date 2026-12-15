@@ -34,8 +34,16 @@ export type RidersData = {
     current: string | null;
     current_id: number | null;
     riders: ListedRider[];
+    /**
+     * Revisión del cambio sin teléfono: el interruptor del dueño «Anotar los motorizados en «Mis motorizados»». true: el nombre
+     * nuevo que escribe la agencia queda en su lista. Si no llega (servidor de antes), no se promete nada.
+     */
+    list_on?: boolean;
     brake: BrakeState;
 };
+
+/** Lo que contesta «Agregar»: already = ese nombre ya estaba en la lista y no se agregó a nadie. */
+export type AddedRider = { rider: { id: number; name: string }; already?: boolean };
 
 /** S7 para el dueño: un motorizado frenado (o que pide permiso). */
 export type OwnerRider = {
@@ -68,7 +76,7 @@ const call = async <T,>(url: string, method: "GET" | "POST" | "PUT" | "DELETE", 
 export const ridersApi = {
     /** El cuadro «¿Qué motorizado lo lleva?» (con ?order_id=, el que ya tiene si está en «Asignado a repartidor»). */
     list: (orderId?: number | string) => call<RidersData>(`/custody/riders${orderId ? `?order_id=${orderId}` : ""}`, "GET"),
-    add: (name: string) => call<{ rider: { id: number; name: string } }>("/custody/riders", "POST", { name }),
+    add: (name: string) => call<AddedRider>("/custody/riders", "POST", { name }),
     edit: (id: number, name: string) => call<{ rider: { id: number; name: string } }>(`/custody/riders/${id}`, "PUT", { name }),
     remove: (id: number) => call<null>(`/custody/riders/${id}`, "DELETE"),
     /** S7: «Pedir permiso» para que el motorizado frenado salga hoy (le llega al dueño). */

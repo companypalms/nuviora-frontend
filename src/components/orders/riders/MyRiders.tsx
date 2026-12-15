@@ -153,6 +153,12 @@ export const MyRidersPanel = ({ onChanged }: { onChanged?: () => void }) => {
             toast.error(res.message);
             return;
         }
+        // Revisión del cambio sin teléfono (pantallas): ese nombre ya estaba y no se agregó a nadie. Sin teléfono, el nombre es lo
+        // único que separa a dos motorizados: no se dice «listo» y el formulario queda abierto para distinguirlo («Pedro G.»)
+        if (res.data?.already) {
+            toast.info(res.message);
+            return;
+        }
         toast.success(res.message);
         setAdding(false);
         changed();
@@ -201,9 +207,11 @@ export const MyRidersPanel = ({ onChanged }: { onChanged?: () => void }) => {
                         )}
                     </Box>
 
+                    {/* Revisión del cambio sin teléfono: «quedan en tu lista» solo con el interruptor del dueño encendido (list_on) */}
                     {legacy.length > 0 && (
                         <Typography sx={{ fontSize: 13, color: t.muted, mt: 2 }}>
-                            Ya usaste antes a {legacy.map((r) => r.name).join(", ")}: la próxima vez que salgan, quedan en tu lista.
+                            Ya usaste antes a {legacy.map((r) => r.name).join(", ")}
+                            {data.list_on ? ": la próxima vez que salgan, quedan en tu lista." : ": si siguen contigo, agrégalos con «Agregar motorizado»."}
                         </Typography>
                     )}
                 </>

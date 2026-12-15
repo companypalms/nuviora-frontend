@@ -8,6 +8,8 @@
 // Motorizado sin teléfono (dueño, 15/12/2026: «la agencia nada más debería colocar el nombre del motorizado… no es necesario el
 // número de teléfono, simplemente el nombre del motorizado… No mandes nada de ningún acuerdo, simplemente darles las
 // notificaciones y ya»): solo el nombre, sin teléfonos de ejemplo ni «te pedimos su teléfono», y sin el acuerdo después.
+// Revisión de ese cambio (pantallas): la agencia con la vista Lite no tiene menú, así que el aviso nombra también «Editar mis
+// motorizados» del cuadro; y «queda en tu lista» se dice solo si el interruptor del dueño está encendido (list_on).
 // Revisión de la S7 (trampa 11, regresiones 6): «Sin devolver, no sale» nombra sus tres motivos, sin decir cómo se comprueba
 // nada; y si el freno ya empezó, no dice «hasta entonces, solo te avisamos».
 import { useEffect, useState, type FC } from "react";
@@ -61,21 +63,29 @@ const StopPicture = () => {
     );
 };
 
-/** Cuándo empieza el freno (lo dice el servidor; si no llega, «en unos días»). */
-const useBrakeStart = () => {
-    const [brake, setBrake] = useState<BrakeState | null>(null);
+/**
+ * Cuándo empieza el freno (lo dice el servidor; si no llega, «en unos días»). Revisión del cambio sin teléfono: y si el nombre
+ * nuevo queda solo en la lista (el interruptor del dueño, list_on; sale encendido al publicar, así que si no llega se da por
+ * encendido; solo un «false» del servidor quita la promesa).
+ */
+const useRidersNews = () => {
+    const [data, setData] = useState<{ brake: BrakeState | null; listOn: boolean }>({ brake: null, listOn: true });
     useEffect(() => {
         let alive = true;
-        ridersApi.list().then((res) => { if (alive && res.ok && res.data?.brake) setBrake(res.data.brake); });
+        ridersApi.list().then((res) => {
+            if (alive && res.ok && res.data) setData({ brake: res.data.brake ?? null, listOn: res.data.list_on !== false });
+        });
         return () => { alive = false; };
     }, []);
-    if (brake?.on) return "Ya empezó.";
-    if (brake?.scheduled && brake.date_text) return `Empieza el ${brake.date_text}; hasta entonces, solo te avisamos.`;
-    return "Empieza en unos días; hasta entonces, solo te avisamos.";
+    const { brake, listOn } = data;
+    const start = brake?.on ? "Ya empezó."
+        : brake?.scheduled && brake.date_text ? `Empieza el ${brake.date_text}; hasta entonces, solo te avisamos.`
+            : "Empieza en unos días; hasta entonces, solo te avisamos.";
+    return { start, listOn };
 };
 
 export const Novedades231: FC = () => {
-    const start = useBrakeStart();
+    const { start, listOn } = useRidersNews();
     return (
         <>
             <AnnouncementEyebrow icon={<CampaignOutlined />}>Novedades en tu sistema · 1 minuto</AnnouncementEyebrow>
@@ -89,12 +99,12 @@ export const Novedades231: FC = () => {
                 steps={[
                     {
                         title: "Tu lista «Mis motorizados»",
-                        text: "Cada motorizado que despachas queda en tu lista con su nombre. Solo el nombre: no te pedimos nada más. Si tienes dos con el mismo nombre, agrégale algo que los distinga, como «Pedro G.». En el menú, «Mis motorizados», lo agregas, lo corriges o lo quitas.",
+                        text: `${listOn ? "Cada motorizado que despachas queda en tu lista con su nombre." : "Anota en tu lista a cada motorizado con su nombre."} Solo el nombre: no te pedimos nada más. Si tienes dos con el mismo nombre, agrégale algo que los distinga, como «Pedro G.». En el menú, «Mis motorizados» (o al despachar, en «Editar mis motorizados»), lo agregas, lo corriges o lo quitas.`,
                         picture: <ListPicture />,
                     },
                     {
                         title: "Al despachar, toca su nombre",
-                        text: "Al pasar un pedido a «Asignado a repartidor» o «En ruta», eliges al motorizado de tu lista con un toque. Si es uno nuevo, toca «Otro motorizado» y escribe su nombre: queda en tu lista para la próxima vez.",
+                        text: `Al pasar un pedido a «Asignado a repartidor» o «En ruta», eliges al motorizado de tu lista con un toque. Si es uno nuevo, toca «Otro motorizado» y escribe su nombre${listOn ? ": queda en tu lista para la próxima vez." : "."}`,
                         picture: <PromptPicture />,
                     },
                     {
