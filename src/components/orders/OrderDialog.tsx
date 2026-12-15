@@ -34,6 +34,7 @@ import { UpsellConfirmDialog } from "./UpsellConfirmDialog";
 import { OrderInternalChat } from "./OrderInternalChat";
 import { OrderProductItem } from "./OrderProductItem";
 import { OrderWhatsApp } from "./OrderWhatsApp";
+import { ClientAnswerBox } from "../clients/ClientAnswerBox";
 import { ProductTechnicalSheet } from "../products/ProductTechnicalSheet";
 import {
     NotificationAddRounded,
@@ -736,6 +737,8 @@ export const OrderDialog: FC<OrderDialogProps> = ({ id, open, setOpen }) => {
                                             onEditLogistics={() => setOpenLogistics(true)}
                                             onOrderSaved={updateOrder}
                                         />
+                                        {/* CLIENTE (S4 y S9): lo que contestó el cliente y si recibió la cuenta de la tienda (nunca la agencia) */}
+                                        {!isAgencia && <ClientAnswerBox orderId={order.id} />}
                                     </Paper>
                                 </Grid>
 

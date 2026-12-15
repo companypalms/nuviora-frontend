@@ -36,6 +36,7 @@ import { OrderUpdatesList } from "../../components/orders/OrderUpdatesList";
 import { OrderProductItem } from "../../components/orders/OrderProductItem";
 import { OrderTimer } from "../../components/orders/OrderTimer";
 import { OrderWhatsApp } from "../../components/orders/OrderWhatsApp";
+import { ClientAnswerBox } from "../../components/clients/ClientAnswerBox";
 import MessageRoundedIcon from '@mui/icons-material/MessageRounded';
 import ForumRoundedIcon from '@mui/icons-material/ForumRounded';
 import { ButtonCustom } from "../../components/custom";
@@ -602,6 +603,8 @@ export const LiteOrderDialog: FC<LiteOrderDialogProps> = ({ id, open, setOpen, o
 
                 {/* WIDE FULL-WIDTH CHAT COLUMN */}
                 <Box sx={{ width: '100%', mt: 3 }}>
+                    {/* CLIENTE (S4 y S9): lo que contestó el cliente y si recibió la cuenta de la tienda (nunca la agencia) */}
+                    {user.role?.description !== 'Agencia' && <Box sx={{ mb: 2 }}><ClientAnswerBox orderId={order.id} /></Box>}
                     {/* WhatsApp Chat */}
                     {user.role?.description !== 'Agencia' && (
                         <Paper elevation={0} sx={{ p: 2, borderRadius: 3 }}>
