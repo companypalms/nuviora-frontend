@@ -76,14 +76,15 @@ export const AlarmReviewDialog = ({ alarm, steps, findings, onClose }: { alarm: 
                         <Typography id="alarm-title" sx={{ fontSize: 20, fontWeight: 600, lineHeight: 1.3 }}>
                             El cliente dice que sí recibió {alarm.order}
                         </Typography>
-                        <Typography sx={{ fontSize: 14, color: t.muted, mt: 0.5 }}>
-                            Pero el pedido se {alarm.trigger === "Rechazado" ? "rechazó" : "canceló"}: puede ser que el motorizado se lo entregó, cobró en su cuenta y dijo que el cliente no lo quiso. Revísalo con calma y dile al dueño qué encontraste.
-                        </Typography>
                     </Box>
                     <IconButton aria-label="Cerrar" onClick={onClose} disabled={busy}><CloseRounded /></IconButton>
                 </Stack>
             </Box>
             <Box sx={{ px: { xs: 2, sm: 2.5 }, pb: 2, overflowY: "auto" }}>
+                {/* En el celular, la explicación baja con lo demás: arriba queda solo el título */}
+                <Typography sx={{ fontSize: 14, color: t.muted }}>
+                    Pero el pedido se {alarm.trigger === "Rechazado" ? "rechazó" : "canceló"}: puede ser que el motorizado se lo entregó, cobró en su cuenta y dijo que el cliente no lo quiso. Revísalo con calma y dile al dueño qué encontraste.
+                </Typography>
                 <Section name="Qué pasó" hint="(hora de Venezuela)" mt={1}>
                     <AlarmStory a={alarm} />
                 </Section>
@@ -166,7 +167,8 @@ export const LeaderAlarmColumn = () => {
                     </Typography>
                 </Stack>
                 <Typography sx={{ fontSize: 12, color: t.ink, mt: 0.5 }}>
-                    {alarms.length === 1 ? "Un cliente dice" : `${alarms.length} clientes dicen`} que sí recibió su pedido, pero se canceló. Revísalo y márcalo resuelto.
+                    {alarms.length === 1 ? "Un cliente dice que sí recibió su pedido, pero se canceló. Revísalo y márcalo resuelto."
+                        : `${alarms.length} clientes dicen que sí recibieron su pedido, pero se cancelaron. Revisa cada uno y márcalo resuelto.`}
                 </Typography>
             </Box>
             <Box sx={{ flex: 1, minHeight: 0, overflowY: "auto", p: 1.5, display: "flex", flexDirection: "column", gap: 1.5 }}>
@@ -195,7 +197,7 @@ export const LeaderAlarmBanner = () => {
                 <Stack direction="row" spacing={1} alignItems="center" sx={{ flex: 1, minWidth: 0 }}>
                     <ReportProblemRounded sx={{ color: t.red }} aria-hidden />
                     <Typography sx={{ fontSize: 14, fontWeight: 600 }}>
-                        {plural(alarms.length, "alarma", "alarmas")}: {alarms.length === 1 ? "un cliente dice" : "clientes dicen"} que sí recibió su pedido, pero se canceló
+                        {plural(alarms.length, "alarma", "alarmas")}: {alarms.length === 1 ? "un cliente dice que sí recibió su pedido, pero se canceló" : "clientes que dicen que sí recibieron su pedido, pero se cancelaron"}
                     </Typography>
                 </Stack>
                 <Button onClick={() => (alarms.length === 1 ? setOpen(alarms[0]) : setList(true))} variant="contained" disableElevation
