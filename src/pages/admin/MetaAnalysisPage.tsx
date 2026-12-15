@@ -46,6 +46,7 @@ import { ActionRow, ActionsContext, BudgetTarget, TurnOffTarget } from "../../co
 import { ApproveOff } from "../../components/meta-ads/ApproveOff";
 import { ApproveCreate } from "../../components/meta-ads/ApproveCreate";
 import { ApproveNewCampaigns } from "../../components/meta-ads/ApproveNewCampaigns";
+import { useApprovable } from "../../components/meta-ads/approveOpen";
 import { UploadRow, UploadsContext, UploadTarget, uploadsOpen, useAutoUploaded } from "../../components/meta-ads/autoUploadState";
 
 type Tone = "default" | "info" | "success" | "warning" | "error";
@@ -118,7 +119,11 @@ type Analysis = {
 };
 type Sent = { code: string | null; status: string; status_label: string; editor: string | null };
 type Turn = { pick: number; open: string[]; full: boolean };
-type Data = { analysis: Analysis | null; dates: { date: string; versions: number }[]; runs_left: number; queue_pending?: number; new_product?: NewProductView | null; upload_on?: boolean; budget_on?: boolean };
+type Data = {
+    analysis: Analysis | null; dates: { date: string; versions: number }[]; runs_left: number; queue_pending?: number; new_product?: NewProductView | null; upload_on?: boolean; budget_on?: boolean;
+    /** diseno-5 (la versión del botón Aprobar): alguna conexión tiene el permiso para cambiar Meta (si no viene, se cuenta que sí). */
+    can_write?: boolean;
+};
 
 /** Los grupos, en el orden en que se hacen, con su porqué. */
 
@@ -337,13 +342,18 @@ const TaskRow: React.FC<{ item: UrgentItem; mark?: Mark; onMark: (status: Mark["
     );
 };
 
-/** La misión de ahora, en grande: una sola cosa, con "Hecho" y "No estoy de acuerdo". La siguiente entra sola. */
+/**
+ * La misión de ahora, en grande: una sola cosa, con "Hecho" y "No estoy de acuerdo". La siguiente entra sola. diseno-5 (la
+ * versión del botón Aprobar): si tiene un «Aprobar…» que el sistema puede hacer, esos son los únicos botones de tinta y "Hecho"
+ * pasa a ser el texto «Ya lo hice a mano en Meta» (marca la misión igual).
+ */
 const MissionCard: React.FC<{ item: UrgentItem; mark?: Mark; n: number; total: number; onMark: (status: Mark["status"] | null, note?: string) => void; onReload?: () => void }> = ({ item, mark, n, total, onMark, onReload }) => {
     const t = useTokens();
     const [open, setOpen] = useState(false);
     const [dialog, setDialog] = useState(false);
     const g = GROUPS.find((x) => x.key === groupOf(item)) ?? GROUPS[0];
     const auto = useAutoUploaded(item.key); // .155: ya lo subió el sistema: los pasos a mano sobran
+    const approvable = useApprovable(item); // diseno-5: hay un «Aprobar…» que el sistema puede hacer (o lo está haciendo)
     return (
         <Box component="section" aria-label="Misión de ahora" sx={{ ...cardSx(t), p: "16px 18px", mt: 2, borderColor: t.ink, ...appear }}>
             <Stack direction="row" spacing={1} alignItems="center">
@@ -369,9 +379,11 @@ const MissionCard: React.FC<{ item: UrgentItem; mark?: Mark; n: number; total: n
                 </Typography>
                 <Collapse in={open} unmountOnExit><WhyBox item={item} /></Collapse>
             </>}
-            <Stack direction="row" spacing={1} useFlexGap flexWrap="wrap" sx={{ mt: 2 }}>
+            <Stack direction="row" spacing={1} useFlexGap flexWrap="wrap" alignItems="center" sx={{ mt: 2 }}>
                 {item.no_done ? <Typography sx={{ fontSize: 13, color: t.muted }}>Se marca sola cuando la termines.</Typography>
-                    : <Button variant="contained" disableElevation startIcon={<CheckRounded />} sx={{ ...inkSx(t), minHeight: 40 }} onClick={() => onMark("done")}>Hecho</Button>}
+                    : approvable
+                        ? <TextAction onClick={() => onMark("done")} sx={{ color: t.muted, fontSize: 14, minHeight: { xs: 48, sm: 40 }, px: 0.5 }}>Ya lo hice a mano en Meta</TextAction>
+                        : <Button variant="contained" disableElevation startIcon={<CheckRounded />} sx={{ ...inkSx(t), minHeight: 40 }} onClick={() => onMark("done")}>Hecho</Button>}
                 {!item.no_disagree && <Button variant="outlined" sx={{ color: t.ink, borderColor: t.line, borderRadius: "10px", minHeight: 40, "&:hover": { borderColor: t.faint, bgcolor: "transparent" } }}
                     onClick={() => setDialog(true)}>No estoy de acuerdo</Button>}
             </Stack>
@@ -613,8 +625,8 @@ export const MetaAnalysisPage: React.FC = () => {
         api<{ actions: ActionRow[] }>(`/meta/actions?analysis_id=${analysisId}`).then((r) => setActions(r.actions)).catch(() => undefined);
     }, [analysisId]);
     useEffect(() => { loadActions(); }, [loadActions]);
-    const actionsCtx = useMemo(() => ({ on: !!data?.budget_on, analysisId, actions, refresh: () => { loadActions(); load(); } }),
-        [data?.budget_on, analysisId, actions, loadActions, load]);
+    const actionsCtx = useMemo(() => ({ on: !!data?.budget_on, write: data?.can_write !== false, analysisId, actions, refresh: () => { loadActions(); load(); } }),
+        [data?.budget_on, data?.can_write, analysisId, actions, loadActions, load]);
     // Si tarda, decirlo (nunca una pantalla quieta sin explicación)
     useEffect(() => {
         if (data || error) return;

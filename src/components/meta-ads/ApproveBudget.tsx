@@ -3,6 +3,8 @@
 // modifica en meta"): en una misión de subir, bajar o devolver el presupuesto, el botón "Aprobar y cambiar en Meta".
 // Primero muestra lo que hay en Meta ahora y lo que va a cambiar, lo que el sistema revisa y lo que lo impide; al aprobar,
 // el sistema lo cambia, vuelve a leer para confirmarlo y la misión queda hecha. Si no se pudo, lo dice (y "Volver a intentar").
+// meta-ads-5 (la versión del botón Aprobar): al bajar al mínimo con gastos mínimos que no caben, la ventana dice cuáles se
+// quitan antes, y la misión muestra cómo terminó esa parte (su fila, clave + "#min"; «Volver a intentar» es el del presupuesto).
 import React, { useContext, useEffect, useState } from "react";
 import { Box, Button, CircularProgress, Dialog, DialogActions, DialogContent, DialogTitle, Stack, Typography, useMediaQuery, useTheme } from "@mui/material";
 import { CheckRounded, TuneRounded } from "@mui/icons-material";
@@ -10,7 +12,10 @@ import { toast } from "react-toastify";
 import { api, fmt } from "./metaAds";
 import { cardSx, inkSx, lineSx, tapSx, useTokens } from "../ui/design";
 import { Dot } from "../ui/designParts";
-import { ActionRow, ActionsContext, BudgetTarget } from "./approveBudgetState";
+import { ActionRow, ActionsContext, BudgetTarget, MIN_SUFFIX } from "./approveBudgetState";
+
+/** meta-ads-5: un gasto mínimo que se quita antes de bajar, leído en Meta ahora (todo: todavía hay que quitarlo). */
+type PlanMin = { id: string; name: string | null; min: number | null; todo: boolean; note: string | null };
 
 type Plan = {
     on: boolean;
@@ -25,6 +30,9 @@ type Plan = {
     checks: string[];
     problems: string[];
     ready: boolean;
+    /** meta-ads-5: los gastos mínimos que se quitan antes de bajar, y lo que suman los de sus otros conjuntos. */
+    mins?: PlanMin[];
+    mins_left?: number;
 };
 
 /** En la misión: el botón o, si ya se aprobó, cómo terminó (con "Volver a intentar" si Meta no lo cambió). */
@@ -34,11 +42,13 @@ export const ApproveBudget: React.FC<{ itemKey: string; budget?: BudgetTarget | 
     const [dialog, setDialog] = useState(false);
     if (!budget || analysisId === null) return null;
     const mine = actions.find((a) => a.key === itemKey);
+    const mins = actions.find((a) => a.key === `${itemKey}${MIN_SUFFIX}`); // meta-ads-5: los gastos mínimos que quitó antes
     const canApprove = on && !done && (!mine || mine.can_retry);
-    if (!mine && !canApprove) return null;
+    if (!mine && !mins && !canApprove) return null;
 
     return (
         <Box sx={{ mt: 1.5 }}>
+            {mins && <Box sx={{ mb: mine ? 0.75 : 0 }}><ActionStatus a={mins} /></Box>}
             {mine && <ActionStatus a={mine} />}
             {canApprove && (
                 <Button variant="contained" disableElevation startIcon={<TuneRounded />} onClick={() => setDialog(true)} sx={{ ...inkSx(t), ...tapSx, mt: mine ? 1 : 0 }}>
@@ -111,6 +121,24 @@ const ApproveDialog: React.FC<{ analysisId: number; itemKey: string; onClose: ()
                             <Typography sx={{ fontSize: 13, color: t.muted, overflowWrap: "anywhere" }}>
                                 {[plan.where, plan.campaign.name, plan.campaign.account ? `cuenta ${plan.campaign.account}` : null].filter(Boolean).join(" · ")}
                             </Typography>
+                            {/* meta-ads-5: los gastos mínimos que no caben se quitan antes de bajar */}
+                            {plan.mins?.length ? (
+                                <Box sx={{ mt: 1 }}>
+                                    <Typography sx={{ fontSize: 13, color: t.muted }}>Primero se quita el gasto mínimo de:</Typography>
+                                    {plan.mins.map((m) => (
+                                        <Typography key={m.id} sx={{ fontSize: 14, mt: 0.25, overflowWrap: "anywhere" }}>
+                                            «{m.name ?? m.id}» ·{" "}
+                                            {m.todo && m.min != null ? `${fmt.money(m.min)} por día`
+                                                : <Box component="span" sx={{ color: t.muted }}>{m.note ?? "Ya no tiene gasto mínimo"}</Box>}
+                                        </Typography>
+                                    ))}
+                                    {plan.mins_left != null && (
+                                        <Typography sx={{ fontSize: 13, color: t.muted, mt: 0.5 }}>
+                                            Así los gastos mínimos que quedan ({fmt.money(plan.mins_left)}) caben en {fmt.money(plan.to)}.
+                                        </Typography>
+                                    )}
+                                </Box>
+                            ) : null}
                             <Typography sx={{ fontSize: 13, color: t.muted, mt: 1 }}>Presupuesto diario de la campaña</Typography>
                             <Typography sx={{ fontSize: 22, fontWeight: 600, mt: 0.25 }}>
                                 {fmt.money(plan.from)} → {fmt.money(plan.to)}
@@ -140,6 +168,7 @@ const ApproveDialog: React.FC<{ analysisId: number; itemKey: string; onClose: ()
                             <Typography sx={{ fontSize: 13, fontWeight: 600, mb: 1 }}>SIMULADO: en esta PC no se toca Meta.</Typography>
                         )}
                         <Typography sx={{ fontSize: 13, color: t.muted }}>
+                            {plan.mins?.length ? "Primero quita los gastos mínimos y, solo si los quitó todos, baja el presupuesto. " : ""}
                             Justo antes de cambiarlo, el sistema vuelve a mirar Meta. Después lo lee otra vez para confirmarlo; si no puede, te lo dice y no lo repite solo.
                         </Typography>
                     </>
