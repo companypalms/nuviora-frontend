@@ -15,6 +15,14 @@ import { useUserStore } from "../../store/user/UserStore";
 import { AlarmChat, AlarmFacts, AlarmStory } from "./AlarmEvidence";
 import { CLIENTS_EVENT, clientsApi, clientsChanged, type DeliveryAlarm, type LeaderAlarms } from "./clientsApi";
 
+/** Revisión: «se canceló», «se rechazó» o, si hay de los dos, «no se entregaron» (un rechazo no es una cancelación). */
+const ended = (alarms: DeliveryAlarm[]) => {
+    const rejected = alarms.filter((a) => a.trigger === "Rechazado").length;
+    if (alarms.length === 1) return rejected ? "pero se rechazó" : "pero se canceló";
+    if (rejected === 0) return "pero se cancelaron";
+    return rejected === alarms.length ? "pero se rechazaron" : "pero no se entregaron (se cancelaron o se rechazaron)";
+};
+
 /** Las alarmas de la líder: se leen al abrir, cada minuto (con la pestaña a la vista) y cuando algo cambia. */
 const useLeaderAlarms = () => {
     const isLeader = useUserStore((s) => !!s.user?.leader_group && s.user?.role?.description === "Vendedor");
@@ -167,8 +175,8 @@ export const LeaderAlarmColumn = () => {
                     </Typography>
                 </Stack>
                 <Typography sx={{ fontSize: 12, color: t.ink, mt: 0.5 }}>
-                    {alarms.length === 1 ? "Un cliente dice que sí recibió su pedido, pero se canceló. Revísalo y márcalo resuelto."
-                        : `${alarms.length} clientes dicen que sí recibieron su pedido, pero se cancelaron. Revisa cada uno y márcalo resuelto.`}
+                    {alarms.length === 1 ? `Un cliente dice que sí recibió su pedido, ${ended(alarms)}. Revísalo y márcalo resuelto.`
+                        : `${alarms.length} clientes dicen que sí recibieron su pedido, ${ended(alarms)}. Revisa cada uno y márcalo resuelto.`}
                 </Typography>
             </Box>
             <Box sx={{ flex: 1, minHeight: 0, overflowY: "auto", p: 1.5, display: "flex", flexDirection: "column", gap: 1.5 }}>
@@ -197,7 +205,7 @@ export const LeaderAlarmBanner = () => {
                 <Stack direction="row" spacing={1} alignItems="center" sx={{ flex: 1, minWidth: 0 }}>
                     <ReportProblemRounded sx={{ color: t.red }} aria-hidden />
                     <Typography sx={{ fontSize: 14, fontWeight: 600 }}>
-                        {plural(alarms.length, "alarma", "alarmas")}: {alarms.length === 1 ? "un cliente dice que sí recibió su pedido, pero se canceló" : "clientes que dicen que sí recibieron su pedido, pero se cancelaron"}
+                        {plural(alarms.length, "alarma", "alarmas")}: {alarms.length === 1 ? `un cliente dice que sí recibió su pedido, ${ended(alarms)}` : `clientes que dicen que sí recibieron su pedido, ${ended(alarms)}`}
                     </Typography>
                 </Stack>
                 <Button onClick={() => (alarms.length === 1 ? setOpen(alarms[0]) : setList(true))} variant="contained" disableElevation

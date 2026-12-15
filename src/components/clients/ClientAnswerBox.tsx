@@ -32,9 +32,11 @@ export const ClientAnswerBox = ({ orderId }: { orderId: number }) => {
         if (q.answer === "yes") return { color: t.red, text: `El cliente dijo: «Sí, me lo entregaron»${q.answered_at ? ` (${q.answered_at})` : ""}` + (q.leader_finding_label ? ` · la líder: ${q.leader_finding_label.toLowerCase()}` : "") };
         if (q.answer === "no") return { color: t.gray, text: `El cliente dijo: «No me lo entregaron»${q.answered_at ? ` (${q.answered_at})` : ""}` };
         if (q.answer === "wants") return { color: t.amber, text: `El cliente dijo: «Todavía lo quiero»${q.answered_at ? ` (${q.answered_at})` : ""}: escríbele` };
-        if (q.answer === "none") return { color: t.gray, text: `Le preguntamos «¿Te lo entregaron?» el ${q.sent_at} y no respondió` };
-        if (q.status === "sent") return { color: t.gray, text: `Le preguntamos «¿Te lo entregaron?» el ${q.sent_at}${q.client_wrote ? ": escribió un texto, léelo en el chat" : ""}` };
-        if (q.status === "scheduled") return { color: t.gray, text: `Le preguntamos «¿Te lo entregaron?» cerca de las ${q.due_at?.slice(6)} (hora de Venezuela)` };
+        const wrote = q.client_wrote ? ": no tocó ningún botón, pero escribió un texto, léelo en el chat" : "";
+        if (q.answer === "none") return { color: q.client_wrote ? t.amber : t.gray, text: q.client_wrote ? `Le preguntamos «¿Te lo entregaron?» el ${q.sent_at}${wrote}` : `Le preguntamos «¿Te lo entregaron?» el ${q.sent_at} y no respondió` };
+        if (q.status === "sent") return { color: q.client_wrote ? t.amber : t.gray, text: `Le preguntamos «¿Te lo entregaron?» el ${q.sent_at}${wrote}` };
+        // Revisión: todavía no salió (sale a una hora al azar, con la tienda abierta)
+        if (q.status === "scheduled") return { color: t.gray, text: `Le vamos a preguntar «¿Te lo entregaron?» cerca de las ${q.due_at?.slice(6)} (hora de Venezuela)` };
         return { color: t.gray, text: `No se le preguntó «¿Te lo entregaron?»${q.skip_reason ? `: ${q.skip_reason}` : ""}` };
     })();
     const pay = (() => {

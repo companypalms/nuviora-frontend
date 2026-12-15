@@ -23,7 +23,10 @@ export const AlarmStory = ({ a }: { a: DeliveryAlarm }) => {
     const t = useTokens();
     const lines = [
         a.left_at && `${a.left_at}: salió con ${a.rider ? `el motorizado ${a.rider}` : "el motorizado (sin nombre anotado)"} de ${a.agency ?? "la agencia"}.`,
-        a.novelty ? `La agencia reportó una novedad: ${a.novelty}.` : "La agencia reportó una novedad.",
+        // Revisión: en un rechazo, la agencia lo devolvió como rechazado (lo aprobó el dueño o el Gerente)
+        a.trigger === "Rechazado"
+            ? (a.novelty ? `La agencia lo devolvió como rechazado: ${a.novelty}.` : "La agencia lo devolvió como rechazado.")
+            : (a.novelty ? `La agencia reportó una novedad: ${a.novelty}.` : "La agencia reportó una novedad."),
         a.cancelled_at && `${a.cancelled_at}: ${a.trigger === "Rechazado" ? "se rechazó" : "la vendedora lo canceló"}${a.cancel_reason ? ` («${a.cancel_reason}»)` : ""}.`,
         a.asked_at && `${a.asked_at}: le preguntamos al cliente «¿Te lo entregaron?».`,
         a.answered_at && `${a.answered_at}: el cliente tocó «Sí, me lo entregaron».`,
