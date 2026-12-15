@@ -345,7 +345,7 @@ export const OrderDialog: FC<OrderDialogProps> = ({ id, open, setOpen }) => {
     const handleMenuOpen = (event: React.MouseEvent<HTMLElement>) => setAnchorEl(event.currentTarget);
     const handleMenuClose = () => setAnchorEl(null);
 
-    // .229 (pedidos-4): «Postponer Orden» sale solo si el servidor deja a este rol llevarlo a algún Programado desde su estado
+    // .241 (pedidos-4): «Postponer Orden» sale solo si el servidor deja a este rol llevarlo a algún Programado desde su estado
     // (nunca a la agencia; un cancelado, solo el Admin). Y el ⋮ «Acciones» sale solo si adentro hay algo (las mismas
     // condiciones del menú de abajo): a la agencia en un pedido que no está entregado, por ejemplo, se le abría vacío.
     const postponeTargets: string[] = Array.isArray(order.postpone_targets) ? order.postpone_targets : [];
@@ -1034,7 +1034,7 @@ export const OrderDialog: FC<OrderDialogProps> = ({ id, open, setOpen }) => {
                                 <ListItemIcon><AssignmentIndRounded fontSize="small" /></ListItemIcon>
                                 <ListItemText>Reasignar Vendedor</ListItemText>
                             </MenuItem>
-                            {/* .229 (la (b) del dueño, 15/12/2026): lo pasa a «Asignado a repartidor»; un cancelado, solo el dueño lo saca */}
+                            {/* .241 (la (b) del dueño, 15/12/2026): lo pasa a «Asignado a repartidor»; un cancelado, solo el dueño lo saca */}
                             {(viewerRole === 'Admin' || currentStatus !== 'Cancelado') && (
                                 <MenuItem onClick={() => { handleMenuClose(); setOpenAssignDeliverer(true); }}>
                                     <ListItemIcon><LocalShippingRounded fontSize="small" /></ListItemIcon>

@@ -257,7 +257,7 @@ export const Orders = () => {
                             {!(isAgency || isDeliverer) && (
                                 <OrderList title="Cancelado" />
                             )}
-                            {/* .229 (pedidos-9): «Rechazado» tiene su columna, la última del Admin, el Gerente y el Master. Las
+                            {/* .241 (pedidos-9): «Rechazado» tiene su columna, la última del Admin, el Gerente y el Master. Las
                                 columnas fijas de aquí tienen que coincidir con OrderStatus::SUPERVISOR_COLUMNS del servidor */}
                             {isSupervisor && <OrderList title="Rechazado" />}
                         </>

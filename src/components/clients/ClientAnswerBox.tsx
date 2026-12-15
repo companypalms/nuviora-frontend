@@ -9,7 +9,7 @@ import { geist, useTokens } from "../ui/design";
 import { Dot } from "../ui/designParts";
 import { CLIENTS_EVENT, clientsApi, type OrderClientMessages } from "./clientsApi";
 
-// .229: con el estado del pedido, se vuelve a pedir cuando cambia (al reabrirlo en «Llamado 1» ya no dice «pásalo a…»)
+// .241: con el estado del pedido, se vuelve a pedir cuando cambia (al reabrirlo en «Llamado 1» ya no dice «pásalo a…»)
 export const ClientAnswerBox = ({ orderId, status }: { orderId: number; status?: string }) => {
     const t = useTokens();
     const [data, setData] = useState<OrderClientMessages | null>(null);
@@ -32,7 +32,7 @@ export const ClientAnswerBox = ({ orderId, status }: { orderId: number; status?:
         if (!q) return null;
         if (q.answer === "yes") return { color: t.red, text: `El cliente dijo: «Sí, me lo entregaron»${q.answered_at ? ` (${q.answered_at})` : ""}` + (q.leader_finding_label ? ` · la líder: ${q.leader_finding_label.toLowerCase()}` : "") };
         if (q.answer === "no") return { color: t.gray, text: `El cliente dijo: «No me lo entregaron»${q.answered_at ? ` (${q.answered_at})` : ""}` };
-        // .229: si quien lo mira lo puede reabrir, cómo; y hasta cuándo solo a la vendedora del pedido (las 72 horas de la
+        // .241: si quien lo mira lo puede reabrir, cómo; y hasta cuándo solo a la vendedora del pedido (las 72 horas de la
         // pregunta). Revisión (15/12/2026): el dueño lo ve sin plazo, porque para él no hay
         if (q.answer === "wants") return { color: t.amber, text: `El cliente dijo: «Todavía lo quiero»${q.answered_at ? ` (${q.answered_at})` : ""}: escríbele`
             + (q.can_reopen ? `. Si lo quiere, pásalo a «Llamado 1» en el menú de estados${q.reopen_until ? ` (hasta el ${q.reopen_until})` : ""}` : "") };

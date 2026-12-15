@@ -17,7 +17,7 @@ export const useOrderDialogLogic = (
     id: number | undefined,
     open: boolean,
     setOpen: React.Dispatch<React.SetStateAction<boolean>>,
-    // .229: solo la ventana completa (con el menú «Acciones») vuelve a pedir postpone_targets cuando cambia el estado del pedido
+    // .241: solo la ventana completa (con el menú «Acciones») vuelve a pedir postpone_targets cuando cambia el estado del pedido
     opts: { postponeTargets?: boolean } = {}
 ) => {
     const { selectedOrder, setSelectedOrder, updateOrderInColumns, initialTabId } = useOrdersStore();
@@ -52,7 +52,7 @@ export const useOrderDialogLogic = (
         setSelectedOrder(null);
     };
 
-    // .229 (revisión): el pedido y el estado de la lista de «Postponer Orden» que se tiene (abajo, junto al efecto que la renueva)
+    // .241 (revisión): el pedido y el estado de la lista de «Postponer Orden» que se tiene (abajo, junto al efecto que la renueva)
     const targetsKey = useRef<string | null>(null);
 
     const fetchOrder = async () => {
@@ -110,7 +110,7 @@ export const useOrderDialogLogic = (
     };
 
 
-    // .229 (pedidos-4): «Postponer Orden» abre la ventana ya en el único Programado que el servidor le acepta a este rol desde
+    // .241 (pedidos-4): «Postponer Orden» abre la ventana ya en el único Programado que el servidor le acepta a este rol desde
     // ese estado (en «Pendiente de asignación a agencia», la vendedora solo «otro día»); con los dos, como siempre. Sin lo que
     // quedó de la vez anterior (el Programado o la solución de una novedad).
     const openPostponeFromActions = (targets: string[]) => {
@@ -119,7 +119,7 @@ export const useOrderDialogLogic = (
         setOpenPostpone(true);
     };
 
-    // .229 (pedidos-4): a qué Programado puede llevarlo quien lo mira (postpone_targets) depende del estado del pedido, y las
+    // .241 (pedidos-4): a qué Programado puede llevarlo quien lo mira (postpone_targets) depende del estado del pedido, y las
     // respuestas de los cambios no lo traen. Revisión (15/12/2026): se vuelve a pedir cada vez que el estado cambia con la
     // ventana abierta, venga de donde venga (un cambio de estado, «Cancelar orden», «Posponer», una aprobación o lo que llega
     // en vivo). Antes solo después de un cambio de estado: al Gerente que cancelaba desde el ⋮ le seguía saliendo «Postponer

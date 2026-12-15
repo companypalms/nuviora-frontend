@@ -111,7 +111,7 @@ export const AgencyDialog: React.FC<Props> = ({ row, onClose, onDone }) => {
 /** §13: lo logístico lo resuelve el operador; lo comercial solo se escala a la vendedora. */
 export const NoveltyDialog: React.FC<Props> = ({ row, onClose, onDone }) => {
     const n = row?.open_novelty ?? null;
-    // .229 (la (b) del dueño, 15/12/2026): escalar pasa el pedido a «Novedades»; si ya se canceló, solo el dueño lo saca de «Cancelado»
+    // .241 (la (b) del dueño, 15/12/2026): escalar pasa el pedido a «Novedades»; si ya se canceló, solo el dueño lo saca de «Cancelado»
     const isOwner = useUserStore((s) => s.user?.role?.description) === "Admin";
     const cancelledLocked = row?.order?.status?.description === "Cancelado" && !isOwner;
     const [text, setText] = useState("");
