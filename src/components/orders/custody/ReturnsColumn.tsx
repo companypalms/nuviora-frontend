@@ -492,7 +492,8 @@ const OwnerCard = ({ card }: { card: CustodyCard }) => {
                     <Box component="li" key={p.id} sx={{ borderTop: `1px solid ${t.line}`, py: 0.75 }}>
                         <Typography sx={{ fontSize: 14, color: t.muted }}>{pieceLabel(p)}</Typography>
                         <Typography sx={{ fontSize: 12, color: t.muted }}>
-                            {p.damaged ? "Llegó dañada (con foto)" : "Dijiste: se perdió o se dañó en la calle"}
+                            {/* Revisión de la P1S2 (fidelidad 8): «con foto» solo si la tiene (el dueño la pudo confirmar por la agencia, sin foto) */}
+                            {p.damaged ? (p.photo ? "Llegó dañada (con foto)" : "Llegó dañada") : "Dijiste: se perdió o se dañó en la calle"}
                         </Typography>
                     </Box>
                 ))}

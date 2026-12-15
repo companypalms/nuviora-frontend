@@ -71,6 +71,10 @@ export const CustodyMorningGate = () => {
         });
     };
     const answered = pieces.filter((p) => answers[p.id]?.arrived !== undefined).length;
+    // Revisión de la P1S2 (las tres revisiones, ALTA): la foto la pide la dañada y también la pieza que se retiró en un cambio,
+    // aunque llegue bien (como «Por recibir»: ReturnsColumn). Antes la ventana solo la pedía si se marcaba dañada, el servidor
+    // respondía «Toma una foto…» y la ventana, que no se cierra, dejaba a la agencia trabada
+    const needsPhoto = (p: CustodyPiece, a: Answer | undefined) => !!a?.arrived && p.kind !== HOLD && (!!a.damaged || p.kind === "exchange");
     const upload = async (id: number, file: File | undefined) => {
         if (!file) return;
         setPhotos((m) => ({ ...m, [id]: "uploading" }));
@@ -97,7 +101,8 @@ export const CustodyMorningGate = () => {
         for (const p of pieces) {
             const a = answers[p.id];
             if (a?.arrived === undefined) problems[p.id] = "Responde si llegó o no.";
-            else if (a.arrived && a.damaged && photos[p.id] !== "ok" && !p.photo_fresh) problems[p.id] = "Toma una foto de la pieza dañada.";
+            else if (needsPhoto(p, a) && photos[p.id] !== "ok" && !p.photo_fresh)
+                problems[p.id] = a.damaged ? "Toma una foto de la pieza dañada." : "Toma una foto de la pieza que se retiró en el cambio.";
             else if (!a.arrived && !a.reason) problems[p.id] = "Elige por qué no ha llegado.";
             else if (!a.arrived && a.reason === "other" && !a.note?.trim()) problems[p.id] = "Escribe qué pasó.";
         }
@@ -162,13 +167,14 @@ export const CustodyMorningGate = () => {
                                 {a.damaged ? "Vino dañada (lo decide el dueño) · cambiar" : "¿Vino dañada? Tócalo"}
                             </Button>
                         )}
-                        {/* P1S2 (S2): la dañada, con su foto */}
-                        {a.arrived === true && a.damaged && p.kind !== HOLD && (
+                        {/* P1S2 (S2): la dañada y la pieza de un cambio, con su foto */}
+                        {needsPhoto(p, a) && (
                             <Box sx={{ mt: 0.5 }}>
                                 <Button component="label" size="small" variant="outlined" disabled={photos[p.id] === "uploading"}
                                     startIcon={photos[p.id] === "uploading" ? <CircularProgress size={14} /> : photos[p.id] === "ok" || p.photo_fresh ? <CheckRounded /> : <PhotoCameraOutlined />}
                                     sx={{ ...lineSx(t), ...tapSx, textTransform: "none" }}>
-                                    {photos[p.id] === "uploading" ? "Subiendo la foto…" : photos[p.id] === "ok" || p.photo_fresh ? "Foto lista · cambiar" : "Tomar foto de la pieza dañada"}
+                                    {photos[p.id] === "uploading" ? "Subiendo la foto…" : photos[p.id] === "ok" || p.photo_fresh ? "Foto lista · cambiar"
+                                        : a.damaged ? "Tomar foto de la pieza dañada" : "Tomar foto de la pieza del cambio"}
                                     <input hidden type="file" accept="image/*" capture="environment"
                                         onChange={(e) => { upload(p.id, e.target.files?.[0]); e.target.value = ""; }} />
                                 </Button>

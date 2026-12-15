@@ -5,6 +5,8 @@
 // que se retira en un cambio) se confirma con una foto, y lo que llegó dañado o se perdió en la calle queda en gris en «Por
 // recibir» hasta que se resuelva. Nada sobre controles, clientes, IA, montos ni descuentos. Los dibujitos copian cómo se ve
 // cada cosa en ReturnsColumn (solo dibujo: no hacen nada).
+// Revisión de la P1S2 (fidelidad 9, lo aprueba el dueño: regla 55 de diseño): el título dice lo que gana la agencia, la nota
+// final ya no habla de «prueba» (suena a control) y se dice que la ventana de la mañana también pide la foto.
 import type { FC } from "react";
 import { Box, Stack, Typography } from "@mui/material";
 import CampaignOutlined from "@mui/icons-material/CampaignOutlined";
@@ -58,7 +60,7 @@ const GrayPicture = () => {
 export const NovedadesP1S2: FC = () => (
     <>
         <AnnouncementEyebrow icon={<CampaignOutlined />}>Novedades en tu sistema · 1 minuto</AnnouncementEyebrow>
-        <AnnouncementTitle>Las piezas dañadas, con su foto</AnnouncementTitle>
+        <AnnouncementTitle>Una foto y la pieza dañada queda clara, sin discusiones</AnnouncementTitle>
         <AnnouncementIntro>
             Decidimos hacer este cambio para ayudarte como agencia: que cuando una pieza vuelva dañada quede clarísimo cómo llegó, sin
             discusiones y sin que tengas que explicarlo de memoria.
@@ -68,7 +70,7 @@ export const NovedadesP1S2: FC = () => (
             steps={[
                 {
                     title: "Si una pieza vuelve dañada, tómale una foto",
-                    text: "En «Por recibir», toca la pieza dos veces (llegó dañada) y toca «Tomar foto». Con la foto lista, confirma como siempre. La pieza que el motorizado retira en un cambio también se confirma con su foto.",
+                    text: "En «Por recibir», toca la pieza dos veces (llegó dañada) y toca «Tomar foto». Con la foto lista, confirma como siempre. La pieza que el motorizado retira en un cambio también se confirma con su foto, aunque llegue bien. Si te preguntamos por la pieza al abrir el sistema al día siguiente, la foto se toma ahí mismo.",
                     picture: <PhotoPicture />,
                 },
                 {
@@ -79,7 +81,7 @@ export const NovedadesP1S2: FC = () => (
             ]}
         />
         <AnnouncementFootnote>
-            Así cada pieza queda con su prueba, y tu «Por recibir» siempre dice lo que de verdad está pendiente.
+            Así no tienes que explicar de memoria cómo llegó cada pieza, y tu «Por recibir» siempre dice lo que de verdad está pendiente.
         </AnnouncementFootnote>
     </>
 );

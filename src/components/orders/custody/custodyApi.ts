@@ -64,6 +64,8 @@ export type CustodyPiece = {
     damaged?: boolean;
     photo?: boolean;
     photo_fresh?: boolean;
+    /** Revisión de la P1S2 (trampa 5, solo el dueño): la misma foto ya se usó en una pieza de otro pedido */
+    photo_repeated?: boolean;
     /** P1S2 (P1): la «Falta» que el dueño dejó en «Esperar»: hasta cuándo («mañana 4:10 p. m.») */
     wait_until?: string | null;
 };
