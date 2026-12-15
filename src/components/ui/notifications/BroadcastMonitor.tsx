@@ -24,6 +24,8 @@ export const BroadcastMonitor = () => {
     const { user } = useUserStore();
     const { updateOrderInColumns, setSelectedOrder, setIncomingWhatsappMessage } = useOrdersStore();
     const { addNotification, dismissNotification, addWhatsAppNotification } = useNotificationStore();
+    // cadenas-4: el grupo que dirige la líder (su canal en vivo, orders.group.{id})
+    const leaderGroupId = user?.leader_group?.id ?? null;
 
     useEffect(() => {
         if (!echo) {
@@ -223,6 +225,20 @@ export const BroadcastMonitor = () => {
             }
         });
 
+        // cadenas-4: la líder escucha además el canal de su grupo (solo ella entra). Lo que llega mueve su Kanban solo si está
+        // viendo «Mi grupo» (y, si eligió una vendedora, solo los de esa vendedora); lo suyo ya llega por su propio canal
+        const groupChannelName = role.includes('vendedor') && leaderGroupId ? `orders.group.${leaderGroupId}` : null;
+        const groupChannel = groupChannelName ? echo.private(groupChannelName) : null;
+        groupChannel?.listen('.App\\Events\\OrderUpdated', (e: { order?: { id: number; agent_id?: number | null } }) => {
+            const order = e?.order;
+            if (!order) return;
+            const { filters } = useOrdersStore.getState();
+            if (filters.scope !== 'group') return;
+            if (filters.seller_id && String(order.agent_id) !== String(filters.seller_id)) return;
+            if (String(order.agent_id) === String(user.id)) return;
+            updateOrderInColumns(order);
+        });
+
         if (!role.includes('agencia')) {
             channel.listen('.App\\Events\\WhatsappMessageReceived', (e: any) => {
                 console.log("💬 WhatsApp Message Received:", e);
@@ -302,9 +318,13 @@ export const BroadcastMonitor = () => {
             channel.stopListening('.App\\Events\\OrderUpdated');
             channel.stopListening('.App\\Events\\WhatsappMessageReceived');
             echo.leave(channelName);
+            if (groupChannel && groupChannelName) {
+                groupChannel.stopListening('.App\\Events\\OrderUpdated');
+                echo.leave(groupChannelName);
+            }
         };
 
-    }, [echo, user?.id, updateOrderInColumns, setIncomingWhatsappMessage, setSelectedOrder]);
+    }, [echo, user?.id, leaderGroupId, updateOrderInColumns, setIncomingWhatsappMessage, setSelectedOrder]);
 
     return null;
 };
