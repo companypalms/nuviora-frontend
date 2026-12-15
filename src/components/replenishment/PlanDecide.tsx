@@ -18,6 +18,8 @@
 //     registres la compra».
 // (2) en un plan de antes (sin supplier_recalc), elegir otro proveedor no rehace las cuentas: lo dice en vez de prometerlo. Y
 //     el proveedor elegido trae su costo; si nunca le compraste, queda sin costo para que lo escribas.
+// (3) «No hay nada raro.» no sale si la IA escribió números que no están en los datos, y si la IA no contesta, la frase ya
+//     no dice «estos» de unos avisos que están arriba.
 // Plan «.227» (ia-6; dueño, 14/12/2026: «el texto de la IA del plan pasa por el control de números; sus avisos marcados como
 // «de la IA»»): en «Revisión antes de aprobar», arriba los avisos con números; lo de la IA va aparte, al final, bajo «De la
 // IA», con cada aviso marcado y, si escribe un monto o un porcentaje que no está en los datos, el aviso rojo de los reportes.
@@ -392,7 +394,7 @@ export const PlanDecide: React.FC<{ plan: Plan; config: ReplConfig; onDraft: (p:
                                         <Typography sx={{ fontSize: 14 }}>{x.text}</Typography>
                                     </Stack>
                                 ))}
-                                {review.checks.length === 0 && (review.ai?.avisos ?? []).length === 0 && <Typography sx={{ fontSize: 14, color: t.green, mt: 0.5 }}>No hay nada raro.</Typography>}
+                                {review.checks.length === 0 && (review.ai?.avisos ?? []).length === 0 && (review.unknown_numbers ?? []).length === 0 && <Typography sx={{ fontSize: 14, color: t.green, mt: 0.5 }}>No hay nada raro.</Typography>}
                                 {(review.ai || review.source === "error") && (
                                     <Box sx={{ mt: 1.5, pt: 1.25, borderTop: `1px solid ${t.line}` }}>
                                         <Typography sx={{ fontSize: 13, color: t.muted }}>De la IA</Typography>
@@ -414,7 +416,7 @@ export const PlanDecide: React.FC<{ plan: Plan; config: ReplConfig; onDraft: (p:
                                                 {review.ai!.porque.map((x, i) => <Typography key={i} sx={{ fontSize: 14 }}><b>{x.producto}:</b> {x.texto}</Typography>)}
                                             </Box>
                                         )}
-                                        {review.source === "error" && <Typography sx={{ fontSize: 13, color: t.muted, mt: 0.5 }}>La IA no contestó esta vez: estos son los avisos con números.</Typography>}
+                                        {review.source === "error" && <Typography sx={{ fontSize: 13, color: t.muted, mt: 0.5 }}>{review.checks.length > 0 ? "La IA no contestó esta vez: quedan los avisos con números de arriba." : "La IA no contestó esta vez."}</Typography>}
                                     </Box>
                                 )}
                                 <Typography sx={{ fontSize: 12, color: t.faint, mt: 1 }}>Solo avisa: no cambia nada. Tú decides.</Typography>
