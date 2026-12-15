@@ -51,14 +51,15 @@ export const Layout: FC<Props> = ({ children, container = true, noMargin = false
                 .225: antes, una sola vez, el aviso de «Novedades» (solo «Entendido» lo cierra); la ventana espera a que se cierre */}
             <AnnouncementGate>
                 <CustodyMorningGate />
+                {/* S10: «¿Cuántas Wake Easy tienes ahora en el estante?» después de confirmar una devolución (viaja con la barra).
+                    Revisión de la S10: después del aviso y de la ventana de la mañana, nunca a la vez */}
+                <ShelfCheckGate />
             </AnnouncementGate>
             <SideBar />
             {isAgency ? (
                 <Box sx={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', background: pageBg, '--nx-agency-bar': `${barHeight}px` }}>
                     {/* .224: «Pedro no ha devuelto 2 piezas · María 1»: fija arriba, no se cierra (RiderBar.tsx) */}
                     <RiderBar onHeight={setBarHeight} />
-                    {/* S10: «¿Cuántas Wake Easy tienes ahora en el estante?» después de confirmar una devolución (viaja con la barra) */}
-                    <ShelfCheckGate />
                     {content}
                 </Box>
             ) : content}

@@ -53,7 +53,9 @@ export type AgencyRow = {
      * S10: la recepción firmada y a ciegas de esta agencia (su interruptor; since: «15/12 7:10»), cuántos envíos esperan su
      * conteo y la pregunta de un número de este mes (opcional: un servidor de antes no lo manda)
      */
-    receipts?: { on: boolean; switch: boolean; since: string | null; waiting: number; checks: { asked: number; matched: number } };
+    // revisión de la S10: unsure = no se pudo saber si falta (piezas que pueden andar en la calle o una caja sin firmar), con sus
+    // notas para el dueño
+    receipts?: { on: boolean; switch: boolean; since: string | null; waiting: number; checks: { asked: number; matched: number; unsure?: number }; unsure_notes?: string[] };
 };
 
 export type CountsOverview = {

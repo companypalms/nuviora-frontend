@@ -462,7 +462,9 @@ const AgencyCard = ({ row: a, onChanged }: { row: AgencyRow; onChanged: () => vo
 /**
  * S10: el interruptor de la recepción a ciegas de una agencia. Encendida: lo nuevo que le llega (traslados y compras) entra a la
  * venta cuando ella lo cuenta y lo firma, sin ver cuántas piezas vienen, y a veces le sale la pregunta de un número. Apagada: lo
- * recibes tú con «Recibido», como antes. Lo que ya va en camino no cambia.
+ * recibes tú con «Recibido», como antes.
+ * Revisión de la S10 (regresiones 3): lo que ya salió hacia ella no cambia; un traslado que sale después y una compra por
+ * recibir que se recibe después, los cuenta ella. (Regresiones 8) Al apagarla, la pregunta sin responder se quita.
  */
 const ReceiptsSwitchRow = ({ row: a, onChanged }: { row: AgencyRow; onChanged: () => void }) => {
     const t = useTokens();
@@ -470,8 +472,8 @@ const ReceiptsSwitchRow = ({ row: a, onChanged }: { row: AgencyRow; onChanged: (
     const r = a.receipts!;
     const toggle = async (on: boolean) => {
         const ask = on
-            ? `¿Encender la recepción a ciegas en ${a.agency}?\n\nDesde ahora, cada traslado o compra que le llegue entra a la venta cuando ${a.agency} lo cuente pieza por pieza y lo firme, sin ver cuántas piezas vienen. Le llega un aviso. Lo que ya va en camino se recibe como siempre.`
-            : `¿Apagar la recepción a ciegas en ${a.agency}?\n\nLo nuevo que le llegue lo recibes tú con «Recibido», como antes. Lo que ya espera su conteo sigue esperándolo (o lo recibes tú por ella, con un motivo).`;
+            ? `¿Encender la recepción a ciegas en ${a.agency}?\n\nDesde ahora, los traslados que salgan hacia ${a.agency} y las compras por recibir que le lleguen entran a la venta cuando ${a.agency} los cuente pieza por pieza y los firme, sin ver cuántas piezas vienen. Lo que ya salió hacia ella se recibe como siempre: enciéndela antes de tocar «Salió».\n\nLe llega un aviso en la campanita; avísale también por WhatsApp.`
+            : `¿Apagar la recepción a ciegas en ${a.agency}?\n\nLo nuevo que le llegue lo recibes tú con «Recibido», como antes. Lo que ya espera su conteo sigue esperándolo (o lo recibes tú por ella, con un motivo). La pregunta de un número que no haya respondido se quita.`;
         if (!window.confirm(ask)) return;
         setBusy(true);
         const res = await custodyApi.receiptsSwitch(a.agency_id, on);
@@ -484,14 +486,19 @@ const ReceiptsSwitchRow = ({ row: a, onChanged }: { row: AgencyRow; onChanged: (
         r.on ? `Encendida${r.since ? ` desde el ${r.since}` : ""}: lo que le llega lo cuenta y lo firma ${a.agency}, sin ver cuántas piezas vienen.`
             : "Apagada: lo que le llega entra cuando tocas «Recibido», como antes.",
         r.waiting > 0 ? `Esperan su conteo: ${plural(r.waiting, "envío", "envíos")}.` : "",
-        r.checks.asked > 0 ? `Pregunta de un número este mes: ${r.checks.asked}, ${r.checks.matched === r.checks.asked ? "todas cuadraron" : `cuadraron ${r.checks.matched}`}.` : "",
+        r.checks.asked > 0
+            ? `Pregunta de un número este mes: ${r.checks.asked}, ${r.checks.matched === r.checks.asked ? "todas cuadraron" : `cuadraron ${r.checks.matched}`}`
+                + `${(r.checks.unsure ?? 0) > 0 ? `, sin poder saberlo ${r.checks.unsure}` : ""}.`
+            : "",
+        // Revisión de la S10: por qué no se pudo saber (las piezas que podían andar en la calle o una caja sin firmar)
+        ...(r.unsure_notes ?? []),
     ].filter(Boolean);
 
     return (
         <Stack direction="row" alignItems="center" justifyContent="space-between" spacing={1.5} sx={{ mt: 1.25, pt: 1.25, borderTop: `1px solid ${t.line}` }}>
             <Box sx={{ minWidth: 0 }}>
                 <Typography sx={{ fontSize: 14, fontWeight: 600 }}>Recepción a ciegas</Typography>
-                {lines.map((l) => <Typography key={l} sx={{ fontSize: 12, color: t.muted }}>{l}</Typography>)}
+                {lines.map((l, i) => <Typography key={`${i}-${l}`} sx={{ fontSize: 12, color: t.muted }}>{l}</Typography>)}
             </Box>
             <FormControlLabel sx={{ ml: 1, mr: 0, flexShrink: 0 }}
                 control={<Switch size="small" checked={r.on} disabled={busy || (r.on && !r.switch)} onChange={(e) => toggle(e.target.checked)}

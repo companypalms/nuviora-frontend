@@ -500,13 +500,14 @@ export const SalesLite = () => {
                 )}
             </Box>
             {/* .225: la agencia con «Vista Lite» también ve, una sola vez, el aviso de «Novedades»; la ventana del día siguiente, después */}
+            {/* S10: la pregunta de un número también en la vista Lite (viaja con la barra); revisión de la S10: después del aviso y
+                de la ventana de la mañana, nunca a la vez */}
             {isAgency && (
                 <AnnouncementGate>
                     <CustodyMorningGate />
+                    <ShelfCheckGate />
                 </AnnouncementGate>
             )}
-            {/* S10: la pregunta de un número también en la vista Lite (viaja con la barra) */}
-            {isAgency && <ShelfCheckGate />}
             {isAgency && (
                 <Dialog open={returnsOpen} onClose={() => setReturnsOpen(false)} fullScreen={phone} fullWidth maxWidth="sm" aria-labelledby="lite-returns-title"
                     PaperProps={{ sx: { borderRadius: phone ? 0 : '12px' } }}>

@@ -44,6 +44,15 @@ export const useRiderBar = create<State>((set) => ({
     setFocus: (orderId, kind) => set({ focus: orderId ? { orderId, at: Date.now(), kind } : null }),
 }));
 
+/**
+ * Revisión de la S10: la ventana de la mañana (CustodyMorningGate) está abierta. La pregunta de un número (ShelfCheckGate)
+ * espera a que se cierre: nunca salen dos ventanas a la vez.
+ */
+export const useMorningGate = create<{ open: boolean; setOpen: (open: boolean) => void }>((set) => ({
+    open: false,
+    setOpen: (open) => set({ open }),
+}));
+
 /** La hora de ahora, que se pone al día sola (para los contadores «hace 3 h 20 min»). */
 export const useNow = (everyMs = 30_000) => {
     const [now, setNow] = useState(() => Date.now());

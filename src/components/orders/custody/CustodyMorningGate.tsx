@@ -14,6 +14,7 @@ import { usePermissions } from "../../../hooks/usePermissions";
 import { geist, inkSx, lineSx, plural, tapSx, useTokens } from "../../ui/design";
 import { Dot } from "../../ui/designParts";
 import { CUSTODY_EVENT, HOLD, NO_RIDER, REASONS, custodyApi, pieceLabel, type CustodyPiece, type MorningStreet } from "./custodyApi";
+import { useMorningGate } from "./riderBarStore";
 
 type Answer = { arrived?: boolean; damaged?: boolean; reason?: string; note?: string };
 
@@ -25,6 +26,14 @@ export const CustodyMorningGate = () => {
     const [answers, setAnswers] = useState<Record<number, Answer>>({});
     const [errors, setErrors] = useState<Record<number, string>>({});
     const [saving, setSaving] = useState(false);
+    const setMorningOpen = useMorningGate((s) => s.setOpen);
+    const open = isAgency && pieces.length > 0;
+
+    // Revisión de la S10: mientras esta ventana está abierta, la pregunta de un número espera (nunca dos ventanas a la vez)
+    useEffect(() => {
+        setMorningOpen(open);
+        return () => setMorningOpen(false);
+    }, [open, setMorningOpen]);
 
     const load = useCallback(async () => {
         if (!isAgency) return;
@@ -46,7 +55,7 @@ export const CustodyMorningGate = () => {
         };
     }, [load]);
 
-    if (!isAgency || pieces.length === 0) return null;
+    if (!open) return null;
 
     const set = (id: number, patch: Answer) => {
         setAnswers((a) => ({ ...a, [id]: { ...a[id], ...patch } }));

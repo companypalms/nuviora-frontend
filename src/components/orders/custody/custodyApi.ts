@@ -104,8 +104,11 @@ export type RiderBarReceipt = { type: Receipt["type"]; id: number; label: string
  */
 export type ShelfCheck = { id: number; product: string; size: string | null; question: string; help: string };
 
-/** S10: el interruptor de la recepción a ciegas de una agencia (since: desde cuándo, «Y-m-d H:i:s»). */
-export type ReceiptsSwitch = { agency_id: number; on: boolean; switch: boolean; since: string | null; by_punto_cero: boolean };
+/**
+ * S10: el interruptor de la recepción a ciegas de una agencia (since: desde cuándo, «Y-m-d H:i:s»). Revisión de la S10: changed
+ * (si de verdad cambió) y notified (si el aviso le llegó a la agencia).
+ */
+export type ReceiptsSwitch = { agency_id: number; on: boolean; switch: boolean; since: string | null; by_punto_cero: boolean; changed?: boolean; notified?: boolean };
 
 export type CustodyCard = {
     /** S1: «street_hold» si es una tarjeta «Por confirmar»; «return» si es lo de siempre */
@@ -289,8 +292,9 @@ export const custodyApi = {
         call<null>("/custody/receipts/count", "POST", { type, id, counts, signed: true, pledge: true }),
     // S10: el interruptor de cada agencia (solo el dueño) y la pregunta de un número (null: «No puedo contar ahora»)
     receiptsSwitch: (agencyId: number, on: boolean) => call<ReceiptsSwitch>("/custody/receipts/switch", "POST", { agency_id: agencyId, on }),
+    // Revisión de la S10: done = ya no hay nada que responder (respondida, deshecha o la agencia se apagó): la ventana se cierra
     answerShelfCheck: (id: number, quantity: number | null) =>
-        call<null>(`/custody/shelf-checks/${id}/answer`, "POST", quantity === null ? { skip: true } : { quantity }),
+        call<{ done: boolean }>(`/custody/shelf-checks/${id}/answer`, "POST", quantity === null ? { skip: true } : { quantity }),
     swap: (id: number, withId: number) => call<null>(`/custody/cases/${id}/swap`, "POST", { with: withId }),
     // .224
     riderBar: () => call<RiderBar>("/custody/rider-bar", "GET"),

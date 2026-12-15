@@ -5,6 +5,9 @@
 // cuadra, o toca «No puedo contar ahora», le queda un conteo corto de ese producto en «Por recibir» (nunca se traba).
 // La pregunta viaja con la barra de la agencia (GET /custody/rider-bar → shelf_check): sale en cualquier pantalla, también en
 // la vista Lite, y vuelve a salir hasta que la responda. Sin montos.
+// Revisión de la S10: sale después del aviso de «Novedades» y de la ventana de la mañana, nunca a la vez (va dentro de
+// AnnouncementGate y espera a useMorningGate). Respondida (o ya sin nada que responder: done), se cierra en el momento, sin
+// esperar a que la barra se ponga al día.
 import { useEffect, useRef, useState } from "react";
 import { Box, Button, Dialog, Stack, TextField, Typography, useMediaQuery, useTheme } from "@mui/material";
 import { toast } from "react-toastify";
@@ -13,7 +16,7 @@ import { useUserStore } from "../../../store/user/UserStore";
 import { geist, inkSx, tapSx, useTokens } from "../../ui/design";
 import { TextAction } from "../../ui/designParts";
 import { CUSTODY_EVENT, custodyApi } from "./custodyApi";
-import { useRiderBar } from "./riderBarStore";
+import { useMorningGate, useRiderBar } from "./riderBarStore";
 
 export const ShelfCheckGate = () => {
     const { isAgency } = usePermissions();
@@ -24,6 +27,8 @@ export const ShelfCheckGate = () => {
     const phone = useMediaQuery(theme.breakpoints.down("sm"));
     const [value, setValue] = useState("");
     const [saving, setSaving] = useState(false);
+    const [answered, setAnswered] = useState<number | null>(null);
+    const morningOpen = useMorningGate((s) => s.open);
     const shownFor = useRef<number | null>(null);
 
     // Una pregunta nueva empieza con el campo vacío
@@ -34,19 +39,19 @@ export const ShelfCheckGate = () => {
         }
     }, [check]);
 
-    if (!isAgency || !check) return null;
+    if (!isAgency || !check || morningOpen || answered === check.id) return null;
 
     const send = async (quantity: number | null) => {
         if (quantity === null && !window.confirm(`Te va a quedar un conteo corto de ${check.product} en «Por recibir». ¿Seguro que ahora no puedes contar?`)) return;
         setSaving(true);
         const res = await custodyApi.answerShelfCheck(check.id, quantity);
         setSaving(false);
-        if (!res.ok) {
-            toast.error(res.message);
-            return;
+        if (res.ok || res.data?.done) {
+            setAnswered(check.id);
+            window.dispatchEvent(new Event(CUSTODY_EVENT));
         }
-        toast.success(res.message);
-        window.dispatchEvent(new Event(CUSTODY_EVENT));
+        if (res.ok) toast.success(res.message);
+        else if (!res.data?.done) toast.error(res.message);
     };
 
     const typed = value.trim() !== "";
