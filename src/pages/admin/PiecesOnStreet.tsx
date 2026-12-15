@@ -23,6 +23,7 @@ import { Dot, Scoreboard, Section, TextAction } from "../../components/ui/design
 import { fmt } from "../../components/meta-ads/metaAds";
 import { HOLD, NO_RIDER, custodyApi, pieceLabel, type CustodyPiece, type Overview, type ReturnsSwitch } from "../../components/orders/custody/custodyApi";
 import { StatementDialog } from "../../components/orders/custody/StatementDialog";
+import { RidersOwnerSection } from "../../components/orders/riders/RidersOwnerSection";
 
 const STATUS: Record<string, string> = {
     pending: "Por devolver", extended: "Plazo extra", late: "Vencida", missing: "Perdida en la calle",
@@ -224,6 +225,9 @@ export const PiecesOnStreet = () => {
                                 </Box>
                             )}
                         </Section>
+
+                        {/* S6, S7 y S3: los motorizados frenados y dudosos, el freno y el acuerdo de cada agencia */}
+                        <RidersOwnerSection />
 
                         <Section name="Historial (30 días)" hint="Toca una pieza para ver qué pasó">
                             {data.history.length === 0 ? <Empty text={search ? "No hay piezas de ese pedido en los últimos 30 días." : "Todavía no hay historial."} />
