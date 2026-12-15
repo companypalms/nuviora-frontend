@@ -18,6 +18,7 @@ import { TextAction } from "../ui/designParts";
 import { CalendarItem, isAutoDone, isClosed, markLine, payTarget, shortDate, whereOf } from "./calendar";
 import { AngleDecisionDialog } from "./AngleDecisionDialog";
 import { OwnerReviewDialog } from "../meta-ads/ownerReview";
+import { SecurityAlarmsDialog } from "../inventory/alarms/SecurityAlarmsDialog";
 import { PlanChip, PlanPatch } from "./PlanMenu";
 
 export type RowHandlers = {
@@ -58,6 +59,7 @@ export const ItemDetails: FC<{ item: CalendarItem; busy?: boolean; onDone: (i: C
     const [all, setAll] = useState(false);
     const [angle, setAngle] = useState<number | null>(null);
     const [review, setReview] = useState(false); // .219: «Revisa los batches nuevos», ahí mismo
+    const [security, setSecurity] = useState(false); // S8: «Seguridad del inventario», ahí mismo
     const closed = isClosed(item);
     const lines = all ? item.lines : item.lines.slice(0, LINES_VISIBLE);
     const moved = item.date !== item.due_date;
@@ -92,7 +94,7 @@ export const ItemDetails: FC<{ item: CalendarItem; busy?: boolean; onDone: (i: C
                 <Stack direction="row" gap={0.75} flexWrap="wrap" sx={{ mt: 1.25 }}>
                     {actions.map((a) => (
                         <Button key={a.label} variant="outlined" size="small" disabled={busy} sx={{ ...lineSx(t), minHeight: 36, fontSize: 13 }}
-                            onClick={() => (a.review ? setReview(true) : a.angle ? setAngle(a.angle) : a.pay ? onPay(item, a.pay) : a.mark ? onDone(item) : a.link && navigate(a.link))}>
+                            onClick={() => (a.security ? setSecurity(true) : a.review ? setReview(true) : a.angle ? setAngle(a.angle) : a.pay ? onPay(item, a.pay) : a.mark ? onDone(item) : a.link && navigate(a.link))}>
                             {a.label}
                         </Button>
                     ))}
@@ -100,6 +102,7 @@ export const ItemDetails: FC<{ item: CalendarItem; busy?: boolean; onDone: (i: C
             )}
             {angle !== null && <AngleDecisionDialog id={angle} onClose={() => setAngle(null)} />}
             {review && <OwnerReviewDialog open={review} onClose={() => setReview(false)} />}
+            {security && <SecurityAlarmsDialog open={security} onClose={() => setSecurity(false)} />}
         </Box>
     );
 };

@@ -36,7 +36,8 @@ export type CalendarZone = { key: string; label: string };
  * registra el pago de un gasto fijo de Finanzas ("pay": el gasto recurrente, con la ventana de pago de Finanzas) o abre la
  * decisión del ángulo que propuso la IA ("angle": .116). "review" (.219): abre «Revisa los batches nuevos» ahí mismo.
  */
-export type ItemAction = { label: string; link?: string; mark?: "done"; pay?: number; angle?: number; review?: boolean };
+/** S8: security abre «Seguridad del inventario» (las alarmas de robo) ahí mismo. */
+export type ItemAction = { label: string; link?: string; mark?: "done"; pay?: number; angle?: number; review?: boolean; security?: boolean };
 
 /** .116: el ángulo que propuso la IA y los de la ficha ("note": "Descansa hasta el 23/11", "Perdió en el testeo"). */
 export type AngleProposal = {
