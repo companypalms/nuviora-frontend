@@ -33,6 +33,8 @@ const STATUS: Record<string, string> = {
     owed: "La agencia no la ha confirmado", owed_missing: "Falta",
     // S1: la pieza «Por confirmar»
     never_left: "Nunca salió", delivered: "Se entregó",
+    // Revisión de la S1: el pedido la soltó sin que nadie la confirmara (falta: la decide el dueño)
+    released: "El pedido la soltó",
 };
 
 /** Revisión de la .224: los estados en que el motorizado todavía tiene la pieza («Lo tiene: Pedro»). */
@@ -50,10 +52,17 @@ const statusText = (p: CustodyPiece) =>
         : p.no_reason === "client_has" && ["extended", "late"].includes(p.status) ? "La tiene el cliente"
             : STATUS[p.status] ?? p.status;
 
+// Revisión de la S1 (M5 de la trampa): «Nunca salió» en gris (nadie lo comprueba), no en verde
 const signal = (p: CustodyPiece, t: Tokens) =>
     p.status === "late" || p.status === "missing" || p.status === "owed_missing" || p.no_reason === "client_has" ? t.red
         : p.overdue || p.status === "extended" || p.status === "owed" ? t.amber
-            : ["returned", "found", "reclaimed", "origin", "added", "settled", "never_left", "delivered"].includes(p.status) ? t.green : t.gray;
+            : ["returned", "found", "reclaimed", "origin", "added", "settled", "delivered"].includes(p.status) ? t.green : t.gray;
+
+/** Revisión de la S1 (M5 de la trampa): «confirmó PYP · a los 3 min de volver», de un vistazo (sin abrir el historial). */
+const confirmedText = (p: CustodyPiece) =>
+    p.confirmed_by && ["returned", "never_left", "found"].includes(p.status)
+        ? ` · ${p.status === "found" ? "lo cerró" : "confirmó"} ${p.confirmed_by}${p.confirmed_after ? ` · a los ${p.confirmed_after}` : ""}`
+        : "";
 
 /**
  * .218 (dueño, 09/12/2026: «No vamos a tener limpieza ni punto cero»; «con interruptor… solo por devolver»): el interruptor
@@ -326,7 +335,8 @@ const PieceRow = ({ piece: p, decide, confirm, showNoRider, onChanged }: { piece
                     {/* Revisión de la .224: el pedido volvió a usar la pieza sin que la agencia la confirmara (o ya se cerró: cómo) */}
                     {p.owed?.text && <Typography sx={{ fontSize: 13, color: isOwed(p) ? t.ink : t.muted }}>{p.owed.text}</Typography>}
                     <Typography sx={{ fontSize: 12, color: t.muted }}>
-                        {p.why}{p.left ? ` · salió ${p.left}` : ""}{p.no_reason_label ? ` · la agencia dijo: ${p.no_reason_label.toLowerCase()}${p.no_note ? ` (${p.no_note})` : ""}` : ""}
+                        {p.why}{p.left && !p.skipped ? ` · salió ${p.left}` : ""}{p.no_reason_label ? ` · la agencia dijo: ${p.no_reason_label.toLowerCase()}${p.no_note ? ` (${p.no_note})` : ""}` : ""}
+                        {confirmedText(p)}
                         {p.reminders ? ` · ${plural(p.reminders, "recordatorio", "recordatorios")}` : ""}
                     </Typography>
                 </Box>

@@ -393,6 +393,10 @@ const AgencyCard = ({ row: a, onChanged }: { row: AgencyRow; onChanged: () => vo
             {a.board.receipt_issues > 0 && (
                 <Typography sx={{ fontSize: 12, color: t.muted, mt: 0.75 }}>Este mes: {plural(a.board.receipt_issues, "recepción con diferencias", "recepciones con diferencias")}.</Typography>
             )}
+            {/* Revisión de la S1 (M4 de la trampa): «Nunca salió» no cuenta como «a tiempo» y nadie lo comprueba: se ve aparte */}
+            {(a.board.never_left ?? 0) > 0 && (
+                <Typography sx={{ fontSize: 12, color: t.muted, mt: 0.75 }}>Este mes tocó «Nunca salió» {plural(a.board.never_left ?? 0, "vez", "veces")} (no cuenta en «Devoluciones a tiempo»).</Typography>
+            )}
             <Stack direction="row" flexWrap="wrap" gap={1} sx={{ mt: 1.25 }}>
                 <Button size="small" variant="outlined" sx={{ ...lineSx(t), textTransform: "none" }} onClick={() => openWith("entry")}>Anotar el conteo por la agencia</Button>
                 <Button size="small" variant="outlined" sx={{ ...lineSx(t), textTransform: "none" }} onClick={() => openWith("spot")}>Pedir un conteo</Button>
