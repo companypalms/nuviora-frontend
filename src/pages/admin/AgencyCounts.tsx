@@ -4,6 +4,8 @@
 // marcador (productos ciertos, conteos por revisar, faltantes del mes), lo que te toca revisar, cada agencia con su próximo
 // conteo y sus productos ciertos o provisionales, y el historial. Desde aquí se pide un conteo, se anota el que te pasó la
 // agencia y se marca «Es cierto».
+// S10 «La agencia firma lo que recibe y cuenta a ciegas» (dueño, 15/12/2026: «vamos a hacerlo ya»; la recomendada: por agencia,
+// empezando por PYP): en cada agencia, su interruptor «Recepción a ciegas». Nace apagado en todas.
 import { useCallback, useEffect, useState } from "react";
 import { Box, Button, Checkbox, Collapse, Dialog, FormControlLabel, LinearProgress, Skeleton, Stack, Switch, TextField, Typography } from "@mui/material";
 import { ReportProblemRounded } from "@mui/icons-material";
@@ -14,6 +16,7 @@ import { cardSx, geist, inkSx, lineSx, plural, tapSx, useTokens } from "../../co
 import { Dot, Scoreboard, Section, TextAction } from "../../components/ui/designParts";
 import { fmt } from "../../components/meta-ads/metaAds";
 import { countsApi, type AgencyProduct, type AgencyRow, type CountSummary, type CountsOverview, type Radiography, type SurpriseProposal, type WatchAlert, type WatchData } from "../../components/inventory/counts/countsApi";
+import { custodyApi } from "../../components/orders/custody/custodyApi";
 import { StockCountDialog } from "../../components/inventory/counts/StockCountDialog";
 
 export const AgencyCounts = () => {
@@ -397,6 +400,7 @@ const AgencyCard = ({ row: a, onChanged }: { row: AgencyRow; onChanged: () => vo
             {(a.board.never_left ?? 0) > 0 && (
                 <Typography sx={{ fontSize: 12, color: t.muted, mt: 0.75 }}>Este mes tocó «Nunca salió» {plural(a.board.never_left ?? 0, "vez", "veces")} (no cuenta en «Devoluciones a tiempo»).</Typography>
             )}
+            {a.receipts && <ReceiptsSwitchRow row={a} onChanged={onChanged} />}
             <Stack direction="row" flexWrap="wrap" gap={1} sx={{ mt: 1.25 }}>
                 <Button size="small" variant="outlined" sx={{ ...lineSx(t), textTransform: "none" }} onClick={() => openWith("entry")}>Anotar el conteo por la agencia</Button>
                 <Button size="small" variant="outlined" sx={{ ...lineSx(t), textTransform: "none" }} onClick={() => openWith("spot")}>Pedir un conteo</Button>
@@ -452,6 +456,48 @@ const AgencyCard = ({ row: a, onChanged }: { row: AgencyRow; onChanged: () => vo
                     }} />
             )}
         </Box>
+    );
+};
+
+/**
+ * S10: el interruptor de la recepción a ciegas de una agencia. Encendida: lo nuevo que le llega (traslados y compras) entra a la
+ * venta cuando ella lo cuenta y lo firma, sin ver cuántas piezas vienen, y a veces le sale la pregunta de un número. Apagada: lo
+ * recibes tú con «Recibido», como antes. Lo que ya va en camino no cambia.
+ */
+const ReceiptsSwitchRow = ({ row: a, onChanged }: { row: AgencyRow; onChanged: () => void }) => {
+    const t = useTokens();
+    const [busy, setBusy] = useState(false);
+    const r = a.receipts!;
+    const toggle = async (on: boolean) => {
+        const ask = on
+            ? `¿Encender la recepción a ciegas en ${a.agency}?\n\nDesde ahora, cada traslado o compra que le llegue entra a la venta cuando ${a.agency} lo cuente pieza por pieza y lo firme, sin ver cuántas piezas vienen. Le llega un aviso. Lo que ya va en camino se recibe como siempre.`
+            : `¿Apagar la recepción a ciegas en ${a.agency}?\n\nLo nuevo que le llegue lo recibes tú con «Recibido», como antes. Lo que ya espera su conteo sigue esperándolo (o lo recibes tú por ella, con un motivo).`;
+        if (!window.confirm(ask)) return;
+        setBusy(true);
+        const res = await custodyApi.receiptsSwitch(a.agency_id, on);
+        setBusy(false);
+        if (!res.ok) return toast.error(res.message);
+        toast.success(res.message);
+        onChanged();
+    };
+    const lines = [
+        r.on ? `Encendida${r.since ? ` desde el ${r.since}` : ""}: lo que le llega lo cuenta y lo firma ${a.agency}, sin ver cuántas piezas vienen.`
+            : "Apagada: lo que le llega entra cuando tocas «Recibido», como antes.",
+        r.waiting > 0 ? `Esperan su conteo: ${plural(r.waiting, "envío", "envíos")}.` : "",
+        r.checks.asked > 0 ? `Pregunta de un número este mes: ${r.checks.asked}, ${r.checks.matched === r.checks.asked ? "todas cuadraron" : `cuadraron ${r.checks.matched}`}.` : "",
+    ].filter(Boolean);
+
+    return (
+        <Stack direction="row" alignItems="center" justifyContent="space-between" spacing={1.5} sx={{ mt: 1.25, pt: 1.25, borderTop: `1px solid ${t.line}` }}>
+            <Box sx={{ minWidth: 0 }}>
+                <Typography sx={{ fontSize: 14, fontWeight: 600 }}>Recepción a ciegas</Typography>
+                {lines.map((l) => <Typography key={l} sx={{ fontSize: 12, color: t.muted }}>{l}</Typography>)}
+            </Box>
+            <FormControlLabel sx={{ ml: 1, mr: 0, flexShrink: 0 }}
+                control={<Switch size="small" checked={r.on} disabled={busy || (r.on && !r.switch)} onChange={(e) => toggle(e.target.checked)}
+                    inputProps={{ "aria-label": `Recepción a ciegas en ${a.agency}` }} />}
+                label={<Typography sx={{ fontSize: 13 }}>{r.on ? "Encendida" : "Apagada"}</Typography>} />
+        </Stack>
     );
 };
 

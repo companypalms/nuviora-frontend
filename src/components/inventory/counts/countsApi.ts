@@ -9,7 +9,7 @@ export type CountProduct = { product_id: number; product: string; sizes: { varia
 /** El conteo abierto de la agencia (sin lo que debería haber: los campos van vacíos). */
 export type AgencyCount = {
     id: number;
-    kind: "weekly" | "spot";
+    kind: "weekly" | "spot" | "check"; // S10: check = el conteo corto de la pregunta de un número
     label: string;
     status: "open" | "recount";
     due: string;
@@ -49,6 +49,11 @@ export type AgencyRow = {
         /** Revisión de la S1: las veces que la agencia tocó «Nunca salió» este mes (no cuentan como «a tiempo») */
         never_left?: number };
     risk: { score: number; level: "bajo" | "medio" | "alto"; parts: string[] } | null; // .208
+    /**
+     * S10: la recepción firmada y a ciegas de esta agencia (su interruptor; since: «15/12 7:10»), cuántos envíos esperan su
+     * conteo y la pregunta de un número de este mes (opcional: un servidor de antes no lo manda)
+     */
+    receipts?: { on: boolean; switch: boolean; since: string | null; waiting: number; checks: { asked: number; matched: number } };
 };
 
 export type CountsOverview = {
