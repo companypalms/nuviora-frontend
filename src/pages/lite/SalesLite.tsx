@@ -1,5 +1,6 @@
 import React, { useEffect, useState, useCallback, useRef } from 'react';
 import { LiteTopBar } from './LiteTopBar';
+import { LeaderAlarmBanner } from '../../components/clients/LeaderAlarms';
 import { LiteOrderCards, OrderStatusInfo, StatusChip, WhatsAppBubble } from './LiteOrderCards';
 import {
     Box,
@@ -535,6 +536,8 @@ export const SalesLite = () => {
 
             {/* CONTENIDO PRINCIPAL */}
             <Box sx={{ maxWidth: 1000, margin: '0 auto', width: '100%', p: { xs: 1, md: 3 } }}>
+                {/* CLIENTE (S4): la líder con «Vista Lite» ve arriba, en rojo, las alarmas «el cliente dice que sí lo recibió» */}
+                <LeaderAlarmBanner />
 
                 {/* Buscador Integrado */}
                 <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 1.5, mb: { xs: 2, md: 3 }, alignItems: 'center' }}>
