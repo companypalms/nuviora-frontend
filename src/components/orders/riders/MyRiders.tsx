@@ -1,0 +1,242 @@
+// src/components/orders/riders/MyRiders.tsx
+// S6 «Mis motorizados» (dueño, 15/12/2026, con la recomendada de la pregunta 13: «lo agrega la agencia»): la lista de la agencia,
+// con nombre y teléfono, que ella misma administra: agregar, corregir y quitar (no se puede quitar a uno que todavía tiene
+// piezas por devolver o un pedido en la calle: el servidor lo dice). Un motorizado frenado (S7) sale con su punto rojo y su
+// palabra. Se usa en la pantalla «Mis motorizados» (menú de la agencia) y en una ventana que se abre desde «¿Qué motorizado lo
+// lleva?» (así también la usa la agencia con la vista Lite). Sistema de diseño: Geist, tinta y grises; color solo para señales.
+import { useCallback, useEffect, useState } from "react";
+import { Box, Button, Dialog, Skeleton, Stack, TextField, Typography, useMediaQuery, useTheme } from "@mui/material";
+import { toast } from "react-toastify";
+import { cardSx, geist, inkSx, lineSx, plural, tapSx, useTokens } from "../../ui/design";
+import { Dot, TextAction } from "../../ui/designParts";
+import { cleanRiderName, riderNameProblem } from "../riderName";
+import { phoneProblem, ridersApi, type ListedRider, type RidersData } from "./ridersApi";
+import { useMyRiders } from "./myRidersStore";
+
+/** El formulario de un motorizado (agregar o corregir): nombre y teléfono, los dos obligatorios. */
+const RiderForm = ({ initial, saving, onSave, onCancel, saveLabel }: {
+    initial?: { name: string; phone: string }; saving: boolean; saveLabel: string;
+    onSave: (name: string, phone: string) => void; onCancel?: () => void;
+}) => {
+    const t = useTokens();
+    const [name, setName] = useState(initial?.name ?? "");
+    const [phone, setPhone] = useState(initial?.phone ?? "");
+    const [error, setError] = useState<string | null>(null);
+    const submit = () => {
+        const clean = cleanRiderName(name);
+        const problem = !clean ? "Escribe el nombre del motorizado." : riderNameProblem(clean) ?? phoneProblem(phone);
+        if (problem) {
+            setError(problem);
+            return;
+        }
+        onSave(clean, phone.trim());
+    };
+
+    return (
+        <Box component="form" noValidate onSubmit={(e) => { e.preventDefault(); submit(); }}>
+            <Stack direction={{ xs: "column", sm: "row" }} spacing={1}>
+                <TextField size="small" label="Nombre" value={name} onChange={(e) => { setName(e.target.value); setError(null); }}
+                    inputProps={{ maxLength: 70, autoComplete: "off" }} sx={{ flex: 1 }} autoFocus />
+                <TextField size="small" label="Teléfono" placeholder="0414-1234567" value={phone} onChange={(e) => { setPhone(e.target.value); setError(null); }}
+                    inputProps={{ inputMode: "tel", maxLength: 24, autoComplete: "off" }} sx={{ flex: 1 }} />
+            </Stack>
+            {error && <Typography role="alert" sx={{ fontSize: 13, color: t.red, mt: 0.75 }}>{error}</Typography>}
+            <Stack direction="row" spacing={1} justifyContent="flex-end" sx={{ mt: 1.25 }}>
+                {onCancel && <Button variant="outlined" onClick={onCancel} disabled={saving} sx={{ ...lineSx(t), ...tapSx, textTransform: "none" }}>Cancelar</Button>}
+                <Button type="submit" variant="contained" disableElevation disabled={saving} sx={{ ...inkSx(t), ...tapSx, textTransform: "none", fontWeight: 600 }}>
+                    {saving ? "Guardando…" : saveLabel}
+                </Button>
+            </Stack>
+        </Box>
+    );
+};
+
+/** Una fila de la lista: el nombre, el teléfono, si está frenado (S7), y «Corregir» y «Quitar». */
+const RiderRow = ({ rider, first, onChanged }: { rider: ListedRider; first: boolean; onChanged: () => void }) => {
+    const t = useTokens();
+    const [mode, setMode] = useState<"view" | "edit" | "remove">("view");
+    const [saving, setSaving] = useState(false);
+    const brake = rider.brake;
+
+    const save = async (name: string, phone: string) => {
+        if (rider.id === null) return;
+        setSaving(true);
+        const res = await ridersApi.edit(rider.id, name, phone);
+        setSaving(false);
+        if (!res.ok) {
+            toast.error(res.message);
+            return;
+        }
+        toast.success(res.message);
+        setMode("view");
+        onChanged();
+    };
+    const remove = async () => {
+        if (rider.id === null) return;
+        setSaving(true);
+        const res = await ridersApi.remove(rider.id);
+        setSaving(false);
+        if (!res.ok) {
+            toast.error(res.message);
+            setMode("view");
+            return;
+        }
+        toast.success(res.message);
+        onChanged();
+    };
+
+    return (
+        <Box component="li" sx={{ listStyle: "none", px: 2, py: 1.5, borderTop: first ? "none" : `1px solid ${t.line}` }}>
+            {mode === "edit" ? (
+                <RiderForm initial={{ name: rider.name, phone: rider.phone ?? "" }} saving={saving} saveLabel="Guardar" onSave={save} onCancel={() => setMode("view")} />
+            ) : (
+                <>
+                    <Stack direction="row" spacing={1.5} alignItems="center">
+                        <Box sx={{ flex: 1, minWidth: 0 }}>
+                            <Typography sx={{ fontSize: 15, fontWeight: 600, overflowWrap: "anywhere" }}>{rider.name}</Typography>
+                            <Typography sx={{ fontSize: 13, color: t.muted }}>{rider.phone ?? "Sin teléfono"}</Typography>
+                        </Box>
+                        {brake?.blocked ? (
+                            <Stack direction="row" spacing={0.75} alignItems="center" sx={{ fontSize: 12, color: t.ink, flex: "none" }}>
+                                <Dot color={t.red} size={8} /><span>No puede salir</span>
+                            </Stack>
+                        ) : brake?.short ? (
+                            <Stack direction="row" spacing={0.75} alignItems="center" sx={{ fontSize: 12, color: t.ink, flex: "none" }}>
+                                <Dot color={t.amber} size={8} /><span>{brake.short}</span>
+                            </Stack>
+                        ) : null}
+                    </Stack>
+                    {brake?.blocked && brake.message && <Typography sx={{ fontSize: 13, color: t.muted, mt: 0.5 }}>{brake.message}</Typography>}
+                    {mode === "remove" ? (
+                        <Stack direction={{ xs: "column", sm: "row" }} spacing={1} alignItems={{ sm: "center" }} sx={{ mt: 1 }}>
+                            <Typography sx={{ fontSize: 13, flex: 1 }}>¿Quitar a {rider.name} de tu lista? Puedes volver a agregarlo cuando quieras.</Typography>
+                            <Button variant="outlined" onClick={() => setMode("view")} disabled={saving} sx={{ ...lineSx(t), ...tapSx, textTransform: "none" }}>Cancelar</Button>
+                            <Button variant="contained" disableElevation onClick={remove} disabled={saving} sx={{ ...inkSx(t), ...tapSx, textTransform: "none" }}>
+                                {saving ? "Quitando…" : "Quitar"}
+                            </Button>
+                        </Stack>
+                    ) : rider.id !== null && (
+                        <Stack direction="row" spacing={2} sx={{ mt: 0.75, fontSize: 13 }}>
+                            <TextAction onClick={() => setMode("edit")}>Corregir</TextAction>
+                            <TextAction onClick={() => setMode("remove")}>Quitar</TextAction>
+                        </Stack>
+                    )}
+                </>
+            )}
+        </Box>
+    );
+};
+
+/** La lista y «Agregar motorizado». */
+export const MyRidersPanel = ({ onChanged }: { onChanged?: () => void }) => {
+    const t = useTokens();
+    const [data, setData] = useState<RidersData | null>(null);
+    const [error, setError] = useState<string | null>(null);
+    const [adding, setAdding] = useState(false);
+    const [saving, setSaving] = useState(false);
+
+    const load = useCallback(async () => {
+        const res = await ridersApi.list();
+        if (res.ok && res.data) {
+            setData(res.data);
+            setError(null);
+        } else {
+            setError(res.message ?? "No se pudo abrir la lista.");
+        }
+    }, []);
+    useEffect(() => { void load(); }, [load]);
+
+    const changed = () => {
+        void load();
+        onChanged?.();
+    };
+    const add = async (name: string, phone: string) => {
+        setSaving(true);
+        const res = await ridersApi.add(name, phone);
+        setSaving(false);
+        if (!res.ok) {
+            toast.error(res.message);
+            return;
+        }
+        toast.success(res.message);
+        setAdding(false);
+        changed();
+    };
+
+    const listed = (data?.riders ?? []).filter((r) => r.id !== null);
+    const legacy = (data?.riders ?? []).filter((r) => r.id === null);
+
+    return (
+        <Box sx={{ ...geist, color: t.ink }}>
+            <Typography sx={{ fontSize: 14, color: t.muted }}>
+                Los motorizados que llevan tus pedidos, con su teléfono. En cada salida eliges uno de aquí; así siempre sabes quién tiene cada pieza.
+            </Typography>
+
+            {error && !data ? (
+                <Box role="alert" sx={{ ...cardSx(t), p: 2, mt: 2 }}>
+                    <Typography sx={{ fontSize: 14, fontWeight: 600 }}>No se pudo abrir la lista</Typography>
+                    <Button variant="contained" disableElevation onClick={load} sx={{ ...inkSx(t), ...tapSx, mt: 1.5, textTransform: "none" }}>Reintentar</Button>
+                </Box>
+            ) : !data ? (
+                <Box aria-busy="true" aria-label="Cargando motorizados" sx={{ mt: 2 }}>
+                    {[0, 1].map((i) => <Skeleton key={i} variant="rounded" height={56} sx={{ mt: 1 }} />)}
+                </Box>
+            ) : (
+                <>
+                    <Stack direction="row" alignItems="baseline" spacing={1} sx={{ mt: 2.5, mb: 0.75 }}>
+                        <Typography component="h3" sx={{ fontSize: 15, fontWeight: 600 }}>Mis motorizados</Typography>
+                        {listed.length > 0 && <Typography sx={{ fontSize: 13, color: t.muted }}>{plural(listed.length, "motorizado", "motorizados")}</Typography>}
+                    </Stack>
+                    {listed.length === 0 ? (
+                        <Typography sx={{ fontSize: 13, color: t.muted }}>Todavía no tienes motorizados en tu lista. Agrega el primero abajo.</Typography>
+                    ) : (
+                        <Box component="ul" sx={{ ...cardSx(t), m: 0, p: 0 }}>
+                            {listed.map((r, i) => <RiderRow key={r.id} rider={r} first={i === 0} onChanged={changed} />)}
+                        </Box>
+                    )}
+
+                    <Box sx={{ mt: 2 }}>
+                        {adding ? (
+                            <Box sx={{ ...cardSx(t), p: 2 }}>
+                                <Typography sx={{ fontSize: 15, fontWeight: 600, mb: 1.25 }}>Agregar motorizado</Typography>
+                                <RiderForm saving={saving} saveLabel="Agregar" onSave={add} onCancel={() => setAdding(false)} />
+                            </Box>
+                        ) : (
+                            <Button variant="outlined" onClick={() => setAdding(true)} sx={{ ...lineSx(t), ...tapSx, textTransform: "none" }}>Agregar motorizado</Button>
+                        )}
+                    </Box>
+
+                    {legacy.length > 0 && (
+                        <Typography sx={{ fontSize: 13, color: t.muted, mt: 2 }}>
+                            Ya usaste antes a {legacy.map((r) => r.name).join(", ")}: la próxima vez que salgan, te pedimos su teléfono una sola vez.
+                        </Typography>
+                    )}
+                </>
+            )}
+        </Box>
+    );
+};
+
+/** La ventana (desde el cuadro «¿Qué motorizado lo lleva?»). */
+export const MyRidersDialog = () => {
+    const t = useTokens();
+    const theme = useTheme();
+    const phone = useMediaQuery(theme.breakpoints.down("sm"));
+    const { open, onClose } = useMyRiders();
+    if (!open) return null;
+    const close = () => {
+        useMyRiders.setState({ open: false, onClose: null });
+        onClose?.();
+    };
+
+    return (
+        <Dialog open onClose={close} fullScreen={phone} fullWidth maxWidth="sm" aria-labelledby="my-riders-title"
+            PaperProps={{ sx: { ...geist, bgcolor: t.card, backgroundImage: "none", borderRadius: phone ? 0 : "14px", p: { xs: 2, sm: 3 } } }}>
+            <Typography id="my-riders-title" component="h2" sx={{ fontSize: 20, fontWeight: 600 }}>Mis motorizados</Typography>
+            <Box sx={{ mt: 1, flex: 1, overflowY: "auto" }}><MyRidersPanel /></Box>
+            <Stack direction="row" justifyContent="flex-end" sx={{ mt: 2.5 }}>
+                <Button variant="contained" disableElevation onClick={close} sx={{ ...inkSx(t), ...tapSx, textTransform: "none", width: { xs: "100%", sm: "auto" } }}>Listo</Button>
+            </Stack>
+        </Dialog>
+    );
+};

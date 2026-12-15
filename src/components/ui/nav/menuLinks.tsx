@@ -19,7 +19,7 @@ import {
     AssessmentRounded, PaymentsRounded, InsightsRounded, RequestQuoteRounded,
     AccountBalanceWalletRounded, CellTowerRounded, CompareArrowsRounded, CalendarMonthRounded, TodayRounded, MovieEdit,
     VideoLibraryRounded, EmojiEventsRounded, WebRounded, SummarizeRounded, ArchiveRounded, PauseCircleRounded,
-    PlaylistAddRounded, SmartToyRounded, DynamicFormRounded, KeyboardReturnRounded, ChecklistRounded,
+    PlaylistAddRounded, SmartToyRounded, DynamicFormRounded, KeyboardReturnRounded, ChecklistRounded, TwoWheelerRounded,
 } from "@mui/icons-material";
 
 export type SectionId = "principal" | "ventas" | "inventario" | "dinero" | "reportes" | "config";
@@ -69,6 +69,8 @@ export const MENU_LINKS: NavLink[] = [
     // Etapa 3: pagos, tareas, revisiones y notas de cada día
     { section: "principal", text: "Calendario", icon: <CalendarMonthRounded />, link: "/calendario", roles: ["Admin"], keywords: "agenda recordatorios tareas pagos pendientes notas fechas vencimientos anotar" },
     { section: "principal", text: "Órdenes", icon: <LocalShippingRoundedIcon />, link: "/orders", roles: ["Admin", "Gerente", "Vendedor", "Repartidor", "Agencia"], keywords: "pedidos ventas kanban" },
+    // S6: la lista de motorizados de la agencia, con nombre y teléfono
+    { section: "ventas", text: "Mis motorizados", icon: <TwoWheelerRounded />, link: "/mis-motorizados", roles: ["Agencia"], keywords: "motorizados repartidores moto telefono lista agregar quitar corregir" },
     { section: "principal", text: "WhatsApp CRM", icon: <WhatsAppIcon />, link: "/whatsapp", roles: ["Admin", "Gerente", "Vendedor"], keywords: "chat mensajes clientes conversaciones", newTab: true },
     { section: "principal", text: "Chat interno", icon: <ForumRoundedIcon />, link: "/internal-chat", roles: ["Admin", "Gerente", "Master", "Vendedor", "Agencia"], keywords: "mensajes equipo agencias", newTab: true },
     // Comprobantes, vueltos por validar y vueltos por pagar; el Master no ve "Vueltos por pagar"

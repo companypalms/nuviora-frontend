@@ -1,6 +1,6 @@
 import { request } from "./request";
 import { askCancelReason } from "../components/orders/cancelReason";
-import { RIDER_STATUSES, askRiderName } from "../components/orders/riderName";
+import { RIDER_STATUSES, askRiderName, putRiderChoice } from "../components/orders/riderName";
 import { askStreetHold, type StreetHoldPiece } from "../components/orders/streetHold";
 import { useUserStore } from "../store/user/UserStore";
 
@@ -17,11 +17,16 @@ const needsRider = (body: URLSearchParams) =>
     && RIDER_STATUSES.includes(body.get("status") ?? "")
     && !(body.get("rider_name") ?? "").trim();
 
-/** .224: el servidor pidió el motorizado (422 con rider_name_required): su mensaje, o null si fue otro error. */
+/**
+ * .224: el servidor pidió el motorizado (422 con rider_name_required): su mensaje, o null si fue otro error. S6: también si pide
+ * su teléfono (rider_phone_required); S7: si el elegido no puede llevar pedidos nuevos (rider_blocked), el cuadro lo dice.
+ */
 const riderRefused = async (res: Awaited<ReturnType<typeof request>>) => {
     if (res.status !== 422) return null;
     const data = await res.response.clone().json().catch(() => null);
-    return data?.rider_name_required ? String(data.message ?? "Elige el motorizado que lleva el pedido.") : null;
+    return data?.rider_name_required
+        ? { message: String(data.rider_blocked?.message ?? data.message ?? "Elige el motorizado que lleva el pedido."), phone: !!data.rider_phone_required }
+        : null;
 };
 
 /**
@@ -55,9 +60,9 @@ export const sendOrderStatus = async (orderId: number | string, body: URLSearchP
     // .224 (dueño, 14/12/2026, el motorizado obligatorio para la agencia): desde cualquier pantalla, la agencia elige qué
     // motorizado lo lleva. Si vuelve sin elegir, no cambia nada (null, como el doble toque).
     if (needsRider(body)) {
-        const name = await askRiderName({ orderId, status: body.get("status") ?? "" });
-        if (!name) return null;
-        body.set("rider_name", name);
+        const choice = await askRiderName({ orderId, status: body.get("status") ?? "" });
+        if (!choice) return null;
+        putRiderChoice(body, choice); // S6: uno de «Mis motorizados», o uno nuevo con su teléfono
         if (inFlight.has(key)) return null;
     }
 
@@ -69,9 +74,10 @@ export const sendOrderStatus = async (orderId: number | string, body: URLSearchP
         for (let tries = 0; tries < 4; tries++) {
             const refused = await riderRefused(res);
             if (refused) {
-                const name = await askRiderName({ orderId, status: body.get("status") ?? "", current: body.get("rider_name"), error: refused });
-                if (!name) return null;
-                body.set("rider_name", name);
+                const choice = await askRiderName({ orderId, status: body.get("status") ?? "", current: body.get("rider_name"),
+                    currentId: Number(body.get("rider_id")) || null, error: refused.message, phoneRequired: refused.phone });
+                if (!choice) return null;
+                putRiderChoice(body, choice);
             } else {
                 const hold = await holdAsked(res);
                 if (!hold || body.get("street_hold_answer")) break;

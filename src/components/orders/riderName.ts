@@ -36,19 +36,36 @@ export type RiderAsk = {
     status: string;
     /** El nombre que ya traía (si el servidor lo rechazó, para corregirlo) */
     current?: string | null;
+    /** S6: el de «Mis motorizados» que ya traía */
+    currentId?: number | null;
     /** Lo que dijo el servidor (por ejemplo, «El nombre del motorizado es muy largo…») */
     error?: string | null;
+    /** S6: el servidor pidió el teléfono (un motorizado que no está en «Mis motorizados») */
+    phoneRequired?: boolean;
 };
+
+/**
+ * S6: lo que se eligió. Uno de «Mis motorizados» (id), o un nombre con su teléfono (uno nuevo, o uno de antes sin teléfono):
+ * el servidor lo agrega a la lista.
+ */
+export type RiderChoice = { name: string; id: number | null; phone: string | null };
 
 type PromptState = {
     ask: RiderAsk | null;
-    resolve: ((name: string | null) => void) | null;
+    resolve: ((choice: RiderChoice | null) => void) | null;
 };
 
 export const useRiderPrompt = create<PromptState>(() => ({ ask: null, resolve: null }));
 
-/** Abre «¿Qué motorizado lo lleva?» y espera: el nombre, o null si la agencia volvió sin elegir (no cambia nada). */
-export const askRiderName = (ask: RiderAsk): Promise<string | null> => {
+/** Abre «¿Qué motorizado lo lleva?» y espera: el elegido, o null si la agencia volvió sin elegir (no cambia nada). */
+export const askRiderName = (ask: RiderAsk): Promise<RiderChoice | null> => {
     if (useRiderPrompt.getState().ask) return Promise.resolve(null);
     return new Promise((resolve) => useRiderPrompt.setState({ ask, resolve }));
+};
+
+/** S6: lo elegido va en el cambio de estado (rider_name siempre; rider_id o rider_phone si los hay). */
+export const putRiderChoice = (body: URLSearchParams, choice: RiderChoice) => {
+    body.set("rider_name", choice.name);
+    if (choice.id !== null) body.set("rider_id", String(choice.id)); else body.delete("rider_id");
+    if (choice.phone) body.set("rider_phone", choice.phone); else body.delete("rider_phone");
 };

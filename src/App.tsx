@@ -69,6 +69,8 @@ import { AgencyChatGateModal } from './components/internal-chat/AgencyChatGateMo
 import { CancelReasonPrompt } from './components/orders/CancelReasonPrompt';
 import { RiderNamePrompt } from './components/orders/RiderNamePrompt';
 import { StreetHoldPrompt } from './components/orders/StreetHoldPrompt';
+import { MyRidersDialog } from './components/orders/riders/MyRiders';
+import { MyRidersPage } from './pages/agency/MyRidersPage';
 import { ControlTower } from './pages/logistics/ControlTower';
 import { PiecesOnStreet } from './pages/admin/PiecesOnStreet';
 import { AgencyCounts } from './pages/admin/AgencyCounts';
@@ -112,6 +114,8 @@ function App() {
         <RiderNamePrompt />
         {/* S1: «Antes de salir: ¿está aquí la pieza?» al volver a sacar un pedido que volvió de la calle sin confirmar su pieza */}
         <StreetHoldPrompt />
+        {/* S6: «Mis motorizados», desde «¿Qué motorizado lo lleva?» (también con la vista Lite) */}
+        <MyRidersDialog />
         <Routes>
           <Route path="/" element={<Login />} />
           <Route path="/recover-password" element={<RecoverPassword />} />
@@ -215,6 +219,8 @@ function App() {
           <Route path="/admin/cierres-agencias" element={<RequireRole allowedRoles={['Admin']}><AgencyClosures /></RequireRole>} />
           <Route path="/admin/cierres-agencias/:id" element={<RequireRole allowedRoles={['Admin']}><AgencyClosures /></RequireRole>} />
           <Route path="/cierres" element={<RequireRole allowedRoles={['Agencia']}><MyClosures /></RequireRole>} />
+          {/* S6: la lista de motorizados de la agencia (nombre y teléfono) */}
+          <Route path="/mis-motorizados" element={<RequireRole allowedRoles={['Agencia']}><MyRidersPage /></RequireRole>} />
           <Route path="/mi-grupo/vueltos" element={<RequireRole allowedRoles={['Vendedor']}><PendingVueltos /></RequireRole>} />
           <Route path="/admin/integraciones" element={<RequireRole allowedRoles={['Admin', 'Gerente']}><Integrations /></RequireRole>} />
           <Route path="/admin/whatsapp-templates" element={<RedirectToSection to="/admin/integraciones" section="whatsapp" />} />
