@@ -84,14 +84,15 @@ export const ACTION_LABELS: Record<string, string> = {
     warehouse_created: "Creó un almacén",
     warehouse_updated: "Cambió un almacén",
     warehouse_deleted: "Borró un almacén",
+    // tienda-11 y tienda-12: los recordatorios del vigilante de la tienda, encendidos al publicar (va aquí y no al final para no
+    // chocar con las versiones que agregan la suya al final)
+    calendar_rule_on: "Encendió un recordatorio fijo de «Tu día»",
     plan_approved: "Aprobó un plan de inventario",
     plan_evaluated: "Se evaluó un plan de inventario",
     // .234: el modo de la revisión de comprobantes (frena, solo avisa o apagada), al publicar o desde «Por aprobar»
     receipt_checks_mode: "Cambió la revisión de comprobantes",
     // n8n-6 (dueño, 15/12/2026: «No voy a trabajar ninguno de los 4 días de los feriados que tocan»): la lista la siembra la migración al publicar
     holidays_set: "Anotó los feriados (la tienda no abre sola y no cuentan para los plazos)",
-    // tienda-11 y tienda-12: los recordatorios del vigilante de la tienda, encendidos al publicar
-    calendar_rule_on: "Encendió un recordatorio fijo de «Tu día»",
 };
 
 export const sum = (w: Record<string, number>) => Object.values(w).reduce((a, b) => a + (Number(b) || 0), 0);
