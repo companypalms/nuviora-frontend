@@ -16,6 +16,8 @@
 // (1) esos traslados los arma un plan cuando la compra ya llegó, no al registrarla: un almacén solo presta lo que tiene hoy
 //     (.211), y mientras la compra esté por recibir el plan vuelve a pedir lo de los otros almacenes; ya no promete «cuando
 //     registres la compra».
+// (2) en un plan de antes (sin supplier_recalc), elegir otro proveedor no rehace las cuentas: lo dice en vez de prometerlo. Y
+//     el proveedor elegido trae su costo; si nunca le compraste, queda sin costo para que lo escribas.
 // Plan «.227» (ia-6; dueño, 14/12/2026: «el texto de la IA del plan pasa por el control de números; sus avisos marcados como
 // «de la IA»»): en «Revisión antes de aprobar», arriba los avisos con números; lo de la IA va aparte, al final, bajo «De la
 // IA», con cada aviso marcado y, si escribe un monto o un porcentaje que no está en los datos, el aviso rojo de los reportes.
@@ -294,7 +296,12 @@ export const PlanDecide: React.FC<{ plan: Plan; config: ReplConfig; onDraft: (p:
                                                             {config.warehouses.map((w) => <MenuItem key={w.id} value={w.id}>{w.name}</MenuItem>)}
                                                         </TextField>
                                                     </Stack>
-                                                    <Typography sx={{ fontSize: 13, color: t.muted, mt: 0.75 }}>Al cambiar el proveedor, el plan toma su bulto, su mínimo y lo que tarda.</Typography>
+                                                    <Typography sx={{ fontSize: 13, color: t.muted, mt: 0.75 }}>
+                                                        {/* revisión del 15/12/2026: un plan de antes no guardó las opciones de cada proveedor */}
+                                                        {shown.supplier_recalc
+                                                            ? "Al cambiar el proveedor, el plan toma su bulto, su mínimo, lo que tarda y su costo (si nunca le compraste, escríbelo tú)."
+                                                            : "Este plan es de antes: el proveedor que elijas se usa al aprobar, pero las cuentas no cambian. Genera un plan nuevo para que las rehaga."}
+                                                    </Typography>
                                                 </Box>
                                             )}
                                         </Box>
