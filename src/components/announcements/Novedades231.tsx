@@ -1,5 +1,5 @@
-// src/components/announcements/NovedadesS7.tsx
-// S7 «Novedades» para las agencias, con el tono que pidió el dueño (15/12/2026: «que sea un lenguaje de decidimos hacer estos
+// src/components/announcements/Novedades231.tsx
+// .231 «Novedades» para las agencias, con el tono que pidió el dueño (15/12/2026: «que sea un lenguaje de decidimos hacer estos
 // cambios para ayudarte como agencia a hacer tu trabajo un poco más fácil… y explicas por qué esto es necesario»; y «sin darle
 // información de más que me pueda perjudicar a mí»). Lo de la S6 y la S7 en palabras de la agencia: «Mis motorizados» con su
 // teléfono, elegir de la lista al despachar y «Sin devolver, no sale» (con el día en que empieza, que dice el servidor). Nada
@@ -73,7 +73,7 @@ const useBrakeStart = () => {
     return "Empieza en unos días; hasta entonces, solo te avisamos.";
 };
 
-export const NovedadesS7: FC = () => {
+export const Novedades231: FC = () => {
     const start = useBrakeStart();
     return (
         <>

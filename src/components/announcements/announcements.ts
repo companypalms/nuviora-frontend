@@ -12,7 +12,7 @@ import { Novedades226 } from "./Novedades226";
 import { Novedades227 } from "./Novedades227";
 import { Novedades229 } from "./Novedades229";
 import { Novedades230 } from "./Novedades230";
-import { NovedadesS7 } from "./NovedadesS7";
+import { Novedades231 } from "./Novedades231";
 
 export type Announcement = {
     /** La clave, igual que en el servidor («novedades-224»). */
@@ -45,8 +45,8 @@ export const ANNOUNCEMENTS: Announcement[] = [
     { key: "novedades-229", roles: ["Agencia"], Content: Novedades229 },
     // .230: lo de la S2 explicado a las agencias (la foto de la pieza dañada o del cambio, y lo que decide el dueño, en gris)
     { key: "novedades-230", roles: ["Agencia"], Content: Novedades230 },
-    // S7: lo de la S6 y la S7 explicado a las agencias («Mis motorizados» con su teléfono y «Sin devolver, no sale»)
-    { key: "novedades-s7", roles: ["Agencia"], Content: NovedadesS7 },
+    // .231: lo de la S6 y la S7 explicado a las agencias («Mis motorizados» con su teléfono y «Sin devolver, no sale»)
+    { key: "novedades-231", roles: ["Agencia"], Content: Novedades231 },
     // S3: el acuerdo de la agencia, siempre al final (sale hasta que lo acepta; el servidor dice si le falta)
     { key: AGREEMENT_KEY, roles: ["Agencia"], Content: NoContent, agreement: true },
 ];
