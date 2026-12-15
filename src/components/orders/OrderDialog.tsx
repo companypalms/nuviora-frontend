@@ -355,11 +355,18 @@ export const OrderDialog: FC<OrderDialogProps> = ({ id, open, setOpen }) => {
     const postponeTargets: string[] = Array.isArray(order.postpone_targets) ? order.postpone_targets : [];
     const viewerRole = user.role?.description || '';
     const currentStatus = order.status?.description;
+    // diseno-4: en una orden entregada, el reembolso a quien el servidor se lo deja (OrderRefundController: Admin, Gerente,
+    // Master y vendedora) y «Generar Cambio» a los de la regla 66 (createReturn: Admin, Gerente y vendedora). Al Master y a la
+    // agencia «Generar Cambio» les salía y el servidor siempre les contestaba «No autorizado»
+    const deliveredOriginal = !(order.is_return || order.is_exchange) && currentStatus === 'Entregado';
+    const canRefund = deliveredOriginal && ['Admin', 'Gerente', 'Master', 'Vendedor'].includes(viewerRole);
+    const canExchange = deliveredOriginal && ['Admin', 'Gerente', 'Vendedor'].includes(viewerRole);
     const hasActions = canRelocate(user, currentStatus)
         || ['Admin', 'Gerente'].includes(viewerRole)
         || (!!user.leader_group && leaderCanMove(currentStatus))
         || postponeTargets.length > 0
-        || (!(order.is_return || order.is_exchange) && currentStatus === 'Entregado');
+        || canRefund
+        || canExchange;
 
     return (
         <>
@@ -515,9 +522,10 @@ export const OrderDialog: FC<OrderDialogProps> = ({ id, open, setOpen }) => {
                                     </IconButton>
                                 </Tooltip>
 
+                                {/* diseno-4: también en el teléfono (ahí estaban el reembolso, el cambio y «Cambiar ciudad o agencia») */}
                                 {hasActions && (
                                     <Tooltip title="Acciones">
-                                        <IconButton onClick={handleMenuOpen} sx={{ color: 'white', p: { xs: 1, sm: 1 }, display: { xs: 'none', sm: 'flex' } }}>
+                                        <IconButton onClick={handleMenuOpen} aria-label="Acciones" sx={{ color: 'white', p: { xs: 1, sm: 1 } }}>
                                             <MoreVertRounded sx={{ fontSize: { xs: '1.2rem', sm: '1.5rem' } }} />
                                         </IconButton>
                                     </Tooltip>
@@ -1063,19 +1071,17 @@ export const OrderDialog: FC<OrderDialogProps> = ({ id, open, setOpen }) => {
                         </MenuItem>
                     )}
 
-                    {!(order.is_return || order.is_exchange) && order.status?.description === 'Entregado' && (
-                        <>
-                            {['Admin', 'Gerente', 'Master', 'Vendedor'].includes(user.role?.description || '') && (
-                                <MenuItem onClick={() => { handleMenuClose(); setOpenRefund(true); }}>
-                                    <ListItemIcon><ReplayRounded fontSize="small" /></ListItemIcon>
-                                    <ListItemText>Registrar Devolución (reembolso)</ListItemText>
-                                </MenuItem>
-                            )}
-                            <MenuItem onClick={() => { handleMenuClose(); setConfirmReturnOpen(true); }}>
-                                <ListItemIcon><EventRepeatRounded fontSize="small" /></ListItemIcon>
-                                <ListItemText>Generar Cambio</ListItemText>
-                            </MenuItem>
-                        </>
+                    {canRefund && (
+                        <MenuItem onClick={() => { handleMenuClose(); setOpenRefund(true); }}>
+                            <ListItemIcon><ReplayRounded fontSize="small" /></ListItemIcon>
+                            <ListItemText>Registrar Devolución (reembolso)</ListItemText>
+                        </MenuItem>
+                    )}
+                    {canExchange && (
+                        <MenuItem onClick={() => { handleMenuClose(); setConfirmReturnOpen(true); }}>
+                            <ListItemIcon><EventRepeatRounded fontSize="small" /></ListItemIcon>
+                            <ListItemText>Generar Cambio</ListItemText>
+                        </MenuItem>
                     )}
 
                     {['Admin', 'Gerente'].includes(user.role?.description || '') && (

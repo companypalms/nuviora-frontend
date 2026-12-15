@@ -73,6 +73,7 @@ import { MarkDeliveredDialog } from "../../components/orders/MarkDeliveredDialog
 import { ReportNovedadDialog } from "../../components/orders/ReportNovedadDialog";
 import { ResolveNovedadDialog } from "../../components/orders/ResolveNovedadDialog";
 import { RelocateDialog } from "../../components/orders/RelocateDialog";
+import { RefundDialog } from "../../components/orders/RefundDialog";
 import { orderNo } from "../../lib/functions";
 
 interface LiteOrderDialogProps {
@@ -154,8 +155,9 @@ export const LiteOrderDialog: FC<LiteOrderDialogProps> = ({ id, open, setOpen, o
 
     const [stagedPayments, setStagedPayments] = useState<any[]>([]);
     const [confirmReturnOpen, setConfirmReturnOpen] = useState(false);
-    const [confirmType, setConfirmType] = useState<'devolucion' | 'cambio'>('devolucion');
     const [creatingReturn, setCreatingReturn] = useState(false);
+    // diseno-4: «Devolución» es el reembolso (secciones/dinero › regla 30), con la misma ventana que la vista completa
+    const [openRefund, setOpenRefund] = useState(false);
 
     useEffect(() => {
         if (order?.payments) {
@@ -183,19 +185,28 @@ export const LiteOrderDialog: FC<LiteOrderDialogProps> = ({ id, open, setOpen, o
 
     const binanceRate = Number(order?.binance_rate || 0);
 
+    // diseno-4: en una orden entregada, «Devolución» (el reembolso) a quien el servidor se lo deja (OrderRefundController:
+    // Admin, Gerente, Master y vendedora) y «Cambio» a los de la regla 66 (createReturn: Admin, Gerente y vendedora). Antes
+    // «Devolución» pedía una orden de devolución, que el servidor siempre rechaza, y en el teléfono no se veían
+    const viewerRole = user.role?.description || '';
+    const deliveredOriginal = !(order.is_return || order.is_exchange) && order.status?.description === 'Entregado';
+    const canRefund = deliveredOriginal && ['Admin', 'Gerente', 'Master', 'Vendedor'].includes(viewerRole);
+    const canExchange = deliveredOriginal && ['Admin', 'Gerente', 'Vendedor'].includes(viewerRole);
+    const chatLabel = viewerRole === 'Agencia' ? 'Chat con la vendedora' : 'Chat con la agencia';
+
     const handleCreateReturn = async () => {
         setCreatingReturn(true);
         try {
             const body = new URLSearchParams();
-            body.append('type', confirmType);
+            body.append('type', 'cambio');
             const { status, response } = await request(`/orders/${order.id}/create-return`, 'POST', body);
             const data = await response.json();
             if (status === 200 && data.status) {
-                const label = confirmType === 'cambio' ? 'cambio' : 'devolución';
-                toast.success(`✅ Orden de ${label} creada: #` + data.order?.name);
+                toast.success('✅ Orden de cambio creada: #' + data.order?.name);
                 setConfirmReturnOpen(false);
+                refreshOrder();
             } else {
-                toast.error(data.message || `Error al crear ${confirmType}`);
+                toast.error(data.message || 'Error al crear el cambio');
             }
         } catch (error) {
             console.error(error);
@@ -243,18 +254,27 @@ export const LiteOrderDialog: FC<LiteOrderDialogProps> = ({ id, open, setOpen, o
 
                     </Box>
 
-                    <Box sx={{ display: 'flex', alignItems: 'center', gap: 2 }}>
-                        {/* CHAT INTERNO CON LA AGENCIA: dentro de la ficha (Fran, 2026-10-02) */}
+                    <Box sx={{ display: 'flex', alignItems: 'center', gap: { xs: 1, sm: 2 } }}>
+                        {/* CHAT INTERNO CON LA AGENCIA: dentro de la ficha (Fran, 2026-10-02). diseno-4: en el teléfono, un ícono
+                            con su nombre (con texto no cabía junto a «Devolución» y «Cambio») */}
                         {order.agent_id && order.agency_id && (
-                            <Button
-                                size="small"
-                                variant="outlined"
-                                startIcon={<ForumRoundedIcon />}
-                                onClick={() => setOpenInternalChat(true)}
-                                sx={{ textTransform: 'none', whiteSpace: 'nowrap' }}
-                            >
-                                {user.role?.description === 'Agencia' ? 'Chat con la vendedora' : 'Chat con la agencia'}
-                            </Button>
+                            <>
+                                <Button
+                                    size="small"
+                                    variant="outlined"
+                                    startIcon={<ForumRoundedIcon />}
+                                    onClick={() => setOpenInternalChat(true)}
+                                    sx={{ textTransform: 'none', whiteSpace: 'nowrap', display: { xs: 'none', sm: 'inline-flex' } }}
+                                >
+                                    {chatLabel}
+                                </Button>
+                                <Tooltip title={chatLabel}>
+                                    <IconButton onClick={() => setOpenInternalChat(true)} aria-label={chatLabel} size="small" color="primary"
+                                        sx={{ display: { xs: 'inline-flex', sm: 'none' }, border: '1px solid', borderColor: 'divider' }}>
+                                        <ForumRoundedIcon fontSize="small" />
+                                    </IconButton>
+                                </Tooltip>
+                            </>
                         )}
                         {/* RATES BUTTON */}
                         <IconButton
@@ -275,27 +295,31 @@ export const LiteOrderDialog: FC<LiteOrderDialogProps> = ({ id, open, setOpen, o
                             </Tooltip>
                         )}
 
-                        {/* GENERATE RETURN/EXCHANGE BUTTONS - Only for delivered orders */}
-                        {!(order.is_return || order.is_exchange) && order.status?.description === 'Entregado' && (
-                            <Box sx={{ display: 'flex', gap: 1 }}>
-                                <Button
-                                    size="small"
-                                    variant="outlined"
-                                    startIcon={<ReplayRounded />}
-                                    onClick={() => { setConfirmType('devolucion'); setConfirmReturnOpen(true); }}
-                                    sx={{ borderRadius: 3, textTransform: 'none', display: { xs: 'none', sm: 'inline-flex' } }}
-                                >
-                                    Devolución
-                                </Button>
-                                <Button
-                                    size="small"
-                                    variant="outlined"
-                                    startIcon={<EventRepeatRounded />}
-                                    onClick={() => { setConfirmType('cambio'); setConfirmReturnOpen(true); }}
-                                    sx={{ borderRadius: 3, textTransform: 'none', display: { xs: 'none', sm: 'inline-flex' } }}
-                                >
-                                    Cambio
-                                </Button>
+                        {/* «Devolución» (el reembolso) y «Cambio», solo en una orden entregada; en el teléfono, en su fila de abajo */}
+                        {(canRefund || canExchange) && (
+                            <Box sx={{ display: { xs: 'none', sm: 'flex' }, gap: 1 }}>
+                                {canRefund && (
+                                    <Button
+                                        size="small"
+                                        variant="outlined"
+                                        startIcon={<ReplayRounded />}
+                                        onClick={() => setOpenRefund(true)}
+                                        sx={{ borderRadius: 3, textTransform: 'none' }}
+                                    >
+                                        Devolución
+                                    </Button>
+                                )}
+                                {canExchange && (
+                                    <Button
+                                        size="small"
+                                        variant="outlined"
+                                        startIcon={<EventRepeatRounded />}
+                                        onClick={() => setConfirmReturnOpen(true)}
+                                        sx={{ borderRadius: 3, textTransform: 'none' }}
+                                    >
+                                        Cambio
+                                    </Button>
+                                )}
                             </Box>
                         )}
 
@@ -322,6 +346,24 @@ export const LiteOrderDialog: FC<LiteOrderDialogProps> = ({ id, open, setOpen, o
                         />
                     </Box>
                 </Toolbar>
+                {/* diseno-4: en el teléfono, «Devolución» y «Cambio» en una fila propia debajo de la barra (en la barra no cabían),
+                    de 48 px para el dedo; si la persona tiene uno solo, ocupa todo el ancho */}
+                {(canRefund || canExchange) && (
+                    <Box sx={{ display: { xs: 'flex', sm: 'none' }, gap: 1, px: 2, pb: 1 }}>
+                        {canRefund && (
+                            <Button variant="outlined" startIcon={<ReplayRounded />} onClick={() => setOpenRefund(true)}
+                                sx={{ flex: 1, minHeight: 48, borderRadius: 3, textTransform: 'none' }}>
+                                Devolución
+                            </Button>
+                        )}
+                        {canExchange && (
+                            <Button variant="outlined" startIcon={<EventRepeatRounded />} onClick={() => setConfirmReturnOpen(true)}
+                                sx={{ flex: 1, minHeight: 48, borderRadius: 3, textTransform: 'none' }}>
+                                Cambio
+                            </Button>
+                        )}
+                    </Box>
+                )}
             </AppBar>
 
             {/* 2. CONTENT - Single Column / Simple Grid */}
@@ -691,27 +733,38 @@ export const LiteOrderDialog: FC<LiteOrderDialogProps> = ({ id, open, setOpen, o
                 onConfirm={(qty, price, variantId) => { addUpsell(upsellCandidate.id, qty, price, true, variantId); setShowUpsellConfirm(false); }}
             />
 
-            {/* CONFIRM RETURN/EXCHANGE DIALOG */}
+            {/* CONFIRMAR CAMBIO (la devolución es un reembolso: RefundDialog), con lo mismo que dice la vista completa */}
             <Dialog open={confirmReturnOpen} onClose={() => setConfirmReturnOpen(false)}>
-                <DialogTitle>Generar Orden de {confirmType === 'cambio' ? 'Cambio' : 'Devolución'}</DialogTitle>
+                <DialogTitle>Generar orden de cambio</DialogTitle>
                 <DialogContent>
                     <Typography variant="body1" sx={{ mb: 2 }}>
-                        Esto creará una nueva orden marcada como <strong>{confirmType === 'cambio' ? 'CAMBIO' : 'DEVOLUCIÓN'}</strong> basada en la orden {orderNo(order.name)}.
+                        Esto creará una orden de <strong>CAMBIO</strong> basada en la orden {orderNo(order.name)}.
                     </Typography>
                     <Typography variant="body2" color="text.secondary">
-                        • El cliente no paga (Total: $0)<br />
-                        • Se asignará automáticamente a la agencia de la ciudad<br />
-                        • Los productos se copiarán de la orden original<br />
-                        • No generará comisión para la vendedora
+                        • El cliente no paga (Total: $0) y no genera comisión<br />
+                        • La lleva la agencia que entregó la orden (o la de su ciudad)<br />
+                        • Lleva los mismos productos y tallas: la pieza buena sale de su almacén<br />
+                        • La agencia retira la pieza defectuosa, que queda en su almacén como defectuosa<br />
+                        • Es una sola carrera para la agencia
                     </Typography>
                 </DialogContent>
                 <DialogActions>
                     <Button onClick={() => setConfirmReturnOpen(false)} disabled={creatingReturn}>Cancelar</Button>
                     <ButtonCustom onClick={handleCreateReturn} disabled={creatingReturn}>
-                        {creatingReturn ? 'Creando...' : (confirmType === 'cambio' ? 'Crear Cambio' : 'Crear Devolución')}
+                        {creatingReturn ? 'Creando...' : 'Crear Cambio'}
                     </ButtonCustom>
                 </DialogActions>
             </Dialog>
+            {canRefund && (
+                <RefundDialog
+                    open={openRefund}
+                    onClose={() => setOpenRefund(false)}
+                    orderId={order.id}
+                    orderName={order.name}
+                    refundable={Math.max(0, Math.round((Number(order.current_total_price) - Number(order.refunded_usd || 0)) * 100) / 100)}
+                    onSaved={refreshOrder}
+                />
+            )}
 
         </Dialog >
     );
