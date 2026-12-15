@@ -16,6 +16,7 @@ import {
 import LockRoundedIcon from "@mui/icons-material/LockRounded";
 import SendRoundedIcon from "@mui/icons-material/SendRounded";
 import { request } from "../../common/request";
+import { readJson } from "../../common/loadError";
 import { useUserStore } from "../../store/user/UserStore";
 
 type GateConversation = {
@@ -31,20 +32,25 @@ type GateStatus = {
     blocked: boolean;
     pending_count: number;
     threshold: number;
+    /** Cuántas tiene que contestar para bajar del umbral (pedidos-13; si falta, se calcula). */
+    to_unlock?: number;
     conversations: GateConversation[];
 };
 
 const POLL_MS = 15000;
 
 /**
- * Candado del chat interno para agencias.
+ * Candado del chat interno para agencias (secciones/pedidos-y-reparto › regla 69).
  *
- * Si la agencia acumula `threshold` (5) conversaciones cuyo último mensaje no es
- * suyo, se muestra un modal a pantalla completa que NO se puede cerrar hasta
- * responder TODAS. El backend además devuelve 423 en el resto de endpoints, así
- * que esto es la cara visible de un bloqueo real, no solo cosmético.
+ * Si la agencia acumula `threshold` (5) conversaciones de pedidos abiertos cuyo
+ * último mensaje no es suyo, se muestra un modal que NO se puede cerrar a mano: dice
+ * cuántas tiene que contestar y se cierra solo apenas baja de 5 (pedidos-13; antes
+ * pedía contestarlas TODAS). El backend además devuelve 423 en el resto de endpoints,
+ * así que esto es la cara visible de un bloqueo real, no solo cosmético.
  *
- * Se oculta en /internal-chat para no tapar el chat completo.
+ * Se oculta en /internal-chat para no tapar el chat completo. Pregunta cada 15 s y
+ * cada vez que la agencia cambia de pantalla: al salir de «Chat interno» no se vuelve
+ * a mostrar la lista vieja si el servidor ya la deja pasar.
  */
 export const AgencyChatGateModal = () => {
     const user = useUserStore((s) => s.user);
@@ -57,18 +63,11 @@ export const AgencyChatGateModal = () => {
     const [sendingId, setSendingId] = useState<number | null>(null);
     const [error, setError] = useState<string | null>(null);
 
-    // "Pegajoso": una vez que se dispara, no se suelta hasta dejar 0 pendientes.
-    const engagedRef = useRef(false);
-
     const fetchStatus = useCallback(async () => {
-        const { ok, response } = await request("/internal-chat/gate-status", "GET");
-        if (!ok) return;
-        const json: GateStatus = await response.json();
-
-        if (json.blocked) engagedRef.current = true;
-        if (json.pending_count === 0) engagedRef.current = false;
-
-        setStatus(json);
+        const res = await request("/internal-chat/gate-status", "GET");
+        if (!res.ok) return;
+        const json = await readJson<GateStatus>(res);
+        if (json) setStatus(json);
     }, []);
 
     useEffect(() => {
@@ -77,6 +76,17 @@ export const AgencyChatGateModal = () => {
         const id = setInterval(fetchStatus, POLL_MS);
         return () => clearInterval(id);
     }, [isAgency, user?.token, fetchStatus]);
+
+    // pedidos-13: al cambiar de pantalla se vuelve a preguntar; al salir de «Chat interno» (donde pudo contestar) primero se
+    // olvida lo último que se sabía, así la ventana solo vuelve si el servidor todavía la bloquea
+    const prevPathRef = useRef<string | null>(null);
+    useEffect(() => {
+        const prev = prevPathRef.current;
+        prevPathRef.current = location.pathname;
+        if (!isAgency || !user?.token || prev === null || prev === location.pathname) return;
+        if (prev === "/internal-chat") setStatus(null);
+        fetchStatus();
+    }, [location.pathname, isAgency, user?.token, fetchStatus]);
 
     const sendReply = async (conversationId: number) => {
         const body = (replies[conversationId] ?? "").trim();
@@ -109,12 +119,12 @@ export const AgencyChatGateModal = () => {
     if (!isAgency) return null;
     if (location.pathname === "/internal-chat") return null;
 
-    const open =
-        !!status &&
-        (status.blocked || engagedRef.current) &&
-        status.conversations.length > 0;
+    const open = !!status && status.blocked && status.conversations.length > 0;
 
     if (!open || !status) return null;
+
+    const pending = status.pending_count;
+    const toUnlock = status.to_unlock ?? Math.max(1, pending - status.threshold + 1);
 
     return (
         <Dialog
@@ -132,8 +142,8 @@ export const AgencyChatGateModal = () => {
                         Chat interno bloqueado
                     </Typography>
                     <Typography variant="body2" color="text.secondary">
-                        Tienes {status.pending_count} conversación(es) sin responder.
-                        Respóndelas todas para seguir usando el sistema.
+                        Tienes {pending} {pending === 1 ? "conversación" : "conversaciones"} sin responder.
+                        Responde {toUnlock} para seguir usando el sistema; las demás puedes contestarlas después en «Chat interno».
                     </Typography>
                 </Box>
             </DialogTitle>
