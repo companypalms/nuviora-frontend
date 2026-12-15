@@ -64,8 +64,14 @@ export const useCanApprove = () => {
 export const approvable = (check: ReceiptCheckView) =>
     !check.approved && (["fail", "unreadable", "warning", "error"].includes(check.status) || (check.status === "pending" && !!check.stuck));
 
-/** .226: el texto del candado en lugar de la papelera (un «No cuadra» o una copia de otro pago, para quien no es Admin). */
-export const ADMIN_ONLY_DELETE_TEXT = "Solo el Admin puede borrar este comprobante (no cuadra o es copia de otro pago). Si el pago está bien, pide que lo aprueben.";
+/**
+ * .226: el texto del candado en lugar de la papelera (un «No cuadra» o una copia de otro pago, para quien no es Admin).
+ * Revisión del plan .226 (15/12/2026): al Gerente y al Master, que sí pueden aprobarlo ahí mismo, no se les dice «pide que lo
+ * aprueben»; si ya está aprobado, nada que pedir.
+ */
+export const adminOnlyDeleteText = (check: ReceiptCheckView | undefined, canApproveHere: boolean) =>
+    "Solo el Admin puede borrar este comprobante (no cuadra o es copia de otro pago)."
+    + (check?.approved ? "" : canApproveHere ? " Si el pago está bien, apruébalo aquí («Aprobar», en su revisión)." : " Si el pago está bien, pide que lo aprueben.");
 
 /** .226: «Aprobar el pago» u otra aprobación cambió los comprobantes: los paneles abiertos se vuelven a pedir. */
 const CHANGED = "receipt-checks:changed";

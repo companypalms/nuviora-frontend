@@ -24,7 +24,7 @@ import { receiptUrl, orderPaymentReceiptUrl } from "../../common/receipts";
 import { toast } from "react-toastify";
 import { IResponse } from "../../interfaces/response-type";
 import { green, red, blue } from "@mui/material/colors";
-import { ADMIN_ONLY_DELETE_TEXT, STATUS_META, useReceiptChecks } from "../../components/orders/receipt-checks/receiptChecks";
+import { adminOnlyDeleteText, approvable, STATUS_META, useCanApprove, useReceiptChecks } from "../../components/orders/receipt-checks/receiptChecks";
 import { ReceiptChecksPanel } from "../../components/orders/receipt-checks/ReceiptCheckViews";
 
 export type PaymentMethodType =
@@ -64,6 +64,7 @@ const PAYMENT_OPTIONS = [
 export const LiteOrderPaymentSection: React.FC<OrderPaymentSectionProps> = ({ order, onPaymentsChange, onUpdate }) => {
     const user = useUserStore((state) => state.user);
     const isAdmin = user.role?.description === 'Admin'; // .226: el candado de lo que solo borra el Admin
+    const canApprove = useCanApprove(); // revisión del plan .226: el texto del candado
     const [rows, setRows] = useState<{ method: string, amount: string }[]>([]);
     const [uploading, setUploading] = useState(false);
 
@@ -306,7 +307,7 @@ export const LiteOrderPaymentSection: React.FC<OrderPaymentSectionProps> = ({ or
                                     <IconButton
                                         size="small"
                                         aria-label="Solo el Admin puede borrar este comprobante"
-                                        onClick={() => toast.info(ADMIN_ONLY_DELETE_TEXT)}
+                                        onClick={() => { const c = receiptChecks.byReceipt(r.id); toast.info(adminOnlyDeleteText(c, !!c && approvable(c) && canApprove(c))); }}
                                         sx={{ position: 'absolute', top: -5, right: -5, bgcolor: 'rgba(255,255,255,0.9)', p: 0.2, boxShadow: 1, '&:hover': { bgcolor: 'white' } }}
                                     >
                                         <LockRounded sx={{ fontSize: 14 }} />

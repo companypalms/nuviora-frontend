@@ -147,9 +147,10 @@ export const ReceiptChecksPanel: React.FC<PanelProps> = ({ orderId, receiptIds, 
                     {block}
                 </Alert>
             )}
-            {mode === "observe" && isBoss && (
+            {/* revisión del plan .226 (15/12/2026): con el nombre de la pantalla del modo, y no debajo del freno de la tasa rara (que frena igual) */}
+            {mode === "observe" && isBoss && !block && (
                 <Typography variant="caption" color="text.secondary" display="block" sx={{ mb: 1 }}>
-                    Revisión automática en modo observación: avisa, pero todavía no bloquea la entrega.
+                    La revisión automática está en «Solo avisa»: marca los comprobantes, pero no frena la entrega.
                 </Typography>
             )}
             <Stack spacing={1}>

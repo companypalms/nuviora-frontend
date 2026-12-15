@@ -6,6 +6,9 @@
 //   primero. Cada tarjeta trae «Aprobar» en tinta (el pago con la tasa rara o a otra cuenta, solo el Admin). Entran los
 //   «Revisando» atascados (filtro «Sin revisar»). «Revisar otra vez» sigue en el pedido.
 // - Arriba, el modo de la revisión: lo cambia o lo apaga solo el Admin (P3: manda sobre el servidor; al publicar, «enforce»).
+// - Revisión del plan .226 (15/12/2026): el comprobante de un pedido ya «Entregado» no frena nada (el servidor lo dice); fuera
+//   de «Frena la entrega», si la tasa rara frena alguno, el filtro se llama «Frena o frenaría la entrega»; el diálogo del modo
+//   recuerda que la tasa rara frena igual.
 // Pantalla de antes: las piezas nuevas van con el diseño nuevo (secciones/diseno › regla 3).
 import React, { useEffect, useState } from "react";
 import {
@@ -44,7 +47,7 @@ type Filter = "blocks" | "all" | "fail" | "unreadable" | "warning" | "error";
 
 const MODE_TEXT: Record<Mode, { label: string; line: string }> = {
     enforce: { label: "Frena la entrega", line: "La revisión frena «Entregado» si el comprobante no está bien." },
-    observe: { label: "Solo avisa", line: "La revisión marca los comprobantes, pero todavía no frena ninguna entrega." },
+    observe: { label: "Solo avisa", line: "La revisión marca los comprobantes, pero no frena la entrega por ellos." },
     off: { label: "Apagada", line: "La revisión automática de comprobantes está apagada: nadie los lee ni los compara." },
 };
 
@@ -101,6 +104,10 @@ const ModeCard: React.FC<{ state: ModeState; onChanged: (s: ModeState) => void }
                 <DialogTitle>¿Pasar la revisión a «{next ? MODE_TEXT[next].label : ""}»?</DialogTitle>
                 <DialogContent>
                     <Typography variant="body2">{next ? MODE_TEXT[next].line : ""}</Typography>
+                    {/* revisión del plan .226 (15/12/2026): lo que no cambia con el modo */}
+                    {next && next !== "enforce" && (
+                        <Typography variant="body2" sx={{ mt: 1 }}>La tasa rara del formulario sigue frenando «Entregado» hasta que apruebes el pago.</Typography>
+                    )}
                     <Typography variant="body2" color="text.secondary" sx={{ mt: 1 }}>Vale al instante, para todos, y queda en la auditoría.</Typography>
                 </DialogContent>
                 <DialogActions>
@@ -153,7 +160,9 @@ export const ReceiptReview: React.FC<{ isEmbedded?: boolean }> = ({ isEmbedded }
     if (loadingSession || !isValid) return <Loading />;
 
     const enforce = mode === "enforce";
-    const blockLabel = enforce ? "Frena la entrega" : "Frenaría la entrega";
+    // revisión del plan .226 (15/12/2026): fuera de «Frena la entrega», la tasa rara frena igual (en rojo): el filtro lo dice
+    const someNow = rows.some((r) => r.blocks_now);
+    const blockLabel = enforce ? "Frena la entrega" : someNow ? "Frena o frenaría la entrega" : "Frenaría la entrega";
     // «Sin revisar» incluye los «Revisando» atascados
     const statusOf = (r: Row) => (r.status === "pending" ? "error" : r.status);
     const matches = (r: Row, f: Filter) => (f === "all" ? true : f === "blocks" ? !!r.blocks : statusOf(r) === f);
@@ -175,7 +184,7 @@ export const ReceiptReview: React.FC<{ isEmbedded?: boolean }> = ({ isEmbedded }
                     <Box sx={{ flex: 1, minWidth: 0 }}>
                         <DescripcionDeVista
                             title="Comprobantes por revisar"
-                            description="La IA lee cada comprobante y lo compara con el pago y con las cuentas de la empresa. Primero, en rojo, los que frenan una entrega. Si el pago está bien, toca «Aprobar»; para ver el pedido o revisarlo otra vez, toca su número."
+                            description="La IA lee cada comprobante y lo compara con el pago y con las cuentas de la empresa. Primero, los que frenan una entrega (en rojo) o la frenarían si la revisión frenara (en ámbar). Si el pago está bien, toca «Aprobar»; para ver el pedido o revisarlo otra vez, toca su número."
                         />
                     </Box>
                     <Button startIcon={<RefreshRounded />} onClick={load} disabled={loading} sx={{ textTransform: "none", flexShrink: 0 }}>
@@ -195,7 +204,7 @@ export const ReceiptReview: React.FC<{ isEmbedded?: boolean }> = ({ isEmbedded }
                 >
                     {filters.map((f) => (
                         <ToggleButton key={f.value} value={f.value}>
-                            {f.value === "blocks" && <Box component="span" sx={{ mr: 0.75, display: "inline-flex" }}><Dot color={enforce ? t.red : t.amber} size={8} /></Box>}
+                            {f.value === "blocks" && <Box component="span" sx={{ mr: 0.75, display: "inline-flex" }}><Dot color={enforce || someNow ? t.red : t.amber} size={8} /></Box>}
                             {f.label} ({rows.filter((r) => matches(r, f.value)).length})
                         </ToggleButton>
                     ))}

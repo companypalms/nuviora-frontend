@@ -18,7 +18,7 @@ import { toast } from "react-toastify";
 import { IResponse } from "../../interfaces/response-type";
 import { ButtonCustom } from "../custom";
 import { useUserStore } from "../../store/user/UserStore";
-import { ADMIN_ONLY_DELETE_TEXT, useReceiptChecks } from "./receipt-checks/receiptChecks";
+import { adminOnlyDeleteText, approvable, useCanApprove, useReceiptChecks } from "./receipt-checks/receiptChecks";
 import { ReceiptCheckChip, ReceiptChecksPanel } from "./receipt-checks/ReceiptCheckViews";
 
 interface OrderPaymentSectionProps {
@@ -34,6 +34,7 @@ export const OrderPaymentSection: React.FC<OrderPaymentSectionProps> = ({ order,
     const isDelivered = order.status?.description === 'Entregado';
     const isAdmin = user.role?.description === 'Admin';
     const canEdit = !isDelivered || isAdmin;
+    const canApprove = useCanApprove(); // revisión del plan .226: el texto del candado
 
     // Viewer states
     const [viewerOpen, setViewerOpen] = useState(false);
@@ -401,7 +402,7 @@ export const OrderPaymentSection: React.FC<OrderPaymentSectionProps> = ({ order,
                                     <IconButton
                                         size="small"
                                         aria-label="Solo el Admin puede borrar este comprobante"
-                                        onClick={(e) => { e.stopPropagation(); toast.info(ADMIN_ONLY_DELETE_TEXT); }}
+                                        onClick={(e) => { e.stopPropagation(); const c = receiptChecks.byReceipt(receipt.id); toast.info(adminOnlyDeleteText(c, !!c && approvable(c) && canApprove(c))); }}
                                         sx={{ position: 'absolute', top: 5, right: 5, bgcolor: 'rgba(255,255,255,0.8)', '&:hover': { bgcolor: 'white' }, zIndex: 2, boxShadow: 1 }}
                                     >
                                         <LockRounded fontSize="small" />

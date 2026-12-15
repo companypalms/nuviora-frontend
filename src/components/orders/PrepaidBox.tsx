@@ -36,9 +36,10 @@ const STATE_TEXT: Record<string, { text: string; warn?: boolean }> = {
     confirmed: { text: "Pago validado y confirmado al cliente por WhatsApp." },
     seller: { text: "Escríbele al cliente que ya confirmamos su pago: no se le pudo avisar solo (revisa el historial del pedido).", warn: true },
     review: { text: "El comprobante tiene un problema: revísalo antes de confirmarle el pago al cliente.", warn: true },
-    // .223; .226: ya no promete «le llega solo» (depende de los 3 días y de que no se haya entregado)
-    rate: { text: "Revisar pago: el cliente pagó con una tasa que se aleja más de 5 % de la Binance del sistema. No le confirmes el pago: todavía no se puede marcar «Entregado» hasta que el Admin apruebe el pago.", warn: true },
-    rate_manual: { text: "Revisar pago: el cliente pagó con una tasa que se aleja más de 5 % de la Binance del sistema (cuántos Bs serían con la del sistema está en el historial). No le confirmes el pago: todavía no se puede marcar «Entregado» hasta que el Admin apruebe el pago.", warn: true },
+    // .223; .226: ya no promete «le llega solo» (depende de los 3 días y de que no se haya entregado). Revisión del plan .226
+    // (15/12/2026): sin afirmar el «5 %», que no vale si el sistema no tenía la Binance del día (el detalle va en rate_hold.text)
+    rate: { text: "Revisar pago: la tasa con que pagó el cliente no cuadra con la Binance del sistema (o no se pudo comparar). No le confirmes el pago: todavía no se puede marcar «Entregado» hasta que el Admin apruebe el pago.", warn: true },
+    rate_manual: { text: "Revisar pago: la tasa con que pagó el cliente no cuadra con la Binance del sistema (o no se pudo comparar; cuántos Bs serían con la del sistema está en el historial). No le confirmes el pago: todavía no se puede marcar «Entregado» hasta que el Admin apruebe el pago.", warn: true },
     // .226: ya entregado y sin problema en el comprobante
     delivered: { text: "El pedido ya se entregó: no hace falta escribirle que ya confirmamos su pago." },
     registered: { text: "La vendedora registró el pago completo de la encomienda." },
