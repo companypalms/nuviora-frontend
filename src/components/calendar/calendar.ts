@@ -109,6 +109,8 @@ export type RangeResponse = {
     /** .107: cada día en el orden en que se hace (lo atrasado va en el de hoy). */
     plans: Record<string, PlanStage[]>;
     zone?: CalendarZone;
+    /** Ajuste del 15/12/2026: los feriados de ese rango (como un domingo: «Feriado: no se trabaja.»). */
+    holidays?: string[];
 };
 /**
  * .108: el reloj de una tarea en su día. started_at null = en pausa; ends_at = cuándo se acaba si corre; later_at = la dejó
@@ -120,6 +122,8 @@ export type ItemTimer = {
 };
 export type TodayResponse = {
     date: string; label: string; items: CalendarItem[]; overdue: CalendarItem[];
+    /** Ajuste del 15/12/2026: hoy es feriado, y los feriados de los próximos 7 días (para «Mañana»). */
+    holiday?: boolean; holidays?: string[];
     counts: { pending: number; overdue: number; done: number }; text: string;
     /** .107: el orden de hoy por etapas, y los minutos de trabajo que faltan (con lo atrasado). */
     plan: PlanStage[]; minutes_left: number;

@@ -17,7 +17,20 @@ import { toast } from "react-toastify";
 import { request } from "../../common/request";
 import { cardSx, inkSx, lineSx, useTokens } from "../ui/design";
 import { TextAction } from "../ui/designParts";
-import { CalendarItem, isAutoDone, isClosed, markLine, payTarget, shortDate, whereOf } from "./calendar";
+import { CalendarItem, addDays, isAutoDone, isClosed, markLine, payTarget, shortDate, weekdayOf, whereOf } from "./calendar";
+
+/**
+ * Por qué se corrió (como Schedule::movedText del servidor): «El 15/11 cae domingo: se adelantó al sábado». Ajuste del
+ * 15/12/2026: un feriado (o un domingo que saltó un feriado) dice a qué día: «El 25/12 es feriado: se adelantó al mié 23/12».
+ */
+const movedText = (due: string, date: string): string => {
+    const day = shortDate(due).split(" ")[1];
+    const earlier = date < due;
+    if (weekdayOf(due) === 7 && (date === addDays(due, -1) || date === addDays(due, 1))) {
+        return `El ${day} cae domingo: ${earlier ? "se adelantó al sábado" : "pasó al lunes"}`;
+    }
+    return `El ${day} ${weekdayOf(due) === 7 ? "cae domingo" : "es feriado"}: ${earlier ? "se adelantó al" : "pasó al"} ${shortDate(date)}`;
+};
 import { AngleDecisionDialog } from "./AngleDecisionDialog";
 import { OwnerReviewDialog } from "../meta-ads/ownerReview";
 import { SecurityAlarmsDialog } from "../inventory/alarms/SecurityAlarmsDialog";
@@ -102,7 +115,7 @@ export const ItemDetails: FC<{ item: CalendarItem; busy?: boolean; onDone: (i: C
             {(item.group === null && item.repeat_label) && (
                 <Typography sx={{ fontSize: 13, color: t.muted, mt: 0.75 }}>
                     {item.repeat_label}
-                    {moved && ` · El ${shortDate(item.due_date).split(" ")[1]} cae domingo: ${item.date < item.due_date ? "se adelantó al sábado" : "pasó al lunes"}`}
+                    {moved && ` · ${movedText(item.due_date, item.date)}`}
                 </Typography>
             )}
             {item.help && <Typography sx={{ fontSize: 13, color: t.muted, mt: 0.75, overflowWrap: "anywhere" }}>Por qué importa: {item.help}</Typography>}

@@ -44,14 +44,18 @@ import { useCalendarActions } from "../../components/calendar/useCalendarActions
 import { DayStat, WeekStrip } from "../../components/calendar/WeekStrip";
 import {
     CalendarItem, PRIORITIES, PlanStage, Priority, RangeResponse, StageKey, TimerAction, TodayResponse, addDays, cap, emptyNote, fetchRange, fetchToday, isClosed,
-    VENEZUELA, longDate, markItem, minutesText, mondayOf, notifyCalendarChanged, onAngleDecided, onToday, planKey, resetOrder, saveItemPlan, saveOrder, timerAction, todayCaracas, unmarkItem, weekdayOf,
+    VENEZUELA, WEEKDAYS, longDate, markItem, minutesText, mondayOf, notifyCalendarChanged, onAngleDecided, onToday, planKey, resetOrder, saveItemPlan, saveOrder, timerAction, todayCaracas, unmarkItem, weekdayOf,
 } from "../../components/calendar/calendar";
 import { clockText, hourIn, runningOf } from "../../components/calendar/timer";
 
 const STAGE_ORDER: StageKey[] = ["urgent", "alta", "normal", "baja", "later"];
 const LABELS: Record<StageKey, string> = { urgent: "Urgente", alta: "Alta", normal: "Normal", baja: "Baja", later: "A su hora" };
-/** El día que sigue para trabajar (el domingo no se trabaja). */
-const nextWorkday = (d: string) => addDays(d, weekdayOf(d) === 6 ? 2 : 1);
+/** El día que sigue para trabajar (el domingo no se trabaja; ajuste del 15/12/2026: un feriado tampoco). */
+const nextWorkday = (d: string, holidays: string[] = []) => {
+    let next = addDays(d, 1);
+    for (let i = 0; i < 7 && (weekdayOf(next) === 7 || holidays.includes(next)); i++) next = addDays(next, 1);
+    return next;
+};
 const isYmd = (v: string | null): v is string => !!v && /^\d{4}-\d{2}-\d{2}$/.test(v);
 const dm = (ymd: string) => `${Number(ymd.slice(8, 10))}/${Number(ymd.slice(5, 7))}`;
 
@@ -179,7 +183,7 @@ export const CalendarPage: React.FC = () => {
     const monday = mondayOf(selected);
     const weekDays = useMemo(() => Array.from({ length: 6 }, (_, i) => addDays(monday, i)), [monday]);
     const saturday = weekDays[5];
-    const tomorrow = nextWorkday(today);
+    const tomorrow = nextWorkday(today, data?.holidays);
     const tomorrowInWeek = weekDays.includes(tomorrow);
     const [nextDay, setNextDay] = useState<RangeResponse | null>(null);
     useEffect(() => {
@@ -403,7 +407,7 @@ export const CalendarPage: React.FC = () => {
                         <Typography component="h2" sx={{ fontSize: 18, fontWeight: 600 }}>{cap(longDate(selected))}</Typography>
                         {!dayItems ? <Skeleton variant="rounded" height={120} sx={{ mt: 1.5, borderRadius: "10px" }} />
                             : weekdayOf(selected) === 7 ? <Typography sx={{ fontSize: 14, color: t.muted, mt: 1 }}>Domingo: no se trabaja.</Typography>
-                            : dayItems.length === 0 ? <Typography sx={{ fontSize: 14, color: t.muted, mt: 1 }}>No hay nada anotado para este día.</Typography>
+                            : dayItems.length === 0 ? <Typography sx={{ fontSize: 14, color: t.muted, mt: 1 }}>{week?.holidays?.includes(selected) ? "Feriado: no se trabaja." : "No hay nada anotado para este día."}</Typography>
                             : selected > today ? (
                                 <>
                                     <Typography sx={{ fontSize: 14, color: t.muted, mt: 0.5 }}>
@@ -471,7 +475,7 @@ export const CalendarPage: React.FC = () => {
                                 <EventAvailableRounded sx={{ fontSize: 36, color: t.faint }} />
                                 <Typography sx={{ fontSize: 16, fontWeight: 600, mt: 1 }}>{dayTotal === 0 ? "Nada para hoy" : "Nada más por hacer"}</Typography>
                                 <Typography sx={{ fontSize: 14, color: t.muted, mt: 0.5 }}>
-                                    {weekdayOf(today) === 7 ? "Es domingo: no se trabaja." : "No hay recordatorios ni notas para hoy. Si tienes algo que hacer, anótalo."}
+                                    {data?.holiday ? "Es feriado: no se trabaja." : weekdayOf(today) === 7 ? "Es domingo: no se trabaja." : "No hay recordatorios ni notas para hoy. Si tienes algo que hacer, anótalo."}
                                 </Typography>
                             </Box>
                         ) : allDone ? (
@@ -517,7 +521,7 @@ export const CalendarPage: React.FC = () => {
                             </Section>
                         )}
                         {nextItems.length > 0 && (
-                            <Section icon={<CalendarMonthRounded />} name={`${cap(weekdayOf(tomorrow) === 1 && weekdayOf(today) === 6 ? "el lunes" : "mañana")} ${dm(tomorrow)}`}
+                            <Section icon={<CalendarMonthRounded />} name={`${cap(tomorrow === addDays(today, 1) ? "mañana" : `el ${WEEKDAYS[weekdayOf(tomorrow) - 1]}`)} ${dm(tomorrow)}`}
                                 hint={`${plural(nextItems.length, "cosa", "cosas")} · ~${minutesText(nextMinutes)}`} mt={3}>
                                 <TextAction onClick={() => setNextOpen((o) => !o)} aria-expanded={nextOpen} sx={{ fontSize: 13, color: t.muted }}>
                                     {nextOpen ? "Ocultar" : "Ver lo que viene"}<ExpandMoreRounded sx={{ fontSize: 16, verticalAlign: "-3px", transform: nextOpen ? "rotate(180deg)" : "none" }} />

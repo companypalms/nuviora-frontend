@@ -47,7 +47,7 @@ export const MonthSheet: FC<{ open: boolean; today: string; selected: string; on
                 <Box sx={{ opacity: data ? 1 : 0.5, transition: "opacity 150ms" }}>
                     <MonthGrid month={month} days={data?.days ?? {}} today={today} selected={selected} onSelect={(d) => { onSelect(d); onClose(); }} />
                 </Box>
-                <Typography sx={{ fontSize: 12, color: t.faint, mt: 1.5 }}>Cada día: hechas / total. ✓ todo hecho · punto rojo: quedó algo atrasado. El domingo no se trabaja.</Typography>
+                <Typography sx={{ fontSize: 12, color: t.faint, mt: 1.5 }}>Cada día: hechas / total. ✓ todo hecho · punto rojo: quedó algo atrasado. Los domingos y los feriados no se trabaja.</Typography>
             </Box>
         </Dialog>
     );
