@@ -451,7 +451,7 @@ export const OrderItem: FC<OrderItemProps> = ({ order }) => {
                 {/* .224: qué motorizado lo lleva (la agencia lo elige al sacarlo; si no vuelve, la barra de arriba dice su nombre).
                     Revisión de la .224: solo en el Kanban de la agencia, y solo mientras está con él («Asignado a repartidor» o «En
                     ruta»): en «Novedades» podía quedar el nombre de una salida vieja (la barra ya dice con quién salió).
-                    Revisión del arreglo de la .232 (hallazgo 5): con el nombre de HOY de su motorizado (rider_label, de la lista y del
+                    Revisión del arreglo de la .232 (.237; hallazgo 5): con el nombre de HOY de su motorizado (rider_label, de la lista y del
                     aviso en vivo): si la agencia corrigió «Pedro» a «Pedro G.», ya no dice «Pedro», que hoy puede ser otro. Solo si es
                     de esta misma salida (rider_label_at): la respuesta de un cambio de estado se mezcla con lo que ya había */}
                 {isAgency && order.rider_name && [ORDER_STATUS.ASIGNADO_REPARTIDOR, ORDER_STATUS.EN_RUTA].includes(order.status?.description) && (

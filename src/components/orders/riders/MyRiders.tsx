@@ -16,7 +16,7 @@ import { ridersApi, type ListedRider, type RidersData } from "./ridersApi";
 import { useMyRiders } from "./myRidersStore";
 
 /**
- * Lo que respondió el servidor, para mostrarlo debajo del campo. Revisión de la .232: «Pedro ya está en tu lista…» salía solo
+ * Lo que respondió el servidor, para mostrarlo debajo del campo. Revisión de la .232 (.237): «Pedro ya está en tu lista…» salía solo
  * como aviso flotante (se va solo y en el celular tapa la pantalla); ahora también queda debajo del nombre, hasta que la
  * agencia lo cambie. «notice» (no se agregó a nadie: ámbar) o «error» (no se pudo: rojo).
  */
@@ -79,7 +79,7 @@ const RiderRow = ({ rider, first, onChanged }: { rider: ListedRider; first: bool
         setSaving(false);
         if (!res.ok) {
             toast.error(res.message);
-            // Revisión de la .232: también debajo del campo («Juan ya está en tu lista.»)
+            // Revisión de la .232 (.237): también debajo del campo («Juan ya está en tu lista.»)
             setMessage(res.message ? { text: res.message, tone: "error" } : null);
             return;
         }
@@ -177,7 +177,7 @@ export const MyRidersPanel = ({ onChanged }: { onChanged?: () => void }) => {
         }
         // Revisión del cambio sin teléfono (pantallas): ese nombre ya estaba y no se agregó a nadie. Sin teléfono, el nombre es lo
         // único que separa a dos motorizados: no se dice «listo» y el formulario queda abierto para distinguirlo («Pedro G.»).
-        // Revisión de la .232: el aviso también queda debajo del campo (el flotante se va solo)
+        // Revisión de la .232 (.237): el aviso también queda debajo del campo (el flotante se va solo)
         if (res.data?.already) {
             toast.info(res.message);
             setAddMessage(res.message ? { text: res.message, tone: "notice" } : null);

@@ -84,7 +84,7 @@ export const RiderNamePrompt = () => {
             // servidor manda «current» solo si el pedido está en «Asignado a repartidor»: el de una salida vieja no viene puesto
             const wantId = ask.currentId ?? (!ask.current && ask.status === ORDER_STATUS.EN_RUTA ? list.current_id : null);
             const wantName = ask.current ?? (ask.status === ORDER_STATUS.EN_RUTA ? list.current : null);
-            // Revisión del arreglo de la .232 (hallazgo 1): primero por la fila y, solo si no está, por el nombre. Antes buscaba «la
+            // Revisión del arreglo de la .232 (.237; hallazgo 1): primero por la fila y, solo si no está, por el nombre. Antes buscaba «la
             // fila o el nombre» en la lista por orden alfabético: con Pedro G. (antes «Pedro») y un «Pedro» nuevo, ganaba el nuevo
             const found = (wantId != null ? list.riders.find((r) => r.id === wantId) : undefined)
                 ?? (wantName ? list.riders.find((r) => sameName(r.name, wantName)) : undefined);
@@ -286,7 +286,7 @@ export const RiderNamePrompt = () => {
                 <Typography id="rider-prompt-error" role="alert" sx={{ fontSize: 13, color: t.red, mt: 0.75 }}>{error}</Typography>
             )}
 
-            {/* Revisión de la .232: con un nombre largo («Lo lleva Luis Prueba»), «Editar mis motorizados» se partía en dos líneas.
+            {/* Revisión de la .232 (.237): con un nombre largo («Lo lleva Luis Prueba»), «Editar mis motorizados» se partía en dos líneas.
                 Ahora no se parte: si no cabe junto a los botones, los botones bajan juntos a la línea de abajo */}
             <Stack direction={{ xs: "column-reverse", sm: "row" }} useFlexGap spacing={1} alignItems={{ sm: "center" }} sx={{ mt: 2.5, flexWrap: { xs: "nowrap", sm: "wrap" } }}>
                 <Box sx={{ flex: { sm: "1 0 auto" }, fontSize: 13, whiteSpace: "nowrap", textAlign: { xs: "center", sm: "left" }, py: { xs: 1, sm: 0 } }}>

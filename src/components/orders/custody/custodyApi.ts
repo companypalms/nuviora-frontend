@@ -199,7 +199,7 @@ export type RiderBarItem = {
 };
 
 /**
- * to_confirm (S1): de sus piezas, cuántas están «Por confirmar». Arreglo de la .232: rider es el nombre de HOY de su fila de
+ * to_confirm (S1): de sus piezas, cuántas están «Por confirmar». Arreglo de la .232 (.237): rider es el nombre de HOY de su fila de
  * «Mis motorizados» («Pedro G.» aunque salió como «Pedro») y rider_id, esa fila (null: un nombre suelto o sin motorizado; el
  * servidor de antes no lo manda).
  */
