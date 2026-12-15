@@ -30,6 +30,7 @@ import { useUserStore } from '../../store/user/UserStore';
 import { request } from '../../common/request';
 import { loadErrorMessage, readJson, UNREADABLE } from '../../common/loadError';
 import { LoadError } from '../../components/ui/LoadError';
+import { onGateUnlocked } from '../../components/internal-chat/gateEvents';
 import { toast, ToastContainer, Bounce } from 'react-toastify';
 import 'react-toastify/dist/ReactToastify.css';
 // import { Layout } from '../../components/ui/Layout'; // Removed per request
@@ -504,10 +505,14 @@ export const SalesLite = () => {
             if (!document.hidden) refreshAll();
         };
         document.addEventListener('visibilitychange', onVisible);
+        // pedidos-13: la agencia con «Vista Lite» contestó y el candado se soltó: la bandeja, que decía «Respóndelos…», se
+        // vuelve a pedir sola (sin tocar «Reintentar»)
+        const offGate = onGateUnlocked(refreshAll);
 
         return () => {
             clearInterval(interval);
             document.removeEventListener('visibilitychange', onVisible);
+            offGate();
         };
     }, [user.id]);
 

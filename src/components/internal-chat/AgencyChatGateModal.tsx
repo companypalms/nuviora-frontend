@@ -18,6 +18,7 @@ import SendRoundedIcon from "@mui/icons-material/SendRounded";
 import { request } from "../../common/request";
 import { readJson } from "../../common/loadError";
 import { useUserStore } from "../../store/user/UserStore";
+import { notifyGateUnlocked } from "./gateEvents";
 
 type GateConversation = {
     conversation_id: number;
@@ -50,7 +51,8 @@ const POLL_MS = 15000;
  *
  * Se oculta en /internal-chat para no tapar el chat completo. Pregunta cada 15 s y
  * cada vez que la agencia cambia de pantalla: al salir de «Chat interno» no se vuelve
- * a mostrar la lista vieja si el servidor ya la deja pasar.
+ * a mostrar la lista vieja si el servidor ya la deja pasar. Al soltarse, avisa
+ * (gateEvents.ts) y la pantalla abierta vuelve a cargar lo que el 423 no dejó.
  */
 export const AgencyChatGateModal = () => {
     const user = useUserStore((s) => s.user);
@@ -63,11 +65,23 @@ export const AgencyChatGateModal = () => {
     const [sendingId, setSendingId] = useState<number | null>(null);
     const [error, setError] = useState<string | null>(null);
 
+    // Si la última respuesta decía «bloqueada»: cuando deje de decirlo, se avisa a la pantalla abierta
+    const blockedRef = useRef(false);
+
     const fetchStatus = useCallback(async () => {
         const res = await request("/internal-chat/gate-status", "GET");
         if (!res.ok) return;
         const json = await readJson<GateStatus>(res);
-        if (json) setStatus(json);
+        if (!json) return;
+        setStatus(json);
+        // pedidos-13: el candado se soltó (contestó, o se cerraron pedidos): lo que no cargó mientras estaba bloqueada
+        // («Órdenes», la vista simple, «Inventario Global») se vuelve a pedir solo, sin tocar «Reintentar»
+        if (json.blocked) {
+            blockedRef.current = true;
+        } else if (blockedRef.current) {
+            blockedRef.current = false;
+            notifyGateUnlocked();
+        }
     }, []);
 
     useEffect(() => {

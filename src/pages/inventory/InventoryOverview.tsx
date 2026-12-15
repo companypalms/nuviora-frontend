@@ -28,6 +28,7 @@ import { Loading } from '../../components/ui/content/Loading';
 import { request } from '../../common/request';
 import { loadErrorMessage, readJson, UNREADABLE } from '../../common/loadError';
 import { LoadError } from '../../components/ui/LoadError';
+import { onGateUnlocked } from '../../components/internal-chat/gateEvents';
 import { IResponse } from '../../interfaces/response-type';
 import { IProductStock, IProduct } from '../../interfaces/inventory.types';
 import { WarehouseSelector } from '../../components/inventory/WarehouseSelector';
@@ -62,10 +63,14 @@ export const InventoryOverview: React.FC<Props> = ({ isEmbedded }) => {
     const { loadingSession, isValid, user } = useValidateSession();
     // Módulo 5 (§14, R1): reservado y por recibir, por producto (solo supervisores)
     const [flows, setFlows] = useState<Record<number, { reserved: number; incoming: number; incomingNextAt: string | null }>>({});
+    // pedidos-13: cuántas veces se soltó el candado del chat de la agencia; cada vez, el inventario (que no cargó mientras
+    // estaba bloqueada) se vuelve a pedir solo
+    const [gateUnlocks, setGateUnlocks] = useState(0);
+    useEffect(() => onGateUnlocked(() => setGateUnlocks((n) => n + 1)), []);
 
     useEffect(() => {
         loadInventory();
-    }, [warehouseFilter]);
+    }, [warehouseFilter, gateUnlocks]);
 
     useEffect(() => {
         loadFlows();

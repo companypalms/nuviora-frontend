@@ -7,6 +7,7 @@ import { useUserStore } from "../store/user/UserStore";
 import { request } from "../common/request";
 import { loadErrorMessage, readJson, UNREADABLE } from "../common/loadError";
 import { LoadError } from "../components/ui/LoadError";
+import { onGateUnlocked } from "../components/internal-chat/gateEvents";
 import { IResponse } from "../interfaces/response-type";
 import { useOrdersStore } from "../store/orders/OrdersStore";
 import { OrderList } from "../components/orders/OrderList";
@@ -102,6 +103,22 @@ export const Orders = () => {
     // NOTA: La carga de órdenes ahora es responsabilidad de cada columna (OrderList)
     // Orders.tsx solo gestiona los filtros globales.
 
+    // Las columnas que la configuración del flujo le muestra a este rol (si no hay, las de siempre)
+    const fetchFlowConfig = useCallback(() => {
+        request('/config/flow', 'GET').then(async ({ status, response }) => {
+            if (status === 200) {
+                try {
+                    const data = await response.json();
+                    if (data && data.visible_columns) {
+                        setVisibleColumns(data.visible_columns);
+                    }
+                } catch (e) {
+                    console.error("Error parsing flow config", e);
+                }
+            }
+        });
+    }, []);
+
     useEffect(() => {
         const validate = async () => {
             const result = await validateToken();
@@ -112,18 +129,7 @@ export const Orders = () => {
             if (isSupervisor) {
                 fetchFiltersData();
             } else {
-                request('/config/flow', 'GET').then(async ({ status, response }) => {
-                    if (status === 200) {
-                        try {
-                            const data = await response.json();
-                            if (data && data.visible_columns) {
-                                setVisibleColumns(data.visible_columns);
-                            }
-                        } catch (e) {
-                            console.error("Error parsing flow config", e);
-                        }
-                    }
-                });
+                fetchFlowConfig();
             }
         };
 
@@ -164,6 +170,13 @@ export const Orders = () => {
         }, 500); // 500ms debounce
         return () => clearTimeout(timer);
     }, [fetchKanbanData]);
+
+    // pedidos-13: la agencia contestó y el candado se soltó: el tablero (y sus columnas configuradas, que tampoco cargaron)
+    // se vuelve a pedir solo; antes seguía diciendo «Respóndelos…» hasta tocar «Reintentar»
+    useEffect(() => onGateUnlocked(() => {
+        if (!isSupervisor) fetchFlowConfig();
+        fetchKanbanData();
+    }), [isSupervisor, fetchFlowConfig, fetchKanbanData]);
 
     if (!userStore.user.token) return <Loading />;
 
