@@ -75,7 +75,14 @@ export type WatchAlert = {
     id: number; kind: string; kind_label: string; agency: string | null; title: string; score: number; status: "open" | "real" | "false_alarm";
     evidence: { lines: string[]; quote?: string }; note: string | null; when: string; decided_by: string | null;
     learned?: string | null; // .208: lo que el dueño decidió en las parecidas
+    order_id?: number | null; // S8: «Ver el pedido»
 };
+
+/**
+ * S8 · Las alarmas de robo: su propio interruptor (sin el punto cero). since: cuándo las encendió el dueño; returns_on: si
+ * «Por devolver» está encendido (sin él, las que leen lo que vuelve no encuentran nada); open: cuántas esperan decisión.
+ */
+export type AlarmsState = { on: boolean; since: string | null; returns_on: boolean; punto_cero: boolean; ai: boolean; ai_daily: number; open: number };
 
 /** .208: el conteo sorpresa por aprobar y la radiografía de cada agencia. */
 export type SurpriseProposal = { id: number; agency_id: number; agency: string; products: { product_id: number; product: string; why: string }[] };
@@ -83,6 +90,8 @@ export type Radiography = { agency: string; week: string; source: "ai" | "number
     content: { que_pasa: string; se_repite: string; que_hacer: string[]; propuestas: string[] } };
 export type WatchData = {
     enabled: boolean;
+    punto_cero?: boolean;  // S8: sin él, el vigilante completo (el reporte de la mañana) no corre
+    alarms?: AlarmsState;  // S8
     report: { date: string; verdict: "bien" | "atencion" | "grave"; summary: string; findings: WatchFinding[]; source: "ai" | "numbers" } | null;
     open: WatchAlert[];
     decided: WatchAlert[];
@@ -116,6 +125,9 @@ export const countsApi = {
     watch: () => call<WatchData>("/inventory-watch", "GET"),
     decideAlert: (id: number, status: "real" | "false_alarm", note?: string) => call<null>(`/inventory-watch/alerts/${id}/decide`, "POST", { status, note }),
     toggleWatch: (enabled: boolean) => call<null>("/inventory-watch/toggle", "POST", { enabled }),
+    // S8: las alarmas de robo
+    alarms: () => call<{ state: AlarmsState; open: WatchAlert[] }>("/inventory-watch/alarms", "GET"),
+    setAlarms: (on: boolean) => call<AlarmsState>("/inventory-watch/alarms", "POST", { on }),
     // .208
     approveSurprise: (id: number) => call<null>(`/inventory-watch/proposals/${id}/approve`, "POST", {}),
     dismissSurprise: (id: number) => call<null>(`/inventory-watch/proposals/${id}/dismiss`, "POST", {}),

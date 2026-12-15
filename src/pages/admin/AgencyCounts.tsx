@@ -18,6 +18,7 @@ import { fmt } from "../../components/meta-ads/metaAds";
 import { countsApi, type AgencyProduct, type AgencyRow, type CountSummary, type CountsOverview, type Radiography, type SurpriseProposal, type WatchAlert, type WatchData } from "../../components/inventory/counts/countsApi";
 import { custodyApi } from "../../components/orders/custody/custodyApi";
 import { StockCountDialog } from "../../components/inventory/counts/StockCountDialog";
+import { TheftAlarmsCard } from "../../components/inventory/alarms/TheftAlarmsCard";
 
 export const AgencyCounts = () => {
     const t = useTokens();
@@ -130,14 +131,29 @@ const WatchSection = () => {
 
     return (
         <Section dot={w.open.length ? t.red : undefined} name="Vigilante" hint={w.open.length ? plural(w.open.length, "alerta", "alertas") : undefined}>
+            {/* S8: las alarmas de robo, con su propio interruptor (no necesitan el punto cero) */}
+            {w.alarms && <Box sx={{ mb: 1.5 }}><TheftAlarmsCard state={w.alarms} onChanged={load} mt={0} /></Box>}
             <Stack direction="row" alignItems="center" justifyContent="space-between" sx={{ mb: 1 }}>
                 <Typography sx={{ fontSize: 13, color: t.muted }}>
-                    Cada noche revisa el libro, lo que vuelve de la calle, los conteos, las recepciones y los mensajes de los clientes de lo que volvió. Nunca mueve stock ni cobra.
+                    {w.punto_cero === false
+                        // S8 (revisión): los textos de inventario-8 (trabajo/plan-graves-medianas/plan-238.md). Cierre de la S8: desde la .227 las
+                        // recepciones se cuentan con «Recepción a ciegas» de cada agencia, sin el punto cero; lo que sigue esperándolo es esto
+                        ? "El reporte de cada mañana y el conteo del sábado esperaban el punto cero, que decidiste no hacer (09/12/2026). Las alarmas de robo y la recepción a ciegas van sin él."
+                        : "Cada noche revisa el libro, lo que vuelve de la calle, los conteos, las recepciones y los mensajes de los clientes de lo que volvió. Nunca mueve stock ni cobra."}
                 </Typography>
-                <FormControlLabel sx={{ ml: 1, flexShrink: 0 }} control={<Switch size="small" checked={w.enabled} onChange={(e) => toggle(e.target.checked)} />}
-                    label={<Typography sx={{ fontSize: 13 }}>{w.enabled ? "Encendido" : "Apagado"}</Typography>} />
+                {w.punto_cero === false ? (
+                    // S8: sin el punto cero el vigilante completo no corre, aunque su interruptor diga «Encendido» (inventario-8)
+                    <Stack direction="row" spacing={0.75} alignItems="center" sx={{ ml: 1, flexShrink: 0 }}>
+                        <Dot color={t.gray} size={8} />
+                        <Typography sx={{ fontSize: 13, textAlign: "right" }}>Apagado: esperaba el punto cero</Typography>
+                    </Stack>
+                ) : (
+                    <FormControlLabel sx={{ ml: 1, flexShrink: 0 }} control={<Switch size="small" checked={w.enabled} onChange={(e) => toggle(e.target.checked)} />}
+                        label={<Typography sx={{ fontSize: 13 }}>{w.enabled ? "Encendido" : "Apagado"}</Typography>} />
+                )}
             </Stack>
-            <Box sx={{ ...cardSx(t), p: 2, mb: 1.5 }}>
+            {/* S8 (revisión, inventario-8): sin el punto cero no hay reporte de la mañana: sin la tarjeta «Todavía no hay reporte de hoy…» */}
+            {(w.punto_cero !== false || w.report) && <Box sx={{ ...cardSx(t), p: 2, mb: 1.5 }}>
                 {!w.report ? (
                     <Typography sx={{ fontSize: 14, color: t.muted }}>Todavía no hay reporte de hoy: sale cada mañana a las 4:30 a. m.</Typography>
                 ) : (
@@ -160,7 +176,7 @@ const WatchSection = () => {
                         ))}
                     </>
                 )}
-            </Box>
+            </Box>}
             {w.proposals.map((p) => <SurpriseCard key={p.id} proposal={p} onChanged={load} />)}
             {w.open.length === 0
                 ? <Typography sx={{ fontSize: 14, color: t.muted }}>Sin alertas abiertas.</Typography>

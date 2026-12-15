@@ -24,6 +24,7 @@ import { fmt } from "../../components/meta-ads/metaAds";
 import { HOLD, NO_RIDER, custodyApi, pieceLabel, type CustodyPiece, type Overview, type ReturnsSwitch } from "../../components/orders/custody/custodyApi";
 import { StatementDialog } from "../../components/orders/custody/StatementDialog";
 import { RidersOwnerSection } from "../../components/orders/riders/RidersOwnerSection";
+import { TheftAlarmsCard } from "../../components/inventory/alarms/TheftAlarmsCard";
 
 const STATUS: Record<string, string> = {
     pending: "Por devolver", extended: "Plazo extra", late: "Vencida", missing: "Perdida en la calle",
@@ -175,6 +176,8 @@ export const PiecesOnStreet = () => {
                 ) : (
                     <>
                         {data.switch && !data.switch.by_punto_cero && <ReturnsSwitchCard state={data.switch} onChanged={load} />}
+                        {/* S8: las alarmas de robo, con su propio interruptor; las alertas se deciden en «Tu día» o en «Conteos de las agencias» */}
+                        {data.alarms && <TheftAlarmsCard state={data.alarms} onChanged={load} link />}
                         <Scoreboard tiles={[
                             { label: "Con los motorizados ahora", value: data.scoreboard.street,
                                 help: "Las piezas de los pedidos que están «Asignado a repartidor» o «En ruta» en este momento." },
