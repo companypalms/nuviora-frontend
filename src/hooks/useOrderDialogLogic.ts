@@ -1,4 +1,4 @@
-import { useState, useEffect, ChangeEvent } from "react";
+import { useState, useEffect, useRef, ChangeEvent } from "react";
 import { toast } from "react-toastify";
 import { request } from "../common/request";
 import { sendOrderStatus } from "../common/orderStatus";
@@ -17,7 +17,7 @@ export const useOrderDialogLogic = (
     id: number | undefined,
     open: boolean,
     setOpen: React.Dispatch<React.SetStateAction<boolean>>,
-    // .229: solo la ventana completa (con el menú «Acciones») vuelve a pedir postpone_targets después de un cambio de estado
+    // .229: solo la ventana completa (con el menú «Acciones») vuelve a pedir postpone_targets cuando cambia el estado del pedido
     opts: { postponeTargets?: boolean } = {}
 ) => {
     const { selectedOrder, setSelectedOrder, updateOrderInColumns, initialTabId } = useOrdersStore();
@@ -52,11 +52,16 @@ export const useOrderDialogLogic = (
         setSelectedOrder(null);
     };
 
+    // .229 (revisión): el pedido y el estado de la lista de «Postponer Orden» que se tiene (abajo, junto al efecto que la renueva)
+    const targetsKey = useRef<string | null>(null);
+
     const fetchOrder = async () => {
         if (!id) return;
         const { status, response }: IResponse = await request(`/orders/${id}`, "GET");
         if (status === 200) {
             const data = await response.json();
+            // la lista que trae el pedido es la de su estado: no hay que volver a pedirla (antes de guardarlo, que renderiza)
+            targetsKey.current = `${data.order?.id}:${data.order?.status?.description}`;
             setSelectedOrder(data.order);
             setNewLocation(data.order.location || "");
         } else if (status === 403) {
@@ -114,19 +119,37 @@ export const useOrderDialogLogic = (
         setOpenPostpone(true);
     };
 
-    // .229 (pedidos-4): después de un cambio de estado, a qué Programado puede llevarlo ahora quien lo mira (postpone_targets):
-    // la respuesta del cambio no lo trae. Si falla, queda la lista de antes: el servidor igual contesta por qué no.
-    const refreshPostponeTargets = async (orderId: number) => {
-        try {
-            const { status, response }: IResponse = await request(`/orders/${orderId}`, "GET");
-            if (status !== 200) return;
-            const data = await response.json();
-            const current = useOrdersStore.getState().selectedOrder;
-            if (current?.id === orderId) setSelectedOrder({ ...current, postpone_targets: data.order?.postpone_targets ?? [] });
-        } catch {
-            // se queda la lista de antes
+    // .229 (pedidos-4): a qué Programado puede llevarlo quien lo mira (postpone_targets) depende del estado del pedido, y las
+    // respuestas de los cambios no lo traen. Revisión (15/12/2026): se vuelve a pedir cada vez que el estado cambia con la
+    // ventana abierta, venga de donde venga (un cambio de estado, «Cancelar orden», «Posponer», una aprobación o lo que llega
+    // en vivo). Antes solo después de un cambio de estado: al Gerente que cancelaba desde el ⋮ le seguía saliendo «Postponer
+    // Orden». targetsKey es el pedido y el estado de la lista que se tiene: fetchOrder trae la primera, y hasta entonces no se
+    // pide nada; también se vuelve a pedir si el pedido se guardó entero sin la lista. Si dos cambios se pisan, vale la
+    // respuesta del último. Si falla, queda la lista de antes: el servidor igual contesta por qué no.
+    const watchedId: number | undefined = selectedOrder?.id;
+    const watchedStatus: string | undefined = selectedOrder?.status?.description;
+    const hasTargets = Array.isArray(selectedOrder?.postpone_targets);
+    useEffect(() => {
+        if (!open) {
+            targetsKey.current = null; // al volver a abrirla, la primera lista la trae fetchOrder
+            return;
         }
-    };
+        if (!opts.postponeTargets || !watchedId || !targetsKey.current?.startsWith(`${watchedId}:`)) return;
+        const key = `${watchedId}:${watchedStatus}`;
+        if (targetsKey.current === key && hasTargets) return;
+        targetsKey.current = key;
+        (async () => {
+            try {
+                const { status, response }: IResponse = await request(`/orders/${watchedId}`, "GET");
+                if (status !== 200 || targetsKey.current !== key) return;
+                const data = await response.json();
+                const current = useOrdersStore.getState().selectedOrder;
+                if (current?.id === watchedId) setSelectedOrder({ ...current, postpone_targets: data.order?.postpone_targets ?? [] });
+            } catch {
+                // se queda la lista de antes
+            }
+        })();
+    }, [opts.postponeTargets, open, watchedId, watchedStatus, hasTargets, setSelectedOrder]);
 
     const changeStatus = async (status: string, extraData: any = null) => {
         if (!selectedOrder) return;
@@ -233,7 +256,6 @@ export const useOrderDialogLogic = (
             if (ok === 200) {
                 const data = await response.json();
                 updateOrderInColumns(data.order);
-                if (opts.postponeTargets) refreshPostponeTargets(selectedOrder.id);
                 toast.success(`Orden ${orderNo(selectedOrder.name)} actualizada a ${status} ✅`);
 
                 // Cleanup
