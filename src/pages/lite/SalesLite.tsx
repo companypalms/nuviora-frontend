@@ -109,8 +109,15 @@ const liteTabLabels = (order: LiteTabOrder): string[] => {
 /** Lo que manda GET /orders a la vista simple. */
 type LitePage = { data: unknown[]; meta: { total: number; last_page: number } };
 
-/** diseno-3: por qué no cargó la bandeja (more: al pedir más, con «Cargar más»). */
-type LiteLoadError = { message: string; more: boolean };
+/** diseno-3: por qué no cargó la bandeja (more: al pedir más, con «Cargar más»; key: de qué bandeja). */
+type LiteLoadError = { message: string; more: boolean; key: string };
+
+/**
+ * Qué bandeja se pide: la pestaña, la búsqueda y la vista de la Líder. Con búsqueda la pestaña no cuenta (diseno-6: se busca
+ * en todas, así que cambiar de pestaña pide lo mismo).
+ */
+const trayKeyOf = (statusTitle: string, searchTerm: string, leaderView: LeaderView) =>
+    `${searchTerm ? '' : statusTitle}|${searchTerm}|${leaderView.scope}|${leaderView.sellerId}`;
 
 // Componente simple de Tabla Lite
 const LiteOrderTable = ({ statusTitle, searchTerm, onRefresh, onDataUpdate, leaderView = MY_ORDERS }: any) => {
@@ -127,8 +134,10 @@ const LiteOrderTable = ({ statusTitle, searchTerm, onRefresh, onDataUpdate, lead
     // diseno-3: «no cargó» con su motivo, separado de «no hay nada»; diseno-6: cuántas encontró la búsqueda
     const [loadError, setLoadError] = useState<LiteLoadError | null>(null);
     const [total, setTotal] = useState<number | null>(null);
-    // De qué bandeja son las filas a la vista: si falla la carga de otra (otra pestaña o búsqueda), no se dejan
+    // De qué bandeja son las filas a la vista: si falla la carga de otra (otra pestaña o búsqueda), no se dejan; y mientras
+    // otra carga, no se muestran (ni sus filas ni su total: no son de lo que se pidió)
     const loadedKeyRef = useRef<string | null>(null);
+    const [loadedKey, setLoadedKey] = useState<string | null>(null);
 
     // .197 (dueño, 03/12/2026: "debe ser instantáneo… que no se le tenga que dar a ningún botón de actualizar"): una
     // carga que llega mientras otra está en camino ya no se pierde (antes se descartaba y el cambio no se veía hasta la
@@ -142,10 +151,10 @@ const LiteOrderTable = ({ statusTitle, searchTerm, onRefresh, onDataUpdate, lead
     const fetchOrders = useCallback(async (reset = false) => {
         if (!reset && loadingRef.current) return; // "Cargar más" no se encima con otra carga
         const seq = ++seqRef.current;
-        const key = `${statusTitle}|${searchTerm}|${leaderView.scope}|${leaderView.sellerId}`;
+        const key = trayKeyOf(statusTitle, searchTerm, leaderView);
         // diseno-3: lo que no cargó se dice; si las filas a la vista son de otra bandeja, se sacan (no son de esta)
         const fail = (message: string) => {
-            setLoadError({ message, more: !reset });
+            setLoadError({ message, more: !reset, key });
             if (reset && loadedKeyRef.current !== key) {
                 setOrders([]);
                 setHasMore(false);
@@ -188,6 +197,7 @@ const LiteOrderTable = ({ statusTitle, searchTerm, onRefresh, onDataUpdate, lead
             setTotal(typeof data.meta.total === 'number' ? data.meta.total : null);
             setLoadError(null);
             loadedKeyRef.current = key;
+            setLoadedKey(key);
         } catch (e) {
             console.error(e);
             if (seq === seqRef.current) fail(UNREADABLE);
@@ -257,10 +267,12 @@ const LiteOrderTable = ({ statusTitle, searchTerm, onRefresh, onDataUpdate, lead
         fetchOrders(true);
     }, [statusTitle, searchTerm, leaderView]);
 
-    // Exponer refresh al padre si fuera necesario (aquí lo usamos interno)
+    // La recarga del padre («Actualizar órdenes», la de cada 45 s, al crear una orden): siempre con lo que se pide ahora
+    // (la pestaña, la búsqueda y la vista de la Líder). Antes guardaba la carga de cuando cambió la pestaña: con una
+    // búsqueda escrita, volvía a traer la pestaña sin la búsqueda
     useEffect(() => {
-        if (onRefresh) onRefresh.current = () => fetchOrders(true);
-    }, [onRefresh, statusTitle]);
+        if (onRefresh) onRefresh.current = () => fetchRef.current(true);
+    }, [onRefresh]);
 
 
 
@@ -281,6 +293,14 @@ const LiteOrderTable = ({ statusTitle, searchTerm, onRefresh, onDataUpdate, lead
 
     const emptyText = searchTerm ? `No encontramos órdenes con «${searchTerm}» en ninguna pestaña.` : 'No hay órdenes en esta bandeja';
 
+    // Lo que se ve es de la bandeja que se pide ahora; mientras llega (otra pestaña o búsqueda), solo la ruedita: las filas y
+    // el total de antes no son de esta. El error, solo si es de esta bandeja
+    const trayKey = trayKeyOf(statusTitle, searchTerm, leaderView);
+    const fresh = loadedKey === trayKey;
+    const shownOrders = fresh ? orders : [];
+    const error = loadError?.key === trayKey ? loadError : null;
+    const waiting = loading || (!fresh && !error);
+
     return (
         <React.Fragment>
             <LiteNotificationMonitor orders={orders} onOpenOrder={handleOpenOrderById} />
@@ -296,24 +316,25 @@ const LiteOrderTable = ({ statusTitle, searchTerm, onRefresh, onDataUpdate, lead
                 onWhatsappMessage={bumpUnread}
                 onOpenOrder={handleOpenOrderById}
             />
-            {/* diseno-6: la búsqueda es en todas las pestañas; cada fila dice en cuál está */}
-            {searchTerm && total !== null && !loadError && (
+            {/* diseno-6: la búsqueda es en todas las pestañas; cada fila dice en cuál está. El total, solo cuando ya es el de
+                esta búsqueda (mientras llega, no se muestra el de la pestaña) */}
+            {searchTerm && fresh && total !== null && !error && (
                 <Typography variant="body2" color="text.secondary" role="status" sx={{ mb: 1, px: 0.5 }}>
                     Resultados de «{searchTerm}» en todas tus pestañas: {total}
                 </Typography>
             )}
             {isMobile ? (
                 <LiteOrderCards
-                    orders={orders}
-                    loading={loading}
+                    orders={shownOrders}
+                    loading={waiting}
                     hasMore={hasMore}
                     userId={user.id}
                     showWhatsApp={user.role?.description !== 'Agencia'}
                     onOpen={handleOpenOrder}
                     onLoadMore={() => fetchOrders(false)}
                     tabsOf={searchTerm ? liteTabLabels : undefined}
-                    error={loadError}
-                    onRetry={() => fetchOrders(!loadError?.more)}
+                    error={error}
+                    onRetry={() => fetchOrders(!error?.more)}
                     emptyText={emptyText}
                 />
             ) : (
@@ -328,7 +349,7 @@ const LiteOrderTable = ({ statusTitle, searchTerm, onRefresh, onDataUpdate, lead
                         </TableRow>
                     </TableHead>
                     <TableBody>
-                        {orders.map((order) => (
+                        {shownOrders.map((order) => (
                             <TableRow key={order.id} hover sx={{ '&:last-child td, &:last-child th': { border: 0 } }}>
                                 <TableCell>
                                     <Typography variant="subtitle2" fontWeight="bold">
@@ -375,7 +396,7 @@ const LiteOrderTable = ({ statusTitle, searchTerm, onRefresh, onDataUpdate, lead
                                 </TableCell>
                             </TableRow>
                         ))}
-                        {loading && (
+                        {waiting && (
                             <TableRow>
                                 <TableCell colSpan={4} align="center" sx={{ py: 3 }}>
                                     <CircularProgress size={24} />
@@ -383,29 +404,29 @@ const LiteOrderTable = ({ statusTitle, searchTerm, onRefresh, onDataUpdate, lead
                             </TableRow>
                         )}
                         {/* diseno-3: «no cargó» con su motivo y «Reintentar»; «No hay órdenes…» solo si cargó bien */}
-                        {!loading && loadError && orders.length === 0 && (
+                        {!waiting && error && shownOrders.length === 0 && (
                             <TableRow>
                                 <TableCell colSpan={4}>
-                                    <LoadError title="No se pudo cargar esta bandeja." detail={loadError.message} onRetry={() => fetchOrders(true)} />
+                                    <LoadError title="No se pudo cargar esta bandeja." detail={error.message} onRetry={() => fetchOrders(true)} />
                                 </TableCell>
                             </TableRow>
                         )}
-                        {!loading && loadError && orders.length > 0 && (
+                        {!waiting && error && shownOrders.length > 0 && (
                             <TableRow>
                                 <TableCell colSpan={4}>
-                                    <LoadError compact title={loadError.more ? 'No se pudo cargar más.' : 'No se pudo actualizar.'} detail={loadError.message}
-                                        onRetry={() => fetchOrders(!loadError.more)} />
+                                    <LoadError compact title={error.more ? 'No se pudo cargar más.' : 'No se pudo actualizar.'} detail={error.message}
+                                        onRetry={() => fetchOrders(!error.more)} />
                                 </TableCell>
                             </TableRow>
                         )}
-                        {!loading && !loadError && orders.length === 0 && (
+                        {!waiting && !error && shownOrders.length === 0 && (
                             <TableRow>
                                 <TableCell colSpan={4} align="center" sx={{ py: 4 }}>
                                     <Typography color="text.secondary">{emptyText}</Typography>
                                 </TableCell>
                             </TableRow>
                         )}
-                        {!loading && !loadError && hasMore && orders.length > 0 && (
+                        {!waiting && !error && hasMore && shownOrders.length > 0 && (
                             <TableRow>
                                 <TableCell colSpan={4} align="center">
                                     <Button onClick={() => fetchOrders(false)} size="small">Cargar más</Button>
