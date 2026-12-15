@@ -5,7 +5,7 @@ import { api, money, pct } from "../finance/finance";
 export { money, pct, day } from "../finance/finance";
 
 export type Preset = "today" | "yesterday" | "7d" | "month" | "last_month" | "custom";
-export type ViewKey = "sales" | "money" | "funnel" | "losses" | "team";
+export type ViewKey = "sales" | "money" | "funnel" | "losses" | "team" | "whatsapp";
 
 export const PRESETS: { key: Preset; label: string }[] = [
     { key: "today", label: "Hoy" },
@@ -23,6 +23,7 @@ export const VIEWS: { key: ViewKey; label: string; soon?: boolean }[] = [
     { key: "funnel", label: "Embudo" },
     { key: "losses", label: "Pérdidas" },
     { key: "team", label: "Equipo" },
+    { key: "whatsapp", label: "WhatsApp" },
 ];
 
 export type Option = { id: number; name: string };
@@ -254,6 +255,8 @@ export type TeamColumn = {
     now: boolean;
     /** Se marca a quien tiene el doble del promedio o más. */
     flag: boolean;
+    /** Su detalle también va en la tabla, debajo del número («De N chats contestados · M sin contestar»). */
+    table_detail?: boolean;
     /** La meta del dueño para todas (la rayita del ranking) y su rojo. */
     goal?: { value: number; red: number | null };
 };
@@ -265,6 +268,8 @@ export type TeamRow = {
     /** No llega al mínimo de su rol: va al final del ranking, en gris. */
     low_data: boolean;
     flags: string[];
+    /** El detalle de los KPIs con "table_detail" (los demás detalles van solo en las tarjetas). */
+    details?: Record<string, string>;
     /** KPI => si llega a su meta ("ok"), ya no llega (amarillo o rojo) o todavía puede llegar ("pending"). Sin marca: pocos datos. */
     goal_levels?: Record<string, "ok" | AlertLevel>;
     /** Lo mejor que puede llegar a ser cada KPI si se entrega lo que tiene en camino, y cuántos pedidos tiene en camino. */
@@ -278,6 +283,7 @@ export type TeamTable = {
 
 export type TeamRoleData = TeamTable & {
     key: string; label: string; help: string; filters_note: string | null; totals: TeamValues; totals_previous: TeamValues;
+    totals_details?: Record<string, string>;
 };
 
 export type TeamResponse = SectionBase & {
@@ -323,6 +329,29 @@ export const sortTeam = (rows: TeamRow[], key: string, better: Better) =>
     });
 
 export const fetchLosses = (f: Filters) => api<LossesResponse>(`/owner-panel/losses?${query(f)}`);
+
+/* ── WhatsApp (whatsapp-11 y n8n-11): las personas que escribieron y cada mensaje automático. Los números y sus
+   explicaciones vienen del backend (Metrics\Rules\WhatsappRules). El tiempo de respuesta de cada vendedora está en Equipo. ── */
+
+export type WhatsappTemplateRow = {
+    /** El nombre en Meta y el de palabras simples. */
+    template: string; label: string;
+    /** Salieron (Meta las aceptó) y las que Meta rechazó. */
+    sent: number; failed: number;
+    /** Contestaron: el cliente escribió después, antes del siguiente automático y dentro de las 24 horas. */
+    replied: number; replied_pct: number | null;
+    /** De los pedidos que lo recibieron, cuántos están entregados hoy; y de los que contestaron. */
+    orders: number; delivered: number; delivered_pct: number | null; replied_orders: number; delivered_replied: number;
+};
+
+export type WhatsappResponse = SectionBase & {
+    persons: { wrote: number; wrote_before: number; new: number; ordered: number; help: string; filters_note: string | null };
+    templates: { rows: WhatsappTemplateRow[]; help: string; columns: Record<"sent" | "replied" | "delivered", string>; replies_open: boolean };
+    /** Solo si el período empieza antes del 14/04/2026, cuando el sistema todavía no separaba lo automático. */
+    since_note: string | null;
+};
+
+export const fetchWhatsapp = (f: Filters) => api<WhatsappResponse>(`/owner-panel/whatsapp?${query(f)}`);
 export const fetchInsights = (f: Filters, force = false) =>
     api<InsightsResponse>(`/owner-panel/losses/insights?${query(f)}${force ? "&force=1" : ""}`);
 

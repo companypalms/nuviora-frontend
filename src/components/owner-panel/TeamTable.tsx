@@ -2,7 +2,7 @@
 // Panel del dueño › Equipo: la tabla "uno por uno" de un rol, con cada KPI contra el período anterior. Las columnas y su
 // explicación vienen del backend (Metrics\Team), así que sirve igual para cualquier rol, también los que se agreguen.
 // Si el dueño puso una meta (Metas y límites), debajo del nombre de la columna dice cuál es y quien no llega sale en
-// amarillo o rojo.
+// amarillo o rojo. Un KPI con "table_detail" lleva su detalle debajo del número («De N chats contestados · M sin contestar»).
 import React, { FC, useState } from "react";
 import { Box, Chip, Table, TableBody, TableCell, TableHead, TableRow, TableSortLabel, Typography } from "@mui/material";
 import { Theme, alpha } from "@mui/material/styles";
@@ -33,14 +33,21 @@ const cellBg = (goal: "ok" | AlertLevel | undefined, flagged: boolean) =>
         : goal === "yellow" || flagged ? (t: Theme) => alpha(t.palette.warning.main, goal === "yellow" ? 0.24 : 0.18)
             : goal === "pending" ? (t: Theme) => alpha(t.palette.text.secondary, 0.1) : undefined;
 
-const Cell: FC<{ col: TeamColumn; values: TeamValues; previous: TeamValues | null | undefined; maturing: boolean; compareLabel: string; flagged: boolean; goal?: "ok" | AlertLevel; bold?: boolean }> = ({ col, values, previous, maturing, compareLabel, flagged, goal, bold }) => {
+const Cell: FC<{
+    col: TeamColumn; values: TeamValues; previous: TeamValues | null | undefined; maturing: boolean; compareLabel: string; flagged: boolean;
+    goal?: "ok" | AlertLevel; bold?: boolean; details?: Record<string, string>;
+}> = ({ col, values, previous, maturing, compareLabel, flagged, goal, bold, details }) => {
     const v = values[col.key] ?? null;
     const before = previous?.[col.key];
+    const detail = col.table_detail ? details?.[col.key] : undefined;
     return (
         <TableCell align="right" title={previous && !col.now ? `${compareLabel}: ${formatValue(before ?? null, col.format)}` : undefined}
             sx={{ bgcolor: cellBg(goal, flagged), verticalAlign: "top" }}>
             <Typography variant="body2" fontWeight={bold ? 800 : 600} sx={{ whiteSpace: "nowrap", color: goal === "red" ? "error.main" : undefined }}>{formatValue(v, col.format)}</Typography>
             <Box sx={{ minHeight: 18 }}><TeamChange col={col} value={v} before={before} maturing={maturing} /></Box>
+            {detail && (
+                <Typography variant="caption" color="text.secondary" component="div" sx={{ lineHeight: 1.25, maxWidth: 160, ml: "auto" }}>{detail}</Typography>
+            )}
         </TableCell>
     );
 };
@@ -51,10 +58,11 @@ export const TeamTable: FC<{
     compareLabel: string;
     totals?: TeamValues;
     totalsPrevious?: TeamValues;
+    totalsDetails?: Record<string, string>;
     // Lo que se aclara debajo de "Todos juntos" (los editores no se miden por pedidos)
     totalsNote?: string;
     onOpen?: (row: TeamRow) => void;
-}> = ({ data, maturing, compareLabel, totals, totalsPrevious, totalsNote = "Un pedido que pasó por dos personas cuenta una vez", onOpen }) => {
+}> = ({ data, maturing, compareLabel, totals, totalsPrevious, totalsDetails, totalsNote = "Un pedido que pasó por dos personas cuenta una vez", onOpen }) => {
     const [sortKey, setSortKey] = useState(data.rank_by);
     const [reverse, setReverse] = useState(false);
     const sortCol = data.columns.find((c) => c.key === sortKey) ?? data.columns[0];
@@ -102,7 +110,7 @@ export const TeamTable: FC<{
                             </TableCell>
                             {data.columns.map((col) => (
                                 <Cell key={col.key} col={col} values={r.values} previous={r.previous} maturing={maturing} compareLabel={compareLabel}
-                                    flagged={r.flags.includes(col.key)} goal={r.goal_levels?.[col.key]} />
+                                    flagged={r.flags.includes(col.key)} goal={r.goal_levels?.[col.key]} details={r.details} />
                             ))}
                         </TableRow>
                     ))}
@@ -113,7 +121,8 @@ export const TeamTable: FC<{
                                 <Typography variant="caption" color="text.secondary" component="div">{totalsNote}</Typography>
                             </TableCell>
                             {data.columns.map((col) => (
-                                <Cell key={col.key} col={col} values={totals} previous={totalsPrevious} maturing={maturing} compareLabel={compareLabel} flagged={false} bold />
+                                <Cell key={col.key} col={col} values={totals} previous={totalsPrevious} maturing={maturing} compareLabel={compareLabel} flagged={false} bold
+                                    details={totalsDetails} />
                             ))}
                         </TableRow>
                     )}

@@ -14,12 +14,13 @@ import { MoneySection } from "../../components/owner-panel/MoneySection";
 import { FunnelSection } from "../../components/owner-panel/FunnelSection";
 import { LossesSection } from "../../components/owner-panel/LossesSection";
 import { TeamSection } from "../../components/owner-panel/TeamSection";
+import { WhatsappSection } from "../../components/owner-panel/WhatsappSection";
 import { AlertsBar } from "../../components/owner-panel/AlertsBar";
 import { GoalsDialog } from "../../components/owner-panel/GoalsDialog";
 import { PeriodSummary } from "../../components/owner-panel/parts";
 import {
     AlertItem, AlertsResponse, Filters, PanelAlert, PanelOptions, ViewKey, fetchAlerts, fetchFunnel, fetchLosses, fetchMoney, fetchOptions, fetchSales,
-    fetchTeam, loadPrefs, savePrefs,
+    fetchTeam, fetchWhatsapp, loadPrefs, savePrefs,
 } from "../../components/owner-panel/ownerPanel";
 import { todayCaracas } from "../../components/finance/finance";
 
@@ -42,21 +43,31 @@ const checkDates = (f: Filters, today: string): string | null => {
 /** Los períodos que llegan hasta ahora se recalculan solos cada 2 minutos. */
 const LIVE_REFRESH_MS = 120_000;
 
-/** Los datos de una sección: se piden solo si está prendida, y de nuevo cuando cambian los filtros o se actualiza. */
-function useSection<T>(enabled: boolean, filters: Filters, ready: boolean, tick: number, fetcher: (f: Filters) => Promise<T>) {
+/**
+ * Los datos de una sección: se piden solo si está prendida, y de nuevo cuando cambian los filtros o se actualiza. Si falla,
+ * guarda el error (se limpia al pedir de nuevo); con "quiet" no sale el aviso de arriba, porque la sección lo dice ella misma
+ * con su «Reintentar» (la de WhatsApp, con el diseño nuevo).
+ */
+function useSection<T>(enabled: boolean, filters: Filters, ready: boolean, tick: number, fetcher: (f: Filters) => Promise<T>, quiet = false) {
     const [data, setData] = useState<T | null>(null);
     const [loading, setLoading] = useState(false);
+    const [error, setError] = useState<string | null>(null);
     useEffect(() => {
         if (!enabled || !ready) return;
         let alive = true;
         setLoading(true);
+        setError(null);
         fetcher(filters)
             .then((r) => { if (alive) setData(r); })
-            .catch((e) => { if (alive) toast.error(e.message); })
+            .catch((e) => {
+                if (!alive) return;
+                setError(e.message);
+                if (!quiet) toast.error(e.message);
+            })
             .finally(() => { if (alive) setLoading(false); });
         return () => { alive = false; };
-    }, [enabled, filters, ready, tick, fetcher]);
-    return { data, loading };
+    }, [enabled, filters, ready, tick, fetcher, quiet]);
+    return { data, loading, error };
 }
 
 /** "?desde=AAAA-MM-DD&hasta=AAAA-MM-DD": las fechas con las que llega desde el calendario (las revisiones de números). */
@@ -95,10 +106,11 @@ export const OwnerPanel: React.FC = () => {
     const funnel = useSection(views.includes("funnel"), filters, !dateError, tick, fetchFunnel);
     const losses = useSection(views.includes("losses"), filters, !dateError, tick, fetchLosses);
     const team = useSection(views.includes("team"), filters, !dateError, tick, fetchTeamRole);
+    const whatsapp = useSection(views.includes("whatsapp"), filters, !dateError, tick, fetchWhatsapp, true);
     // El período y el aviso de lo que se sigue entregando son los mismos para todas las secciones: se muestran una vez
     const summary = (views.includes("sales") ? sales.data : null) ?? (views.includes("money") ? money.data : null)
         ?? (views.includes("funnel") ? funnel.data : null) ?? (views.includes("losses") ? losses.data : null)
-        ?? (views.includes("team") ? team.data : null);
+        ?? (views.includes("team") ? team.data : null) ?? (views.includes("whatsapp") ? whatsapp.data : null);
 
     useEffect(() => { fetchOptions().then(setOptions).catch((e) => toast.error(e.message)); }, []);
 
@@ -191,6 +203,11 @@ export const OwnerPanel: React.FC = () => {
                             {team.data
                                 ? <TeamSection data={team.data} loading={team.loading} role={teamRole} onRole={setTeamRole} filters={filters} focus={focus} onFocused={focused} />
                                 : calculating}
+                        </Box>
+                    )}
+                    {views.includes("whatsapp") && (
+                        <Box id="seccion-whatsapp">
+                            <WhatsappSection data={whatsapp.data} loading={whatsapp.loading} error={whatsapp.error} onRetry={refresh} />
                         </Box>
                     )}
                 </Stack>

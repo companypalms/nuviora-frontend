@@ -124,7 +124,9 @@ export const TeamSection: FC<{
                 {r.filters_note && filtered && <Alert severity="info" variant="outlined" sx={{ py: 0.25 }}>{r.filters_note}</Alert>}
             </Box>
 
-            <Box sx={{ display: "grid", gridTemplateColumns: { xs: "repeat(2, minmax(0, 1fr))", sm: "repeat(3, minmax(0, 1fr))", lg: "repeat(5, minmax(0, 1fr))" }, gap: { xs: 1, sm: 1.5 } }}>
+            {/* Con 6 tarjetas (vendedoras y editores), las 6 en una fila en computadora; en tablet, 3 y 3 */}
+            <Box sx={{ display: "grid", gridTemplateColumns: { xs: "repeat(2, minmax(0, 1fr))", sm: "repeat(3, minmax(0, 1fr))",
+                lg: data.cards.length >= 6 ? "repeat(6, minmax(0, 1fr))" : "repeat(5, minmax(0, 1fr))" }, gap: { xs: 1, sm: 1.5 } }}>
                 {data.cards.map((c) => <MetricCard key={c.key} card={c} compareLabel={data.previous.label} />)}
             </Box>
 
@@ -136,7 +138,7 @@ export const TeamSection: FC<{
                     <Panel sx={{ minWidth: 0 }}>
                         <BoxTitle title="Uno por uno" subtitle={`Las flechas comparan con ${data.previous.label.toLowerCase()}. Toca una fila para ver su detalle.`} />
                         <TeamTable key={r.key} data={r} maturing={data.maturing} compareLabel={data.previous.label}
-                            totals={r.totals} totalsPrevious={r.totals_previous} onOpen={setOpen}
+                            totals={r.totals} totalsPrevious={r.totals_previous} totalsDetails={r.totals_details} onOpen={setOpen}
                             totalsNote={r.key === "editors" ? "Todos los encargos del equipo de editores" : r.key === "landing_editors" ? "Todos los encargos de landing" : undefined} />
                     </Panel>
                 </>
