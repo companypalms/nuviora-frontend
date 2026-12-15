@@ -27,6 +27,9 @@
 // también sale aquí, a nombre del motorizado que salió con él: «Pedro tiene 1 pieza por confirmar», con la misma señal
 // (ámbar en plazo, roja vencida). Tocarla lleva a su tarjeta «Por confirmar» en «Por recibir» («Llegó»). La novedad que ya
 // está «Por confirmar» no se repite en «En Novedades, con el motorizado después del cierre» (el servidor la quita).
+// S10 «La agencia firma lo que recibe y cuenta a ciegas» (estudio de seguridad: «La barra de la S3 la suma: Te llegó mercancía:
+// cuéntala»): con la recepción a ciegas encendida, lo que le llega y espera su conteo también va aquí («Mercancía por contar:
+// Traslado #45»), sin cantidades, en ámbar (no se vende hasta que la cuente). Tocarlo lleva a «Por recibir».
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { Box, Button, ButtonBase, ClickAwayListener, Stack, Typography, alpha, useTheme } from "@mui/material";
 import { ChevronRightRounded, ExpandMoreRounded } from "@mui/icons-material";
@@ -37,7 +40,7 @@ import { usePermissions } from "../../../hooks/usePermissions";
 import { useUserStore } from "../../../store/user/UserStore";
 import { appear, cardSx, geist, inkSx, plural, useTokens, type Tokens } from "../../ui/design";
 import { Dot, TextAction } from "../../ui/designParts";
-import { CUSTODY_EVENT, custodyApi, elapsedSince, type RiderBarGroup, type RiderBarItem, type RiderBarStreet } from "./custodyApi";
+import { CUSTODY_EVENT, custodyApi, elapsedSince, type RiderBarGroup, type RiderBarItem, type RiderBarReceipt, type RiderBarStreet } from "./custodyApi";
 import { useNow, useRiderBar } from "./riderBarStore";
 
 const PANEL_ID = "rider-bar-panel";
@@ -59,6 +62,9 @@ const streetLine = (orders: RiderBarStreet[]) =>
     orders.length === 1
         ? `${orders[0].order} sigue con ${orders[0].rider ?? "el motorizado"} después del cierre`
         : `${orders.length} pedidos siguen con el motorizado después del cierre`;
+
+/** S10: «Mercancía por contar: Traslado #45, Compra #12». */
+const receiptLine = (items: RiderBarReceipt[]) => `Mercancía por contar: ${items.map((r) => r.label).join(", ")}`;
 
 /** Revisión de la .224: el resumen corto del celular, «Pedro 2 · María 1 · sin nombre 1». */
 const shortOwed = (groups: RiderBarGroup[]) => groups.map((g) => `${g.rider ?? "sin nombre"} ${g.pieces}`).join(" · ");
@@ -108,7 +114,9 @@ export const RiderBar = ({ onHeight, onOpenReturns, onOpenOrder }: Props) => {
 
     const owed = data?.owed;
     const street = data?.street;
-    const hasSomething = !!owed && !!street && (owed.pieces > 0 || street.count > 0);
+    // S10: lo que le llegó y espera que lo cuente (un servidor de antes no lo manda)
+    const receipts = data?.receipts?.items ?? [];
+    const hasSomething = !!owed && !!street && (owed.pieces > 0 || street.count > 0 || receipts.length > 0);
     // Revisión de la .224: sin datos y con la consulta fallida, una barra neutra que lo dice (no se queda callada)
     const unknown = isAgency && !data && failed;
     const visible = isAgency && (hasSomething || unknown);
@@ -140,17 +148,20 @@ export const RiderBar = ({ onHeight, onOpenReturns, onOpenOrder }: Props) => {
 
     const overdue = !!owed && owed.overdue_pieces > 0;
     const color = overdue ? t.red : t.amber;
-    // Lo fijo de la izquierda (nunca se corta): cuánto deben y si venció, o cuántos siguen en la calle
+    // Lo fijo de la izquierda (nunca se corta): cuánto deben y si venció, o cuántos siguen en la calle, o (S10) cuánto hay por contar
     const word = !owed || !street ? "" : owed.pieces > 0
         ? `Te deben ${owed.pieces} · ${overdue ? plural(owed.overdue_pieces, "vencida", "vencidas") : "en plazo"}`
-        : `${street.count} después del cierre`;
+        : street.count > 0 ? `${street.count} después del cierre` : `Por contar: ${receipts.length}`;
+    const onlyReceipts = !!owed && !!street && owed.pieces === 0 && street.count === 0;
     const longLine = !owed || !street ? "" : [
         owed.pieces > 0 ? owed.summary : "",
         street.count > 0 ? (owed.pieces > 0 ? streetLine(street.orders) : `Siguen con el motorizado: ${shortStreet(street.orders)}`) : "",
+        receipts.length > 0 ? receiptLine(receipts) : "",
     ].filter(Boolean).join(" · ");
     const shortLine = !owed || !street ? "" : [
         owed.pieces > 0 ? shortOwed(owed.riders) : "",
         street.count > 0 ? (owed.pieces > 0 ? `${street.count} después del cierre` : shortStreet(street.orders)) : "",
+        receipts.length > 0 ? (onlyReceipts ? receipts.map((r) => r.label).join(" · ") : `${receipts.length} por contar`) : "",
     ].filter(Boolean).join(" · ");
     const spoken = unknown ? "No pude revisar lo que te deben los motorizados." : hasSomething ? `${word}: ${longLine}` : "";
 
@@ -175,6 +186,12 @@ export const RiderBar = ({ onHeight, onOpenReturns, onOpenOrder }: Props) => {
     const onStreet = street.orders.filter((o) => !isNovedad(o));
     const inNovedades = street.orders.filter(isNovedad);
 
+    // S10: lo que hay que contar está en «Por recibir» › «Mercancía en camino»
+    const goToReceipts = () => {
+        setOpen(false);
+        if (onOpenReturns) onOpenReturns();
+        else if (pathname !== "/orders") navigate("/orders");
+    };
     const goToPiece = (it: RiderBarItem) => {
         setOpen(false);
         // Revisión de la S1 (m6): si el pedido tiene «Por confirmar» y «Por devolver», se resalta solo la tarjeta de esta pieza
@@ -244,13 +261,13 @@ export const RiderBar = ({ onHeight, onOpenReturns, onOpenOrder }: Props) => {
                         <Box component="span" sx={onPhone}>{shortLine}</Box>
                     </Box>
                     <Stack component="span" direction="row" alignItems="center" sx={{ flex: "none", fontSize: 13, color: t.muted }}>
-                        <Box component="span" sx={offPhone}>{open ? "Ver menos" : owed.pieces > 0 ? "Ver piezas" : "Ver pedidos"}</Box>
+                        <Box component="span" sx={offPhone}>{open ? "Ver menos" : owed.pieces > 0 ? "Ver piezas" : street.count > 0 ? "Ver pedidos" : "Ver mercancía"}</Box>
                         <ExpandMoreRounded aria-hidden sx={{ fontSize: 22, transition: "transform 200ms", transform: open ? "rotate(180deg)" : "none" }} />
                     </Stack>
                 </ButtonBase>
 
                 {open && (
-                    <Box id={PANEL_ID} role="region" aria-label="Lo que el motorizado no ha devuelto"
+                    <Box id={PANEL_ID} role="region" aria-label={onlyReceipts ? "Mercancía por contar" : "Lo que el motorizado no ha devuelto"}
                         sx={{ ...cardSx(t), ...appear, position: "absolute", top: "100%", left: 16, right: 16, mt: 0.75, p: { xs: 1.5, sm: 2 },
                             maxHeight: "min(70vh, 560px)", overflowY: "auto", boxShadow: dark ? "0 10px 30px rgba(0,0,0,.5)" : "0 10px 30px rgba(28,34,48,.14)" }}>
                         {owed.pieces > 0 && (
@@ -287,6 +304,30 @@ export const RiderBar = ({ onHeight, onOpenReturns, onOpenOrder }: Props) => {
                                     Los decide la vendedora. Pídele al motorizado que traiga la pieza; si ya la trajo, avísale a la vendedora.
                                 </Typography>
                                 <Box component="ul" sx={{ listStyle: "none", p: 0, m: 0, mt: 1 }}>{inNovedades.map(streetRow)}</Box>
+                            </Box>
+                        )}
+                        {/* S10: lo que le llegó y espera su conteo, sin cantidades */}
+                        {receipts.length > 0 && (
+                            <Box component="section" aria-labelledby="rider-bar-receipts" sx={{ mt: onlyReceipts ? 0 : 2.5 }}>
+                                <Stack direction="row" spacing={1} alignItems="center">
+                                    <Dot color={t.amber} />
+                                    <Typography id="rider-bar-receipts" component="h2" sx={{ fontSize: 15, fontWeight: 600 }}>Mercancía por contar</Typography>
+                                </Stack>
+                                <Typography sx={{ fontSize: 13, color: t.muted, mt: 0.25 }}>
+                                    Cuando llegue, ábrela y cuéntala pieza por pieza en «Por recibir». No dice cuántas vienen: entra a la venta cuando la firmes.
+                                </Typography>
+                                <Box component="ul" sx={{ listStyle: "none", p: 0, m: 0, mt: 1 }}>
+                                    {receipts.map((r) => (
+                                        <Box component="li" key={`${r.type}-${r.id}`} sx={{ borderTop: `1px solid ${t.line}` }}>
+                                            <RowButton onClick={goToReceipts} hint="Ir a contarla en «Por recibir»" t={t}>
+                                                <Box component="span" sx={{ display: "block", fontSize: 14, fontWeight: 600 }}>{r.label}</Box>
+                                                <Box component="span" sx={{ display: "block", fontSize: 12, color: t.muted, overflowWrap: "anywhere" }}>
+                                                    {r.type === "purchase" ? "Del proveedor" : `De ${r.from}`}{r.since ? ` · salió ${r.since}` : ""}
+                                                </Box>
+                                            </RowButton>
+                                        </Box>
+                                    ))}
+                                </Box>
                             </Box>
                         )}
                         <Stack direction="row" justifyContent="space-between" alignItems="center" columnGap={2} rowGap={0.5} flexWrap="wrap"
