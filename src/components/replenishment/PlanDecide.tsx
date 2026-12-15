@@ -12,6 +12,9 @@
 // respeta «Llega a» sin proveedor»): el proveedor elegido rehace las cuentas (el producto pasa a su tarjeta y el costo muestra
 // el suyo si no escribiste uno). Con «Llega a» en un producto sin proveedor, sus traslados se ven, pero «Se arma cuando
 // registres la compra» y no cuentan en «Aprobar» (al aprobar no se crean: los arma el plan siguiente, como la .217).
+// Plan «.227» (ia-6; dueño, 14/12/2026: «el texto de la IA del plan pasa por el control de números; sus avisos marcados como
+// «de la IA»»): en «Revisión antes de aprobar», arriba los avisos con números; lo de la IA va aparte, al final, bajo «De la
+// IA», con cada aviso marcado y, si escribe un monto o un porcentaje que no está en los datos, el aviso rojo de los reportes.
 import React, { useEffect, useMemo, useState } from "react";
 import { Alert, Box, Button, ButtonBase, InputBase, MenuItem, Stack, TextField, Typography } from "@mui/material";
 import { AddRounded, RemoveRounded } from "@mui/icons-material";
@@ -27,6 +30,7 @@ type Review = {
     checks: { level: "alto" | "medio" | "bajo"; product: string; text: string }[];
     ai: { resumen: string; avisos: { producto: string; texto: string; nivel: "alto" | "medio" | "bajo" }[]; porque: { producto: string; texto: string }[] } | null;
     source: "ai" | "example" | "error";
+    unknown_numbers?: string[]; // plan «.227» (ia-6): montos en $ o porcentajes que escribió la IA y no están en los datos
 };
 
 export type Constraints = {
@@ -153,6 +157,7 @@ export const PlanDecide: React.FC<{ plan: Plan; config: ReplConfig; onDraft: (p:
     const base = (p: Purchase) => plan.purchases.find((x) => skuOf(x) === skuOf(p)) ?? p;
     // plan «.227»: el traslado que reparte una compra sin proveedor no se crea al aprobar: lo arma el plan siguiente
     const waitsBuy = (tr: Transfer) => tr.depends_on_purchase && !(c.supplier?.[tr.product_id] ?? shown.purchases.find((p) => p.product_id === tr.product_id)?.supplier_id);
+    const levelColor = (l: "alto" | "medio" | "bajo") => (l === "alto" ? t.red : l === "medio" ? t.amber : t.gray);
 
     const buying = shown.purchases.filter((p) => p.recommended > 0);
     // .217: sin proveedor no frena: al aprobar queda «Por conseguir»; con proveedor, le falta el costo o el almacén
@@ -368,19 +373,37 @@ export const PlanDecide: React.FC<{ plan: Plan; config: ReplConfig; onDraft: (p:
                         {reviewing && !review && <Typography sx={{ fontSize: 14, color: t.muted, mt: 0.5 }}>Revisando tu plan…</Typography>}
                         {review && (
                             <>
-                                {review.ai?.resumen && <Typography sx={{ fontSize: 14, mt: 0.5 }}>{review.ai.resumen}</Typography>}
-                                {review.source === "error" && <Typography sx={{ fontSize: 13, color: t.muted, mt: 0.5 }}>La IA no contestó esta vez: estos son los avisos con números.</Typography>}
-                                {[...review.checks.map((x) => ({ level: x.level, text: x.text })), ...(review.ai?.avisos ?? []).map((x) => ({ level: x.nivel, text: `${x.producto}: ${x.texto}` }))].map((x, i) => (
+                                {/* plan «.227» (ia-6; dueño, 14/12/2026: «sus avisos marcados como «de la IA»»): arriba, solo los avisos
+                                    con números; lo de la IA va aparte, al final y en chico (diseno › regla 14) */}
+                                {review.checks.map((x, i) => (
                                     <Stack key={i} direction="row" gap={1} alignItems="flex-start" sx={{ mt: 0.75 }}>
-                                        <Box sx={{ pt: "6px" }}><Dot color={x.level === "alto" ? t.red : x.level === "medio" ? t.amber : t.gray} /></Box>
+                                        <Box sx={{ pt: "6px" }}><Dot color={levelColor(x.level)} /></Box>
                                         <Typography sx={{ fontSize: 14 }}>{x.text}</Typography>
                                     </Stack>
                                 ))}
                                 {review.checks.length === 0 && (review.ai?.avisos ?? []).length === 0 && <Typography sx={{ fontSize: 14, color: t.green, mt: 0.5 }}>No hay nada raro.</Typography>}
-                                {(review.ai?.porque ?? []).length > 0 && (
-                                    <Box sx={{ mt: 1.25 }}>
-                                        <Typography sx={{ fontSize: 13, color: t.muted }}>Por qué lo más grande:</Typography>
-                                        {review.ai!.porque.map((x, i) => <Typography key={i} sx={{ fontSize: 14 }}><b>{x.producto}:</b> {x.texto}</Typography>)}
+                                {(review.ai || review.source === "error") && (
+                                    <Box sx={{ mt: 1.5, pt: 1.25, borderTop: `1px solid ${t.line}` }}>
+                                        <Typography sx={{ fontSize: 13, color: t.muted }}>De la IA</Typography>
+                                        {(review.unknown_numbers ?? []).length > 0 && (
+                                            <Alert severity="error" sx={{ mt: 0.75 }}>La IA escribió números que no están en los datos: <b>{review.unknown_numbers!.join(", ")}</b>. Fíate de los avisos con números, no de esos números.</Alert>
+                                        )}
+                                        {review.ai?.resumen && <Typography sx={{ fontSize: 14, mt: 0.75 }}>{review.ai.resumen}</Typography>}
+                                        {(review.ai?.avisos ?? []).map((x, i) => (
+                                            <Stack key={i} direction="row" gap={1} alignItems="flex-start" sx={{ mt: 0.75 }}>
+                                                <Box sx={{ pt: "6px" }}><Dot color={levelColor(x.nivel)} /></Box>
+                                                <Typography sx={{ fontSize: 14, minWidth: 0, overflowWrap: "anywhere" }}>
+                                                    <Box component="span" sx={{ fontSize: 12, color: t.muted }}>de la IA · </Box>{x.producto}: {x.texto}
+                                                </Typography>
+                                            </Stack>
+                                        ))}
+                                        {(review.ai?.porque ?? []).length > 0 && (
+                                            <Box sx={{ mt: 1.25 }}>
+                                                <Typography sx={{ fontSize: 13, color: t.muted }}>Por qué lo más grande:</Typography>
+                                                {review.ai!.porque.map((x, i) => <Typography key={i} sx={{ fontSize: 14 }}><b>{x.producto}:</b> {x.texto}</Typography>)}
+                                            </Box>
+                                        )}
+                                        {review.source === "error" && <Typography sx={{ fontSize: 13, color: t.muted, mt: 0.5 }}>La IA no contestó esta vez: estos son los avisos con números.</Typography>}
                                     </Box>
                                 )}
                                 <Typography sx={{ fontSize: 12, color: t.faint, mt: 1 }}>Solo avisa: no cambia nada. Tú decides.</Typography>
