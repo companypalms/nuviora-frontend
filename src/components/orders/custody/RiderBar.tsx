@@ -177,7 +177,8 @@ export const RiderBar = ({ onHeight, onOpenReturns, onOpenOrder }: Props) => {
 
     const goToPiece = (it: RiderBarItem) => {
         setOpen(false);
-        setFocus(it.order_id);
+        // Revisión de la S1 (m6): si el pedido tiene «Por confirmar» y «Por devolver», se resalta solo la tarjeta de esta pieza
+        setFocus(it.order_id, it.to_confirm ? "street_hold" : "return");
         if (onOpenReturns) onOpenReturns();
         else if (pathname !== "/orders") navigate("/orders");
     };

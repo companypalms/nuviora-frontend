@@ -46,8 +46,14 @@ export type CustodyPiece = {
      * confirmado) u «owed_missing» (además falta una pieza) y una sola decisión, «Ya la trajo».
      */
     owed?: OwedInfo | null;
-    /** S1: la novedad se marcó sin salir a la calle: se puede cerrar con «Nunca salió: está en el estante» */
+    /** S1: la novedad se marcó sin salir a la calle: se puede cerrar con «Nunca salió: está en el estante» (revisión: solo en plazo) */
     never_left?: boolean;
+    /** Revisión de la S1: quién la confirmó y a cuánto de abrirse la tarjeta («3 min», «2 h 10 min») */
+    confirmed_by?: string | null;
+    confirmed_after?: string | null;
+    /** Revisión de la S1: cuándo volvió (se abrió la tarjeta) y si la novedad se marcó sin la salida */
+    opened?: string | null;
+    skipped?: boolean;
 };
 
 /** S1: la pieza «Por confirmar» (sigue apartada para su pedido: «Llegó» no la mueve). */
@@ -60,7 +66,7 @@ export type OwedInfo = {
     since: string | null;
     note: string | null;
     other_rider: string | null;
-    closed_how: "brought" | "same_rider" | "owner" | null;
+    closed_how: "brought" | "same_rider" | "owner" | "merged" | null;
     text: string | null;
 };
 

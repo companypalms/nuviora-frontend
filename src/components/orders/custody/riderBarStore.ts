@@ -15,9 +15,12 @@ type State = {
     /** la última consulta de este usuario falló (null: respondió bien) */
     failedFor: number | null;
     load: (userId: number) => Promise<void>;
-    /** el pedido cuya tarjeta de «Por recibir» hay que resaltar (se tocó su pieza en la barra) */
-    focus: { orderId: number; at: number } | null;
-    setFocus: (orderId: number | null) => void;
+    /**
+     * el pedido cuya tarjeta de «Por recibir» hay que resaltar (se tocó su pieza en la barra). Revisión de la S1 (m6): con
+     * kind, para resaltar solo su tarjeta si el pedido tiene una «Por confirmar» y otra «Por devolver»
+     */
+    focus: { orderId: number; at: number; kind?: "street_hold" | "return" } | null;
+    setFocus: (orderId: number | null, kind?: "street_hold" | "return") => void;
 };
 
 let seq = 0;
@@ -38,7 +41,7 @@ export const useRiderBar = create<State>((set) => ({
         set({ data: res.data, forUser: userId, failedFor: null });
     },
     focus: null,
-    setFocus: (orderId) => set({ focus: orderId ? { orderId, at: Date.now() } : null }),
+    setFocus: (orderId, kind) => set({ focus: orderId ? { orderId, at: Date.now(), kind } : null }),
 }));
 
 /** La hora de ahora, que se pone al día sola (para los contadores «hace 3 h 20 min»). */
