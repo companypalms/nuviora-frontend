@@ -12,7 +12,7 @@ import { useNavigate } from "react-router-dom";
 import { toast } from "react-toastify";
 import { playNotificationSound } from "../../lib/sound";
 import { useUserStore } from "../../store/user/UserStore";
-import { CalendarItem, TodayResponse, VENEZUELA, fetchToday, markItem, notifyCalendarChanged, onToday, planKey, payTarget, timerAction } from "./calendar";
+import { CalendarItem, TodayResponse, VENEZUELA, fetchToday, locked, markItem, notifyCalendarChanged, onToday, planKey, payTarget, teamTarget, timerAction } from "./calendar";
 import { zonedMs } from "./timer";
 
 /** Una vez por aviso: en este navegador (todas sus pestañas) y, si no se puede guardar, en esta pestaña. */
@@ -107,10 +107,12 @@ export const CalendarTimerMonitor: FC = () => {
                 const fire = () => {
                     const pay = payTarget(item);
                     const k = `fin.${key}.${t.ends_at}`;
+                    // Plan «.237»: un pago al equipo se registra en «Tu día»; sin nada que pagar todavía no hay «Hecho» (se tilda sola)
+                    const main = pay !== null || teamTarget(item)
+                        ? [{ label: "Registrar pago", main: true, run: act(k, async () => navigate("/calendario")) }]
+                        : locked(item) ? [] : [{ label: "Hecho", main: true, run: act(k, () => markItem(item, "done")) }];
                     alert(k, `Se acabó el tiempo: ${item.title}`, `Tenía ${t.minutes + t.extra_minutes} min. ¿Terminaste?`, [
-                        pay !== null
-                            ? { label: "Registrar pago", main: true, run: act(k, async () => navigate("/calendario")) }
-                            : { label: "Hecho", main: true, run: act(k, () => markItem(item, "done")) },
+                        ...main,
                         { label: "5 min más", run: act(k, () => timerAction("extend", item)) },
                         { label: "Más tarde", run: act(k, () => timerAction("later", item)) },
                     ], true);

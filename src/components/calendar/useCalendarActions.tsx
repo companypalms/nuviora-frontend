@@ -1,18 +1,22 @@
 // src/components/calendar/useCalendarActions.tsx
 // Lo que se puede hacer con una cosa del calendario, igual en el Calendario y en el cuadro "Hoy" del Dashboard: tildar,
 // descartar, deshacer y "Registrar pago" de un gasto fijo (la misma ventana de Finanzas, con el vencimiento de ese día).
+// Plan «.237»: también «Registrar pago» a una vendedora o al líder de editores, y «Anular» ese pago.
 // Después de cada cambio avisa (notifyCalendarChanged) para que el número de arriba se actualice.
-import { useCallback, useState } from "react";
+import React, { useCallback, useState } from "react";
 import { toast } from "react-toastify";
 import { RecurringPayDialog } from "../finance/RecurringPayDialog";
+import { TeamPayDialog, TeamVoidDialog } from "../finance/TeamPayDialog";
 import { FinanceOptions, RecurringExpense, api } from "../finance/finance";
-import { CalendarItem, markItem, notifyCalendarChanged, unmarkItem } from "./calendar";
+import { CalendarItem, TeamPaid, TeamPayTarget, markItem, notifyCalendarChanged, unmarkItem } from "./calendar";
 
 export const itemKey = (i: CalendarItem) => `${i.item_key}-${i.due_date}`;
 
 export function useCalendarActions(onChanged: () => void) {
     const [busy, setBusy] = useState<string | null>(null);
     const [paying, setPaying] = useState<{ recurring: RecurringExpense; options: FinanceOptions; due: string } | null>(null);
+    const [team, setTeam] = useState<{ target: TeamPayTarget; options: FinanceOptions } | null>(null);
+    const [voiding, setVoiding] = useState<{ paid: TeamPaid; name: string } | null>(null);
 
     const changed = useCallback(() => {
         onChanged();
@@ -43,16 +47,31 @@ export function useCalendarActions(onChanged: () => void) {
                 setPaying({ recurring, options, due: i.due_date });
             } catch (e) { toast.error((e as Error).message); } finally { setBusy(null); }
         },
+        /** Plan «.237»: «Registrar pago a {nombre}», con lo que ganó ya puesto (las cuentas de la caja salen de Finanzas). */
+        onTeamPay: async (i: CalendarItem, target: TeamPayTarget) => {
+            setBusy(itemKey(i));
+            try {
+                setTeam({ target, options: await api<FinanceOptions>("/finance/options") });
+            } catch (e) { toast.error((e as Error).message); } finally { setBusy(null); }
+        },
+        /** Plan «.237»: «Anular el pago a {nombre}», con el motivo. */
+        onTeamVoid: (_i: CalendarItem, paid: TeamPaid, name: string) => setVoiding({ paid, name }),
     };
 
-    const payDialog = paying && (
-        <RecurringPayDialog
-            recurring={paying.recurring}
-            options={paying.options}
-            due={paying.due}
-            onClose={() => setPaying(null)}
-            onSaved={() => { setPaying(null); changed(); }}
-        />
+    const payDialog = (
+        <>
+            {paying && (
+                <RecurringPayDialog
+                    recurring={paying.recurring}
+                    options={paying.options}
+                    due={paying.due}
+                    onClose={() => setPaying(null)}
+                    onSaved={() => { setPaying(null); changed(); }}
+                />
+            )}
+            {team && <TeamPayDialog target={team.target} options={team.options} onClose={() => setTeam(null)} onSaved={() => { setTeam(null); changed(); }} />}
+            {voiding && <TeamVoidDialog paid={voiding.paid} name={voiding.name} onClose={() => setVoiding(null)} onDone={() => { setVoiding(null); changed(); }} />}
+        </>
     );
 
     return { busy, actions, payDialog, changed };

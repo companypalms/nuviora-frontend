@@ -13,12 +13,12 @@ import PauseRounded from "@mui/icons-material/PauseRounded";
 import PlayArrowRounded from "@mui/icons-material/PlayArrowRounded";
 import { appear, cardSx, inkSx, lineSx, useTokens } from "../ui/design";
 import { Dot, TextAction } from "../ui/designParts";
-import { CalendarItem, ItemTimer, StageKey, TimerAction, minutesText, payTarget, stageColor, whereOf } from "./calendar";
+import { CalendarItem, ItemTimer, StageKey, TimerAction, locked, minutesText, payTarget, stageColor, teamTarget, whereOf } from "./calendar";
 import { PlanChip } from "./PlanMenu";
 import { DoneButton, ItemDetails, RowHandlers } from "./TaskRow";
 import { clockOf, clockText, useTick } from "./timer";
 
-type Props = Pick<RowHandlers, "onDone" | "onDismiss" | "onPay" | "onPlan"> & {
+type Props = Pick<RowHandlers, "onDone" | "onDismiss" | "onPay" | "onPlan" | "onTeamPay" | "onTeamVoid"> & {
     item: CalendarItem;
     reason: string;
     stage: { key: StageKey; label: string };
@@ -40,7 +40,7 @@ type Props = Pick<RowHandlers, "onDone" | "onDismiss" | "onPay" | "onPlan"> & {
 /** Lo que se le dice al lector de pantalla: solo a los 5 minutos y al acabarse (no cada segundo). */
 const milestone = (left: number) => (left <= 0 ? "Se acabó el tiempo." : left <= 300 ? "Quedan 5 minutos." : "");
 
-export const MissionNow: FC<Props> = ({ item, reason, stage, n, total, busy, picked, onBackToOrder, onDone, onDismiss, onPay, onPlan, timer, offset = 0, usual, onTimer, zoneLabel = "Venezuela" }) => {
+export const MissionNow: FC<Props> = ({ item, reason, stage, n, total, busy, picked, onBackToOrder, onDone, onDismiss, onPay, onTeamPay, onTeamVoid, onPlan, timer, offset = 0, usual, onTimer, zoneLabel = "Venezuela" }) => {
     const t = useTokens();
     const [why, setWhy] = useState(false);
     const links = item.actions.filter((a) => a.link || a.angle || a.review || a.security || a.retry || a.transfers); // S8: «Decidir aquí»; .234: «Revisar otra vez todos»; .249: «Resolver aquí»
@@ -51,6 +51,9 @@ export const MissionNow: FC<Props> = ({ item, reason, stage, n, total, busy, pic
     const ink = { ...inkSx(t), minHeight: { xs: 48, sm: 40 } };
     const line = { ...lineSx(t), minHeight: { xs: 48, sm: 40 } };
     const pay = payTarget(item);
+    // Plan «.237»: un pago al equipo se hace con «Registrar pago»; sin nada que pagar todavía, no hay «Ya está hecha»
+    const team = teamTarget(item);
+    const lock = locked(item);
     const total_ = timer ? timer.minutes + timer.extra_minutes : item.minutes;
 
     return (
@@ -86,7 +89,7 @@ export const MissionNow: FC<Props> = ({ item, reason, stage, n, total, busy, pic
 
             {started
                 ? links.length > 0 && <ItemDetails item={{ ...item, details: null, lines: [], help: null, repeat_label: "", actions: links }} busy={busy} onDone={onDone} onPay={onPay} />
-                : <ItemDetails item={{ ...item, help: null, actions: links }} busy={busy} onDone={onDone} onPay={onPay} />}
+                : <ItemDetails item={{ ...item, help: null, actions: links }} busy={busy} onDone={onDone} onPay={onPay} onTeamPay={onTeamPay} onTeamVoid={onTeamVoid} />}
 
             <Typography component="div" sx={{ fontSize: 13, color: item.status === "overdue" ? t.red : t.muted, mt: 1.25, overflowWrap: "anywhere" }}>
                 {picked ? "La elegiste para hacerla ahora." : reason}
@@ -108,13 +111,16 @@ export const MissionNow: FC<Props> = ({ item, reason, stage, n, total, busy, pic
                         <Button variant="contained" disableElevation disabled={busy} startIcon={<PlayArrowRounded />} sx={ink} onClick={() => onTimer("start", item)}>
                             Empezar · {minutesText(item.minutes)}
                         </Button>
-                        <Button variant="outlined" disabled={busy} startIcon={<CheckRounded />} sx={line} onClick={() => (pay !== null ? onPay(item, pay) : onDone(item))}>
-                            {pay !== null ? "Registrar pago" : "Ya está hecha"}
-                        </Button>
+                        {!lock && (
+                            <Button variant="outlined" disabled={busy} startIcon={<CheckRounded />} sx={line}
+                                onClick={() => (team ? onTeamPay(item, team) : pay !== null ? onPay(item, pay) : onDone(item))}>
+                                {team || pay !== null ? "Registrar pago" : "Ya está hecha"}
+                            </Button>
+                        )}
                     </>
                 ) : (
                     <>
-                        <DoneButton item={item} busy={busy} onDone={onDone} onPay={onPay} />
+                        <DoneButton item={item} busy={busy} onDone={onDone} onPay={onPay} onTeamPay={onTeamPay} />
                         {running
                             ? <Button variant="outlined" disabled={busy} startIcon={<PauseRounded />} sx={line} onClick={() => onTimer("pause", item)}>Pausar</Button>
                             : <Button variant="outlined" disabled={busy} startIcon={<PlayArrowRounded />} sx={line} onClick={() => onTimer("start", item)}>Seguir</Button>}

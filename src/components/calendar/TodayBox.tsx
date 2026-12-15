@@ -56,7 +56,8 @@ export const TodayBox: FC = () => {
     const onPlan = async (item: CalendarItem, patch: PlanPatch) => {
         try { toast.success((await saveItemPlan([{ item_key: item.item_key, ...patch }])).message, { autoClose: 2000 }); refresh(); notifyCalendarChanged(); } catch (e) { toast.error((e as Error).message); }
     };
-    const handlers = { onDone: actions.onToggle, onUndo: actions.onUndo, onDismiss: actions.onDismiss, onEdit: goDay, onPay: actions.onPay, onPlan };
+    const handlers = { onDone: actions.onToggle, onUndo: actions.onUndo, onDismiss: actions.onDismiss, onEdit: goDay, onPay: actions.onPay, onPlan,
+        onTeamPay: actions.onTeamPay, onTeamVoid: actions.onTeamVoid }; // plan «.237»
 
     if (order.length === 0) {
         return (
@@ -99,7 +100,7 @@ export const TodayBox: FC = () => {
                 <Typography sx={{ fontSize: 17, fontWeight: 600, mt: 0.5, overflowWrap: "anywhere" }}>{item.title}</Typography>
                 <Typography sx={{ fontSize: 13, color: item.status === "overdue" ? t.red : t.muted, mt: 0.25 }}>{first.reason}</Typography>
                 <Stack direction="row" spacing={1} useFlexGap flexWrap="wrap" sx={{ mt: 1.25 }}>
-                    <DoneButton item={item} busy={busy === itemKey(item)} onDone={actions.onToggle} onPay={actions.onPay} />
+                    <DoneButton item={item} busy={busy === itemKey(item)} onDone={actions.onToggle} onPay={actions.onPay} onTeamPay={actions.onTeamPay} />
                     {link && <Button variant="outlined" sx={{ ...lineSx(t), minHeight: { xs: 48, sm: 40 } }} onClick={() => (link.transfers ? setTransfers(true) : link.security ? setSecurity(true) : link.review ? setReview(true) : link.link && navigate(link.link))}>{link.label}</Button>}
                     {review && <OwnerReviewDialog open={review} onClose={() => setReview(false)} />}
                     {security && <SecurityAlarmsDialog open={security} onClose={() => setSecurity(false)} />}

@@ -3,6 +3,8 @@
 // cuánto toma ("5 min": se cambia con un toque). "Cómo y por qué" abre lo demás: el detalle, cada vendedora o agencia con
 // su monto, los botones de siempre ("Ir a conciliación", "Registrar pago") y por qué importa. En el menú ⋮: hacerla
 // ahora, subir o bajar (lo mismo que arrastrar, para quien no puede o no quiere arrastrar), descartarla hoy y editar la nota.
+// Plan «.237»: en los pagos al equipo, cada vendedora (o líder) trae «Registrar pago» o, ya pagada, «Pagado…» con «Anular»;
+// la tarea se tilda sola (la casilla abre «Registrar pago» y, sin nada que pagar todavía, queda apagada: «Se tilda sola»).
 import React, { FC, useState } from "react";
 import { Box, Button, Checkbox, Collapse, IconButton, ListItemIcon, Menu, MenuItem, Stack, Typography } from "@mui/material";
 import CheckRounded from "@mui/icons-material/CheckRounded";
@@ -15,9 +17,9 @@ import RemoveRounded from "@mui/icons-material/RemoveRounded";
 import { useNavigate } from "react-router-dom";
 import { toast } from "react-toastify";
 import { request } from "../../common/request";
-import { cardSx, inkSx, lineSx, useTokens } from "../ui/design";
-import { TextAction } from "../ui/designParts";
-import { CalendarItem, addDays, isAutoDone, isClosed, markLine, payTarget, shortDate, weekdayOf, whereOf } from "./calendar";
+import { cardSx, inkSx, lineSx, tapSx, useTokens } from "../ui/design";
+import { Dot, TextAction } from "../ui/designParts";
+import { CalendarItem, TeamPaid, TeamPayTarget, addDays, isAutoDone, isClosed, locked, markLine, payTarget, shortDate, teamTarget, weekdayOf, whereOf } from "./calendar";
 
 /**
  * Por qué se corrió (como Schedule::movedText del servidor): «El 15/11 cae domingo: se adelantó al sábado». Ajuste del
@@ -43,6 +45,9 @@ export type RowHandlers = {
     onDismiss: (item: CalendarItem) => void;
     onEdit: (item: CalendarItem) => void;
     onPay: (item: CalendarItem, recurringId: number) => void;
+    /** Plan «.237»: «Registrar pago» a una vendedora o al líder de editores, y «Anular» su pago. */
+    onTeamPay: (item: CalendarItem, target: TeamPayTarget) => void;
+    onTeamVoid: (item: CalendarItem, paid: TeamPaid, name: string) => void;
     onPlan: (item: CalendarItem, patch: PlanPatch) => void;
     /** "Hacerla ahora": pasa a la tarjeta grande. */
     onNow?: (item: CalendarItem) => void;
@@ -68,8 +73,14 @@ type Props = RowHandlers & {
 /** Cuántas líneas del detalle (vendedoras, agencias) se ven antes de "Ver todas". */
 const LINES_VISIBLE = 4;
 
-/** Lo que se abre: el detalle, las líneas, los botones y por qué importa (lo mismo en la tarjeta grande). */
-export const ItemDetails: FC<{ item: CalendarItem; busy?: boolean; onDone: (i: CalendarItem) => void; onPay: (i: CalendarItem, id: number) => void; buttons?: boolean }> = ({ item, busy, onDone, onPay, buttons = true }) => {
+/**
+ * Lo que se abre: el detalle, las líneas, los botones y por qué importa (lo mismo en la tarjeta grande). Plan «.237»: en las
+ * líneas de los pagos al equipo, «Registrar pago» (solo con la tarea abierta) o «Pagado…» con «Anular».
+ */
+export const ItemDetails: FC<{
+    item: CalendarItem; busy?: boolean; onDone: (i: CalendarItem) => void; onPay: (i: CalendarItem, id: number) => void; buttons?: boolean;
+    onTeamPay?: RowHandlers["onTeamPay"]; onTeamVoid?: RowHandlers["onTeamVoid"];
+}> = ({ item, busy, onDone, onPay, buttons = true, onTeamPay, onTeamVoid }) => {
     const t = useTokens();
     const navigate = useNavigate();
     const [all, setAll] = useState(false);
@@ -95,18 +106,40 @@ export const ItemDetails: FC<{ item: CalendarItem; busy?: boolean; onDone: (i: C
     };
     const lines = all ? item.lines : item.lines.slice(0, LINES_VISIBLE);
     const moved = item.date !== item.due_date;
-    const actions = item.actions.filter((a) => a.link || !closed);
+    // Plan «.237»: «Registrar pago» al equipo va en la línea de cada persona (aquí no se repite)
+    const actions = item.actions.filter((a) => (a.link || !closed) && !a.team);
     return (
         <Box sx={{ mt: 1 }}>
             {item.details && <Typography sx={{ fontSize: 14, whiteSpace: "pre-line", overflowWrap: "anywhere" }}>{item.details}</Typography>}
             {item.lines.length > 0 && (
                 <Box component="ul" sx={{ m: 0, mt: 0.75, p: 0, listStyle: "none" }}>
                     {lines.map((l, i) => (
-                        <Box component="li" key={`${l.label}-${i}`} sx={{ display: "flex", gap: 1, alignItems: "baseline", py: 0.25, borderTop: i ? `1px solid ${t.line}` : "none" }}>
+                        <Box component="li" key={`${l.label}-${i}`} sx={{ display: "flex", flexWrap: "wrap", columnGap: 1, alignItems: "baseline", py: 0.25, borderTop: i ? `1px solid ${t.line}` : "none" }}>
                             <Typography sx={{ fontSize: 13, fontWeight: 500, minWidth: 0, flex: 1, overflowWrap: "anywhere" }}>
                                 {l.label}{l.note && <Box component="span" sx={{ color: t.muted, fontWeight: 400 }}> · {l.note}</Box>}
                             </Typography>
                             <Typography sx={{ fontSize: 13, fontWeight: 600, flex: "none" }}>{l.value}</Typography>
+                            {/* Plan «.237»: el pago de cada persona del equipo */}
+                            {l.pay && !closed && onTeamPay && (
+                                <Box sx={{ flexBasis: "100%", mt: 0.5, mb: 0.5 }}>
+                                    <Button variant="outlined" size="small" disabled={busy} onClick={() => onTeamPay(item, l.pay!)} sx={{ ...lineSx(t), ...tapSx, fontSize: 13 }}
+                                        aria-label={`Registrar pago a ${l.pay.name}`}>
+                                        Registrar pago
+                                    </Button>
+                                </Box>
+                            )}
+                            {l.paid && (
+                                <Stack direction="row" alignItems="center" columnGap={0.75} flexWrap="wrap" sx={{ flexBasis: "100%", mb: 0.25 }}>
+                                    <Dot color={t.green} size={8} />
+                                    <Typography sx={{ fontSize: 13, color: t.muted, overflowWrap: "anywhere" }}>{l.paid.text}</Typography>
+                                    {onTeamVoid && (
+                                        <TextAction onClick={() => onTeamVoid(item, l.paid!, l.label)} disabled={busy} sx={{ fontSize: 13, color: t.muted }}
+                                            aria-label={`Anular el pago a ${l.label}`}>
+                                            Anular
+                                        </TextAction>
+                                    )}
+                                </Stack>
+                            )}
                         </Box>
                     ))}
                     {item.lines.length > LINES_VISIBLE && (
@@ -140,7 +173,7 @@ export const ItemDetails: FC<{ item: CalendarItem; busy?: boolean; onDone: (i: C
     );
 };
 
-export const TaskRow: FC<Props> = ({ item, reason, busy, handle, onMove, canUp, canDown, compact, dragging, timing, onDone, onUndo, onDismiss, onEdit, onPay, onPlan, onNow }) => {
+export const TaskRow: FC<Props> = ({ item, reason, busy, handle, onMove, canUp, canDown, compact, dragging, timing, onDone, onUndo, onDismiss, onEdit, onPay, onTeamPay, onTeamVoid, onPlan, onNow }) => {
     const t = useTokens();
     const [open, setOpen] = useState(false);
     const [anchor, setAnchor] = useState<HTMLElement | null>(null);
@@ -149,13 +182,19 @@ export const TaskRow: FC<Props> = ({ item, reason, busy, handle, onMove, canUp, 
     const closed = isClosed(item);
     const auto = isAutoDone(item);
     const pay = payTarget(item);
+    // Plan «.237»: los pagos al equipo se tildan solos con los pagos; sin nada que pagar todavía, la casilla queda apagada
+    const team = teamTarget(item);
+    const lock = locked(item) && !done;
+    // Con pagos ya registrados, una tarea cerrada igual deja ver quién cobró (y anular un pago)
+    const paidLines = item.lines.some((l) => l.paid);
     const close = () => setAnchor(null);
     // Un gasto fijo se tilda registrando su pago (así la caja queda al día), no con la casilla sola
-    const check = () => (done ? onUndo(item) : pay !== null ? onPay(item, pay) : onDone(item));
+    const check = () => (done ? onUndo(item) : team ? onTeamPay(item, team) : pay !== null ? onPay(item, pay) : onDone(item));
     const box = { width: 22, height: 22, borderRadius: "6px", display: "flex", alignItems: "center", justifyContent: "center" } as const;
     const late = item.status === "overdue" && !reason ? `Atrasada: era del ${shortDate(item.date).split(" ")[1]}` : null;
     const line = closed ? [markLine(item), timing].filter(Boolean).join(" · ")
-        : [late, timing, reason, whereOf(item), item.time && item.status !== "overdue" ? `a las ${item.time}` : null].filter(Boolean).join(" · ");
+        : [late, timing, reason, whereOf(item), item.time && item.status !== "overdue" ? `a las ${item.time}` : null,
+            lock ? "Se tilda sola al registrar los pagos" : null].filter(Boolean).join(" · ");
 
     return (
         <Box sx={{ ...cardSx(t), display: "flex", gap: { xs: 0.75, sm: 1 }, alignItems: "flex-start", p: { xs: "8px 8px 8px 4px", sm: "10px 10px 10px 6px" }, mb: 0.75,
@@ -168,8 +207,9 @@ export const TaskRow: FC<Props> = ({ item, reason, busy, handle, onMove, canUp, 
                     <DragIndicatorRounded sx={{ fontSize: 20 }} />
                 </Box>
             ) : <Box sx={{ width: { xs: 4, sm: 6 }, flex: "none" }} />}
-            <Checkbox checked={done} indeterminate={dismissed} onChange={check} disabled={busy || auto || dismissed} disableRipple sx={{ p: "9px", m: "-9px", mt: "0px", flex: "none" }}
-                inputProps={{ "aria-label": done ? `Deshacer: ${item.title}` : pay !== null ? `Registrar el pago: ${item.title}` : `Hecho: ${item.title}` }}
+            <Checkbox checked={done} indeterminate={dismissed} onChange={check} disabled={busy || auto || dismissed || lock} disableRipple sx={{ p: "9px", m: "-9px", mt: "0px", flex: "none" }}
+                inputProps={{ "aria-label": done ? `Deshacer: ${item.title}` : team || pay !== null ? `Registrar el pago: ${item.title}`
+                    : lock ? `Se tilda sola al registrar los pagos: ${item.title}` : `Hecho: ${item.title}` }}
                 icon={<Box sx={{ ...box, border: `1.5px solid ${t.faint}` }} />}
                 checkedIcon={<Box sx={{ ...box, bgcolor: auto ? t.green : t.ink, color: t.onInk }}><CheckRounded sx={{ fontSize: 16 }} /></Box>}
                 indeterminateIcon={<Box sx={{ ...box, bgcolor: t.soft, border: `1.5px solid ${t.faint}`, color: t.muted }}><RemoveRounded sx={{ fontSize: 16 }} /></Box>} />
@@ -180,15 +220,15 @@ export const TaskRow: FC<Props> = ({ item, reason, busy, handle, onMove, canUp, 
                 </Typography>
                 <Typography component="div" sx={{ fontSize: 13, color: item.status === "overdue" ? t.red : t.muted, mt: 0.25, overflowWrap: "anywhere" }}>
                     {line}
-                    {!compact && !closed && (
-                        <>{line && " · "}<TextAction onClick={() => setOpen((o) => !o)} aria-expanded={open} sx={{ color: t.muted }}>{open ? "Ocultar" : "Cómo y por qué"}</TextAction></>
+                    {!compact && (!closed || paidLines) && (
+                        <>{line && " · "}<TextAction onClick={() => setOpen((o) => !o)} aria-expanded={open} sx={{ color: t.muted }}>{open ? "Ocultar" : closed ? "Ver los pagos" : "Cómo y por qué"}</TextAction></>
                     )}
                 </Typography>
                 {/* En el celular el botón de minutos va debajo, para que el título tenga lugar */}
                 {!closed && <Box sx={{ display: { xs: "flex", sm: "none" }, mt: 0.75 }}><PlanChip item={item} onSave={onPlan} disabled={busy} /></Box>}
                 {!compact && (
-                    <Collapse in={open && !closed} unmountOnExit>
-                        <ItemDetails item={item} busy={busy} onDone={onDone} onPay={onPay} />
+                    <Collapse in={open && (!closed || paidLines)} unmountOnExit>
+                        <ItemDetails item={item} busy={busy} onDone={onDone} onPay={onPay} onTeamPay={onTeamPay} onTeamVoid={onTeamVoid} />
                     </Collapse>
                 )}
             </Box>
@@ -213,14 +253,21 @@ export const TaskRow: FC<Props> = ({ item, reason, busy, handle, onMove, canUp, 
     );
 };
 
-/** El botón principal de una cosa: "Registrar pago" si es un gasto fijo; si no, "Hecho". */
-export const DoneButton: FC<{ item: CalendarItem; busy?: boolean; onDone: (i: CalendarItem) => void; onPay: (i: CalendarItem, id: number) => void }> = ({ item, busy, onDone, onPay }) => {
+/**
+ * El botón principal de una cosa: "Registrar pago" si es un gasto fijo o un pago al equipo (plan «.237»); si no, "Hecho". Un pago
+ * al equipo sin nada que pagar todavía no se tilda a mano: "Se tilda sola", apagado.
+ */
+export const DoneButton: FC<{
+    item: CalendarItem; busy?: boolean; onDone: (i: CalendarItem) => void; onPay: (i: CalendarItem, id: number) => void; onTeamPay?: RowHandlers["onTeamPay"];
+}> = ({ item, busy, onDone, onPay, onTeamPay }) => {
     const t = useTokens();
     const pay = payTarget(item);
+    const team = teamTarget(item);
+    const lock = locked(item);
     return (
-        <Button variant="contained" disableElevation disabled={busy} startIcon={<CheckRounded />} sx={{ ...inkSx(t), minHeight: { xs: 48, sm: 40 } }}
-            onClick={() => (pay !== null ? onPay(item, pay) : onDone(item))}>
-            {pay !== null ? "Registrar pago" : "Hecho"}
+        <Button variant="contained" disableElevation disabled={busy || lock} startIcon={<CheckRounded />} sx={{ ...inkSx(t), minHeight: { xs: 48, sm: 40 } }}
+            onClick={() => (team ? onTeamPay?.(item, team) : pay !== null ? onPay(item, pay) : onDone(item))}>
+            {team || pay !== null ? "Registrar pago" : lock ? "Se tilda sola" : "Hecho"}
         </Button>
     );
 };
