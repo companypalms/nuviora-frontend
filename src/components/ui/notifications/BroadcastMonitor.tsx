@@ -94,6 +94,16 @@ export const BroadcastMonitor = () => {
                     Icon = <WarningAmberRounded />;
                     bgColor = '#d32f2f';
                     break;
+                case 'store_down':
+                    // tienda-11: una landing con campañas prendidas no abre (a los Admin): frenar pérdidas, en rojo
+                    Icon = <WarningAmberRounded />;
+                    bgColor = '#d32f2f';
+                    break;
+                case 'store_domain':
+                    // tienda-11: el dominio de la tienda vence en 30, 7 o 1 día (a los Admin), en ámbar
+                    Icon = <WarningAmberRounded />;
+                    bgColor = '#ed6c02';
+                    break;
             }
 
             // 3. Add to store (for the bell)
