@@ -5,6 +5,7 @@
 // cuántos están por recibir y lo que suman.
 // .217 (dueño, 07/12/2026): arriba, «Por conseguir»: lo que el último plan aprobado quería comprar sin proveedor. Sale de aquí
 // cuando el dueño registra la compra.
+// Plan «.227» (inventario-11; dueño, 14/12/2026: «respeta «Llega a» sin proveedor»): cada uno dice dónde llega («llega a …»).
 import React, { useCallback, useEffect, useState } from "react";
 import { Box, Button, Stack, Typography } from "@mui/material";
 import { toast } from "react-toastify";
@@ -19,7 +20,7 @@ type Batch = {
 };
 
 /** .217: lo aprobado sin proveedor */
-type ToGet = { product_id: number; product: string; quantity: number; sizes: string; forecast_id: number; approved_at: string };
+type ToGet = { product_id: number; product: string; quantity: number; sizes: string; forecast_id: number; approved_at: string; warehouse?: string | null };
 
 /** "2026-12-09" → "09/12" */
 const dayMonth = (d: string | null) => (d ? `${d.slice(8, 10)}/${d.slice(5, 7)}` : "—");
@@ -76,6 +77,7 @@ export const BatchesPanel: React.FC = () => {
                             {toGet.map((g) => (
                                 <Typography component="li" key={g.product_id} sx={{ fontSize: 14 }}>
                                     Busca <b>{plural(g.quantity, "pieza", "piezas")}</b> de {g.product}{g.sizes && <Box component="span" sx={{ color: t.muted }}> ({g.sizes})</Box>}
+                                    {g.warehouse && <Box component="span" sx={{ color: t.muted }}> · llega a {g.warehouse}</Box>}
                                 </Typography>
                             ))}
                         </Box>

@@ -8,6 +8,10 @@
 // al llegar a «Aprobar», la revisión (los avisos con números y la IA) sale sola, sin tope. Solo avisa: no cambia nada.
 // .216 (dueño, 07/12/2026, «apruebo»): la cantidad de una compra o de un traslado también se escribe.
 // .217: una compra sin proveedor no frena el plan: al aprobar queda en «Pedidos» › «Por conseguir».
+// Plan «.227» (inventario-11; dueño, 14/12/2026: «cambiar el proveedor rehace el plan con bulto, mínimo y plazo del nuevo;
+// respeta «Llega a» sin proveedor»): el proveedor elegido rehace las cuentas (el producto pasa a su tarjeta y el costo muestra
+// el suyo si no escribiste uno). Con «Llega a» en un producto sin proveedor, sus traslados se ven, pero «Se arma cuando
+// registres la compra» y no cuentan en «Aprobar» (al aprobar no se crean: los arma el plan siguiente, como la .217).
 import React, { useEffect, useMemo, useState } from "react";
 import { Alert, Box, Button, ButtonBase, InputBase, MenuItem, Stack, TextField, Typography } from "@mui/material";
 import { AddRounded, RemoveRounded } from "@mui/icons-material";
@@ -78,6 +82,7 @@ export const PlanDecide: React.FC<{ plan: Plan; config: ReplConfig; onDraft: (p:
     const [editing, setEditing] = useState<number | null>(null);        // el producto con «Proveedor, costo y almacén» abierto
     const [capFor, setCapFor] = useState<number | null>(null);          // el producto con su tope abierto
     const [budgetText, setBudgetText] = useState("");
+    const [costText, setCostText] = useState<Record<number, string>>({}); // plan «.227»: lo que escribe en «Costo por unidad»
     const [review, setReview] = useState<Review | null>(null);
     const [reviewing, setReviewing] = useState(false);
     const editable = plan.editable !== false;
@@ -138,12 +143,16 @@ export const PlanDecide: React.FC<{ plan: Plan; config: ReplConfig; onDraft: (p:
         setRemoved((r) => omit(r, k));
         set((x) => ({ ...x, forbidden_transfers: (x.forbidden_transfers ?? []).filter((f) => f !== k) }));
     };
-    const resetAll = () => { setC({}); setRemoved({}); setBudgetText(""); };
+    const resetAll = () => { setC({}); setRemoved({}); setBudgetText(""); setCostText({}); };
 
     const supplierOf = (p: Purchase) => c.supplier?.[p.product_id] ?? p.supplier_id;
     const costOf = (p: Purchase) => c.cost?.[p.product_id] ?? p.unit_cost_usd;
     const receivingOf = (p: Purchase) => c.receiving?.[p.product_id] ?? p.receiving_warehouse_id;
     const free = (tr: Transfer) => shown.free?.[`${tr.from_warehouse_id}|${tr.product_id}|${tr.variant_id ?? 0}`];
+    // plan «.227»: la compra del plan como se generó (el recálculo ya trae el proveedor y el almacén que elegiste)
+    const base = (p: Purchase) => plan.purchases.find((x) => skuOf(x) === skuOf(p)) ?? p;
+    // plan «.227»: el traslado que reparte una compra sin proveedor no se crea al aprobar: lo arma el plan siguiente
+    const waitsBuy = (tr: Transfer) => tr.depends_on_purchase && !(c.supplier?.[tr.product_id] ?? shown.purchases.find((p) => p.product_id === tr.product_id)?.supplier_id);
 
     const buying = shown.purchases.filter((p) => p.recommended > 0);
     // .217: sin proveedor no frena: al aprobar queda «Por conseguir»; con proveedor, le falta el costo o el almacén
@@ -164,7 +173,9 @@ export const PlanDecide: React.FC<{ plan: Plan; config: ReplConfig; onDraft: (p:
         return `${plural(s.units, "pieza", "piezas")} · ${money(s.usd)}${min}`;
     };
     const units = buying.reduce((a, p) => a + p.recommended, 0);
-    const moved = shown.transfers.reduce((a, tr) => a + tr.quantity, 0);
+    const counted = shown.transfers.filter((tr) => !waitsBuy(tr)); // plan «.227»: los que se arman después no cuentan aquí
+    const later = shown.transfers.length - counted.length;
+    const moved = counted.reduce((a, tr) => a + tr.quantity, 0);
     const orders = new Set(buying.filter((p) => supplierOf(p)).map((p) => supplierOf(p))).size;
     const n = changes(c);
 
@@ -255,18 +266,27 @@ export const PlanDecide: React.FC<{ plan: Plan; config: ReplConfig; onDraft: (p:
                                                     onChange={(e) => setCap(p.product_id, e.target.value)} inputProps={{ inputMode: "decimal" }} />
                                             )}
                                             {first && editing === p.product_id && (
-                                                <Stack direction={{ xs: "column", sm: "row" }} gap={1.5} sx={{ mt: 1 }}>
-                                                    <TextField select size="small" label="Proveedor" value={supplierOf(p) ?? ""} sx={{ flex: 1 }}
-                                                        onChange={(e) => setProduct("supplier", p.product_id, Number(e.target.value) === p.supplier_id ? null : Number(e.target.value))}>
-                                                        {config.suppliers.filter((s) => s.is_active || s.id === supplierOf(p)).map((s) => <MenuItem key={s.id} value={s.id}>{s.name}</MenuItem>)}
-                                                    </TextField>
-                                                    <TextField size="small" label="Costo por unidad (USD)" defaultValue={costOf(p) ?? ""} sx={{ flex: 1 }} inputProps={{ inputMode: "decimal" }}
-                                                        onChange={(e) => setProduct("cost", p.product_id, e.target.value.trim() && num(e.target.value) > 0 ? num(e.target.value) : null)} />
-                                                    <TextField select size="small" label="Llega a" value={receivingOf(p) ?? ""} sx={{ flex: 1 }}
-                                                        onChange={(e) => setProduct("receiving", p.product_id, Number(e.target.value) === p.receiving_warehouse_id ? null : Number(e.target.value))}>
-                                                        {config.warehouses.map((w) => <MenuItem key={w.id} value={w.id}>{w.name}</MenuItem>)}
-                                                    </TextField>
-                                                </Stack>
+                                                <Box sx={{ mt: 1 }}>
+                                                    <Stack direction={{ xs: "column", sm: "row" }} gap={1.5}>
+                                                        {/* plan «.227»: se compara con el del plan como se generó (el recálculo ya trae el elegido) */}
+                                                        <TextField select size="small" label="Proveedor" value={supplierOf(p) ?? ""} sx={{ flex: 1 }}
+                                                            onChange={(e) => setProduct("supplier", p.product_id, Number(e.target.value) === base(p).supplier_id ? null : Number(e.target.value))}>
+                                                            {config.suppliers.filter((s) => s.is_active || s.id === supplierOf(p)).map((s) => <MenuItem key={s.id} value={s.id}>{s.name}</MenuItem>)}
+                                                        </TextField>
+                                                        {/* plan «.227»: sin un costo escrito muestra el del proveedor elegido; el que escribes manda */}
+                                                        <TextField size="small" label="Costo por unidad (USD)" value={costText[p.product_id] ?? String(costOf(p) ?? "")} sx={{ flex: 1 }} inputProps={{ inputMode: "decimal" }}
+                                                            onChange={(e) => {
+                                                                const v = e.target.value;
+                                                                setCostText((x) => ({ ...x, [p.product_id]: v }));
+                                                                setProduct("cost", p.product_id, v.trim() && num(v) > 0 ? num(v) : null);
+                                                            }} />
+                                                        <TextField select size="small" label="Llega a" value={receivingOf(p) ?? ""} sx={{ flex: 1 }}
+                                                            onChange={(e) => setProduct("receiving", p.product_id, Number(e.target.value) === base(p).receiving_warehouse_id && !c.supplier?.[p.product_id] ? null : Number(e.target.value))}>
+                                                            {config.warehouses.map((w) => <MenuItem key={w.id} value={w.id}>{w.name}</MenuItem>)}
+                                                        </TextField>
+                                                    </Stack>
+                                                    <Typography sx={{ fontSize: 13, color: t.muted, mt: 0.75 }}>Al cambiar el proveedor, el plan toma su bulto, su mínimo y lo que tarda.</Typography>
+                                                </Box>
                                             )}
                                         </Box>
                                     );
@@ -288,12 +308,13 @@ export const PlanDecide: React.FC<{ plan: Plan; config: ReplConfig; onDraft: (p:
                                 {rows.map((tr) => {
                                     const f = free(tr);
                                     const short = !tr.depends_on_purchase && f !== undefined && tr.quantity > f;
+                                    const afterBuy = waitsBuy(tr); // plan «.227»: de una compra sin proveedor
                                     return (
                                         <Stack key={pairOf(tr) + String(tr.depends_on_purchase)} direction={{ xs: "column", sm: "row" }} alignItems={{ sm: "center" }} gap={1} sx={{ borderTop: `1px solid ${t.line}`, mt: 1.25, pt: 1.25 }}>
                                             <Box sx={{ flex: 1, minWidth: 0 }}>
                                                 <Typography sx={{ fontSize: 15, fontWeight: 600 }}>{label(tr)}</Typography>
                                                 <Typography sx={{ fontSize: 13, color: short ? t.amber : t.muted }}>
-                                                    {tr.depends_on_purchase ? "Sale cuando llegue la compra" : short ? `En ${tr.from} hay ${f} libres` : f !== undefined ? `En ${tr.from} hay ${f} libres` : ""}
+                                                    {afterBuy ? "Se arma cuando registres la compra" : tr.depends_on_purchase ? "Sale cuando llegue la compra" : short ? `En ${tr.from} hay ${f} libres` : f !== undefined ? `En ${tr.from} hay ${f} libres` : ""}
                                                     {tr.fixed ? " · lo fijaste tú" : ""}
                                                 </Typography>
                                             </Box>
@@ -302,7 +323,7 @@ export const PlanDecide: React.FC<{ plan: Plan; config: ReplConfig; onDraft: (p:
                                                 {tr.fixed && <TextAction sx={{ fontSize: 13 }} onClick={() => unfix(tr)}>Deshacer</TextAction>}
                                                 {editable && <TextAction sx={{ fontSize: 13 }} onClick={() => forbid(tr)}>Quitar</TextAction>}
                                                 {tr.depends_on_purchase
-                                                    ? <Typography sx={{ minWidth: 44, textAlign: "center", fontSize: 18, fontWeight: 600 }}>{tr.quantity}</Typography>
+                                                    ? <Typography sx={{ minWidth: 44, textAlign: "center", fontSize: 18, fontWeight: 600, color: afterBuy ? t.muted : undefined }}>{tr.quantity}</Typography>
                                                     : <Stepper value={c.fixed_transfers?.[pairOf(tr)] ?? tr.quantity} step={1} min={1} disabled={!editable} name={label(tr)}
                                                         onStep={(d) => stepTransfer(tr, d)} onSet={(q) => fixTransfer(tr, q)} />}
                                             </Stack>
@@ -332,7 +353,8 @@ export const PlanDecide: React.FC<{ plan: Plan; config: ReplConfig; onDraft: (p:
                     <Box sx={{ ...cardSx(t), p: 2 }}>
                         <Typography sx={{ fontSize: 15 }}><b>Compras:</b> {plural(units, "pieza", "piezas")} · {money(shown.capital.required_usd)} · {plural(orders, "pedido", "pedidos")} (uno por proveedor)
                             {toGet.length > 0 && ` · ${toGet.length} por conseguir (sin proveedor)`}</Typography>
-                        <Typography sx={{ fontSize: 15, mt: 0.5 }}><b>Traslados:</b> {plural(shown.transfers.length, "traslado", "traslados")} · {plural(moved, "pieza", "piezas")}</Typography>
+                        <Typography sx={{ fontSize: 15, mt: 0.5 }}><b>Traslados:</b> {plural(counted.length, "traslado", "traslados")} · {plural(moved, "pieza", "piezas")}
+                            {later > 0 && ` · ${later} se ${later === 1 ? "arma" : "arman"} cuando registres la compra`}</Typography>
                         <Typography sx={{ fontSize: 14, color: t.muted, mt: 0.5 }}>
                             {n ? `Cambiaste ${plural(n, "cosa", "cosas")}: se guarda tu versión, con lo que recomendaba el sistema al lado.` : "Sin cambios: se aprueba lo que recomienda el sistema."}
                         </Typography>
