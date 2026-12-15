@@ -33,9 +33,9 @@ export interface StoreFormSettings {
     whatsapp_message_courier: string;
     /** .174: lo que cobra MRW o Zoom por envío, en promedio (null = falta): un costo de cada encomienda en «Resto de Venezuela» */
     courier_fee_usd: number | null;
-    /** Plan «.234» (negocio-1): un producto «En testeo» sin stock se pide igual (al recibir) y entra a «Sin Stock» */
+    /** .242 (negocio-1): un producto «En testeo» sin stock se pide igual (al recibir) y entra a «Sin Stock» */
     testing_no_stock: boolean;
-    /** Plan «.234» (tienda-5): cuántos pedidos por hora desde una misma conexión (de 10 a 200) */
+    /** .242 (tienda-5): cuántos pedidos por hora desde una misma conexión (de 10 a 200) */
     ip_hour_max: number;
 }
 
@@ -74,7 +74,7 @@ export interface StoreFormProduct {
     /** .171: desde cuándo manda el Purchase según cómo paga el cliente (null = apagado) */
     purchase_by_payment: string | null;
     /** .172: qué sale hoy en el formulario: cada ciudad y la de las encomiendas, con lo que puede entregar (ok = sale).
-     * Plan «.234»: testing = está «En testeo» con el ajuste prendido (donde no hay stock se pide igual, al recibir) */
+     * .242: testing = está «En testeo» con el ajuste prendido (donde no hay stock se pide igual, al recibir) */
     stock: { cities: StockPlace[]; courier: StockPlace | null; testing?: boolean };
 }
 

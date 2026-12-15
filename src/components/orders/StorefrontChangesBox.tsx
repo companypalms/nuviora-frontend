@@ -1,5 +1,5 @@
 // src/components/orders/StorefrontChangesBox.tsx
-// Plan «.234» (tienda-4; dueño, 14/12/2026): el cliente volvió a enviar el formulario de la tienda en menos de 30 minutos con
+// .242 (tienda-4; dueño, 14/12/2026): el cliente volvió a enviar el formulario de la tienda en menos de 30 minutos con
 // algo distinto (la foto de su pago móvil, otra oferta, talla, lugar o forma de pago). Es el mismo pedido: no se crea otro y el
 // pedido no se cambia solo. Aquí, arriba del pedido (ventana completa y vista simple), la vendedora ve qué cambió para
 // confirmarlo con el cliente y corregirlo; la foto queda en los comprobantes del pedido. La agencia no lo ve (el servidor no se

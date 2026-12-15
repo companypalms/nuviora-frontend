@@ -44,7 +44,7 @@ export const OrderHeader: React.FC<OrderHeaderProps> = ({
                 </Grid>
             )}
 
-            {/* Plan «.234» (tienda-4): el cliente volvió a enviar el formulario con cambios (la agencia no lo recibe) */}
+            {/* .242 (tienda-4): el cliente volvió a enviar el formulario con cambios (la agencia no lo recibe) */}
             {order.storefront_changes?.length > 0 && (
                 <Grid size={{ xs: 12 }}>
                     <StorefrontChangesBox changes={order.storefront_changes} status={order.status?.description} />
