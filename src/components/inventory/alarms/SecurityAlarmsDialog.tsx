@@ -4,7 +4,7 @@
 // («Seguridad del inventario: N por decidir»), sin cambiar de página: cada alarma con su prueba, «Es real» o «Falsa alarma»
 // y, si es de un pedido, «Ver el pedido». La pregunta de la ventana: «¿Es real o es una falsa alarma?». Cerrar no cambia
 // nada: lo que no marcaste sigue ahí. Nunca mueve stock ni cobra.
-import React, { useCallback, useEffect, useState } from "react";
+import React, { useCallback, useEffect, useId, useState } from "react";
 import { Box, Button, Dialog, DialogActions, DialogContent, Skeleton, Stack, Typography, useMediaQuery, useTheme } from "@mui/material";
 import { CheckCircleRounded } from "@mui/icons-material";
 import { toast } from "react-toastify";
@@ -50,9 +50,13 @@ export const SecurityAlarmsDialog: React.FC<{ open: boolean; onClose: () => void
     const [busy, setBusy] = useState<number | null>(null);
     const [done, setDone] = useState({ real: 0, falsa: 0 });
     const [order, setOrder] = useState<number | null>(null);
+    const titleId = useId(); // revisión: la ventana se anuncia con su pregunta (regla 42 de diseño)
+    // Revisión: la ventana trae hasta 50; si decides esas y en el servidor quedan más, vuelve a pedirlas (antes decía «Decidiste todas»)
+    const [sinceLoad, setSinceLoad] = useState(0);
 
     const load = useCallback(async () => {
         setError(null);
+        setSinceLoad(0);
         const res = await countsApi.alarms();
         if (res.ok && res.data) setData(res.data);
         else setError(res.message ?? "No llegó la respuesta del servidor. Revisa tu conexión y vuelve a intentar.");
@@ -73,12 +77,21 @@ export const SecurityAlarmsDialog: React.FC<{ open: boolean; onClose: () => void
             return;
         }
         toast.success(res.message ?? "Anotado.");
-        setData((d) => (d ? { ...d, open: d.open.filter((x) => x.id !== a.id) } : d));
+        const decidedNow = sinceLoad + 1;
+        setSinceLoad(decidedNow);
+        const rest = (data?.open ?? []).filter((x) => x.id !== a.id);
         setDone((s) => (status === "real" ? { ...s, real: s.real + 1 } : { ...s, falsa: s.falsa + 1 }));
         notifyCalendarChanged();
+        if (rest.length === 0 && data && data.state.open > decidedNow) {
+            setData(null); // quedan más en el servidor: las trae
+            load();
+            return;
+        }
+        setData((d) => (d ? { ...d, open: d.open.filter((x) => x.id !== a.id) } : d));
     };
 
     const left = data?.open.length ?? 0;
+    const pending = data ? Math.max(left, data.state.open - sinceLoad) : 0; // las que quedan en el servidor (la ventana trae hasta 50)
     const decided = done.real + done.falsa;
     let body: React.ReactNode;
     if (error) {
@@ -103,7 +116,7 @@ export const SecurityAlarmsDialog: React.FC<{ open: boolean; onClose: () => void
             <>
                 <DialogContent sx={{ textAlign: "center", pt: 4 }}>
                     <CheckCircleRounded sx={{ fontSize: 40, color: t.green }} />
-                    <Typography role="status" sx={{ fontSize: 18, fontWeight: 600, mt: 1 }}>{decided > 0 ? "Decidiste todas las alarmas" : "No hay alarmas por decidir"}</Typography>
+                    <Typography id={titleId} component="h2" role="status" sx={{ fontSize: 18, fontWeight: 600, mt: 1 }}>{decided > 0 ? "Decidiste todas las alarmas" : "No hay alarmas por decidir"}</Typography>
                     <Typography sx={{ fontSize: 14, color: t.muted, mt: 0.5 }}>
                         {decided > 0 ? [done.real ? plural(done.real, "real", "reales") : "", done.falsa ? plural(done.falsa, "falsa alarma", "falsas alarmas") : ""].filter(Boolean).join(" y ") + ". Las ves en «Conteos de las agencias» › Vigilante."
                             : data.state.on ? "Cuando el sistema vea algo raro, aparece aquí." : "Las alarmas de robo están apagadas: se encienden en «Piezas en la calle» o en «Conteos de las agencias»."}
@@ -118,8 +131,8 @@ export const SecurityAlarmsDialog: React.FC<{ open: boolean; onClose: () => void
         body = (
             <>
                 <DialogContent sx={{ pt: 2.5 }}>
-                    <Typography sx={{ fontSize: 13, color: t.muted }}>Seguridad del inventario · {plural(left, "por decidir", "por decidir")}{decided ? ` · decidiste ${decided}` : ""}</Typography>
-                    <Typography component="h2" sx={{ fontSize: 20, fontWeight: 600, mt: 0.25 }}>¿Es real o es una falsa alarma?</Typography>
+                    <Typography sx={{ fontSize: 13, color: t.muted }}>Seguridad del inventario · {plural(pending, "por decidir", "por decidir")}{decided ? ` · decidiste ${decided}` : ""}</Typography>
+                    <Typography id={titleId} component="h2" sx={{ fontSize: 20, fontWeight: 600, mt: 0.25 }}>¿Es real o es una falsa alarma?</Typography>
                     <Typography sx={{ fontSize: 14, color: t.muted, mt: 0.5, mb: 1.5 }}>
                         Mira la prueba de cada una (y el pedido, si hace falta). Marcar no mueve stock, no cobra y no le dice nada a la agencia ni al cliente.
                     </Typography>
@@ -137,6 +150,7 @@ export const SecurityAlarmsDialog: React.FC<{ open: boolean; onClose: () => void
 
     return (
         <Dialog open={open} onClose={onClose} fullScreen={phone} fullWidth maxWidth={error || (data && left === 0) ? "xs" : "sm"}
+            {...(data && !error ? { "aria-labelledby": titleId } : { "aria-label": "Seguridad del inventario" })}
             PaperProps={{ sx: { ...geist, color: t.ink, borderRadius: phone ? 0 : "12px" } }}>
             {body}
             {order !== null && <OrderDialog id={order} open setOpen={(v) => { if (!v) setOrder(null); }} />}
