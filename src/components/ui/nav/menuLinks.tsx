@@ -19,7 +19,7 @@ import {
     AssessmentRounded, PaymentsRounded, InsightsRounded, RequestQuoteRounded,
     AccountBalanceWalletRounded, CellTowerRounded, CompareArrowsRounded, CalendarMonthRounded, TodayRounded, MovieEdit,
     VideoLibraryRounded, EmojiEventsRounded, WebRounded, SummarizeRounded, ArchiveRounded, PauseCircleRounded,
-    PlaylistAddRounded, SmartToyRounded, DynamicFormRounded, KeyboardReturnRounded, ChecklistRounded, TwoWheelerRounded,
+    PlaylistAddRounded, SmartToyRounded, DynamicFormRounded, KeyboardReturnRounded, ChecklistRounded, TwoWheelerRounded, MenuBookRounded,
 } from "@mui/icons-material";
 
 export type SectionId = "principal" | "ventas" | "inventario" | "dinero" | "reportes" | "config";
@@ -85,6 +85,8 @@ export const MENU_LINKS: NavLink[] = [
     { section: "ventas", text: "Reparto", icon: <SyncAltRounded />, link: "/round-robin", roles: ["Admin", "Gerente", "Master"], keywords: "reparto de ordenes round robin asignar reasignar vendedoras porcentajes roster grupos de venta lider lideres equipos" },
     // .158: la IA que responde a los clientes en la página del producto
     { section: "ventas", text: "Chat de la tienda", icon: <SmartToyRounded />, link: "/chat-tienda", roles: ["Admin"], keywords: "ia chat tienda shopify clientes preguntas dudas boton formulario releasit asesora virtual bolivares" },
+    // Proyecto 4, etapa A: el «Manual de atención» (la IA aprende de las conversaciones de las vendedoras; nada le escribe a nadie)
+    { section: "ventas", text: "IA en WhatsApp", icon: <MenuBookRounded />, link: "/ia-whatsapp", roles: ["Admin"], keywords: "ia whatsapp manual de atencion conversaciones vendedoras temas aprobar corregir quitar primera linea respuestas" },
     // .164: nuestro formulario de pedido en la landing (Releasit de respaldo)
     { section: "ventas", text: "Formulario de la tienda", icon: <DynamicFormRounded />, link: "/formulario-tienda", roles: ["Admin"], keywords: "formulario pedido landing shopify releasit contraentrega pago al recibir ofertas delivery express pixel api conversiones kpi whatsapp" },
 
