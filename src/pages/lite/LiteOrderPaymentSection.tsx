@@ -14,6 +14,7 @@ import AddCircleOutlineIcon from "@mui/icons-material/AddCircleOutline";
 import CloudUploadIcon from "@mui/icons-material/CloudUpload";
 import VisibilityIcon from "@mui/icons-material/Visibility";
 import DeleteRounded from "@mui/icons-material/DeleteRounded";
+import LockRounded from "@mui/icons-material/LockRounded";
 import { CardMedia } from "@mui/material";
 
 import { ButtonCustom, SelectCustom } from "../../components/custom";
@@ -23,7 +24,7 @@ import { receiptUrl, orderPaymentReceiptUrl } from "../../common/receipts";
 import { toast } from "react-toastify";
 import { IResponse } from "../../interfaces/response-type";
 import { green, red, blue } from "@mui/material/colors";
-import { STATUS_META, useReceiptChecks } from "../../components/orders/receipt-checks/receiptChecks";
+import { ADMIN_ONLY_DELETE_TEXT, STATUS_META, useReceiptChecks } from "../../components/orders/receipt-checks/receiptChecks";
 import { ReceiptChecksPanel } from "../../components/orders/receipt-checks/ReceiptCheckViews";
 
 export type PaymentMethodType =
@@ -62,6 +63,7 @@ const PAYMENT_OPTIONS = [
 
 export const LiteOrderPaymentSection: React.FC<OrderPaymentSectionProps> = ({ order, onPaymentsChange, onUpdate }) => {
     const user = useUserStore((state) => state.user);
+    const isAdmin = user.role?.description === 'Admin'; // .226: el candado de lo que solo borra el Admin
     const [rows, setRows] = useState<{ method: string, amount: string }[]>([]);
     const [uploading, setUploading] = useState(false);
 
@@ -145,12 +147,14 @@ export const LiteOrderPaymentSection: React.FC<OrderPaymentSectionProps> = ({ or
         if (!window.confirm("¿Eliminar este comprobante?")) return;
 
         try {
-            const { status } = await request(`/orders/${order.id}/payment-receipt/${receiptId}`, "DELETE");
+            const { status, response } = await request(`/orders/${order.id}/payment-receipt/${receiptId}`, "DELETE");
             if (status === 200) {
                 toast.success("Comprobante eliminado");
                 if (onUpdate) onUpdate();
             } else {
-                toast.error("Error al eliminar");
+                // .226: el motivo que da el servidor (por ejemplo, «solo el Admin lo puede borrar»)
+                const data = await response.json().catch(() => null);
+                toast.error(data?.message ?? "Error al eliminar");
             }
         } catch (e) {
             console.error(e);
@@ -166,12 +170,14 @@ export const LiteOrderPaymentSection: React.FC<OrderPaymentSectionProps> = ({ or
             for (let i = 0; i < files.length; i++) {
                 formData.append('payment_receipts[]', files[i]);
             }
-            const { status } = await request(`/orders/${order.id}/payment-receipt`, "POST", formData, true);
+            const { status, response } = await request(`/orders/${order.id}/payment-receipt`, "POST", formData, true);
+            const data = await response.json().catch(() => null);
             if (status === 200) {
-                toast.success('Comprobante(s) subido(s)');
+                // .226: si la misma foto ya estaba en la orden, el mensaje lo dice (no se subió otra vez)
+                (data?.repeated > 0 ? toast.info : toast.success)(data?.message ?? 'Comprobante(s) subido(s)');
                 if (onUpdate) onUpdate();
             } else {
-                toast.error('Error al subir');
+                toast.error(data?.message ?? 'Error al subir');
             }
         } finally {
             setUploading(false);
@@ -295,18 +301,30 @@ export const LiteOrderPaymentSection: React.FC<OrderPaymentSectionProps> = ({ or
                                     sx={{ width: 60, height: 60, borderRadius: 2, cursor: 'pointer', border: borderFor(r.id), boxSizing: 'border-box' }}
                                     onClick={() => window.open(r.url, '_blank')}
                                 />
-                                <IconButton
-                                    size="small"
-                                    onClick={() => handleDeleteReceipt(r.id)}
-                                    sx={{
-                                        position: 'absolute', top: -5, right: -5,
-                                        bgcolor: 'rgba(255,255,255,0.9)', p: 0.2,
-                                        color: red[500], boxShadow: 1,
-                                        '&:hover': { bgcolor: 'white' }
-                                    }}
-                                >
-                                    <DeleteRounded sx={{ fontSize: 14 }} />
-                                </IconButton>
+                                {/* .226 (datos-3): un «No cuadra» o una copia de otro pago solo lo borra el Admin; los demás ven un candado */}
+                                {!isAdmin && receiptChecks.byReceipt(r.id)?.admin_only_delete ? (
+                                    <IconButton
+                                        size="small"
+                                        aria-label="Solo el Admin puede borrar este comprobante"
+                                        onClick={() => toast.info(ADMIN_ONLY_DELETE_TEXT)}
+                                        sx={{ position: 'absolute', top: -5, right: -5, bgcolor: 'rgba(255,255,255,0.9)', p: 0.2, boxShadow: 1, '&:hover': { bgcolor: 'white' } }}
+                                    >
+                                        <LockRounded sx={{ fontSize: 14 }} />
+                                    </IconButton>
+                                ) : (
+                                    <IconButton
+                                        size="small"
+                                        onClick={() => handleDeleteReceipt(r.id)}
+                                        sx={{
+                                            position: 'absolute', top: -5, right: -5,
+                                            bgcolor: 'rgba(255,255,255,0.9)', p: 0.2,
+                                            color: red[500], boxShadow: 1,
+                                            '&:hover': { bgcolor: 'white' }
+                                        }}
+                                    >
+                                        <DeleteRounded sx={{ fontSize: 14 }} />
+                                    </IconButton>
+                                )}
                             </Box>
                         ))}
                     </Box>

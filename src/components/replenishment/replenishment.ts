@@ -86,6 +86,8 @@ export const ACTION_LABELS: Record<string, string> = {
     warehouse_deleted: "Borró un almacén",
     plan_approved: "Aprobó un plan de inventario",
     plan_evaluated: "Se evaluó un plan de inventario",
+    // .226: el modo de la revisión de comprobantes (frena, solo avisa o apagada), al publicar o desde «Por aprobar»
+    receipt_checks_mode: "Cambió la revisión de comprobantes",
 };
 
 export const sum = (w: Record<string, number>) => Object.values(w).reduce((a, b) => a + (Number(b) || 0), 0);

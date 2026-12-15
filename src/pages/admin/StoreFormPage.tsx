@@ -426,16 +426,33 @@ const RateToday: React.FC<{ rc: StoreFormRateCheck; t: Tokens }> = ({ rc, t }) =
     );
 };
 
-/** .223: la tasa de un pago por adelantado en «Pedidos del formulario»: las dos tasas y, si se alejaron más de 5 %, si falta revisarlo. */
-const OrderRate: React.FC<{ o: StoreFormOrder; t: Tokens }> = ({ o, t }) => {
+/**
+ * .223: la tasa de un pago por adelantado en «Pedidos del formulario»: las dos tasas y, si se alejaron más de 5 %, si falta
+ * revisarlo. Plan .226 (dueño, 14/12/2026: «Que no se entregue sin mi aprobación»): el rojo sale en cualquier modo de la
+ * revisión, dice que todavía no se entrega, y trae «Aprobar el pago» (esta pantalla es solo del Admin).
+ */
+const OrderRate: React.FC<{ o: StoreFormOrder; t: Tokens; onApproved: () => void }> = ({ o, t, onApproved }) => {
+    const [busy, setBusy] = useState(false);
     // sin tasa del pedido solo cuando el sistema tampoco tenía (si no, el formulario usa la del sistema)
     if (o.payment !== "pago_movil" || o.system_rate === null || (o.rate === null && o.system_rate > 0)) return null;
     const gap = o.rate_gap_pct === null ? "no se pudo comparar la tasa" : `la tasa se alejó ${pctText(o.rate_gap_pct, false)}`;
+    const approve = async () => {
+        if (!window.confirm(`¿Aprobar el pago de ${o.name}? Queda en el historial del pedido y ya se puede marcar «Entregado».`)) return;
+        setBusy(true);
+        try {
+            const res = await api<{ message: string }>(`/orders/${o.order_id}/prepaid-rate/approve`, "POST", {});
+            toast.success(res.message);
+            onApproved();
+        } catch (e) { toast.error((e as Error).message); } finally { setBusy(false); }
+    };
     return (
         <>
             <span>Tasa: {o.rate !== null ? `${rateText(o.rate)} (tu landing)` : "tu landing no mandó"} · {o.system_rate > 0 ? `${rateText(o.system_rate)} (sistema)` : "el sistema no tenía tasa"}</span>
             {o.rate_review === "pending" && (
-                <Box component="span" sx={{ display: "inline-flex", alignItems: "center", gap: 0.75, color: t.ink }}><Dot color={t.red} size={8} />Revisar pago: {gap}</Box>
+                <>
+                    <Box component="span" sx={{ display: "inline-flex", alignItems: "center", gap: 0.75, color: t.ink }}><Dot color={t.red} size={8} />Revisar pago: {gap}; todavía no se puede entregar</Box>
+                    <TextAction onClick={approve} disabled={busy} sx={{ fontSize: 13, color: t.ink }}>{busy ? "Aprobando…" : "Aprobar el pago"}</TextAction>
+                </>
             )}
             {o.rate_review === "done" && <span>{gap.charAt(0).toUpperCase() + gap.slice(1)}: ya se revisó</span>}
         </>
@@ -804,7 +821,7 @@ export const StoreFormPage: React.FC = () => {
                                                 <span>{o.units} {o.units === 1 ? "unidad" : "unidades"}</span>
                                                 <span>{bsText(o.total_bs)} ({usdText(o.total_usd)})</span>
                                                 <span>{o.courier ? `Encomienda ${o.courier}` : PAYMENT_TEXT[o.payment] ?? o.payment}</span>
-                                                <OrderRate o={o} t={t} />
+                                                <OrderRate o={o} t={t} onApproved={load} />
                                                 {o.express && <span>⚡ Express</span>}
                                                 {o.city && <span>{o.city}</span>}
                                                 {o.status && <span>{o.status}</span>}

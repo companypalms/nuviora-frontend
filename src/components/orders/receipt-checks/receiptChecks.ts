@@ -1,7 +1,11 @@
 // src/components/orders/receipt-checks/receiptChecks.ts
 // Revisión de comprobantes con IA (Fran, 2026-10-03): tipos, textos de cada estado y la consulta al servidor.
+// Plan .226 (dueño, 14/12/2026): el «Revisando» atascado (stuck), quién borra (admin_only_delete) y quién aprueba
+// (admin_only_approve: el pago con la tasa rara y el que fue a otra cuenta, solo el Admin, 15/12/2026); y la pantalla sigue
+// preguntando hasta 10 minutos más, así «Aprobar» y «Revisar otra vez» aparecen solos a los 5 minutos.
 import { useCallback, useEffect, useRef, useState } from "react";
 import { request } from "../../../common/request";
+import { useUserStore } from "../../../store/user/UserStore";
 
 export type ReceiptCheckStatus = "pending" | "ok" | "warning" | "fail" | "unreadable" | "error";
 
@@ -11,13 +15,19 @@ export interface ReceiptCheckView {
     status: ReceiptCheckStatus;
     kind: string | null;
     kind_label: string | null;
-    issues: { level: "fail" | "warning"; text: string; code?: string }[];
+    issues: { level: "fail" | "warning" | "info"; text: string; code?: string }[];
     error: string | null;
     summary: Record<string, string | number>;
     approved: boolean;
     approved_by: string | null;
     approved_at: string | null;
     review_note: string | null;
+    /** .226: lleva más de 5 minutos «Revisando» (30 si ya está en la fila de «Revisar otra vez») */
+    stuck?: boolean;
+    /** .226: un «No cuadra» o una copia de otro pago: solo el Admin lo borra */
+    admin_only_delete?: boolean;
+    /** .226: por qué solo el Admin lo aprueba (la tasa rara del formulario o un pago a otra cuenta); null: también el Gerente y el Master */
+    admin_only_approve?: string | null;
 }
 
 export const STATUS_META: Record<ReceiptCheckStatus, { label: string; short: string; color: "success" | "warning" | "error" | "info" | "default" }> = {
@@ -43,12 +53,34 @@ export const statusMeta = (check: ReceiptCheckView) => {
     return STATUS_META[check.status];
 };
 
+/** Quién aprueba: el Admin, el Gerente y el Master; .226: el pago con la tasa rara o a otra cuenta, solo el Admin. */
+export const useCanApprove = () => {
+    const role = useUserStore((s) => s.user.role?.description ?? "");
+    return (check: Pick<ReceiptCheckView, "admin_only_approve">) =>
+        check.admin_only_approve ? role === "Admin" : ["Admin", "Gerente", "Master"].includes(role);
+};
+
+/** .226: se puede aprobar un «No cuadra», «No se lee», «Revisar», «Sin revisar» o un «Revisando» atascado. */
+export const approvable = (check: ReceiptCheckView) =>
+    !check.approved && (["fail", "unreadable", "warning", "error"].includes(check.status) || (check.status === "pending" && !!check.stuck));
+
+/** .226: el texto del candado en lugar de la papelera (un «No cuadra» o una copia de otro pago, para quien no es Admin). */
+export const ADMIN_ONLY_DELETE_TEXT = "Solo el Admin puede borrar este comprobante (no cuadra o es copia de otro pago). Si el pago está bien, pide que lo aprueben.";
+
+/** .226: «Aprobar el pago» u otra aprobación cambió los comprobantes: los paneles abiertos se vuelven a pedir. */
+const CHANGED = "receipt-checks:changed";
+export const notifyReceiptChecksChanged = () => window.dispatchEvent(new Event(CHANGED));
+
 const POLL_MS = 4000;
 const MAX_POLLS = 30;
+/** .226: después de los 2 minutos, si sigue «Revisando», cada 30 segundos hasta 10 minutos más (20 veces). */
+const SLOW_POLL_MS = 30000;
+const MAX_SLOW_POLLS = 20;
 
 /**
  * Las revisiones de los comprobantes de la orden. Mientras alguna está "revisando", vuelve a preguntar cada
- * 4 segundos (hasta 2 minutos). Se vuelve a pedir cuando cambian los comprobantes.
+ * 4 segundos (hasta 2 minutos) y después cada 30 segundos (hasta 10 minutos más). Se vuelve a pedir cuando cambian los
+ * comprobantes o cuando se aprueba algo en otra parte del pedido.
  */
 export const useReceiptChecks = (orderId: number | undefined, receiptKey: string, enabled: boolean) => {
     const [checks, setChecks] = useState<ReceiptCheckView[]>([]);
@@ -75,13 +107,19 @@ export const useReceiptChecks = (orderId: number | undefined, receiptKey: string
         load();
     }, [load, receiptKey]);
 
+    useEffect(() => {
+        const again = () => { polls.current = 0; load(); };
+        window.addEventListener(CHANGED, again);
+        return () => window.removeEventListener(CHANGED, again);
+    }, [load]);
+
     const pending = checks.some((c) => c.status === "pending");
     useEffect(() => {
-        if (!pending || polls.current >= MAX_POLLS) return;
+        if (!pending || polls.current >= MAX_POLLS + MAX_SLOW_POLLS) return;
         const id = setTimeout(() => {
             polls.current += 1;
             load();
-        }, POLL_MS);
+        }, polls.current < MAX_POLLS ? POLL_MS : SLOW_POLL_MS);
         return () => clearTimeout(id);
     }, [pending, checks, load]);
 

@@ -10,6 +10,7 @@ import ReceiptLongRounded from "@mui/icons-material/ReceiptLongRounded";
 import ArrowBackIosNewIcon from '@mui/icons-material/ArrowBackIosNew';
 import ArrowForwardIosIcon from '@mui/icons-material/ArrowForwardIos';
 import DeleteRounded from "@mui/icons-material/DeleteRounded";
+import LockRounded from "@mui/icons-material/LockRounded";
 import PaymentMethodsSelector, { PaymentMethod } from "./payment_method/PaymentMethod";
 import { request } from "../../common/request";
 import { receiptUrl, orderPaymentReceiptUrl } from "../../common/receipts";
@@ -17,7 +18,7 @@ import { toast } from "react-toastify";
 import { IResponse } from "../../interfaces/response-type";
 import { ButtonCustom } from "../custom";
 import { useUserStore } from "../../store/user/UserStore";
-import { useReceiptChecks } from "./receipt-checks/receiptChecks";
+import { ADMIN_ONLY_DELETE_TEXT, useReceiptChecks } from "./receipt-checks/receiptChecks";
 import { ReceiptCheckChip, ReceiptChecksPanel } from "./receipt-checks/ReceiptCheckViews";
 
 interface OrderPaymentSectionProps {
@@ -150,7 +151,8 @@ export const OrderPaymentSection: React.FC<OrderPaymentSectionProps> = ({ order,
 
             if (status === 200) {
                 const data = await response.json();
-                toast.success(data.message || 'Comprobante(s) subido(s) exitosamente');
+                // .226: si la misma foto ya estaba en la orden, no se subió otra vez (lo dice el mensaje)
+                (data.repeated > 0 ? toast.info : toast.success)(data.message || 'Comprobante(s) subido(s) exitosamente');
                 if (onUpdate) onUpdate();
             } else {
                 const errorData = await response.json().catch(() => ({ message: 'Error al subir comprobantes' }));
@@ -394,7 +396,17 @@ export const OrderPaymentSection: React.FC<OrderPaymentSectionProps> = ({ order,
                                 }}
                                 onClick={() => handleOpenViewer(index)}
                             >
-                                {canEdit && receipt.id && (
+                                {/* .226 (datos-3): un «No cuadra» o una copia de otro pago solo lo borra el Admin; los demás ven un candado que lo explica */}
+                                {canEdit && receipt.id && !isAdmin && receiptChecks.byReceipt(receipt.id)?.admin_only_delete ? (
+                                    <IconButton
+                                        size="small"
+                                        aria-label="Solo el Admin puede borrar este comprobante"
+                                        onClick={(e) => { e.stopPropagation(); toast.info(ADMIN_ONLY_DELETE_TEXT); }}
+                                        sx={{ position: 'absolute', top: 5, right: 5, bgcolor: 'rgba(255,255,255,0.8)', '&:hover': { bgcolor: 'white' }, zIndex: 2, boxShadow: 1 }}
+                                    >
+                                        <LockRounded fontSize="small" />
+                                    </IconButton>
+                                ) : canEdit && receipt.id && (
                                     <IconButton
                                         size="small"
                                         color="error"

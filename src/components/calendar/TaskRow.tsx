@@ -13,6 +13,8 @@ import ArrowUpwardRounded from "@mui/icons-material/ArrowUpwardRounded";
 import ArrowDownwardRounded from "@mui/icons-material/ArrowDownwardRounded";
 import RemoveRounded from "@mui/icons-material/RemoveRounded";
 import { useNavigate } from "react-router-dom";
+import { toast } from "react-toastify";
+import { request } from "../../common/request";
 import { cardSx, inkSx, lineSx, useTokens } from "../ui/design";
 import { TextAction } from "../ui/designParts";
 import { CalendarItem, isAutoDone, isClosed, markLine, payTarget, shortDate, whereOf } from "./calendar";
@@ -60,7 +62,22 @@ export const ItemDetails: FC<{ item: CalendarItem; busy?: boolean; onDone: (i: C
     const [angle, setAngle] = useState<number | null>(null);
     const [review, setReview] = useState(false); // .219: «Revisa los batches nuevos», ahí mismo
     const [security, setSecurity] = useState(false); // S8: «Seguridad del inventario», ahí mismo
+    const [retrying, setRetrying] = useState(false); // .226: «Revisar otra vez todos»
     const closed = isClosed(item);
+    // Plan .226 (dinero-3): «Revisar otra vez todos» manda a leer de nuevo los comprobantes «Sin revisar» (solo el Admin)
+    const retryReceipts = async () => {
+        setRetrying(true);
+        try {
+            const { response } = await request("/receipt-checks/retry-all", "POST");
+            const data = await response.json().catch(() => null);
+            if (response.ok) toast.success(data?.message ?? "Listo");
+            else toast.error(`No se guardó: ${data?.message ?? "intenta otra vez"}`);
+        } catch {
+            toast.error("No se guardó: sin conexión");
+        } finally {
+            setRetrying(false);
+        }
+    };
     const lines = all ? item.lines : item.lines.slice(0, LINES_VISIBLE);
     const moved = item.date !== item.due_date;
     const actions = item.actions.filter((a) => a.link || !closed);
@@ -93,8 +110,8 @@ export const ItemDetails: FC<{ item: CalendarItem; busy?: boolean; onDone: (i: C
             {buttons && actions.length > 0 && (
                 <Stack direction="row" gap={0.75} flexWrap="wrap" sx={{ mt: 1.25 }}>
                     {actions.map((a) => (
-                        <Button key={a.label} variant="outlined" size="small" disabled={busy} sx={{ ...lineSx(t), minHeight: 36, fontSize: 13 }}
-                            onClick={() => (a.security ? setSecurity(true) : a.review ? setReview(true) : a.angle ? setAngle(a.angle) : a.pay ? onPay(item, a.pay) : a.mark ? onDone(item) : a.link && navigate(a.link))}>
+                        <Button key={a.label} variant="outlined" size="small" disabled={busy || retrying} sx={{ ...lineSx(t), minHeight: 36, fontSize: 13 }}
+                            onClick={() => (a.retry ? retryReceipts() : a.security ? setSecurity(true) : a.review ? setReview(true) : a.angle ? setAngle(a.angle) : a.pay ? onPay(item, a.pay) : a.mark ? onDone(item) : a.link && navigate(a.link))}>
                             {a.label}
                         </Button>
                     ))}

@@ -5,19 +5,29 @@
 // .173: también la encomienda que cobró la vendedora (queda "Ya pagó" sola al registrar el pago completo).
 // .223 (dueño, 14/12: "si la tasa de la tienda se aleja >5 % de Binance → «Revisar pago», sin confirmación automática"):
 // "rate" (lo revisa administración en «Por aprobar») y "rate_manual" (con la revisión automática apagada).
-import React from "react";
-import { Box, Stack, Typography } from "@mui/material";
+// Plan .226 (dueño, 14/12/2026: «Que no se entregue sin mi aprobación»; 15/12/2026: «Solo yo… soy el único que tiene ese
+// poder»): con la tasa rara no se puede marcar «Entregado» hasta que el Admin apruebe el pago: el Admin tiene aquí «Aprobar el
+// pago» (botón en tinta); los demás leen que lo aprueba el Admin. Ya entregado: «delivered» («no hace falta escribirle»).
+import React, { useState } from "react";
+import { Box, Button, Dialog, DialogActions, DialogContent, DialogTitle, Stack, TextField, Typography } from "@mui/material";
 import { alpha } from "@mui/material/styles";
 import CheckCircleRounded from "@mui/icons-material/CheckCircleRounded";
+import { toast } from "react-toastify";
+import { request } from "../../common/request";
+import { useUserStore } from "../../store/user/UserStore";
+import { inkSx, lineSx, tapSx, useTokens } from "../ui/design";
+import { notifyReceiptChecksChanged } from "./receipt-checks/receiptChecks";
 
 export interface PrepaidInfo {
     at: string;
-    state: "validating" | "validated" | "confirmed" | "seller" | "review" | "rate" | "rate_manual" | string;
+    state: "validating" | "validated" | "confirmed" | "seller" | "review" | "rate" | "rate_manual" | "delivered" | string;
     confirm_sent_at?: string | null;
     /** .173: "form" = el pago móvil del formulario; "seller" = el pago que registró la vendedora en una encomienda */
     source?: "form" | "seller" | string;
     /** .182: no mandó su ubicación ni con el recordatorio automático (o el recordatorio no salió) */
     location_missing?: boolean;
+    /** .226: el pago con la tasa rara que todavía no aprobó el Admin (las dos tasas y la frase) */
+    rate_hold?: { rate: number | null; system_rate: number | null; gap_pct: number | null; text: string } | null;
 }
 
 const STATE_TEXT: Record<string, { text: string; warn?: boolean }> = {
@@ -26,16 +36,47 @@ const STATE_TEXT: Record<string, { text: string; warn?: boolean }> = {
     confirmed: { text: "Pago validado y confirmado al cliente por WhatsApp." },
     seller: { text: "Escríbele al cliente que ya confirmamos su pago: no se le pudo avisar solo (revisa el historial del pedido).", warn: true },
     review: { text: "El comprobante tiene un problema: revísalo antes de confirmarle el pago al cliente.", warn: true },
-    // .223
-    rate: { text: "Revisar pago: el cliente pagó con una tasa que se aleja más de 5 % de la Binance del sistema. No le confirmes el pago: administración lo revisa en «Por aprobar» y, al aprobarlo, al cliente le llega solo el «ya confirmamos tu pago».", warn: true },
-    rate_manual: { text: "Revisar pago: el cliente pagó con una tasa que se aleja más de 5 % de la Binance del sistema (cuántos Bs serían con la del sistema está en el historial). Revisa el pago antes de confirmárselo por WhatsApp.", warn: true },
+    // .223; .226: ya no promete «le llega solo» (depende de los 3 días y de que no se haya entregado)
+    rate: { text: "Revisar pago: el cliente pagó con una tasa que se aleja más de 5 % de la Binance del sistema. No le confirmes el pago: todavía no se puede marcar «Entregado» hasta que el Admin apruebe el pago.", warn: true },
+    rate_manual: { text: "Revisar pago: el cliente pagó con una tasa que se aleja más de 5 % de la Binance del sistema (cuántos Bs serían con la del sistema está en el historial). No le confirmes el pago: todavía no se puede marcar «Entregado» hasta que el Admin apruebe el pago.", warn: true },
+    // .226: ya entregado y sin problema en el comprobante
+    delivered: { text: "El pedido ya se entregó: no hace falta escribirle que ya confirmamos su pago." },
     registered: { text: "La vendedora registró el pago completo de la encomienda." },
 };
 
-export const PrepaidBox: React.FC<{ prepaid: PrepaidInfo }> = ({ prepaid }) => {
+export const PrepaidBox: React.FC<{ prepaid: PrepaidInfo; orderId?: number; onApproved?: (prepaid: PrepaidInfo) => void }> = ({ prepaid, orderId, onApproved }) => {
+    const t = useTokens();
+    const isAdmin = useUserStore((s) => s.user.role?.description) === "Admin";
+    const [open, setOpen] = useState(false);
+    const [note, setNote] = useState("");
+    const [busy, setBusy] = useState(false);
     const s = STATE_TEXT[prepaid.state] ?? STATE_TEXT.validating;
+    const held = !!prepaid.rate_hold && ["rate", "rate_manual"].includes(prepaid.state);
+
+    const approve = async () => {
+        if (!orderId) return;
+        setBusy(true);
+        try {
+            const { status, response } = await request(`/orders/${orderId}/prepaid-rate/approve`, "POST", { note: note.trim() || null });
+            const data = await response.json().catch(() => null);
+            if (status === 200) {
+                toast.success(data?.message ?? "Pago aprobado.");
+                setOpen(false);
+                setNote("");
+                notifyReceiptChecksChanged();
+                if (data?.prepaid) onApproved?.(data.prepaid);
+            } else {
+                toast.error(data?.message ?? "No se pudo aprobar");
+            }
+        } catch {
+            toast.error("Error de conexión");
+        } finally {
+            setBusy(false);
+        }
+    };
+
     return (
-        <Box role="status" sx={{ p: 2, borderRadius: 3, border: 2, borderColor: "success.main", bgcolor: (t) => alpha(t.palette.success.main, 0.08) }}>
+        <Box role="status" sx={{ p: 2, borderRadius: 3, border: 2, borderColor: "success.main", bgcolor: (th) => alpha(th.palette.success.main, 0.08) }}>
             <Stack direction="row" alignItems="center" gap={1}>
                 <CheckCircleRounded sx={{ color: "success.main" }} />
                 <Typography variant="subtitle1" fontWeight={800} sx={{ lineHeight: 1.25 }}>
@@ -43,11 +84,35 @@ export const PrepaidBox: React.FC<{ prepaid: PrepaidInfo }> = ({ prepaid }) => {
                 </Typography>
             </Stack>
             <Typography variant="body2" sx={{ mt: 1, fontWeight: s.warn ? 700 : 400, color: s.warn ? "warning.dark" : "text.primary" }}>{s.text}</Typography>
+            {held && (
+                <Typography variant="body2" sx={{ mt: 0.5 }}>
+                    {prepaid.rate_hold!.text.charAt(0).toUpperCase() + prepaid.rate_hold!.text.slice(1)}
+                    {!isAdmin && " Solo el Admin aprueba este pago."}
+                </Typography>
+            )}
+            {held && isAdmin && orderId && (
+                <Button variant="contained" disableElevation onClick={() => setOpen(true)} sx={{ ...inkSx(t), ...tapSx, mt: 1.25, textTransform: "none" }}>
+                    Aprobar el pago
+                </Button>
+            )}
             {prepaid.location_missing && (
                 <Typography variant="body2" sx={{ mt: 0.5, fontWeight: 700, color: "warning.dark" }}>
                     📍 Falta la ubicación: no la mandó ni con el recordatorio automático. Pídesela por WhatsApp.
                 </Typography>
             )}
+            <Dialog open={open} onClose={() => setOpen(false)} fullWidth maxWidth="xs">
+                <DialogTitle>Aprobar el pago con la tasa de la tienda</DialogTitle>
+                <DialogContent>
+                    <Typography variant="body2" sx={{ mb: 2 }}>
+                        Úsalo cuando revisaste que el pago está bien (por ejemplo, en el banco). Queda en el historial del pedido y ya se puede marcar «Entregado».
+                    </Typography>
+                    <TextField autoFocus fullWidth multiline minRows={2} label="Nota (opcional)" value={note} onChange={(e) => setNote(e.target.value)} inputProps={{ maxLength: 300 }} />
+                </DialogContent>
+                <DialogActions>
+                    <Button variant="outlined" onClick={() => setOpen(false)} sx={{ ...lineSx(t), ...tapSx }}>Cancelar</Button>
+                    <Button variant="contained" disableElevation disabled={busy} onClick={approve} sx={{ ...inkSx(t), ...tapSx }}>Aprobar el pago</Button>
+                </DialogActions>
+            </Dialog>
         </Box>
     );
 };

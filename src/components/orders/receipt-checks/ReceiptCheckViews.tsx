@@ -1,6 +1,10 @@
 // src/components/orders/receipt-checks/ReceiptCheckViews.tsx
 // Lo que se ve de la revisión con IA: una marca sobre cada comprobante y, debajo, el detalle con el motivo
 // (Fran, 2026-10-03). La agencia también lo ve, para pedir otra foto si no se lee.
+// Plan .226 (dueño, 14/12/2026 y 15/12/2026): un «Revisando» de más de 5 minutos tiene «Aprobar» y «Revisar otra vez»; el
+// pago con la tasa rara y el que fue a otra cuenta solo los aprueba el Admin (los demás leen por qué); el aviso de que no se
+// puede entregar sale también con la revisión apagada (la tasa rara frena en cualquier modo). Arreglos chicos en una pantalla
+// de antes: conservan su estilo. «Aprobar el comprobante» se comparte con «Por aprobar» › «Comprobantes».
 import React, { useState } from "react";
 import {
     Alert, Box, Button, Chip, CircularProgress, Dialog, DialogActions, DialogContent, DialogTitle, Stack, TextField, Typography,
@@ -10,7 +14,7 @@ import moment from "moment";
 import { toast } from "react-toastify";
 import { request } from "../../../common/request";
 import { useUserStore } from "../../../store/user/UserStore";
-import { ReceiptCheckStatus, ReceiptCheckView, statusMeta } from "./receiptChecks";
+import { approvable, ReceiptCheckStatus, ReceiptCheckView, statusMeta, useCanApprove } from "./receiptChecks";
 
 const ICON: Record<ReceiptCheckStatus, React.ReactElement> = {
     pending: <CircularProgress size={14} color="inherit" />,
@@ -49,6 +53,47 @@ const fmtSummary = (s: Record<string, string | number>) => {
     return parts.join(" · ");
 };
 
+/** «Aprobar el comprobante», con su nota opcional (en el pedido y en «Por aprobar» › «Comprobantes»). */
+export const ApproveReceiptDialog: React.FC<{ orderId: number | null; check: ReceiptCheckView | null; onClose: () => void; onApproved: () => void }> = ({ orderId, check, onClose, onApproved }) => {
+    const [note, setNote] = useState("");
+    const [busy, setBusy] = useState(false);
+    const approve = async () => {
+        if (!check || !orderId) return;
+        setBusy(true);
+        try {
+            const { status, response } = await request(`/orders/${orderId}/receipt-checks/${check.id}/approve`, "POST", { note: note.trim() || null });
+            const data = await response.json().catch(() => null);
+            if (status === 200) {
+                toast.success(data?.message ?? "Comprobante aprobado.");
+                setNote("");
+                onApproved();
+                onClose();
+            } else {
+                toast.error(data?.message ?? "No se pudo aprobar");
+            }
+        } catch {
+            toast.error("Error de conexión");
+        } finally {
+            setBusy(false);
+        }
+    };
+    return (
+        <Dialog open={!!check} onClose={onClose} fullWidth maxWidth="xs">
+            <DialogTitle>Aprobar el comprobante</DialogTitle>
+            <DialogContent>
+                <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
+                    Úsalo cuando verificaste el pago por tu cuenta (por ejemplo, en el banco). Ya no va a bloquear la entrega y queda una nota en la orden.
+                </Typography>
+                <TextField autoFocus fullWidth multiline minRows={2} label="Nota (opcional)" value={note} onChange={(e) => setNote(e.target.value)} inputProps={{ maxLength: 300 }} />
+            </DialogContent>
+            <DialogActions>
+                <Button color="inherit" onClick={onClose}>Cancelar</Button>
+                <Button variant="contained" color="success" disabled={busy} onClick={approve}>Aprobar</Button>
+            </DialogActions>
+        </Dialog>
+    );
+};
+
 interface PanelProps {
     orderId: number;
     receiptIds: (number | undefined)[];
@@ -61,12 +106,16 @@ interface PanelProps {
 /** El detalle de la revisión de cada comprobante, con el motivo, y lo que Fran puede hacer. */
 export const ReceiptChecksPanel: React.FC<PanelProps> = ({ orderId, receiptIds, checks, block, mode, onChanged }) => {
     const role = useUserStore((s) => s.user.role?.description ?? "");
-    const canApprove = ["Admin", "Gerente", "Master"].includes(role);
+    const canApprove = useCanApprove();
+    const isBoss = ["Admin", "Gerente", "Master"].includes(role);
     const [approving, setApproving] = useState<ReceiptCheckView | null>(null);
-    const [note, setNote] = useState("");
     const [busy, setBusy] = useState(false);
 
-    if (mode === "off" || checks.length === 0) return null;
+    if (checks.length === 0) return null;
+    // .226: con la revisión apagada no hay revisiones que mostrar, pero el freno de la tasa rara sí puede estar
+    if (mode === "off") {
+        return block ? <Alert severity="error" sx={{ mt: 1, mb: 1.5, borderRadius: 2 }}>{block}</Alert> : null;
+    }
 
     const post = async (url: string, body?: object) => {
         setBusy(true);
@@ -98,7 +147,7 @@ export const ReceiptChecksPanel: React.FC<PanelProps> = ({ orderId, receiptIds, 
                     {block}
                 </Alert>
             )}
-            {mode === "observe" && canApprove && (
+            {mode === "observe" && isBoss && (
                 <Typography variant="caption" color="text.secondary" display="block" sx={{ mb: 1 }}>
                     Revisión automática en modo observación: avisa, pero todavía no bloquea la entrega.
                 </Typography>
@@ -108,6 +157,7 @@ export const ReceiptChecksPanel: React.FC<PanelProps> = ({ orderId, receiptIds, 
                     const meta = statusMeta(check);
                     const severity = check.approved ? "success" : meta.color === "default" ? "info" : meta.color;
                     const summary = fmtSummary(check.summary ?? {});
+                    const stuck = check.status === "pending" && !!check.stuck;
                     return (
                         <Alert
                             key={check.id}
@@ -122,12 +172,12 @@ export const ReceiptChecksPanel: React.FC<PanelProps> = ({ orderId, receiptIds, 
                                     {" · "}
                                     {check.approved ? "Aprobado a mano" : meta.label}
                                 </Typography>
-                                {canApprove && !check.approved && ["fail", "unreadable", "warning", "error"].includes(check.status) && (
-                                    <Button size="small" color="inherit" variant="outlined" disabled={busy} onClick={() => { setApproving(check); setNote(""); }} sx={{ textTransform: "none" }}>
+                                {approvable(check) && canApprove(check) && (
+                                    <Button size="small" color="inherit" variant="outlined" disabled={busy} onClick={() => setApproving(check)} sx={{ textTransform: "none" }}>
                                         Aprobar
                                     </Button>
                                 )}
-                                {check.status === "error" && (
+                                {(check.status === "error" || stuck) && (
                                     <Button
                                         size="small"
                                         color="inherit"
@@ -140,6 +190,7 @@ export const ReceiptChecksPanel: React.FC<PanelProps> = ({ orderId, receiptIds, 
                                     </Button>
                                 )}
                             </Box>
+                            {stuck && <Typography variant="body2">Lleva más de 5 minutos revisándose.</Typography>}
                             {check.error && <Typography variant="body2">{check.error}</Typography>}
                             {check.issues.length > 0 && (
                                 <Box component="ul" sx={{ m: 0, mt: 0.5, pl: 2.5 }}>
@@ -149,6 +200,11 @@ export const ReceiptChecksPanel: React.FC<PanelProps> = ({ orderId, receiptIds, 
                                         </Typography>
                                     ))}
                                 </Box>
+                            )}
+                            {isBoss && approvable(check) && !canApprove(check) && check.admin_only_approve && (
+                                <Typography variant="caption" display="block" sx={{ mt: 0.5 }}>
+                                    {check.admin_only_approve}
+                                </Typography>
                             )}
                             {summary && !["pending", "unreadable"].includes(check.status) && (
                                 <Typography variant="caption" color="text.secondary" display="block" sx={{ mt: 0.5 }}>
@@ -167,28 +223,7 @@ export const ReceiptChecksPanel: React.FC<PanelProps> = ({ orderId, receiptIds, 
                 })}
             </Stack>
 
-            <Dialog open={!!approving} onClose={() => setApproving(null)} fullWidth maxWidth="xs">
-                <DialogTitle>Aprobar el comprobante</DialogTitle>
-                <DialogContent>
-                    <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
-                        Úsalo cuando verificaste el pago por tu cuenta (por ejemplo, en el banco). Ya no va a bloquear la entrega y queda una nota en la orden.
-                    </Typography>
-                    <TextField autoFocus fullWidth multiline minRows={2} label="Nota (opcional)" value={note} onChange={(e) => setNote(e.target.value)} inputProps={{ maxLength: 300 }} />
-                </DialogContent>
-                <DialogActions>
-                    <Button color="inherit" onClick={() => setApproving(null)}>Cancelar</Button>
-                    <Button
-                        variant="contained"
-                        color="success"
-                        disabled={busy}
-                        onClick={async () => {
-                            if (approving && (await post(`/orders/${orderId}/receipt-checks/${approving.id}/approve`, { note: note.trim() || null }))) setApproving(null);
-                        }}
-                    >
-                        Aprobar
-                    </Button>
-                </DialogActions>
-            </Dialog>
+            <ApproveReceiptDialog orderId={orderId} check={approving} onClose={() => setApproving(null)} onApproved={onChanged} />
         </Box>
     );
 };
