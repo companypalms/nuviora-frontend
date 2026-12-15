@@ -17,11 +17,13 @@ interface OrderProductItemProps {
 
 export const OrderProductItem: React.FC<OrderProductItemProps> = ({ product, currency, onDelete, onEditQuantity, onChangeVariant }) => {
     const subtotal = (Number(product.price) || 0) * (Number(product.quantity) || 0);
-    const variants: Array<{ id: number; title: string; is_active: boolean; available: number }> = product.variants ?? [];
+    // Revisión de la S10 («a ciegas»): de lo que la agencia tiene por contar llega sin números (blind, available null): «por contar»
+    const variants: Array<{ id: number; title: string; is_active: boolean; available: number | null; blind?: boolean }> = product.variants ?? [];
     const [variantMenu, setVariantMenu] = useState<HTMLElement | null>(null);
     const canChangeVariant = !!onChangeVariant && variants.length > 0;
     // Fran (30-sep y 3-oct): se ve qué tallas hay y no se puede marcar una que no alcanza, nadie (tampoco el Admin)
-    const enough = (v: { available: number }) => v.available >= Number(product.quantity);
+    const enough = (v: { available: number | null }) => (v.available ?? 0) >= Number(product.quantity);
+    const sizeStock = (v: { available: number | null; blind?: boolean }) => (v.blind ? 'por contar' : enough(v) ? `hay ${v.available}` : 'no hay');
     const otherVariants = variants.filter((v) => v.is_active && v.id !== product.variant_id);
     // Fran (3-oct): el selector era muy pequeño y se olvidaba; sin talla no se puede mandar a la agencia
     const missingSize = !product.variant_id && variants.some((v) => v.is_active);
@@ -145,7 +147,7 @@ export const OrderProductItem: React.FC<OrderProductItemProps> = ({ product, cur
                     </Tooltip>
                     {product.stock_available !== undefined && (
                         <Typography variant="caption" sx={{ color: product.has_stock === false ? 'error.main' : 'text.secondary', fontWeight: 'bold' }}>
-                            (Disp: {product.stock_available})
+                            (Disp: {product.stock_blind ? 'por contar' : product.stock_available})
                         </Typography>
                     )}
                     <Typography variant="caption" color="text.secondary">
@@ -170,7 +172,7 @@ export const OrderProductItem: React.FC<OrderProductItemProps> = ({ product, cur
                                     sx={{ minWidth: 64, textTransform: 'none', flexDirection: 'column', lineHeight: 1.2, py: 0.5 }}
                                 >
                                     <span style={{ fontWeight: 700, fontSize: '0.95rem' }}>{v.title}</span>
-                                    <span style={{ fontSize: '0.65rem' }}>{enough(v) ? `hay ${v.available}` : 'no hay'}</span>
+                                    <span style={{ fontSize: '0.65rem' }}>{sizeStock(v)}</span>
                                 </Button>
                             ))}
                         </Box>
@@ -181,14 +183,14 @@ export const OrderProductItem: React.FC<OrderProductItemProps> = ({ product, cur
                     <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5, mt: 0.5, flexWrap: 'wrap' }}>
                         <Typography variant="caption" color="text.secondary">Otras tallas:</Typography>
                         {otherVariants.map((v) => (
-                            <Tooltip key={v.id} title={enough(v) ? (canChangeVariant ? `Cambiar a ${v.title}` : '') : 'No hay suficientes en la agencia'}>
+                            <Tooltip key={v.id} title={v.blind ? 'La tienes por contar en «Por recibir»' : enough(v) ? (canChangeVariant ? `Cambiar a ${v.title}` : '') : 'No hay suficientes en la agencia'}>
                                 <Chip
                                     size="small"
                                     variant="outlined"
-                                    color={enough(v) ? 'success' : 'default'}
-                                    label={enough(v) ? `${v.title} · hay ${v.available}` : `${v.title} · no hay`}
+                                    color={!v.blind && enough(v) ? 'success' : 'default'}
+                                    label={`${v.title} · ${sizeStock(v)}`}
                                     onClick={canChangeVariant && enough(v) ? () => onChangeVariant?.(v.id) : undefined}
-                                    sx={{ height: 18, fontSize: '0.65rem', opacity: enough(v) ? 1 : 0.6, textDecoration: enough(v) ? 'none' : 'line-through' }}
+                                    sx={{ height: 18, fontSize: '0.65rem', opacity: v.blind || enough(v) ? 1 : 0.6, textDecoration: v.blind || enough(v) ? 'none' : 'line-through' }}
                                 />
                             </Tooltip>
                         ))}
@@ -212,7 +214,7 @@ export const OrderProductItem: React.FC<OrderProductItemProps> = ({ product, cur
                     >
                         <ListItemText
                             primary={v.title}
-                            secondary={v.available > 0 ? `Hay ${v.available}` : 'No hay en la agencia'}
+                            secondary={v.blind ? 'Por contar' : (v.available ?? 0) > 0 ? `Hay ${v.available}` : 'No hay en la agencia'}
                             secondaryTypographyProps={{ color: enough(v) ? 'success.main' : 'error.main' }}
                         />
                     </MenuItem>
