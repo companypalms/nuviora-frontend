@@ -84,7 +84,10 @@ export const RiderNamePrompt = () => {
             // servidor manda «current» solo si el pedido está en «Asignado a repartidor»: el de una salida vieja no viene puesto
             const wantId = ask.currentId ?? (!ask.current && ask.status === ORDER_STATUS.EN_RUTA ? list.current_id : null);
             const wantName = ask.current ?? (ask.status === ORDER_STATUS.EN_RUTA ? list.current : null);
-            const found = list.riders.find((r) => (wantId != null && r.id === wantId) || (!!wantName && sameName(r.name, wantName)));
+            // Revisión del arreglo de la .232 (hallazgo 1): primero por la fila y, solo si no está, por el nombre. Antes buscaba «la
+            // fila o el nombre» en la lista por orden alfabético: con Pedro G. (antes «Pedro») y un «Pedro» nuevo, ganaba el nuevo
+            const found = (wantId != null ? list.riders.find((r) => r.id === wantId) : undefined)
+                ?? (wantName ? list.riders.find((r) => sameName(r.name, wantName)) : undefined);
             const initial = found ? keyOf(found) : ask.current || list.riders.length === 0 ? NEW : null;
             setSelected((s) => s ?? initial);
             if (!found && ask.current) setNewName((n) => n || ask.current || "");
