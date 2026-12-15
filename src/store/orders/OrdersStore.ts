@@ -52,8 +52,11 @@ interface OrdersState {
     setColumnLoading: (status: string, loading: boolean) => void;
     /** diseno-3: la columna no cargó (o no cargó más, con more): se dice el motivo, sin borrar sus tarjetas. */
     setColumnError: (status: string, message: string, more?: boolean) => void;
-    /** diseno-3: el tablero entero no cargó: cada columna lo dice, sin borrar sus tarjetas (null lo limpia). */
-    setBoardError: (message: string | null) => void;
+    /**
+     * diseno-3: el tablero entero no cargó: cada columna lo dice, sin borrar sus tarjetas (null lo limpia). Con clear, las
+     * tarjetas se sacan: eran de otros filtros o de otra búsqueda y dejarlas haría creer que el cambio se aplicó.
+     */
+    setBoardError: (message: string | null, clear?: boolean) => void;
 
     updateOrderInColumns: (order: any) => void; // Para realtime updates o ediciones
     /** .222 (pedidos-6): el pedido ya no es de quien lo mira (se repartió a otra): sale del tablero */
@@ -154,12 +157,14 @@ export const useOrdersStore = create<OrdersState>((set, get) => ({
             };
         }),
 
-    setBoardError: (message) =>
+    setBoardError: (message, clear = false) =>
         set((state) => {
             if (message === null) return { boardError: null };
             const newColumns: Record<string, ColumnState> = {};
             Object.keys(state.columns).forEach((status) => {
-                newColumns[status] = { ...state.columns[status], error: message, errorMore: false };
+                newColumns[status] = clear
+                    ? { ...state.columns[status], items: [], total: 0, hasMore: false, cursor: null, error: message, errorMore: false }
+                    : { ...state.columns[status], error: message, errorMore: false };
             });
             return { boardError: message, columns: newColumns };
         }),

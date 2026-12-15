@@ -136,9 +136,28 @@ export const Orders = () => {
         validate();
     }, []);
 
+    // diseno-3: el aviso de arriba dice «Reintentando…» mientras se pide el tablero; boardCleared: lo que se veía era de otros
+    // filtros u otra búsqueda y se sacó. loadedQueryRef: con qué filtros y búsqueda cargó bien la última vez; boardSeqRef: la
+    // última carga pedida (una respuesta vieja no pisa a la nueva)
+    const [boardLoading, setBoardLoading] = useState(false);
+    const [boardCleared, setBoardCleared] = useState(false);
+    const loadedQueryRef = useRef<string | null>(null);
+    const boardSeqRef = useRef(0);
+
     // diseno-3: si el tablero no carga (sin conexión, un error del servidor o una respuesta en HTML), se dice arriba con
-    // «Reintentar» y cada columna lo dice también, sin borrar lo que ya mostraba; nunca «Sin órdenes»
+    // «Reintentar» y cada columna lo dice también; nunca «Sin órdenes». Lo que ya mostraba se deja si es de los mismos
+    // filtros y la misma búsqueda («puede no estar al día»); si se acababa de cambiar un filtro o la búsqueda, se saca: no es
+    // lo que se pidió (como en la vista simple)
     const fetchKanbanData = useCallback(async () => {
+        const seq = ++boardSeqRef.current;
+        let queryString = '';
+        const fail = (message: string) => {
+            if (seq !== boardSeqRef.current) return;
+            const stale = loadedQueryRef.current !== null && loadedQueryRef.current !== queryString;
+            setBoardError(message, stale);
+            setBoardCleared((was) => was || stale);
+        };
+        setBoardLoading(true);
         try {
             const params = new URLSearchParams();
             if (filters.city_id) params.append('city_id', filters.city_id);
@@ -149,18 +168,27 @@ export const Orders = () => {
             if (filters.date_to) params.append('date_to', filters.date_to);
             if (searchTerm) params.append('search', searchTerm);
 
-            const queryString = params.toString();
+            queryString = params.toString();
             const res = await request(`/kanban-data${queryString ? `?${queryString}` : ""}`, 'GET');
+            if (seq !== boardSeqRef.current) return;
             if (!res.ok) {
-                setBoardError(await loadErrorMessage(res));
+                fail(await loadErrorMessage(res));
                 return;
             }
             const result = await readJson<{ data?: Parameters<typeof setBulkColumns>[0] }>(res);
-            if (result?.data && typeof result.data === 'object') setBulkColumns(result.data);
-            else setBoardError(UNREADABLE);
+            if (seq !== boardSeqRef.current) return;
+            if (result?.data && typeof result.data === 'object') {
+                setBulkColumns(result.data);
+                loadedQueryRef.current = queryString;
+                setBoardCleared(false);
+            } else {
+                fail(UNREADABLE);
+            }
         } catch (e) {
             console.error(e);
-            setBoardError(UNREADABLE);
+            fail(UNREADABLE);
+        } finally {
+            if (seq === boardSeqRef.current) setBoardLoading(false);
         }
     }, [filters, searchTerm, setBulkColumns, setBoardError]);
 
@@ -208,7 +236,11 @@ export const Orders = () => {
 
                 {boardError && (
                     <Box sx={{ border: "1px solid", borderColor: "divider", borderRadius: "10px", bgcolor: "background.paper", px: 1.5 }}>
-                        <LoadError compact title="No se pudo cargar el tablero. Lo que ves puede no estar al día." detail={boardError} onRetry={fetchKanbanData} />
+                        <LoadError compact
+                            title={boardCleared
+                                ? "No se pudo cargar el tablero con estos filtros o esta búsqueda."
+                                : "No se pudo cargar el tablero. Lo que ves puede no estar al día."}
+                            detail={boardError} onRetry={fetchKanbanData} retrying={boardLoading} />
                     </Box>
                 )}
 
