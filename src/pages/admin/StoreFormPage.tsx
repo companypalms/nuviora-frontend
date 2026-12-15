@@ -19,6 +19,8 @@
 // .223 (tienda-3, dueño 14/12: "los avisos a Meta por la cola normal que reintenta… el que no llegó se ve en «Pedidos del
 // formulario»"): «Mandando la compra a Meta…» mientras sale por la cola; en rojo, la compra o el «pedido hecho» que
 // todavía no salió a los 10 minutos, y el «pedido hecho» que Meta no recibió (con su motivo).
+// Ofertas por ciudad (dueño, 15/12/2026, «apruebo todo»: manda la ciudad del cliente): en «Ajustes», el interruptor «Las
+// ofertas siguen la ciudad del cliente» y, debajo de cada oferta, en qué ciudades sale hoy (verde, ámbar o rojo).
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import { Autocomplete, Box, Button, Checkbox, FormControlLabel, MenuItem, Skeleton, Stack, Switch, TextField, ToggleButton, ToggleButtonGroup, Typography } from "@mui/material";
 import { ContentCopyRounded, ReportProblemRounded } from "@mui/icons-material";
@@ -29,7 +31,7 @@ import { api, dateTime } from "../../components/meta-ads/metaAds";
 import { appear, cardSx, geist, inkSx, lineSx, tapSx, Tokens, useTokens } from "../../components/ui/design";
 import { Dot, NumberedSteps, Scoreboard, Section, TextAction } from "../../components/ui/designParts";
 import {
-    bsText, COLOR_LABELS, CourierOffice, ExperimentArm, ExperimentNow, offerUsd, pctText, rateText, snippet, StoreFormData as Data, StoreFormDesign, StoreFormKpi, StoreFormOffer,
+    bsText, COLOR_LABELS, CourierOffice, ExperimentArm, ExperimentNow, offerToday, offerUsd, pctText, rateText, snippet, StoreFormData as Data, StoreFormDesign, StoreFormKpi, StoreFormOffer,
     StoreFormOrder, StoreFormProduct, StoreFormRateCheck, StoreFormSettings as Settings, StoreFormSettingsInput, StoreFormTemplate, TEXT_LABELS, usdText, WA_CODES,
 } from "../../components/store-form/storeForm";
 
@@ -91,6 +93,12 @@ const GeneralCard: React.FC<{ data: Data; form: Settings; set: (f: Settings) => 
                 <FormControlLabel sx={{ m: 0, gap: 1 }} label={<Typography sx={{ fontSize: 15, fontWeight: 600 }}>Productos en testeo sin stock: dejar pedir igual</Typography>}
                     control={<Switch checked={form.testing_no_stock} onChange={(e) => set({ ...form, testing_no_stock: e.target.checked })} />} />
                 <Typography sx={{ fontSize: 13, color: t.muted }}>Se testea sin mercancía: el cliente pide pagando al recibir y el pedido entra a «Sin Stock», como con Releasit. Vale para los productos con la ficha «En testeo».</Typography>
+            </Box>
+            {/* Ofertas por ciudad: manda la ciudad del cliente */}
+            <Box>
+                <FormControlLabel sx={{ m: 0, gap: 1 }} label={<Typography sx={{ fontSize: 15, fontWeight: 600 }}>Las ofertas siguen la ciudad del cliente</Typography>}
+                    control={<Switch checked={form.offers_by_city} onChange={(e) => set({ ...form, offers_by_city: e.target.checked })} />} />
+                <Typography sx={{ fontSize: 13, color: t.muted }}>Su ciudad sale si hay para la oferta más chica; al elegirla, solo quedan las ofertas y tallas que esa agencia despacha hoy (las otras, en gris). Apagado: la ciudad sale solo si alcanza para la oferta elegida, como antes.</Typography>
             </Box>
             <TextField size="small" label="Direcciones de tu tienda" value={form.allowed_origins.join("\n")} multiline minRows={2}
                 onChange={(e) => set({ ...form, allowed_origins: e.target.value.split(/[\n,]+/).map((x) => x.trim()).filter(Boolean) })}
@@ -488,6 +496,17 @@ const PAYMENT_TEXT = { cod: "Al recibir", pago_movil: "Pagó por pago móvil", a
 const CONFIRM_TEXT: Record<string, string> = { sent: "Se le confirmó el pago por WhatsApp", seller: "La vendedora confirma el pago", skip: "Cancelado",
     advisor: "Se le escribió para pagar con la asesora" }; // .181
 
+/** Ofertas por ciudad: en qué ciudades sale hoy esta oferta; cambia al momento si cambias sus unidades sin guardar. */
+const OfferToday: React.FC<{ p: StoreFormProduct; units: number; t: Tokens }> = ({ p, units, t }) => {
+    const x = offerToday(p.stock, units);
+    return (
+        <Stack direction="row" spacing={0.75} alignItems="flex-start" sx={{ fontSize: 13, mt: 0.5 }}>
+            <Box sx={{ pt: "5px" }}><Dot color={t[x.tone]} size={8} /></Box>
+            <span>{x.text}</span>
+        </Stack>
+    );
+};
+
 /** Las ofertas de un producto, como en Releasit: título, etiqueta, unidades y % de descuento. */
 const OffersEditor: React.FC<{ p: StoreFormProduct; rate: number; t: Tokens; onSaved: (p: StoreFormProduct) => void }> = ({ p, rate, t, onSaved }) => {
     const [list, setList] = useState<StoreFormOffer[]>(p.offers);
@@ -529,6 +548,7 @@ const OffersEditor: React.FC<{ p: StoreFormProduct; rate: number; t: Tokens; onS
                                 <TextAction onClick={() => move(i, 1)} disabled={i === list.length - 1}>Bajar</TextAction>
                                 <TextAction onClick={() => setList(list.filter((_, j) => j !== i))}>Quitar</TextAction>
                             </Stack>
+                            {o.is_active && o.units >= 1 && <OfferToday p={p} units={o.units} t={t} />}
                         </Box>
                     );
                 })}

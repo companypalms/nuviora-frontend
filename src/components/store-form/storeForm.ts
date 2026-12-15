@@ -2,6 +2,7 @@
 // .164: los datos de "Formulario de la tienda" (nuestro formulario de pedido en la landing, con Releasit de respaldo).
 // .168: el pago anticipado, la asesora, las encomiendas (MRW y Zoom) y las campañas "Purchase al entregar".
 // .223: «La tasa de hoy» y las dos tasas de cada pago por adelantado.
+// Ofertas por ciudad (dueño, 15/12/2026): el interruptor y en qué ciudades sale hoy cada oferta.
 
 export interface StoreFormSettings {
     enabled: boolean;
@@ -37,6 +38,8 @@ export interface StoreFormSettings {
     testing_no_stock: boolean;
     /** .242 (tienda-5): cuántos pedidos por hora desde una misma conexión (de 10 a 200) */
     ip_hour_max: number;
+    /** Ofertas por ciudad: «Las ofertas siguen la ciudad del cliente» (prendido de entrada; apagado, como antes) */
+    offers_by_city: boolean;
 }
 
 /** Lo que se guarda: la clave solo si se escribe una nueva. */
@@ -224,7 +227,10 @@ export const WA_CODES: [string, string][] = [
 /** Para qué es cada texto del formulario (en el editor de diseño). */
 export const TEXT_LABELS: Record<string, string> = {
     title: "Título", step_offer: "Paso: la oferta", step_data: "Paso: tus datos", step_delivery: "Paso: entrega y pago", step_confirm: "Paso: confirmar",
-    size_label: "Talla", size_sold_out: "Talla sin stock (al lado de su nombre)", name_label: "Nombre (etiqueta)", name_placeholder: "Nombre (ejemplo)", phone_label: "WhatsApp (etiqueta)", phone_placeholder: "WhatsApp (ejemplo)",
+    size_label: "Talla", size_sold_out: "Talla sin stock (al lado de su nombre)",
+    offer_not_here: "Oferta que no hay en su ciudad ({lugar})", offer_changed: "Aviso: le cambiamos la oferta ({lugar}, {oferta})",
+    size_not_here: "Aviso: su talla no está en su ciudad ({talla}, {lugar})", place_courier: "Cómo se llama la encomienda en los avisos",
+    name_label: "Nombre (etiqueta)", name_placeholder: "Nombre (ejemplo)", phone_label: "WhatsApp (etiqueta)", phone_placeholder: "WhatsApp (ejemplo)",
     where_label: "Estado o ciudad (etiqueta)", where_placeholder: "Estado o ciudad (ejemplo)", where_group_cod: "Grupo: delivery a domicilio",
     where_group_courier: "Grupo: resto del país", delivery_wait: "Antes de elegir el estado", cod_notice: "Aviso a domicilio ({ciudad})",
     address_label: "Dirección (etiqueta)", address_placeholder: "Dirección (ejemplo)", reference_placeholder: "Puntos de referencia (ejemplo)",
@@ -272,6 +278,26 @@ export const pctText = (n: number, sign = true) =>
 
 /** El precio de una oferta, como lo calcula el formulario: unidades × precio × (1 − %). */
 export const offerUsd = (price: number, units: number, pct: number) => Math.round(units * price * (1 - Math.min(90, Math.max(0, pct)) / 100) * 100) / 100;
+
+/**
+ * Ofertas por ciudad (dueño, 15/12/2026): en qué ciudades sale hoy una oferta de tantas unidades, con lo que ya trae «Hoy sale
+ * en» (el almacén que más tiene de cada ciudad; con tallas, la talla que más tiene). Verde si sale en todas (y por encomienda, si
+ * están prendidas), ámbar si falta alguna, rojo si en ninguna. En testeo, donde no alcanza se pide igual (solo al recibir).
+ */
+export const offerToday = (stock: StoreFormProduct["stock"], units: number): { tone: "green" | "amber" | "red"; text: string } => {
+    const testing = !!stock.testing && stock.cities.length > 0;
+    const short = stock.cities.filter((c) => c.units < units);
+    const on = stock.cities.filter((c) => testing || c.units >= units).map((c) => c.name);
+    const off = testing ? [] : short.map((c) => c.name);
+    const courier = stock.courier ? stock.courier.units >= units : null;
+    if (!on.length) {
+        return courier ? { tone: "amber", text: "Hoy sale solo por encomienda: en ninguna ciudad con delivery" } : { tone: "red", text: "Hoy no sale en ninguna ciudad" };
+    }
+    const yes = (off.length ? `Hoy sale en ${on.join(", ")}` : "Hoy sale en todas tus ciudades") + (courier === true ? " y por encomienda" : "");
+    const no = off.length ? ` · no en ${off.join(", ")}${courier === false ? " ni por encomienda" : ""}` : courier === false ? " · no por encomienda" : "";
+    const inTesting = testing && short.length > 0 ? " (en testeo: donde no alcanza se pide igual, solo al recibir, y entra a «Sin Stock»)" : "";
+    return { tone: off.length || courier === false || inTesting ? "amber" : "green", text: yes + no + inTesting };
+};
 
 /** El bloque que el dueño pega en su landing (con su Liquid de la tasa). */
 export const snippet = (base: string) => [
