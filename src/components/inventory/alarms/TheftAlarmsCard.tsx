@@ -1,7 +1,8 @@
 // src/components/inventory/alarms/TheftAlarmsCard.tsx
 // S8 · Las alarmas de robo (estudios/ESTUDIO-SEGURIDAD-INVENTARIO-MOTORIZADOS-14-12-2026.md, parte 4; el dueño lo aprobó el
 // 15/12/2026: «Primero quiero que hagamos todo lo que acabas de decir porque me parece excelente todo lo que falta por hacer.
-// Entonces vamos a hacerlo ya»). Su propio interruptor, sin el punto cero: nacen apagadas y las enciende el dueño. La misma
+// Entonces vamos a hacerlo ya»). Su propio interruptor, sin el punto cero: quedan encendidas al publicar (cierre de la S8,
+// dueño, 15/12/2026: «dame la versión ya con los interruptores encendidos») y el dueño las apaga o enciende aquí. La misma
 // tarjeta va en «Piezas en la calle» (debajo de «Por devolver», con «Decidir aquí», que abre la misma ventana que «Tu día») y
 // en «Conteos de las agencias» › «Vigilante» (ahí las alertas van debajo). Las reglas, en el servidor (app/Services/Inventory/Watch/TheftAlarms.php).
 // La pregunta de la tarjeta: «¿Están encendidas las alarmas de robo?».
@@ -81,7 +82,7 @@ export const TheftAlarmsCard = ({ state, onChanged, link = false, mt = 2 }: { st
                 <Typography id={titleId} component="h2" sx={{ fontSize: 18, fontWeight: 600 }}>{confirm === "on" ? "¿Encender las alarmas de robo?" : "¿Apagar las alarmas de robo?"}</Typography>
                 {confirm === "on" ? (
                     <Box component="ul" sx={{ m: 0, mt: 1, pl: 2.5, fontSize: 14, color: t.ink, "& li": { mt: 0.5 } }}>
-                        <li>Cada día a las 4:30 a. m. (hora de Venezuela) comparan cada motorizado con los demás de su agencia (si no hay, con los de su ciudad) y cada agencia con lo normal suyo o con las otras de su ciudad: pedidos sin entregar, piezas que no vuelven, «Llegó» raros, pedidos quietos, pagos a otra cuenta o que no se ven y el teléfono del cliente que cambió.</li>
+                        <li>Cada día a las 4:30 a. m. (hora de Venezuela) comparan cada motorizado con los demás de su agencia (si no hay, con los de su ciudad) y cada agencia con lo normal suyo o con las otras de su ciudad: pedidos sin entregar, piezas que no vuelven (también las «Por confirmar»), «Llegó» raros, pedidos quietos, lo que llega corto al recibir, pagos a otra cuenta o que no se ven y el teléfono del cliente que cambió.</li>
                         <li>{state.ai
                             ? `La IA lee lo que escribió el cliente después de un rechazo o una cancelación (hasta ${state.ai_daily} por día), con su nombre, su dirección, sus teléfonos y el motorizado tapados.`
                             : "Sin la clave de la IA no se leen los mensajes del cliente: solo los números."}</li>
