@@ -4,6 +4,8 @@
 // diría el chat a un cliente y en qué productos está?": el chat de prueba (como si fueras un cliente), el examen de cada
 // producto (ExamSection), los ajustes, lo que no supo responder y las conversaciones. .161: arriba, "Por contactar" (los
 // clientes que dejaron su WhatsApp porque el chat no supo responderles).
+// Chat en las landings, paso 1 (15/12/2026): «Pruébalo» en la landing que elijas, lo que cuesta (hoy, cada conversación y el
+// máximo de un día) y los textos al día (el botón en tus landings todavía no existe; lo que no sabe pide el WhatsApp).
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import { Box, Button, ButtonBase, Checkbox, FormControlLabel, Link, MenuItem, Skeleton, Stack, Switch, TextField, Typography } from "@mui/material";
 import { ReportProblemRounded } from "@mui/icons-material";
@@ -17,7 +19,8 @@ import { Dot, Scoreboard, Section, TextAction } from "../../components/ui/design
 import { ExamSection } from "../../components/store-chat/ExamSection";
 import { ChatKnowledgeSection } from "../../components/store-chat/ChatKnowledge";
 import { TypingBubble } from "../../components/store-chat/TypingBubble";
-import { atLeast, Callback, ChatMessage as Message, Conversation, StoreChatData as Data, StoreChatProduct, StoreChatSettings as Settings } from "../../components/store-chat/storeChat";
+import { atLeast, Callback, ChatCost, ChatMessage as Message, Conversation, defaultLanding, StoreChatData as Data, StoreChatProduct, StoreChatSettings as Settings, usd }
+    from "../../components/store-chat/storeChat";
 
 const bs = (n: number) => `${n.toLocaleString("es-VE", { maximumFractionDigits: 0 })} Bs`;
 const fichaLink = (id: number) => `/admin/integraciones?seccion=meta&tab=profile&producto=${id}`;
@@ -75,6 +78,9 @@ const OrderBox: React.FC<{ note: string; button: string; ready: boolean; t: Toke
 
 const TryChat: React.FC<{ data: Data; t: Tokens; onAsked: () => void }> = ({ data, t, onAsked }) => {
     const [productId, setProductId] = useState<number | "">(data.products[0]?.id ?? "");
+    // 15/12: la landing donde pregunta "el cliente" (el chat lee lo que dice, sin precios); de entrada, la de más visitas
+    const landingsOf = (id: number | "") => data.products.find((p) => p.id === id)?.landings ?? [];
+    const [url, setUrl] = useState(() => defaultLanding(landingsOf(data.products[0]?.id ?? "")));
     const [visitor, setVisitor] = useState(newVisitor);
     const [messages, setMessages] = useState<Message[]>([]);
     const [question, setQuestion] = useState("");
@@ -84,7 +90,10 @@ const TryChat: React.FC<{ data: Data; t: Tokens; onAsked: () => void }> = ({ dat
     const end = useRef<HTMLDivElement>(null);
     useEffect(() => { end.current?.scrollIntoView({ block: "nearest" }); }, [messages, pending]);
 
-    const restart = (id: number | "" = productId) => { setProductId(id); setVisitor(newVisitor()); setMessages([]); };
+    const restart = (id: number | "" = productId, landing = id === productId ? url : defaultLanding(landingsOf(id))) => {
+        setProductId(id); setUrl(landing); setVisitor(newVisitor()); setMessages([]);
+    };
+    const landings = landingsOf(productId);
     const send = async () => {
         const q = question.trim();
         if (!q || productId === "" || asking) return;
@@ -92,7 +101,7 @@ const TryChat: React.FC<{ data: Data; t: Tokens; onAsked: () => void }> = ({ dat
         setPending(q);
         setQuestion("");
         try {
-            const m = await atLeast(1500, api<Message>("/store-chat/test", "POST", { product_id: productId, question: q, visitor }));
+            const m = await atLeast(1500, api<Message>("/store-chat/test", "POST", { product_id: productId, question: q, visitor, url: url || null }));
             setMessages((list) => [...list, m]);
             onAsked();
         } catch (e) { setQuestion(q); toast.error((e as Error).message); } finally { setAsking(false); setPending(null); }
@@ -115,6 +124,16 @@ const TryChat: React.FC<{ data: Data; t: Tokens; onAsked: () => void }> = ({ dat
                 </TextField>
                 {messages.length > 0 && <TextAction onClick={() => restart()} sx={{ color: t.muted, alignSelf: { xs: "flex-start", sm: "center" } }}>Empezar de nuevo</TextAction>}
             </Stack>
+            {landings.length > 0 ? (
+                <TextField select size="small" label="¿En qué landing?" value={url} onChange={(e) => restart(productId, e.target.value)} fullWidth sx={{ mt: 1.5 }}
+                    helperText="El chat lee lo que dice esa página (sin sus precios), como si el cliente preguntara ahí.">
+                    {landings.map((l) => (
+                        <MenuItem key={l.url} value={l.url}>{l.label} · {plural(l.visits, "visita", "visitas")} en 30 días{l.readable ? "" : " · no está en tus direcciones"}</MenuItem>
+                    ))}
+                </TextField>
+            ) : (
+                <Typography sx={{ fontSize: 12, color: t.muted, mt: 1 }}>Este producto todavía no tiene landings: el chat responde solo con la ficha y lo que ofrece hoy tu formulario.</Typography>
+            )}
             {data.mode === "example" && (
                 <Typography sx={{ fontSize: 12, color: t.muted, mt: 1 }}>En esta PC no hay IA: las respuestas son de ejemplo, armadas con la ficha.</Typography>
             )}
@@ -174,7 +193,7 @@ const SettingsCard: React.FC<{ data: Data; t: Tokens; onSaved: (d: Settings) => 
             <FormControlLabel sx={{ m: 0, gap: 1 }} label={<Typography sx={{ fontSize: 15, fontWeight: 600 }}>Prendido en la tienda</Typography>}
                 control={<Switch checked={form.enabled} onChange={(e) => setForm({ ...form, enabled: e.target.checked })} />} />
             <Typography sx={{ fontSize: 13, color: t.muted }}>
-                Apagado, ningún cliente lo ve. El botón en la tienda llega con la próxima versión: por ahora esto solo deja todo listo.
+                Apagado, ningún cliente lo ve. Todavía no hay botón en tus landings: por ahora solo lo usas tú, en «Pruébalo» y en el examen.
             </Typography>
 
             <Typography sx={{ fontSize: 14, fontWeight: 600, mt: 2 }}>En qué productos</Typography>
@@ -199,11 +218,11 @@ const SettingsCard: React.FC<{ data: Data; t: Tokens; onSaved: (d: Settings) => 
 
             <TextField label="Políticas de la tienda" value={form.policies} sx={{ mt: 2 }} fullWidth multiline minRows={5} maxRows={16}
                 onChange={(e) => setForm({ ...form, policies: e.target.value })} slotProps={{ htmlInput: { maxLength: 4000 } }}
-                helperText="Pago y envíos, cómo es el pedido y las ofertas: lo usa el chat en todos los productos y lo da por cierto, igual que la ficha." />
+                helperText="Solo lo que el sistema no sabe (cuándo salen las encomiendas, cambios y devoluciones): dónde se paga al recibir, las encomiendas y las ofertas ya las dice solo, igual que tu formulario. Si choca, vale lo del formulario. El chat lo da por cierto." />
 
             <TextField size="small" label="Horario de atención" value={form.hours} sx={{ mt: 2, maxWidth: 420 }} fullWidth
                 onChange={(e) => setForm({ ...form, hours: e.target.value })} slotProps={{ htmlInput: { maxLength: 120 } }}
-                helperText="El chat lo dice cuando pide el WhatsApp de alguien: «una asesora te responde en nuestro horario de atención: …»." />
+                helperText="El chat lo dice cuando pide el WhatsApp de alguien: «una asesora te escribe por WhatsApp en nuestro horario de atención: …»." />
 
             <Stack direction={{ xs: "column", sm: "row" }} spacing={1.5} sx={{ mt: 2 }}>
                 <TextField size="small" type="number" label="Respuestas por día (todas)" value={form.daily_answers}
@@ -211,11 +230,36 @@ const SettingsCard: React.FC<{ data: Data; t: Tokens; onSaved: (d: Settings) => 
                 <TextField size="small" type="number" label="Preguntas por cliente al día" value={form.per_visitor}
                     onChange={(e) => setForm({ ...form, per_visitor: Number(e.target.value) })} helperText="Luego le sale el botón del pedido" slotProps={{ htmlInput: { min: 3, max: 100 } }} />
             </Stack>
+            <CostLine cost={data.cost} cap={form.daily_answers} t={t} />
             <Stack direction="row" spacing={1} sx={{ mt: 2 }}>
                 <Button variant="contained" disableElevation onClick={save} disabled={saving || !changed} sx={{ ...inkSx(t), ...tapSx }}>{saving ? "Guardando…" : "Guardar"}</Button>
                 {changed && <Button variant="outlined" onClick={() => setForm(data.settings)} disabled={saving} sx={{ ...lineSx(t), ...tapSx }}>Deshacer</Button>}
             </Stack>
         </Box>
+    );
+};
+
+/**
+ * 15/12 (ia-3, la parte del chat): lo que cuesta, con el precio del modelo que está en el servidor. Sin precio, nunca se
+ * inventa: solo los tokens.
+ */
+const CostLine: React.FC<{ cost: ChatCost; cap: number; t: Tokens }> = ({ cost, cap, t }) => {
+    const n = (v: number) => v.toLocaleString("es-VE");
+    let text: string;
+    if (!cost.price) {
+        text = cost.tokens
+            ? `Sin el precio de ${cost.model} en el servidor: se ven solo los tokens. Cada respuesta usó, en promedio, ${n(cost.tokens.in)} de entrada (${n(cost.tokens.cached)} reutilizados) y ${n(cost.tokens.out)} de salida (${plural(cost.tokens.answers, "respuesta", "respuestas")} en ${cost.days} días).`
+            : `Sin el precio de ${cost.model} en el servidor, y todavía no hay respuestas de la IA de verdad (las de esta PC son de ejemplo y no cuestan).`;
+    } else {
+        const today = cost.today_usd !== null ? `Gasto de hoy ${usd(cost.today_usd)} (con tus pruebas y exámenes).` : "Hoy todavía no gastó.";
+        const max = cost.avg_answer_usd !== null ? ` ${n(cap)} respuestas ${usd(cost.avg_answer_usd * cap)} al día como máximo (con lo que costaron las de los últimos ${cost.days} días).` : "";
+        text = today + max;
+    }
+    return (
+        <Stack direction="row" spacing={0.75} alignItems="flex-start" sx={{ mt: 1.5, fontSize: 13, color: t.muted }}>
+            <Box sx={{ pt: "5px" }}><Dot color={t.faint} size={8} /></Box>
+            <span>{text}</span>
+        </Stack>
     );
 };
 
@@ -276,6 +320,7 @@ const ConversationRow: React.FC<{ c: Conversation; t: Tokens }> = ({ c, t }) => 
                 </Stack>
                 <Stack direction="row" columnGap={1.25} flexWrap="wrap" sx={{ fontSize: 13, color: t.muted, mt: 0.25 }}>
                     <span>{plural(c.questions, "pregunta", "preguntas")}</span>
+                    {c.cost !== null && <span>{usd(c.cost)}</span>}
                     {c.test && <span>Prueba tuya</span>}
                     {c.unanswered && <Box component="span" sx={{ display: "inline-flex", alignItems: "center", gap: 0.5 }}><Dot color={t.amber} size={8} />algo no supo</Box>}
                     <Box component="span" sx={{ color: t.ink }}>{open ? "Ocultar" : "Leer"}</Box>
@@ -308,8 +353,9 @@ export const StoreChatPage: React.FC = () => {
             <Box sx={{ ...geist, color: t.ink, maxWidth: 640, mx: "auto", px: { xs: 0, sm: 1 }, py: 2, pb: 6 }}>
                 <Typography component="h1" sx={{ fontSize: 22, fontWeight: 600, letterSpacing: "-0.01em" }}>Chat de la tienda</Typography>
                 <Typography sx={{ fontSize: 14, color: t.muted, mt: 0.5 }}>
-                    La IA responde las dudas de los clientes en la página del producto, solo con lo que dice su ficha, da el precio solo en bolívares y los
-                    lleva a hacer su pedido. Lo que no sabe no lo inventa: dice que lo confirma la asesora.
+                    La IA responde las dudas de los clientes en la página del producto con su ficha, lo que ofrece hoy tu formulario y lo que dice tu
+                    landing; da el precio solo en bolívares y los lleva a hacer su pedido. Nunca dice que es una IA. Lo que no sabe no lo inventa: le pide
+                    su WhatsApp y te avisa.
                 </Typography>
 
                 {error && !data ? (
@@ -336,11 +382,14 @@ export const StoreChatPage: React.FC = () => {
                         ]} />
 
                         <Box role="status" sx={{ ...cardSx(t), p: "12px 14px", mt: 2, display: "flex", gap: 1, alignItems: "flex-start" }}>
-                            <Box sx={{ pt: "6px" }}><Dot color={rate.binance && rate.fresh ? t.green : t.amber} size={8} /></Box>
+                            <Box sx={{ pt: "6px" }}><Dot color={rate.used_rate && rate.used_fresh ? t.green : t.amber} size={8} /></Box>
                             <Typography sx={{ fontSize: 14 }}>
-                                {rate.binance === null ? "No hay tasa Binance cargada: el chat no da precio en bolívares. Cárgala en Configuración › Tasa y pagos."
-                                    : rate.fresh ? `Precio en bolívares con la tasa Binance de ${rate.binance.toLocaleString("es-VE")} Bs (${dateTime(rate.at)}).`
-                                        : `La tasa Binance es de ${dateTime(rate.at)}: el chat da el precio en bolívares con esa, aunque esté vieja. Actualízala en Configuración › Tasa y pagos.`}
+                                {rate.used === null ? "No hay tasa: ni tu landing mandó la suya ni hay tasa Binance cargada. El chat no da precio en bolívares. Cárgala en Configuración › Tasa y pagos."
+                                    : rate.used === "saved" && rate.used_rate !== null
+                                        ? `Precio en bolívares con la tasa de tu landing, como el formulario: ${rate.used_rate.toLocaleString("es-VE")} Bs, la última que mandó (${dateTime(rate.used_at)}). Al cliente nunca se le dice la tasa.`
+                                        : rate.fresh && rate.binance !== null
+                                            ? `Precio en bolívares con la tasa Binance del sistema, ${rate.binance.toLocaleString("es-VE")} Bs (${dateTime(rate.at)}): tu landing todavía no mandó la suya. Al cliente nunca se le dice la tasa.`
+                                            : `La tasa Binance es de ${dateTime(rate.at)}: el chat da el precio en bolívares con esa, aunque esté vieja. Actualízala en Configuración › Tasa y pagos.`}
                             </Typography>
                         </Box>
 
@@ -356,7 +405,7 @@ export const StoreChatPage: React.FC = () => {
                             <ExamSection data={data} t={t} onChanged={load} />
                         </Section>
 
-                        <Section name="Lo que sabe el chat" hint="Su ficha y tus «Más detalles»">
+                        <Section name="Lo que sabe el chat" hint="Su ficha, cómo se pide hoy, tu landing y tus «Más detalles»">
                             <ChatKnowledgeSection products={data.products} t={t} />
                         </Section>
 
