@@ -23,6 +23,10 @@
 // recibir»). Si además falta (salió con otro motorizado), va en rojo, «Falta». Y en la vista Lite (que no tiene Kanban), la
 // barra está igual: tocar una pieza abre «Por recibir» en una ventana (onOpenReturns) y tocar un pedido lo abre ahí mismo
 // (onOpenOrder).
+// S1 «Las novedades también se confirman» (dueño, 15/12/2026): el pedido que salió y volvió como novedad o reprogramado
+// también sale aquí, a nombre del motorizado que salió con él: «Pedro tiene 1 pieza por confirmar», con la misma señal
+// (ámbar en plazo, roja vencida). Tocarla lleva a su tarjeta «Por confirmar» en «Por recibir» («Llegó»). La novedad que ya
+// está «Por confirmar» no se repite en «En Novedades, con el motorizado después del cierre» (el servidor la quita).
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { Box, Button, ButtonBase, ClickAwayListener, Stack, Typography, alpha, useTheme } from "@mui/material";
 import { ChevronRightRounded, ExpandMoreRounded } from "@mui/icons-material";
@@ -300,6 +304,18 @@ export const RiderBar = ({ onHeight, onOpenReturns, onOpenOrder }: Props) => {
     );
 };
 
+/**
+ * El título de cada motorizado: «Pedro no ha devuelto 2 piezas». S1: «Pedro tiene 1 pieza por confirmar» si todas son «Por
+ * confirmar», o «Pedro no ha devuelto 3 piezas (1 por confirmar)».
+ */
+const groupTitle = (g: RiderBarGroup) => {
+    const k = g.to_confirm ?? 0;
+    const n = plural(g.pieces, "pieza", "piezas");
+    if (!g.rider) return `${g.label}: ${n}${k > 0 ? ` (${k === g.pieces ? "por confirmar" : `${k} por confirmar`})` : ""}`;
+    if (k > 0 && k === g.pieces) return `${g.label} tiene ${n} por confirmar`;
+    return `${g.label} no ha devuelto ${n}${k > 0 ? ` (${k} por confirmar)` : ""}`;
+};
+
 /** Un motorizado y lo que debe. */
 const RiderGroup = ({ group: g, now, t, onPiece, onBrought, saving }: {
     group: RiderBarGroup; now: number; t: Tokens; onPiece: (it: RiderBarItem) => void; onBrought: (it: RiderBarItem) => void; saving: number | null;
@@ -308,7 +324,7 @@ const RiderGroup = ({ group: g, now, t, onPiece, onBrought, saving }: {
         <Stack direction="row" alignItems="center" columnGap={1} rowGap={0} flexWrap="wrap">
             <Dot color={g.overdue ? t.red : t.amber} />
             <Typography component="h3" sx={{ fontSize: 14, fontWeight: 600 }}>
-                {g.rider ? `${g.label} no ha devuelto ${plural(g.pieces, "pieza", "piezas")}` : `${g.label}: ${plural(g.pieces, "pieza", "piezas")}`}
+                {groupTitle(g)}
             </Typography>
             {g.overdue_pieces > 0 && <Typography sx={{ fontSize: 12, color: t.red }}>{plural(g.overdue_pieces, "vencida", "vencidas")}</Typography>}
         </Stack>
@@ -322,11 +338,15 @@ const RiderGroup = ({ group: g, now, t, onPiece, onBrought, saving }: {
                         {it.owed && it.question && (
                             <Box component="span" sx={{ display: "block", fontSize: 14, fontWeight: 600, overflowWrap: "anywhere" }}>{it.question}</Box>
                         )}
-                        <Box component="span" sx={{ display: "block", fontSize: 14, overflowWrap: "anywhere" }}>{pieceText(it)}</Box>
+                        <Box component="span" sx={{ display: "block", fontSize: 14, overflowWrap: "anywhere" }}>
+                            {/* S1: la pieza que el pedido sigue apartando: se confirma con «Llegó» */}
+                            {it.to_confirm && <Box component="span" sx={{ fontWeight: 600 }}>Por confirmar: </Box>}
+                            {pieceText(it)}
+                        </Box>
                         <Stack component="span" direction="row" alignItems="center" columnGap={0.75} rowGap={0} flexWrap="wrap" sx={{ fontSize: 12, mt: 0.25 }}>
                             <Dot color={red ? t.red : t.amber} size={8} />
                             <Box component="span" sx={{ color: red ? t.red : t.ink, fontWeight: 600 }}>{it.signal_label}</Box>
-                            <Box component="span" sx={{ color: t.ink }}>· {elapsedSince(it.since_at, now) ?? it.elapsed} sin devolver</Box>
+                            <Box component="span" sx={{ color: t.ink }}>· {elapsedSince(it.since_at, now) ?? it.elapsed} {it.to_confirm ? "sin confirmar" : "sin devolver"}</Box>
                         </Stack>
                         <Box component="span" sx={{ display: "block", fontSize: 12, color: t.muted, overflowWrap: "anywhere" }}>{it.order} · {it.why}</Box>
                         {it.note && <Box component="span" sx={{ display: "block", fontSize: 12, color: t.muted, overflowWrap: "anywhere" }}>{it.note}</Box>}
