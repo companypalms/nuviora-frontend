@@ -83,6 +83,11 @@ export type CalendarItem = {
     priority: Priority; minutes: number; rank: number | null;
     /** .219: no frena nada (no cuenta como pendiente, ni para «Día completo» ni para la racha). */
     optional?: boolean;
+    /**
+     * Dueño, 15/12/2026: false en «La landing no abre», que no es trabajo del dueño. Sí cuenta como pendiente, pero no frena
+     * «Día completo» y sola (un domingo) no lo hace completo; como Calendar::score en el servidor.
+     */
+    streak?: boolean;
 };
 
 /** .107: una etapa del día con sus cosas en orden, cada una con por qué va ahí ("Atrasada: era del 4/11."). */

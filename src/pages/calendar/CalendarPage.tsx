@@ -209,8 +209,13 @@ export const CalendarPage: React.FC = () => {
     // .108: lo hecho hoy incluye lo atrasado que se resolvió hoy
     const closedToday = [...(data?.items ?? []).filter(isClosed), ...(data?.resolved ?? [])];
     const dayTotal = (data?.items.length ?? 0) + (data?.overdue.length ?? 0) + (data?.resolved?.length ?? 0);
-    // .219: lo que no frena nada (revisar los batches nuevos) no impide «Día completo»
-    const allDone = !!data && order.every((o) => byKey[planKey(o)]?.optional);
+    // .219: lo que no frena nada (revisar los batches nuevos) no impide «Día completo». Dueño, 15/12/2026: lo que no cuenta para
+    // la racha («La landing no abre») tampoco, y si es lo único de hoy no lo hace completo (como Calendar::score en el servidor)
+    const blocks = (k: string) => !byKey[k]?.optional && byKey[k]?.streak !== false;
+    const onlyAlerts = !!data && data.items.length > 0 && data.items.every((i) => i.streak === false);
+    const allDone = !!data && !onlyAlerts && order.every((o) => !blocks(planKey(o)));
+    // con el día completo, lo que no cuenta y sigue pendiente queda a la vista
+    const alertLeft = allDone && order.some((o) => byKey[planKey(o)]?.streak === false);
 
     // El mapa: cuántas de cada etapa hay hoy y cuántas se hicieron (lo hecho cuenta en su prioridad)
     const stageStats: StageStat[] = useMemo(() => {
@@ -240,7 +245,9 @@ export const CalendarPage: React.FC = () => {
     const celebrate = (before: TodayResponse, item: CalendarItem) => {
         const stage = before.plan.find((s) => s.items.some((x) => planKey(x) === planKey(item)));
         if (!stage) return;
-        const left = before.plan.filter((s) => s.items.some((x) => planKey(x) !== planKey(item) && !byKey[planKey(x)]?.optional));
+        // un domingo con solo «La landing no abre» no es un día completo
+        if (before.items.length > 0 && before.items.every((i) => i.streak === false)) return;
+        const left = before.plan.filter((s) => s.items.some((x) => planKey(x) !== planKey(item) && blocks(planKey(x))));
         if (left.length === 0) setCheer("¡Día completo! Terminaste todo lo de hoy.");
         else if (stage.items.length === 1) setCheer(`¡${stage.label} lista! ${left[0] ? `Sigue: ${left[0].label}.` : ""}`);
     };
@@ -459,10 +466,10 @@ export const CalendarPage: React.FC = () => {
                                 <CheckCircleRounded sx={{ fontSize: 20 }} /><Typography sx={{ fontSize: 14, color: "inherit" }}>{cheer}</Typography>
                             </Box>
                         )}
-                        {dayTotal === 0 ? (
+                        {dayTotal === 0 || (onlyAlerts && order.length === 0) ? (
                             <Box sx={{ ...cardSx(t), p: 3, mt: 2, textAlign: "center" }}>
                                 <EventAvailableRounded sx={{ fontSize: 36, color: t.faint }} />
-                                <Typography sx={{ fontSize: 16, fontWeight: 600, mt: 1 }}>Nada para hoy</Typography>
+                                <Typography sx={{ fontSize: 16, fontWeight: 600, mt: 1 }}>{dayTotal === 0 ? "Nada para hoy" : "Nada más por hacer"}</Typography>
                                 <Typography sx={{ fontSize: 14, color: t.muted, mt: 0.5 }}>
                                     {weekdayOf(today) === 7 ? "Es domingo: no se trabaja." : "No hay recordatorios ni notas para hoy. Si tienes algo que hacer, anótalo."}
                                 </Typography>
@@ -480,6 +487,7 @@ export const CalendarPage: React.FC = () => {
                                 {nextItems.length > 0 && (
                                     <Typography sx={{ fontSize: 14, color: t.muted }}>El {longDate(tomorrow)} tienes {plural(nextItems.length, "cosa", "cosas")} · ~{minutesText(nextMinutes)}.</Typography>
                                 )}
+                                {alertLeft && <Typography sx={{ fontSize: 14, color: t.muted, mt: 0.75 }}>Lo que queda abajo no cuenta para tu racha, pero revísalo.</Typography>}
                             </Box>
                         ) : current && byKey[planKey(current)] && (
                             <MissionNow key={planKey(current)} item={byKey[planKey(current)]} reason={current.reason} stage={current.stage}
@@ -495,7 +503,7 @@ export const CalendarPage: React.FC = () => {
                             </Typography>
                         )}
                         {order.length > 0 && (
-                            <TaskBoard stages={data.plan} byKey={byKey} hidden={current ? planKey(current) : null} busy={busy} {...handlers} onNow={onNow}
+                            <TaskBoard stages={data.plan} byKey={byKey} hidden={current && !(alertLeft && byKey[planKey(current)]?.streak === false) ? planKey(current) : null} busy={busy} {...handlers} onNow={onNow}
                                 onReorder={(p, keys) => reorder(p, keys, data.plan)} timingOf={(k) => timingText(data.timers[k])} zoneLabel={zone.label} />
                         )}
 
