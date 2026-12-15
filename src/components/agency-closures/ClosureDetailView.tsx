@@ -15,7 +15,8 @@ import { Panel } from "../ui/surface/Panel";
 import { ApproveDialog } from "./ApproveDialog";
 import { DiscrepancyDialog } from "./DiscrepancyDialog";
 import { PayDialog } from "./PayDialog";
-import { ACCEPT, ClosureRow, ClosureShow, FIELD_LABEL, GapPart, STATUS_COLOR, api, dateTime, day, download, money, signedMoney, systemOf, upload, waitingText } from "./closures";
+import { ACCEPT, ClosureRow, ClosureShow, FIELD_LABEL, GapPart, STATUS_COLOR, api, chargeGroups, dateTime, day, download, money, signedMoney, systemOf, upload, waitingText } from "./closures";
+import { clientsApi } from "../clients/clientsApi";
 import { ClosureCompare } from "./ClosureCompare";
 import { geist, useTokens } from "../ui/design";
 import { Section, TextAction } from "../ui/designParts";
@@ -68,6 +69,42 @@ const GapParts: React.FC<{ parts: GapPart[]; onPick: (p: GapPart) => void }> = (
 };
 
 const rowTitle = (r: ClosureRow) => r.order?.name ?? (r.external_order_id ? `${r.external_order_id}` : `Fila ${r.position}`);
+
+/** CLIENTE (revisión): «Deshacer» el cobro de una venta no reportada mientras el cierre no se paga (vuelve a «por decidir»). */
+const UndoSaleButton: React.FC<{ chargeId: number; onDone: () => void }> = ({ chargeId, onDone }) => {
+    const [busy, setBusy] = useState(false);
+    const undo = async () => {
+        if (!window.confirm("¿Deshacer este cobro? Vuelve a «por decidir» en «Piezas en la calle» y sus carreras se le pagan otra vez.")) return;
+        setBusy(true);
+        const res = await clientsApi.undoCharge(chargeId);
+        setBusy(false);
+        if (res.ok) {
+            toast.success("Listo: el cobro se deshizo.");
+            onDone();
+        } else {
+            toast.error(res.message ?? "No se pudo deshacer.");
+        }
+    };
+    return <Button size="small" variant="outlined" onClick={undo} disabled={busy} sx={{ textTransform: "none", minHeight: { xs: 48, sm: 32 } }}>{busy ? "Deshaciendo…" : "Deshacer"}</Button>;
+};
+
+/** CLIENTE (S5): «Soltar» lo retenido: se paga en este cierre (o, si ya se pagó con eso retenido, en el próximo). */
+const ReleaseButton: React.FC<{ chargeId: number; onDone: () => void }> = ({ chargeId, onDone }) => {
+    const [busy, setBusy] = useState(false);
+    const release = async () => {
+        if (!window.confirm("¿Soltar lo retenido? Se le paga a la agencia aunque todavía no hayas decidido.")) return;
+        setBusy(true);
+        const res = await clientsApi.release(chargeId);
+        setBusy(false);
+        if (res.ok) {
+            toast.success(res.message ?? "Listo.");
+            onDone();
+        } else {
+            toast.error(res.message ?? "No se pudo soltar.");
+        }
+    };
+    return <Button size="small" variant="outlined" onClick={release} disabled={busy} sx={{ textTransform: "none", minHeight: { xs: 48, sm: 32 } }}>{busy ? "Soltando…" : "Soltar"}</Button>;
+};
 
 export const ClosureDetailView: React.FC<{ id: number }> = ({ id }) => {
     const [data, setData] = useState<ClosureShow | null>(null);
@@ -174,12 +211,29 @@ export const ClosureDetailView: React.FC<{ id: number }> = ({ id }) => {
                     <Box sx={{ mt: 2.5, pt: 2, borderTop: "1px solid", borderColor: "divider" }}>
                         <Stat label="Monto final aprobado" strong value={c.final_approved_total !== null ? money(c.final_approved_total) : "Pendiente"}
                             hint={c.final_approved_total !== null ? (c.manual_total !== null ? `otro monto${c.approved_by ? `, de ${c.approved_by}` : ""}: ${c.manual_reason}` : c.approved_by ? `aprobado por ${c.approved_by}` : "todo cuadró") : `${s.open} ${s.open === 1 ? "caso abierto" : "casos abiertos"}`} />
-                        {/* .206: lo que se le descuenta a la agencia por faltantes (al precio de venta) */}
-                        {(c.charges_total ?? 0) > 0 && (
+                        {/* .206: lo que se le descuenta a la agencia por faltantes (al precio de venta). CLIENTE (S5): también las ventas no
+                            reportadas, lo retenido hasta que decidas (con «Soltar») y lo que se le devuelve de lo retenido */}
+                        {(c.charges ?? []).length > 0 && (
                             <Box sx={{ mt: 1.5 }}>
-                                <Stat label="Descuentos por faltantes" value={`−${money(c.charges_total ?? 0)}`}
-                                    hint={(c.charges ?? []).map((ch) => `${ch.description} (${money(ch.amount)})`).join(" · ")} />
-                                <Box sx={{ mt: 1 }}><Stat label="A pagar" strong value={money(c.to_pay ?? 0)} hint="el monto final menos los descuentos" /></Box>
+                                {chargeGroups(c.charges ?? []).map((g) => (
+                                    <Box key={g.key} sx={{ mt: 1 }}>
+                                        <Stat label={g.label} value={`${g.sign}${money(g.total)}`}
+                                            hint={g.key === "held" ? "no se paga hasta que decidas en «Piezas en la calle», o lo sueltes" : g.items.map((ch) => `${ch.description} (${money(Math.abs(ch.amount))})`).join(" · ")} />
+                                        {g.key === "held" && g.items.map((ch) => (
+                                            <Stack key={ch.id} direction="row" spacing={1} alignItems="center" sx={{ mt: 0.5, pl: 1 }}>
+                                                <Typography variant="body2" sx={{ flex: 1, minWidth: 0 }}>{money(ch.amount)} · {ch.status_label}</Typography>
+                                                {ch.releasable && <ReleaseButton chargeId={ch.id} onDone={load} />}
+                                            </Stack>
+                                        ))}
+                                        {g.key === "sales" && g.items.filter((ch) => ch.status === "pending").map((ch) => (
+                                            <Stack key={ch.id} direction="row" spacing={1} alignItems="center" sx={{ mt: 0.5, pl: 1 }}>
+                                                <Typography variant="body2" sx={{ flex: 1, minWidth: 0, overflowWrap: "anywhere" }}>{ch.description} · {money(ch.amount)}</Typography>
+                                                <UndoSaleButton chargeId={ch.id} onDone={load} />
+                                            </Stack>
+                                        ))}
+                                    </Box>
+                                ))}
+                                <Box sx={{ mt: 1 }}><Stat label="A pagar" strong value={money(c.to_pay ?? 0)} hint="el monto final menos los descuentos y lo retenido" /></Box>
                             </Box>
                         )}
                     </Box>

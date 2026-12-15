@@ -12,6 +12,9 @@
 // S1 «Las novedades también se confirman» (dueño, 15/12/2026): lo que volvió de la calle como novedad o reprogramado sale en
 // «Por devolver» como «Por confirmar», con su motivo («Volvió de la calle como «Novedades»»). La pieza sigue apartada para su
 // pedido: si no vuelve, en «Te toca decidir» solo tiene «Ya volvió» y «Esperar» (sin mover el stock).
+// P1S2 (dueño, 15/12/2026, con las recomendadas): P1, la pieza en «Falta» ya está apartada (no se vende) y tiene las cuatro
+// decisiones («Apareció», «Pérdida», «Descontar a la agencia», «Esperar»); S2, la que llegó dañada trae la foto que tomó la
+// agencia («Ver la foto») y se decide aquí («Está buena, a la venta», «Pérdida», «Descontar a la agencia», «Esperar»).
 import { useCallback, useEffect, useState } from "react";
 import { Box, Button, Collapse, Dialog, MenuItem, Skeleton, Stack, TextField, Typography } from "@mui/material";
 import { ReportProblemRounded } from "@mui/icons-material";
@@ -25,6 +28,9 @@ import { HOLD, NO_RIDER, custodyApi, pieceLabel, type CustodyPiece, type Overvie
 import { StatementDialog } from "../../components/orders/custody/StatementDialog";
 import { RidersOwnerSection } from "../../components/orders/riders/RidersOwnerSection";
 import { TheftAlarmsCard } from "../../components/inventory/alarms/TheftAlarmsCard";
+// CLIENTE (S4 + S5 + S9): los mensajes al cliente (sus dos interruptores) y las posibles ventas no reportadas
+import { ClientSwitchesCard } from "../../components/clients/ClientSwitchesCard";
+import { UnreportedSalesSection } from "../../components/clients/UnreportedSalesSection";
 
 const STATUS: Record<string, string> = {
     pending: "Por devolver", extended: "Plazo extra", late: "Vencida", missing: "Perdida en la calle",
@@ -50,13 +56,16 @@ const OPEN_RECEIPT: Record<string, string> = {
 };
 const statusText = (p: CustodyPiece) =>
     p.kind === HOLD && p.status === "pending" ? "Por confirmar" // S1
+        : p.status === "owed_missing" && p.wait_until ? `Falta · esperando hasta ${p.wait_until}` // P1S2 (P1)
+        : p.status === "missing" && p.damaged ? "Llegó dañada" // P1S2 (S2)
         : p.status === "missing" && OPEN_RECEIPT[p.kind] ? OPEN_RECEIPT[p.kind]
         : p.no_reason === "client_has" && ["extended", "late"].includes(p.status) ? "La tiene el cliente"
             : STATUS[p.status] ?? p.status;
 
 // Revisión de la S1 (M5 de la trampa): «Nunca salió» en gris (nadie lo comprueba), no en verde
 const signal = (p: CustodyPiece, t: Tokens) =>
-    p.status === "late" || p.status === "missing" || p.status === "owed_missing" || p.no_reason === "client_has" ? t.red
+    p.status === "missing" && p.damaged ? t.amber // P1S2 (S2): llegó (dañada): hay que decidir, no se perdió
+        : p.status === "late" || p.status === "missing" || p.status === "owed_missing" || p.no_reason === "client_has" ? t.red
         : p.overdue || p.status === "extended" || p.status === "owed" ? t.amber
             : ["returned", "found", "reclaimed", "origin", "added", "settled", "delivered"].includes(p.status) ? t.green : t.gray;
 
@@ -175,6 +184,8 @@ export const PiecesOnStreet = () => {
                     </Box>
                 ) : (
                     <>
+                        {/* CLIENTE: «Preguntar al cliente» y «Avisar al cliente antes de recibir», arriba de «Por devolver» */}
+                        <ClientSwitchesCard />
                         {data.switch && !data.switch.by_punto_cero && <ReturnsSwitchCard state={data.switch} onChanged={load} />}
                         {/* S8: las alarmas de robo, con su propio interruptor; las alertas se deciden en «Tu día» o en «Conteos de las agencias» */}
                         {data.alarms && <TheftAlarmsCard state={data.alarms} onChanged={load} link />}
@@ -196,6 +207,9 @@ export const PiecesOnStreet = () => {
                             <TextField size="small" label="Buscar un pedido en el historial" placeholder="4521" value={search} onChange={(e) => setSearch(e.target.value)} sx={{ flex: 1 }} />
                         </Stack>
 
+                        {/* CLIENTE (S5): el cliente dice que sí lo recibió (solo sale si hay algo) */}
+                        <UnreportedSalesSection />
+
                         <Section dot={data.to_decide.length ? t.red : undefined} name="Te toca decidir" hint={data.to_decide.length ? plural(data.to_decide.length, "pieza", "piezas") : undefined}>
                             {data.to_decide.length === 0
                                 ? <Empty text="Nada por decidir: todo lo que salió volvió o tiene plazo." />
@@ -205,7 +219,9 @@ export const PiecesOnStreet = () => {
                         <Section name="Por devolver" hint={data.open.length ? plural(data.open.reduce((n, p) => n + p.remaining, 0), "pieza", "piezas") : undefined}>
                             {data.open.length === 0
                                 ? <Empty text="Ninguna agencia tiene piezas por devolver." />
-                                : data.open.map((p) => <PieceRow key={`${p.status}-${p.id}`} piece={p} confirm showNoRider onChanged={load} />)}
+                                // Revisión de la P1S2 (fidelidad 4): la dañada y la «Falta» que dejaste en «Esperar» se ven aquí con sus
+                                // decisiones (la agencia ya no las confirma: «Confirmar por la agencia» no servía)
+                                : data.open.map((p) => <PieceRow key={`${p.status}-${p.id}`} piece={p} confirm decide={!!p.damaged || p.status === "owed_missing"} showNoRider onChanged={load} />)}
                         </Section>
 
                         <Section name="Con los motorizados ahora" hint={data.street.length ? plural(data.street.length, "pedido", "pedidos") : undefined}>
@@ -259,6 +275,21 @@ const PieceRow = ({ piece: p, decide, confirm, showNoRider, onChanged }: { piece
     const [statement, setStatement] = useState(false);
     const [busy, setBusy] = useState(false);
     const color = signal(p, t);
+    // P1S2 (S2): la foto que tomó la agencia (solo la ve el dueño)
+    const [photo, setPhoto] = useState<string | null>(null);
+    const [photoOpen, setPhotoOpen] = useState(false);
+    const openPhoto = async () => {
+        setPhotoOpen(true);
+        if (photo) return;
+        const url = await custodyApi.photoUrl(p.id);
+        if (!url) {
+            setPhotoOpen(false);
+            toast.error("No se pudo abrir la foto. Inténtalo otra vez.");
+            return;
+        }
+        setPhoto(url);
+    };
+    useEffect(() => () => { if (photo) URL.revokeObjectURL(photo); }, [photo]);
 
     const toggle = async () => {
         setOpen((o) => !o);
@@ -276,13 +307,15 @@ const PieceRow = ({ piece: p, decide, confirm, showNoRider, onChanged }: { piece
         }
         setBusy(true);
         // Revisión de la .224: la pieza que el pedido volvió a usar se cierra con «Ya la trajo» (POST /custody/owed), sin mover el stock
+        // P1S2 (P1): la que falta se decide con las cuatro decisiones, sobre su «Falta» (owed)
         const res = isOwed(p) && (asking === "confirm" || asking === "owed_brought")
             ? await custodyApi.owedBrought([p.id], note.trim() || undefined)
             : asking === "confirm"
             ? await custodyApi.arrive([{ case_id: p.id, qty: p.remaining }], note.trim())
             : asking === "swap" && p.swap_with
                 ? await custodyApi.swap(p.id, p.swap_with.id)
-                : await custodyApi.decide(p.id, asking, note.trim() || undefined, asking === "charge" && amount.trim() !== "" ? Number(amount.replace(",", ".")) : undefined);
+                : await custodyApi.decide(p.id, asking, note.trim() || undefined, asking === "charge" && amount.trim() !== "" ? Number(amount.replace(",", ".")) : undefined,
+                    p.status === "owed_missing");
         setBusy(false);
         if (!res.ok) {
             toast.error(res.message);
@@ -299,6 +332,9 @@ const PieceRow = ({ piece: p, decide, confirm, showNoRider, onChanged }: { piece
         { key: "found", label: "Apareció" }, { key: "lost", label: "Pérdida" }, { key: "charge", label: "Descontar a la agencia" }, { key: "wait", label: "Esperar" },
     ];
     const hold = p.kind === HOLD; // S1: la pieza «Por confirmar» sigue apartada para su pedido
+    const falta = p.status === "owed_missing"; // P1S2 (P1): ya apartada
+    const held = p.owed?.held ?? 0;
+    const shortNow = falta && held < p.quantity; // revisión de la P1S2 (regresiones 4): no se pudo apartar todo
     const primary = decisions.some((d) => d.key === "charge") ? "charge" : decisions.some((d) => d.key === "add") ? "add"
         : decisions.some((d) => d.key === "owed_brought") ? "owed_brought" : hold ? "found" : "counted";
     const who = p.rider ?? "el motorizado";
@@ -307,16 +343,25 @@ const PieceRow = ({ piece: p, decide, confirm, showNoRider, onChanged }: { piece
     };
     const explain: Record<string, string> = {
         confirm: isOwed(p)
-            ? `El pedido ya volvió a usar esta pieza, pero la agencia no confirmó que ${who} la trajo. Si te consta, sale de aquí y de la barra de la agencia. Queda anotado que fuiste tú y por qué. El stock no cambia.`
+            // Revisión de la P1S2 (fidelidad 3): si estaba apartada por la «Falta», vuelve a la venta
+            ? `El pedido ya volvió a usar esta pieza, pero la agencia no confirmó que ${who} la trajo. Si te consta, sale de aquí y de la barra de la agencia. Queda anotado que fuiste tú y por qué. ${held > 0 ? "Lo apartado vuelve a la venta." : "El stock no cambia."}`
             : hold ? "Queda confirmada como si la agencia hubiera tocado «Llegó»: la pieza sigue apartada para su pedido y el stock no cambia. Queda anotado que fuiste tú y por qué."
             : "La pieza vuelve a la venta en su agencia como si la agencia la hubiera marcado. Queda anotado que fuiste tú y por qué.",
         // Revisión de la .224
         owed_brought: `${who} ya trajo la pieza: sale de aquí, de «Tu día» y de la barra de la agencia. El stock no cambia: el sistema ya la contaba en la bodega.`,
         found: hold ? `${who} ya la trajo: sale de aquí, de «Tu día» y de la barra de la agencia. Sigue apartada para su pedido: el stock no cambia.`
+            // P1S2 (P1)
+            : falta ? `${who} la trajo: ${held > 0 ? "lo apartado vuelve a la venta" : "el sistema ya la contaba"} en ${p.agency} y sale de la barra de la agencia.`
+            // P1S2 (S2)
+            : p.damaged ? (p.kind === "exchange" ? "Queda en revisión en su agencia: la revisas en Inventario." : "Está buena: vuelve a la venta en su agencia.")
             : "La pieza vuelve a la venta en su agencia.",
-        lost: `Sale del stock y cuenta como merma (${fmt.money(p.value)}).`,
-        charge: "Sale del stock y se le descuenta a la agencia de su próximo cierre, al precio de venta (puedes cambiar el monto). Lo ves en «Cierres de agencias» antes de pagar y lo puedes deshacer hasta pagarlo.",
+        // Revisión de la P1S2 (regresiones 4): lo que no se pudo apartar sale del stock solo cuando entren piezas
+        lost: `Sale del stock y cuenta como merma (${fmt.money(p.value)}).${shortNow ? " Lo que no estaba en el estante sale solo cuando entren piezas." : ""}`,
+        charge: "Sale del stock y se le descuenta a la agencia de su próximo cierre, al precio de venta (puedes cambiar el monto). Lo ves en «Cierres de agencias» antes de pagar y lo puedes deshacer hasta pagarlo."
+            + (shortNow ? " Lo que no estaba en el estante sale solo cuando entren piezas." : ""),
         wait: receipt ? "Sigue pendiente; en 2 días te vuelve a salir aquí y en «Tu día»."
+            : falta ? "Sigue apartada (no se vende) y en la barra de la agencia; en 2 días te vuelve a salir aquí y en «Tu día»."
+            : p.damaged ? "Sigue en revisión (no se vende); en 2 días te vuelve a salir aquí y en «Tu día»."
             : "Sigue por devolver; a la agencia le sigue llegando el recordatorio y en 2 días te vuelve a salir aquí y en «Tu día».",
         // .204
         origin: "Nunca salió del almacén de origen: vuelve a la venta allá y deja de estar en la agencia.",
@@ -355,7 +400,8 @@ const PieceRow = ({ piece: p, decide, confirm, showNoRider, onChanged }: { piece
 
             {(decide || confirm) && (
                 <Stack direction="row" flexWrap="wrap" gap={1} sx={{ px: 2, pb: 1.5 }}>
-                    {confirm && <Button size="small" variant="outlined" sx={{ ...lineSx(t), textTransform: "none" }} onClick={() => setAsking("confirm")}>Confirmar por la agencia</Button>}
+                    {/* Revisión de la P1S2 (fidelidad 4): la dañada ya llegó y la «Falta» se decide con sus decisiones */}
+                    {confirm && !p.damaged && !falta && <Button size="small" variant="outlined" sx={{ ...lineSx(t), textTransform: "none" }} onClick={() => setAsking("confirm")}>Confirmar por la agencia</Button>}
                     {decide && p.swap_with && (
                         <Box sx={{ width: "100%", display: "flex", alignItems: "center", gap: 1, flexWrap: "wrap", fontSize: 13 }}>
                             <Dot color={t.amber} size={8} />
@@ -373,6 +419,14 @@ const PieceRow = ({ piece: p, decide, confirm, showNoRider, onChanged }: { piece
                         <TextAction onClick={() => setAsking("wait")} sx={{ fontSize: 13, alignSelf: "center" }}>Esperar</TextAction>
                     )}
                     {decide && !isOwed(p) && <TextAction onClick={() => setStatement(true)} sx={{ fontSize: 13, alignSelf: "center" }}>Justificante</TextAction>}
+                    {/* P1S2 (S2): la foto que tomó la agencia */}
+                    {p.photo && <TextAction onClick={openPhoto} sx={{ fontSize: 13, alignSelf: "center" }}>Ver la foto</TextAction>}
+                    {/* Revisión de la P1S2 (trampa 5): la misma foto ya se usó en una pieza de otro pedido */}
+                    {p.photo_repeated && (
+                        <Stack direction="row" spacing={0.75} alignItems="center" sx={{ width: "100%", fontSize: 12, color: t.ink }}>
+                            <Dot color={t.amber} size={8} /><span>Ojo: es la misma foto que se subió para otra pieza (mira su historial).</span>
+                        </Stack>
+                    )}
                     {/* Revisión de la .224: lo que falta todavía no tiene «Pérdida» ni «Descontar» (moverían el stock: pregunta abierta) */}
                     {/* S1: la pieza «Por confirmar» tampoco: sigue apartada para su pedido */}
                     {decide && hold && !isOwed(p) && (
@@ -380,9 +434,19 @@ const PieceRow = ({ piece: p, decide, confirm, showNoRider, onChanged }: { piece
                             «Pérdida» y «Descontar a la agencia» todavía no están para esta pieza: sigue apartada para su pedido en {p.agency}.
                         </Typography>
                     )}
-                    {decide && p.status === "owed_missing" && (
+                    {/* P1S2 (P1): la que falta ya está apartada (no se vende) */}
+                    {decide && falta && (
                         <Typography sx={{ width: "100%", fontSize: 12, color: t.muted }}>
-                            «Pérdida» y «Descontar a la agencia» todavía no están para esta pieza: el sistema la sigue contando en la bodega de {p.agency}.
+                            {/* Revisión de la P1S2 (regresiones 4): lo que no había se aparta cuando entra */}
+                            {!shortNow ? `Está apartada en ${p.agency}: no se vende mientras decides.`
+                                : held > 0 ? `Se apartaron ${held} en ${p.agency}; el resto se aparta cuando entren piezas.`
+                                : `No había ninguna en el estante de ${p.agency} para apartar: se aparta cuando entren piezas.`}
+                        </Typography>
+                    )}
+                    {/* P1S2 (S2) */}
+                    {decide && p.damaged && (
+                        <Typography sx={{ width: "100%", fontSize: 12, color: t.muted }}>
+                            Llegó dañada a {p.agency}: está en revisión (no se vende). Mira la foto antes de decidir.
                         </Typography>
                     )}
                 </Stack>
@@ -400,6 +464,19 @@ const PieceRow = ({ piece: p, decide, confirm, showNoRider, onChanged }: { piece
             </Collapse>
 
             {statement && <StatementDialog caseId={p.id} onClose={() => setStatement(false)} />}
+            {/* P1S2 (S2): la foto de la pieza, a pantalla completa en el celular */}
+            <Dialog open={photoOpen} onClose={() => setPhotoOpen(false)} fullWidth maxWidth="sm" PaperProps={{ sx: { ...geist, borderRadius: { xs: 0, sm: "12px" }, p: 2, m: { xs: 0, sm: 4 },
+                width: { xs: "100%", sm: undefined }, maxHeight: { xs: "100%", sm: "calc(100% - 64px)" } } }}>
+                <Typography component="h2" sx={{ fontSize: 18, fontWeight: 600 }}>La foto de la agencia: {p.order}</Typography>
+                <Typography sx={{ fontSize: 14, color: t.muted, mt: 0.5 }}>{pieceLabel(p)} · {p.agency}</Typography>
+                <Box sx={{ mt: 1.5, display: "grid", placeItems: "center", minHeight: 160, bgcolor: t.soft, borderRadius: "10px", overflow: "hidden" }}>
+                    {photo ? <Box component="img" src={photo} alt={`Foto de ${pieceLabel(p)}`} sx={{ maxWidth: "100%", maxHeight: "65vh", display: "block" }} />
+                        : <Skeleton variant="rounded" width="100%" height={240} />}
+                </Box>
+                <Stack direction="row" justifyContent="flex-end" sx={{ mt: 2 }}>
+                    <Button onClick={() => setPhotoOpen(false)} variant="contained" disableElevation sx={{ ...inkSx(t), ...tapSx, textTransform: "none" }}>Cerrar</Button>
+                </Stack>
+            </Dialog>
             <Dialog open={!!asking} onClose={busy ? undefined : () => setAsking(null)} fullWidth maxWidth="xs" PaperProps={{ sx: { ...geist, borderRadius: "12px", p: 2.5 } }}>
                 <Typography component="h2" sx={{ fontSize: 18, fontWeight: 600 }}>{asking ? titles[asking] : ""}: {p.order}</Typography>
                 <Typography sx={{ fontSize: 14, color: t.muted, mt: 0.5 }}>{pieceLabel(p)} · {p.agency}{p.rider ? ` · lo tiene ${p.rider}` : ""}</Typography>

@@ -19,6 +19,7 @@ import {
 } from '@mui/icons-material';
 import { IProductStock } from '../../interfaces/inventory.types';
 import { TypographyCustom } from '../custom';
+import { usePermissions } from '../../hooks/usePermissions';
 
 interface InventoryCardProps {
     productStock: IProductStock;
@@ -45,6 +46,8 @@ export const InventoryCard: React.FC<InventoryCardProps> = ({
     flow
 }) => {
     const { product, warehouses, total_quantity } = productStock;
+    // Revisión de la P1S2 (trampa 6a): la agencia no ve la pantalla del dueño ni lo apartado por una «Falta»
+    const { isAgency } = usePermissions();
     // S10 «a ciegas» (dueño, 15/12/2026: «vamos a hacerlo ya»): lo que la agencia tiene por contar (lo que le llega, su conteo
     // abierto o la pregunta de un número) llega sin números. Se ve el producto, la cantidad no, hasta que lo cuente y lo firme
     const blind = warehouses.some((w) => w.blind);
@@ -184,7 +187,11 @@ export const InventoryCard: React.FC<InventoryCardProps> = ({
                                 </Box>
                                 {(w.to_return ?? 0) > 0 && (
                                     <TypographyCustom variant="caption" color="text.secondary" sx={{ display: 'block' }}>
-                                        De ellas, {w.to_return} por devolver: las confirma la agencia en su Kanban
+                                        {/* P1S2: también lo que llegó dañado y lo apartado por una «Falta»: se decide en «Piezas en la calle».
+                                            Revisión de la P1S2 (trampa 6a): la agencia lo lee con sus palabras (el servidor no le manda lo apartado) */}
+                                        {isAgency
+                                            ? `De ellas, ${w.to_return} por recibir o en revisión: todavía no se venden`
+                                            : `De ellas, ${w.to_return} por devolver o por decidir en «Piezas en la calle»`}
                                     </TypographyCustom>
                                 )}
                                 {(w.variants_stock ?? []).some((v) => v.defective_stock > 0) && (

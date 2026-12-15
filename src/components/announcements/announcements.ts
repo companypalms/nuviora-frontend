@@ -10,6 +10,8 @@ import { request } from "../../common/request";
 import { Novedades224 } from "./Novedades224";
 import { Novedades226 } from "./Novedades226";
 import { Novedades227 } from "./Novedades227";
+import { Novedades229 } from "./Novedades229";
+import { Novedades230 } from "./Novedades230";
 import { NovedadesS7 } from "./NovedadesS7";
 
 export type Announcement = {
@@ -38,6 +40,11 @@ export const ANNOUNCEMENTS: Announcement[] = [
     { key: "novedades-226", roles: ["Agencia"], Content: Novedades226 },
     // .227: lo de la S10 explicado a las agencias (lo que llega se cuenta y se firma en «Por recibir», y la pregunta del estante)
     { key: "novedades-227", roles: ["Agencia"], Content: Novedades227 },
+    // .229: lo de la S5 y la S9 explicado a las agencias (lo que cambia en su cierre: lo retenido y la venta no reportada; y la
+    // cuenta de la tienda que recibe el cliente de pago móvil)
+    { key: "novedades-229", roles: ["Agencia"], Content: Novedades229 },
+    // .230: lo de la S2 explicado a las agencias (la foto de la pieza dañada o del cambio, y lo que decide el dueño, en gris)
+    { key: "novedades-230", roles: ["Agencia"], Content: Novedades230 },
     // S7: lo de la S6 y la S7 explicado a las agencias («Mis motorizados» con su teléfono y «Sin devolver, no sale»)
     { key: "novedades-s7", roles: ["Agencia"], Content: NovedadesS7 },
     // S3: el acuerdo de la agencia, siempre al final (sale hasta que lo acepta; el servidor dice si le falta)

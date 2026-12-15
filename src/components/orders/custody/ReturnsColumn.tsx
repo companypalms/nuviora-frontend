@@ -20,13 +20,16 @@
 // motorizado regrese el producto»): un pedido que salió y volvió como novedad o reprogramado tiene su tarjeta «Por confirmar».
 // La pieza no se mueve (sigue apartada para su pedido): «Llegó» solo anota que está en la bodega. Si la novedad se marcó sin
 // salir a la calle, también «Nunca salió: está en el estante».
+// P1S2 (S2 «Lo perdido y lo dañado no se cierran solos»; dueño, 15/12/2026, con la recomendada): «Llegó dañada» pide una
+// foto (y también el «Llegó» de la pieza que se retira en un cambio), y lo que la agencia dijo que se perdió en la calle o
+// llegó dañado se queda aquí, en gris («Lo decide el dueño»), sin botones, hasta que el dueño decida.
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Box, Button, ButtonBase, CircularProgress, Stack, Typography, alpha } from "@mui/material";
-import { CheckRounded, Inventory2Outlined } from "@mui/icons-material";
+import { CheckRounded, Inventory2Outlined, PhotoCameraOutlined } from "@mui/icons-material";
 import { toast } from "react-toastify";
-import { cardSx, geist, inkSx, plural, tapSx, useTokens, type Tokens } from "../../ui/design";
+import { cardSx, geist, inkSx, lineSx, plural, tapSx, useTokens, type Tokens } from "../../ui/design";
 import { Dot, TextAction } from "../../ui/designParts";
-import { CUSTODY_EVENT, HOLD, NO_RIDER, custodyApi, elapsedSince, pieceLabel, type CustodyCard, type Receipt } from "./custodyApi";
+import { CUSTODY_EVENT, HOLD, NO_RIDER, custodyApi, elapsedSince, pieceLabel, type CustodyCard, type CustodyPiece, type Receipt } from "./custodyApi";
 import { useNow, useRiderBar } from "./riderBarStore";
 import { useUserStore } from "../../../store/user/UserStore";
 import { ReceiptCountDialog } from "./ReceiptCountDialog";
@@ -69,10 +72,7 @@ export const ReturnsColumn = ({ embedded = false }: { embedded?: boolean }) => {
         bar?.owed.riders.forEach((g) => g.items.forEach((it) => { map[it.case_id] = it.since_at; }));
         return map;
     }, [bar]);
-    // Revisión de la .224: lo que la agencia dijo que se perdió en la calle ya no está en esta columna (lo decide el dueño),
-    // pero la barra de arriba lo sigue contando: aquí se dice, para que los dos números se entiendan
-    const ownerDecides = useMemo(() => (bar?.owed.riders ?? []).reduce((n, g) => n + g.items.filter((it) => !it.owed && it.status === "missing").reduce((m, it) => m + it.quantity, 0), 0), [bar]);
-    // Revisión de la .224: las piezas que el pedido volvió a usar sin que confirmaras que llegaron tampoco están aquí: se
+    // Revisión de la .224: las piezas que el pedido volvió a usar sin que confirmaras que llegaron no están aquí: se
     // confirman en la barra («Sí, ya la trajo»)
     const owedInBar = useMemo(() => (bar?.owed.riders ?? []).reduce((n, g) => n + g.items.filter((it) => it.owed).reduce((m, it) => m + it.quantity, 0), 0), [bar]);
 
@@ -125,12 +125,16 @@ export const ReturnsColumn = ({ embedded = false }: { embedded?: boolean }) => {
     // Lo confirmado (o deshecho) también quita o vuelve a poner la pieza en la barra de arriba
     const changed = useCallback(() => window.dispatchEvent(new Event(CUSTODY_EVENT)), []);
 
-    const lateCards = (cards ?? []).filter((c) => c.overdue || c.status === "late");
+    // P1S2 (S2): lo que decide el dueño (perdido en la calle o llegó dañado) va aparte, en gris: no cuenta en «Te deben»
+    const ownerCards = (cards ?? []).filter((c) => c.kind === "owner");
+    const activeCards = (cards ?? []).filter((c) => c.kind !== "owner");
+    const ownerPieces = ownerCards.reduce((n, c) => n + c.pieces.reduce((m, p) => m + p.remaining, 0), 0);
+    const lateCards = activeCards.filter((c) => c.overdue || c.status === "late");
     const overdue = lateCards.length;
     const overduePieces = lateCards.reduce((n, c) => n + c.pieces.reduce((m, p) => m + p.remaining, 0), 0);
-    const pieces = (cards ?? []).reduce((n, c) => n + c.pieces.reduce((m, p) => m + p.remaining, 0), 0);
+    const pieces = activeCards.reduce((n, c) => n + c.pieces.reduce((m, p) => m + p.remaining, 0), 0);
     // S1: de ellas, las «Por confirmar» (el pedido volvió de la calle y la sigue apartando)
-    const toConfirm = (cards ?? []).filter((c) => c.kind === HOLD).reduce((n, c) => n + c.pieces.reduce((m, p) => m + p.remaining, 0), 0);
+    const toConfirm = activeCards.filter((c) => c.kind === HOLD).reduce((n, c) => n + c.pieces.reduce((m, p) => m + p.remaining, 0), 0);
     const pending = pieces + receipts.length + (stockCount ? 1 : 0);
     // .224: la señal de lo que le deben: roja si algo venció, ámbar si está en plazo
     const owedColor = overdue > 0 ? t.red : t.amber;
@@ -160,9 +164,9 @@ export const ReturnsColumn = ({ embedded = false }: { embedded?: boolean }) => {
                         </span>
                     </Stack>
                 )}
-                {ownerDecides > 0 && (
+                {ownerPieces > 0 && (
                     <Typography sx={{ mt: 0.75, fontSize: 12, color: t.muted }}>
-                        Y {plural(ownerDecides, "pieza que dijiste perdida", "piezas que dijiste perdidas")} en la calle: la decide el dueño (sigue en la barra de arriba).
+                        Y {plural(ownerPieces, "pieza que decide", "piezas que decide")} el dueño: abajo, en gris.
                     </Typography>
                 )}
                 {owedInBar > 0 && (
@@ -188,8 +192,8 @@ export const ReturnsColumn = ({ embedded = false }: { embedded?: boolean }) => {
                 )}
                 {receipts.length > 0 && <GroupTitle text="Mercancía en camino" count={receipts.length} />}
                 {receipts.map((r) => <ReceiptCard key={`${r.type}-${r.id}`} receipt={r} onCount={() => setCounting(r)} />)}
-                {receipts.length > 0 && (cards ?? []).length > 0 && <GroupTitle text="Devoluciones del motorizado" count={pieces} />}
-                {(cards ?? []).map((card) => {
+                {receipts.length > 0 && activeCards.length > 0 && <GroupTitle text="Devoluciones del motorizado" count={pieces} />}
+                {activeCards.map((card) => {
                     // Revisión de la S1 (m6): si el pedido tiene las dos tarjetas, se resalta solo la de la pieza que se tocó
                     const lit = highlight?.orderId === card.order_id && (!highlight.kind || highlight.kind === (card.kind === HOLD ? HOLD : "return")) ? highlight.at : null;
                     return card.kind === HOLD ? (
@@ -198,6 +202,9 @@ export const ReturnsColumn = ({ embedded = false }: { embedded?: boolean }) => {
                         <ReturnCard key={`por-devolver-${card.order_id}`} card={card} onDone={changed} now={now} sinceByCase={sinceByCase} highlight={lit} />
                     );
                 })}
+                {/* P1S2 (S2): lo que decide el dueño, en gris, al final */}
+                {ownerCards.length > 0 && <GroupTitle text="Lo decide el dueño" count={ownerPieces} />}
+                {ownerCards.map((card) => <OwnerCard key={`lo-decide-${card.order_id}`} card={card} />)}
             </Box>
             {counting && (
                 <ReceiptCountDialog receipt={counting} onClose={() => setCounting(null)} onDone={() => { setCounting(null); load(); }} />
@@ -305,6 +312,25 @@ const ReturnCard = ({ card, onDone, now, sinceByCase, highlight }: {
     // id de la pieza → "ok" (llegó bien) o "damaged" (llegó dañada)
     const [marks, setMarks] = useState<Record<number, "ok" | "damaged">>({});
     const [saving, setSaving] = useState(false);
+    // P1S2 (S2): la foto de cada pieza que la pide (la dañada y la de un cambio): subiendo o lista
+    const [photos, setPhotos] = useState<Record<number, "uploading" | "ok">>({});
+    const needsPhoto = (p: CustodyPiece) => marks[p.id] === "damaged" || (p.kind === "exchange" && !!marks[p.id]);
+    const hasPhoto = (p: CustodyPiece) => photos[p.id] === "ok" || !!p.photo_fresh;
+    const upload = async (p: CustodyPiece, file: File | undefined) => {
+        if (!file) return;
+        setPhotos((m) => ({ ...m, [p.id]: "uploading" }));
+        const res = await custodyApi.photo(p.id, file);
+        if (!res.ok) {
+            toast.error(res.message);
+            setPhotos((m) => {
+                const next = { ...m };
+                delete next[p.id];
+                return next;
+            });
+            return;
+        }
+        setPhotos((m) => ({ ...m, [p.id]: "ok" }));
+    };
     const signal = deadlineSignal(card, t);
     const chosen = card.pieces.filter((p) => marks[p.id]);
     const chosenCount = chosen.reduce((n, p) => n + p.remaining, 0);
@@ -324,6 +350,16 @@ const ReturnCard = ({ card, onDone, now, sinceByCase, highlight }: {
             toast.info("Toca cada pieza que tienes en la mano y después confirma.");
             return;
         }
+        // P1S2 (S2): sin la foto no se confirma (el servidor tampoco lo deja)
+        const noPhoto = chosen.find((p) => needsPhoto(p) && !hasPhoto(p));
+        if (noPhoto) {
+            toast.info(marks[noPhoto.id] === "damaged" ? "Toma una foto de la pieza dañada antes de confirmar." : "Toma una foto de la pieza del cambio antes de confirmar.");
+            return;
+        }
+        if (chosen.some((p) => photos[p.id] === "uploading")) {
+            toast.info("Espera a que termine de subir la foto.");
+            return;
+        }
         setSaving(true);
         const res = await custodyApi.arrive(chosen.map((p) => ({ case_id: p.id, qty: p.remaining, damaged: marks[p.id] === "damaged" })));
         setSaving(false);
@@ -334,7 +370,7 @@ const ReturnCard = ({ card, onDone, now, sinceByCase, highlight }: {
         const ids = chosen.map((p) => p.id);
         toast.success(
             <span>
-                Listo: {plural(chosenCount, "pieza recibida", "piezas recibidas")}.{" "}
+                {chosen.some((p) => needsPhoto(p)) ? res.message ?? "Listo." : `Listo: ${plural(chosenCount, "pieza recibida", "piezas recibidas")}.`}{" "}
                 <TextAction onClick={async () => {
                     const undo = await custodyApi.undo(ids);
                     if (undo.ok) toast.info(undo.message);
@@ -395,16 +431,27 @@ const ReturnCard = ({ card, onDone, now, sinceByCase, highlight }: {
                                 </Box>
                                 <Box sx={{ minWidth: 0 }}>
                                     <Typography sx={{ fontSize: 14 }}>{pieceLabel(p)}</Typography>
-                                    {mark === "damaged" && <Typography sx={{ fontSize: 12, color: t.muted }}>Llegó dañada: queda en revisión</Typography>}
+                                    {mark === "damaged" && <Typography sx={{ fontSize: 12, color: t.muted }}>Llegó dañada: tómale una foto. Lo decide el dueño.</Typography>}
+                                    {p.kind === "exchange" && mark === "ok" && <Typography sx={{ fontSize: 12, color: t.muted }}>La del cambio: tómale una foto. Queda en revisión para el dueño.</Typography>}
                                     {p.kind === "exchange" && !mark && <Typography sx={{ fontSize: 12, color: t.muted }}>La defectuosa del cambio</Typography>}
                                 </Box>
                             </ButtonBase>
+                            {/* P1S2 (S2): la foto, con la cámara del celular */}
+                            {needsPhoto(p) && (
+                                <Button component="label" size="small" variant="outlined" disabled={photos[p.id] === "uploading"}
+                                    startIcon={photos[p.id] === "uploading" ? <CircularProgress size={14} /> : hasPhoto(p) ? <CheckRounded /> : <PhotoCameraOutlined />}
+                                    sx={{ ...lineSx(t), ...tapSx, textTransform: "none", mb: 1, ml: 4 }}>
+                                    {photos[p.id] === "uploading" ? "Subiendo la foto…" : hasPhoto(p) ? "Foto lista · cambiar" : "Tomar foto"}
+                                    <input hidden type="file" accept="image/*" capture="environment"
+                                        onChange={(e) => { upload(p, e.target.files?.[0]); e.target.value = ""; }} />
+                                </Button>
+                            )}
                         </Box>
                     );
                 })}
             </Box>
             <Typography sx={{ fontSize: 12, color: t.muted, mt: 0.5 }}>
-                Toca cada pieza que tienes en la mano; si viene dañada, tócala otra vez.
+                Toca cada pieza que tienes en la mano; si viene dañada, tócala otra vez y tómale una foto.
             </Typography>
             <Button fullWidth disableElevation variant="contained" onClick={confirm} disabled={saving}
                 sx={{ ...inkSx(t), ...tapSx, mt: 1, textTransform: "none", fontWeight: 600 }}>
@@ -415,6 +462,43 @@ const ReturnCard = ({ card, onDone, now, sinceByCase, highlight }: {
                     Lo que falte sigue aquí hasta que llegue.
                 </Typography>
             )}
+        </Box>
+    );
+};
+
+/**
+ * P1S2 (S2): lo que decide el dueño: la agencia dijo que se perdió en la calle, o llegó dañada (con su foto). Se queda en gris,
+ * sin botones ni plazo, hasta que el dueño decida. Sin montos.
+ */
+const OwnerCard = ({ card }: { card: CustodyCard }) => {
+    const t = useTokens();
+    const riders = [...new Set(card.pieces.map((p) => p.rider).filter((r): r is string => !!r))];
+    return (
+        <Box aria-label={`Lo decide el dueño: ${card.order}`} sx={{ ...cardSx(t), p: 1.5, bgcolor: t.soft }}>
+            <Stack direction="row" justifyContent="space-between" alignItems="baseline" spacing={1}>
+                <Typography sx={{ fontSize: 14, fontWeight: 600, color: t.muted }} noWrap>
+                    {card.order}{card.client ? ` · ${card.client}` : ""}
+                </Typography>
+                <Stack direction="row" alignItems="center" spacing={0.75} sx={{ color: t.muted, fontSize: 12, flexShrink: 0 }}>
+                    <Dot color={t.gray} size={8} />
+                    <span>Lo decide el dueño</span>
+                </Stack>
+            </Stack>
+            <Typography sx={{ fontSize: 13, color: t.muted, mt: 0.5, overflowWrap: "anywhere" }}>
+                {riders.length ? <>Lo tenía: <b>{riders.join(", ")}</b></> : NO_RIDER}
+            </Typography>
+            <Box component="ul" sx={{ listStyle: "none", p: 0, m: 0, mt: 1 }} aria-label="Piezas del pedido">
+                {card.pieces.map((p) => (
+                    <Box component="li" key={p.id} sx={{ borderTop: `1px solid ${t.line}`, py: 0.75 }}>
+                        <Typography sx={{ fontSize: 14, color: t.muted }}>{pieceLabel(p)}</Typography>
+                        <Typography sx={{ fontSize: 12, color: t.muted }}>
+                            {/* Revisión de la P1S2 (fidelidad 8): «con foto» solo si la tiene (el dueño la pudo confirmar por la agencia, sin foto) */}
+                            {p.damaged ? (p.photo ? "Llegó dañada (con foto)" : "Llegó dañada") : "Dijiste: se perdió o se dañó en la calle"}
+                        </Typography>
+                    </Box>
+                ))}
+            </Box>
+            <Typography sx={{ fontSize: 12, color: t.muted, mt: 0.5 }}>No tienes que hacer nada: sale de aquí cuando el dueño decida.</Typography>
         </Box>
     );
 };

@@ -55,6 +55,19 @@ export type CustodyPiece = {
     /** Revisión de la S1: cuándo volvió (se abrió la tarjeta) y si la novedad se marcó sin la salida */
     opened?: string | null;
     skipped?: boolean;
+    /**
+     * P1S2 (S2): lo decide el dueño (la agencia dijo que se perdió en la calle, o llegó dañada): en «Por recibir» va en gris,
+     * sin botones. damaged: llegó dañada; photo: tiene foto (la ve solo el dueño); photo_fresh: la agencia la acaba de subir
+     * (sirve para confirmar).
+     */
+    owner_decides?: boolean;
+    damaged?: boolean;
+    photo?: boolean;
+    photo_fresh?: boolean;
+    /** Revisión de la P1S2 (trampa 5, solo el dueño): la misma foto ya se usó en una pieza de otro pedido */
+    photo_repeated?: boolean;
+    /** P1S2 (P1): la «Falta» que el dueño dejó en «Esperar»: hasta cuándo («mañana 4:10 p. m.») */
+    wait_until?: string | null;
 };
 
 /** S1: la pieza «Por confirmar» (sigue apartada para su pedido: «Llegó» no la mueve). */
@@ -67,8 +80,10 @@ export type OwedInfo = {
     since: string | null;
     note: string | null;
     other_rider: string | null;
-    closed_how: "brought" | "same_rider" | "owner" | "merged" | null;
+    closed_how: "brought" | "same_rider" | "owner" | "merged" | "found" | "lost" | "charged" | null;
     text: string | null;
+    /** P1S2 (P1, solo el dueño): cuántas se apartaron del estante por la «Falta» (en revisión, no se venden) */
+    held?: number;
 };
 
 /** .206: el justificante de un faltante. */
@@ -81,7 +96,9 @@ export type Statement = {
 );
 
 /** .206: un descuento a la agencia por un faltante. */
-export type AgencyChargeRow = { id: number; case_id: number | null; description: string; quantity: number; amount: number; status: string; status_label: string; closure_id: number | null; created: string };
+export type AgencyChargeRow = { id: number; case_id: number | null; description: string; quantity: number; amount: number; status: string; status_label: string; closure_id: number | null; created: string;
+    /** CLIENTE (S5): un faltante o una venta no reportada (charge), lo retenido (hold) o lo devuelto de lo retenido (release, monto negativo) */
+    kind?: "charge" | "hold" | "release"; sale?: boolean; releasable?: boolean };
 
 /** .204: lo que viene hacia la agencia y espera que lo cuente (sin cantidades: los campos van vacíos). */
 export type Receipt = {
@@ -112,8 +129,11 @@ export type ShelfCheck = { id: number; product: string; size: string | null; que
 export type ReceiptsSwitch = { agency_id: number; on: boolean; switch: boolean; since: string | null; by_punto_cero: boolean; changed?: boolean; notified?: boolean };
 
 export type CustodyCard = {
-    /** S1: «street_hold» si es una tarjeta «Por confirmar»; «return» si es lo de siempre */
-    kind?: "street_hold" | "return";
+    /**
+     * S1: «street_hold» si es una tarjeta «Por confirmar»; «return» si es lo de siempre. P1S2 (S2): «owner» si lo decide el
+     * dueño (se perdió en la calle o llegó dañada): gris, sin plazo ni botones.
+     */
+    kind?: "street_hold" | "return" | "owner";
     order_id: number;
     order: string;
     client: string;
@@ -282,7 +302,27 @@ export const custodyApi = {
     },
     toggle: (on: boolean) => call<ReturnsSwitch>("/custody/switch", "POST", { on }), // .218
     show: (id: number) => call<CustodyPiece & { history: { when: string; text: string }[] }>(`/custody/cases/${id}`, "GET"),
-    decide: (id: number, decision: string, note?: string, amount?: number) => call<null>(`/custody/cases/${id}/decide`, "POST", { decision, note, amount }),
+    // P1S2 (P1): owed = la decisión es sobre la pieza en «Falta» (lo que el motorizado todavía debe), no sobre el caso
+    decide: (id: number, decision: string, note?: string, amount?: number, owed?: boolean) =>
+        call<null>(`/custody/cases/${id}/decide`, "POST", { decision, note, amount, ...(owed ? { owed: true } : {}) }),
+    // P1S2 (S2): la agencia sube la foto de la pieza dañada (o de la pieza de un cambio) antes de confirmarla
+    photo: async (id: number, file: File): Promise<Result<null>> => {
+        const body = new FormData();
+        body.append("photo", file);
+        const { status, response } = await request(`/custody/cases/${id}/photo`, "POST", body, true);
+        const json = await response.json?.().catch(() => ({})) ?? {};
+        const ok = status >= 200 && status < 300;
+        const firstError = json.errors ? Object.values(json.errors as Record<string, string[]>)[0]?.[0] : undefined;
+
+        return { ok, message: json.message ?? firstError ?? (ok ? undefined : "No se pudo subir la foto. Revisa tu conexión e inténtalo otra vez.") };
+    },
+    // P1S2 (S2): la foto, para el dueño (con su sesión: vuelve como enlace del navegador; quien la abre la libera después)
+    photoUrl: async (id: number): Promise<string | null> => {
+        const { status, response } = await request(`/custody/cases/${id}/photo`, "GET");
+        if (status !== 200) return null;
+
+        return URL.createObjectURL(await response.blob());
+    },
     // .206
     statement: (id: number) => call<Statement>(`/custody/cases/${id}/statement`, "GET"),
     charges: (agencyId?: number) => call<AgencyChargeRow[]>(`/custody/charges${agencyId ? `?agency_id=${agencyId}` : ""}`, "GET"),

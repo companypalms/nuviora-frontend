@@ -9,6 +9,7 @@ import { IResponse } from "../interfaces/response-type";
 import { useOrdersStore } from "../store/orders/OrdersStore";
 import { OrderList } from "../components/orders/OrderList";
 import { ReturnsColumn } from "../components/orders/custody/ReturnsColumn";
+import { LeaderAlarmColumn } from "../components/clients/LeaderAlarms";
 import { toast } from "react-toastify";
 import { ProductSearchDialog } from "../components/products/ProductsSearchDialog";
 import { SearchRounded } from "@mui/icons-material";
@@ -202,6 +203,8 @@ export const Orders = () => {
                 >
                     {/* .202: lo que el motorizado tiene que devolver, siempre la primera columna de la agencia */}
                     {isAgency && <ReturnsColumn />}
+                    {/* CLIENTE (S4): la líder de vendedoras ve primero, en rojo, las alarmas «el cliente dice que sí lo recibió» */}
+                    <LeaderAlarmColumn />
                     {visibleColumns && visibleColumns.length > 0 ? (
                         // 🌟 Renderizado Dinámico basado en Configuración
                         visibleColumns.map((col) => (

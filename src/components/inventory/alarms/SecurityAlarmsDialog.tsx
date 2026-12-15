@@ -4,6 +4,8 @@
 // («Seguridad del inventario: N por decidir»), sin cambiar de página: cada alarma con su prueba, «Es real» o «Falsa alarma»
 // y, si es de un pedido, «Ver el pedido». La pregunta de la ventana: «¿Es real o es una falsa alarma?». Cerrar no cambia
 // nada: lo que no marcaste sigue ahí. Nunca mueve stock ni cobra.
+// Cierre de la .229: la tarea de «Tu día» también suma las posibles ventas no reportadas (S5, se deciden en «Piezas en la
+// calle»); por eso aquí arriba dice «alarmas de robo»: su número es solo el de las alarmas.
 import React, { useCallback, useEffect, useId, useState } from "react";
 import { Box, Button, Dialog, DialogActions, DialogContent, Skeleton, Stack, Typography, useMediaQuery, useTheme } from "@mui/material";
 import { CheckCircleRounded } from "@mui/icons-material";
@@ -131,7 +133,7 @@ export const SecurityAlarmsDialog: React.FC<{ open: boolean; onClose: () => void
         body = (
             <>
                 <DialogContent sx={{ pt: 2.5 }}>
-                    <Typography sx={{ fontSize: 13, color: t.muted }}>Seguridad del inventario · {plural(pending, "por decidir", "por decidir")}{decided ? ` · decidiste ${decided}` : ""}</Typography>
+                    <Typography sx={{ fontSize: 13, color: t.muted }}>Seguridad del inventario · alarmas de robo · {plural(pending, "por decidir", "por decidir")}{decided ? ` · decidiste ${decided}` : ""}</Typography>
                     <Typography id={titleId} component="h2" sx={{ fontSize: 20, fontWeight: 600, mt: 0.25 }}>¿Es real o es una falsa alarma?</Typography>
                     <Typography sx={{ fontSize: 14, color: t.muted, mt: 0.5, mb: 1.5 }}>
                         Mira la prueba de cada una (y el pedido, si hace falta). Marcar no mueve stock, no cobra y no le dice nada a la agencia ni al cliente.
