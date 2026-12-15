@@ -14,6 +14,8 @@ const ABOUT: Record<ClientSwitch["key"], { what: string; confirm: string[] }> = 
     question: {
         what: "1 a 3 horas después de que la vendedora cancela (o se rechaza) un pedido que salió con el motorizado, el cliente recibe «¿Te lo entregaron?» con 3 botones. Si toca «Sí, me lo entregaron», te llega a ti y a la líder de vendedoras.",
         confirm: [
+            // CLIENTE: la pregunta reemplaza a «cancelado_basico» de n8n solo con el flujo nuevo importado (flujos-n8n/generador)
+            "Necesita en tu n8n el flujo nuevo, el que no le manda «cancelado_basico» a estos pedidos. Con el flujo viejo, el cliente recibe los dos mensajes.",
             "Sale solo con la tienda abierta, a una hora al azar, una vez por salida. Nunca en encomiendas.",
             "Solo el botón «Sí, me lo entregaron» de esa pregunta dispara «gracias_por_avisarnos» y la alarma. Lo que el cliente escriba lo lee una persona.",
             "La agencia nunca se entera de lo que respondió el cliente.",
