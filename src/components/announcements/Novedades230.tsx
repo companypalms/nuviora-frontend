@@ -1,5 +1,5 @@
-// src/components/announcements/NovedadesP1S2.tsx
-// P1S2 «Novedades» para las agencias, con el tono que pidió el dueño (15/12/2026: «que sea un lenguaje de decidimos hacer estos
+// src/components/announcements/Novedades230.tsx
+// .230 «Novedades» para las agencias, con el tono que pidió el dueño (15/12/2026: «que sea un lenguaje de decidimos hacer estos
 // cambios para ayudarte como agencia a hacer tu trabajo un poco más fácil… y explicas por qué esto es necesario»; y «sin darle
 // información de más que me pueda perjudicar a mí»). Lo de la S2, en palabras de la agencia: la pieza que vuelve dañada (y la
 // que se retira en un cambio) se confirma con una foto, y lo que llegó dañado o se perdió en la calle queda en gris en «Por
@@ -57,7 +57,7 @@ const GrayPicture = () => {
     );
 };
 
-export const NovedadesP1S2: FC = () => (
+export const Novedades230: FC = () => (
     <>
         <AnnouncementEyebrow icon={<CampaignOutlined />}>Novedades en tu sistema · 1 minuto</AnnouncementEyebrow>
         <AnnouncementTitle>Una foto y la pieza dañada queda clara, sin discusiones</AnnouncementTitle>
