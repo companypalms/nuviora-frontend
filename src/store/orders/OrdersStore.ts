@@ -11,6 +11,10 @@ interface ColumnState {
     hasMore: boolean;
     isLoading: boolean;
     total: number;
+    /** diseno-3: por qué no cargó (en español, de common/loadError.ts), o null si cargó bien. Nunca se confunde con «vacía». */
+    error: string | null;
+    /** El error fue al pedir más (al bajar): la columna conserva lo que ya tenía y «Reintentar» pide más otra vez. */
+    errorMore: boolean;
 }
 
 interface OrdersState {
@@ -31,6 +35,8 @@ interface OrdersState {
         scope: '' | 'group';
     };
     refreshSignal: number;
+    /** diseno-3: no se pudo cargar el tablero entero (/kanban-data); lo que se ve puede no estar al día. */
+    boardError: string | null;
     activeModal: {
         type: "assign_agent" | "assign_deliverer" | "postpone" | "assign_agency" | "novelty" | "resolve_novelty" | "mark_delivered" | "order_details" | null;
         data?: any;
@@ -44,6 +50,10 @@ interface OrdersState {
     setFilters: (filters: Partial<OrdersState['filters']>) => void;
     setColumnsOrder: (status: string, orders: any[], isAppend?: boolean, hasMore?: boolean, total?: number, nextCursor?: string | null, requestedAfter?: string | null) => void;
     setColumnLoading: (status: string, loading: boolean) => void;
+    /** diseno-3: la columna no cargó (o no cargó más, con more): se dice el motivo, sin borrar sus tarjetas. */
+    setColumnError: (status: string, message: string, more?: boolean) => void;
+    /** diseno-3: el tablero entero no cargó: cada columna lo dice, sin borrar sus tarjetas (null lo limpia). */
+    setBoardError: (message: string | null) => void;
 
     updateOrderInColumns: (order: any) => void; // Para realtime updates o ediciones
     /** .222 (pedidos-6): el pedido ya no es de quien lo mira (se repartió a otra): sale del tablero */
@@ -77,6 +87,7 @@ export const useOrdersStore = create<OrdersState>((set, get) => ({
         scope: ''
     },
     refreshSignal: 0,
+    boardError: null,
     activeModal: { type: null },
     initialTabId: 'detail',
     incomingWhatsappMessage: null,
@@ -87,7 +98,7 @@ export const useOrdersStore = create<OrdersState>((set, get) => ({
 
     setColumnsOrder: (status, orders, isAppend = false, hasMore = true, total = 0, nextCursor, requestedAfter) =>
         set((state) => {
-            const currentCol = state.columns[status] || { id: status, items: [], cursor: null, hasMore: true, isLoading: false, total: 0 };
+            const currentCol = state.columns[status] || { id: status, items: [], cursor: null, hasMore: true, isLoading: false, total: 0, error: null, errorMore: false };
 
             // .222: si mientras se pedían más la columna se volvió a cargar (otro cursor), esa respuesta ya no sigue a
             // la última tarjeta: pegarla dejaría un hueco. Se descarta y el próximo scroll pide desde el cursor de ahora
@@ -113,7 +124,9 @@ export const useOrdersStore = create<OrdersState>((set, get) => ({
                         cursor: isAppend ? (nextCursor ?? currentCol.cursor) : (nextCursor ?? null),
                         hasMore: hasMore,
                         isLoading: false,
-                        total: total || (isAppend ? currentCol.total : orders.length)
+                        total: total || (isAppend ? currentCol.total : orders.length),
+                        error: null,
+                        errorMore: false
                     }
                 }
             };
@@ -121,13 +134,34 @@ export const useOrdersStore = create<OrdersState>((set, get) => ({
 
     setColumnLoading: (status, loading) =>
         set((state) => {
-            const currentCol = state.columns[status] || { id: status, items: [], cursor: null, hasMore: true, isLoading: false, total: 0 };
+            const currentCol = state.columns[status] || { id: status, items: [], cursor: null, hasMore: true, isLoading: false, total: 0, error: null, errorMore: false };
             return {
                 columns: {
                     ...state.columns,
                     [status]: { ...currentCol, isLoading: loading }
                 }
             };
+        }),
+
+    setColumnError: (status, message, more = false) =>
+        set((state) => {
+            const currentCol = state.columns[status] || { id: status, items: [], cursor: null, hasMore: true, isLoading: false, total: 0, error: null, errorMore: false };
+            return {
+                columns: {
+                    ...state.columns,
+                    [status]: { ...currentCol, isLoading: false, error: message, errorMore: more }
+                }
+            };
+        }),
+
+    setBoardError: (message) =>
+        set((state) => {
+            if (message === null) return { boardError: null };
+            const newColumns: Record<string, ColumnState> = {};
+            Object.keys(state.columns).forEach((status) => {
+                newColumns[status] = { ...state.columns[status], error: message, errorMore: false };
+            });
+            return { boardError: message, columns: newColumns };
         }),
 
     updateOrderInColumns: (order) =>
@@ -222,7 +256,7 @@ export const useOrdersStore = create<OrdersState>((set, get) => ({
             // 2. Add to destination (al principio o ordenado por fecha)
             if (!newCols[toStatus]) {
                 // Si la columna destino no está inicializada aún en el store
-                newCols[toStatus] = { id: toStatus, items: [], cursor: null, hasMore: true, isLoading: false, total: 0 };
+                newCols[toStatus] = { id: toStatus, items: [], cursor: null, hasMore: true, isLoading: false, total: 0, error: null, errorMore: false };
             }
 
             // Asumimos que queremos verlo arriba de todo por ahora para feedback inmediato
@@ -273,7 +307,9 @@ export const useOrdersStore = create<OrdersState>((set, get) => ({
                     total: 0,
                     hasMore: false,
                     cursor: null,
-                    isLoading: false
+                    isLoading: false,
+                    error: null,
+                    errorMore: false
                 };
             });
 
@@ -286,9 +322,11 @@ export const useOrdersStore = create<OrdersState>((set, get) => ({
                     hasMore: data[status].total > data[status].items.length,
                     isLoading: false,
                     total: data[status].total,
+                    error: null,
+                    errorMore: false,
                 };
             });
-            return { columns: newColumns };
+            return { columns: newColumns, boardError: null };
         }),
     changeStatus: async (orderId, status, extraData = null) => {
         const body = new URLSearchParams();

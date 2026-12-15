@@ -5,6 +5,8 @@ import { Loading } from "../components/ui/content/Loading";
 import { Layout } from "../components/ui/Layout";
 import { useUserStore } from "../store/user/UserStore";
 import { request } from "../common/request";
+import { loadErrorMessage, readJson, UNREADABLE } from "../common/loadError";
+import { LoadError } from "../components/ui/LoadError";
 import { IResponse } from "../interfaces/response-type";
 import { useOrdersStore } from "../store/orders/OrdersStore";
 import { OrderList } from "../components/orders/OrderList";
@@ -38,7 +40,7 @@ export const Orders = () => {
     const { isAdmin, isSupervisor, canCreateOrders, userRole, isAgency, isDeliverer } = usePermissions();
     const userStore = useUserStore();
     const location = useLocation();
-    const { searchTerm, selectedOrder, setSelectedOrder, filters, activeModal, setActiveModal, setBulkColumns, changeStatus, registerNovelty } = useOrdersStore();
+    const { searchTerm, selectedOrder, setSelectedOrder, filters, activeModal, setActiveModal, setBulkColumns, changeStatus, registerNovelty, boardError, setBoardError } = useOrdersStore();
     const validateToken = useUserStore((state) => state.validateToken);
 
     const [openSearch, setOpenSearch] = useState(false);
@@ -128,8 +130,10 @@ export const Orders = () => {
         validate();
     }, []);
 
-    useEffect(() => {
-        const fetchKanbanData = async () => {
+    // diseno-3: si el tablero no carga (sin conexión, un error del servidor o una respuesta en HTML), se dice arriba con
+    // «Reintentar» y cada columna lo dice también, sin borrar lo que ya mostraba; nunca «Sin órdenes»
+    const fetchKanbanData = useCallback(async () => {
+        try {
             const params = new URLSearchParams();
             if (filters.city_id) params.append('city_id', filters.city_id);
             if (filters.agency_id) params.append('agency_id', filters.agency_id);
@@ -140,17 +144,26 @@ export const Orders = () => {
             if (searchTerm) params.append('search', searchTerm);
 
             const queryString = params.toString();
-            const { ok, response } = await request(`/kanban-data${queryString ? `?${queryString}` : ""}`, 'GET');
-            if (ok) {
-                const result = await response.json();
-                setBulkColumns(result.data);
+            const res = await request(`/kanban-data${queryString ? `?${queryString}` : ""}`, 'GET');
+            if (!res.ok) {
+                setBoardError(await loadErrorMessage(res));
+                return;
             }
-        };
+            const result = await readJson<{ data?: Parameters<typeof setBulkColumns>[0] }>(res);
+            if (result?.data && typeof result.data === 'object') setBulkColumns(result.data);
+            else setBoardError(UNREADABLE);
+        } catch (e) {
+            console.error(e);
+            setBoardError(UNREADABLE);
+        }
+    }, [filters, searchTerm, setBulkColumns, setBoardError]);
+
+    useEffect(() => {
         const timer = setTimeout(() => {
             fetchKanbanData();
         }, 500); // 500ms debounce
         return () => clearTimeout(timer);
-    }, [filters, searchTerm, setBulkColumns]);
+    }, [fetchKanbanData]);
 
     if (!userStore.user.token) return <Loading />;
 
@@ -179,6 +192,12 @@ export const Orders = () => {
                         )}
                     </Stack>
                 </Stack>
+
+                {boardError && (
+                    <Box sx={{ border: "1px solid", borderColor: "divider", borderRadius: "10px", bgcolor: "background.paper", px: 1.5 }}>
+                        <LoadError compact title="No se pudo cargar el tablero. Lo que ves puede no estar al día." detail={boardError} onRetry={fetchKanbanData} />
+                    </Box>
+                )}
 
                 <KanbanFilters
                     isSupervisor={isSupervisor}

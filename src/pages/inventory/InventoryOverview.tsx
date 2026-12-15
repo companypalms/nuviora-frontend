@@ -26,6 +26,8 @@ import { StockMovementDialog } from '../../components/inventory/StockMovementDia
 import { ReviewIntakeDialog } from '../../components/inventory/ReviewIntakeDialog';
 import { Loading } from '../../components/ui/content/Loading';
 import { request } from '../../common/request';
+import { loadErrorMessage, readJson, UNREADABLE } from '../../common/loadError';
+import { LoadError } from '../../components/ui/LoadError';
 import { IResponse } from '../../interfaces/response-type';
 import { IProductStock, IProduct } from '../../interfaces/inventory.types';
 import { WarehouseSelector } from '../../components/inventory/WarehouseSelector';
@@ -43,6 +45,8 @@ export const InventoryOverview: React.FC<Props> = ({ isEmbedded }) => {
     const navigate = useNavigate();
     const [products, setProducts] = useState<IProductStock[]>([]);
     const [loading, setLoading] = useState(true);
+    // diseno-3: por qué no cargó (en español); «No se encontraron productos» solo si cargó bien
+    const [loadError, setLoadError] = useState<string | null>(null);
     const [search, setSearch] = useState('');
     const [warehouseFilter, setWarehouseFilter] = useState<number | null>(null);
 
@@ -87,14 +91,21 @@ export const InventoryOverview: React.FC<Props> = ({ isEmbedded }) => {
         setLoading(true);
         loadFlows();
         try {
-            const { status, response }: IResponse = await request('/inventory?overview=true', 'GET');
-            if (status) {
-                const data = await response.json();
-                const grouped = groupInventoryByProduct(data.data);
-                setProducts(grouped);
+            const res = await request('/inventory?overview=true', 'GET');
+            if (res.ok) {
+                const data = await readJson<{ data?: unknown }>(res);
+                if (Array.isArray(data?.data)) {
+                    setProducts(groupInventoryByProduct(data.data));
+                    setLoadError(null);
+                } else {
+                    setLoadError(UNREADABLE);
+                }
+            } else {
+                setLoadError(await loadErrorMessage(res));
             }
         } catch (error) {
             console.error(error);
+            setLoadError(UNREADABLE);
         } finally {
             setLoading(false);
         }
@@ -205,6 +216,10 @@ export const InventoryOverview: React.FC<Props> = ({ isEmbedded }) => {
 
             {loading ? (
                 <Loading />
+            ) : loadError ? (
+                <Paper variant="outlined" sx={{ borderRadius: '10px' }}>
+                    <LoadError title="No se pudo cargar el inventario." detail={loadError} onRetry={loadInventory} />
+                </Paper>
             ) : (
                 <Grid container spacing={2}>
                     {filteredProducts.map((p) => (

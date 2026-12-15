@@ -7,11 +7,19 @@ import { useOrdersStore } from "../../store/orders/OrdersStore";
 import { useUserStore } from "../../store/user/UserStore";
 import { grey } from "@mui/material/colors";
 import { request } from "../../common/request";
+import { isAborted, loadErrorMessage, readJson, UNREADABLE } from "../../common/loadError";
 import { glowBorder } from "../ui/surface/glow";
+import { LoadError } from "../ui/LoadError";
 
 interface OrderListProps {
     title: string;
 }
+
+/** Lo que manda GET /orders para una columna (las tarjetas, sin tipo, como en el resto del tablero). */
+type ColumnPage = {
+    data: unknown[];
+    meta: { has_more: boolean; total: number; next_cursor: string | null };
+};
 
 export const OrderList: FC<OrderListProps> = ({ title }) => {
     const user = useUserStore((state) => state.user);
@@ -26,12 +34,16 @@ export const OrderList: FC<OrderListProps> = ({ title }) => {
     // Acciones (son estables, no causan re-render)
     const setColumnsOrder = useOrdersStore((state) => state.setColumnsOrder);
     const setColumnLoading = useOrdersStore((state) => state.setColumnLoading);
+    const setColumnError = useOrdersStore((state) => state.setColumnError);
 
     // Derivar estado local de los props obtenidos
     const items = column?.items || [];
     const cursor = column?.cursor ?? null;
     const hasMore = column?.hasMore ?? true;
     const isLoading = column?.isLoading || false;
+    // diseno-3: la columna no cargó (con el motivo); «Sin órdenes» solo si cargó bien
+    const error = column?.error ?? null;
+    const errorMore = column?.errorMore ?? false;
 
     // Ref para evitar doble fetch en strict mode o race conditions
     const loadingRef = useRef(false);
@@ -76,20 +88,28 @@ export const OrderList: FC<OrderListProps> = ({ title }) => {
             // Filtro STATUS (Clave para Kanban por columnas)
             params.append('status', title);
 
-            const { ok, response } = await request(`/orders?${params.toString()}`, 'GET', undefined, abortControllerRef.current.signal);
-            if (ok && typeof response.json === 'function') {
-                const data = await response.json();
-                setColumnsOrder(title, data.data, more, data.meta.has_more, data.meta.total, data.meta.next_cursor, more ? after : undefined);
+            const res = await request(`/orders?${params.toString()}`, 'GET', undefined, abortControllerRef.current.signal);
+            // diseno-3: lo que no cargó se dice (con el motivo); lo que se canceló (otra carga más nueva) no es un error
+            if (res.ok) {
+                const data = await readJson<ColumnPage>(res);
+                if (data && Array.isArray(data.data) && data.meta) {
+                    setColumnsOrder(title, data.data, more, data.meta.has_more, data.meta.total, data.meta.next_cursor, more ? after : undefined);
+                } else {
+                    setColumnError(title, UNREADABLE, more);
+                }
+            } else if (!isAborted(res)) {
+                setColumnError(title, await loadErrorMessage(res), more);
             }
-        } catch (e: any) {
-            if (e.name !== 'AbortError') {
+        } catch (e: unknown) {
+            if ((e as { name?: string })?.name !== 'AbortError') {
                 console.error(e);
+                setColumnError(title, UNREADABLE, more);
             }
         } finally {
             setColumnLoading(title, false);
             loadingRef.current = false;
         }
-    }, [title, setColumnLoading, setColumnsOrder]);
+    }, [title, setColumnLoading, setColumnsOrder, setColumnError]);
 
     // Disparador Inicial (Carga Página 1)
     // OPTIMIZED: Skip initial fetch if store already has item (populated by bulk fetch)
@@ -243,7 +263,7 @@ export const OrderList: FC<OrderListProps> = ({ title }) => {
                     </Box>
                 )}
 
-                {!hasMore && items.length > 0 && (
+                {!hasMore && !error && items.length > 0 && (
                     <Box py={2} display="flex" justifyContent="center" width="100%">
                         <Typography variant="caption" color="text.secondary" sx={{ fontStyle: 'italic' }}>
                             Fin de la lista
@@ -251,7 +271,16 @@ export const OrderList: FC<OrderListProps> = ({ title }) => {
                     </Box>
                 )}
 
-                {!isLoading && items.length === 0 && (
+                {/* diseno-3: «no cargó» con su motivo y «Reintentar»; si ya tenía tarjetas, quedan y abajo se dice */}
+                {!isLoading && error && items.length === 0 && (
+                    <LoadError title="No se pudo cargar esta columna." detail={error} onRetry={() => fetchColumnData(false)} />
+                )}
+                {!isLoading && error && items.length > 0 && (
+                    <LoadError compact title={errorMore ? "No se pudo cargar más." : "No se pudo actualizar."} detail={error}
+                        onRetry={() => fetchColumnData(errorMore)} />
+                )}
+
+                {!isLoading && !error && items.length === 0 && (
                     <Box py={4} display="flex" justifyContent="center" width="100%">
                         <Typography variant="body2" color="text.secondary">
                             Sin órdenes
