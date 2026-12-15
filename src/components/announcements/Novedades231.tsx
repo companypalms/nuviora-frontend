@@ -2,12 +2,14 @@
 // .231 «Novedades» para las agencias, con el tono que pidió el dueño (15/12/2026: «que sea un lenguaje de decidimos hacer estos
 // cambios para ayudarte como agencia a hacer tu trabajo un poco más fácil… y explicas por qué esto es necesario»; y «sin darle
 // información de más que me pueda perjudicar a mí»). Lo de la S6 y la S7 en palabras de la agencia: «Mis motorizados» con su
-// teléfono, elegir de la lista al despachar y «Sin devolver, no sale» (con el día en que empieza, que dice el servidor). Nada
-// sobre los teléfonos repetidos, cómo se comprueba una entrega, los clientes, la IA, montos ni descuentos. Los dibujitos copian cómo
-// se ve cada cosa (solo dibujo: no hacen nada).
-// Revisión de la S7 (trampa 11, regresiones 6): «Sin devolver, no sale» nombra sus tres motivos, con las mismas palabras que la
-// regla 4 del acuerdo (que sale justo después), sin decir cómo se comprueba nada; y si el freno ya empezó, no dice «hasta
-// entonces, solo te avisamos».
+// nombre, elegir de la lista al despachar y «Sin devolver, no sale» (con el día en que empieza, que dice el servidor). Nada
+// sobre cómo se comprueba una entrega, los clientes, la IA, montos ni descuentos. Los dibujitos copian cómo se ve cada cosa
+// (solo dibujo: no hacen nada).
+// Motorizado sin teléfono (dueño, 15/12/2026: «la agencia nada más debería colocar el nombre del motorizado… no es necesario el
+// número de teléfono, simplemente el nombre del motorizado… No mandes nada de ningún acuerdo, simplemente darles las
+// notificaciones y ya»): solo el nombre, sin teléfonos de ejemplo ni «te pedimos su teléfono», y sin el acuerdo después.
+// Revisión de la S7 (trampa 11, regresiones 6): «Sin devolver, no sale» nombra sus tres motivos, sin decir cómo se comprueba
+// nada; y si el freno ya empezó, no dice «hasta entonces, solo te avisamos».
 import { useEffect, useState, type FC } from "react";
 import { Box, Typography } from "@mui/material";
 import CampaignOutlined from "@mui/icons-material/CampaignOutlined";
@@ -16,15 +18,14 @@ import { Dot } from "../ui/designParts";
 import { ridersApi, type BrakeState } from "../orders/riders/ridersApi";
 import { AnnouncementEyebrow, AnnouncementFootnote, AnnouncementIntro, AnnouncementSteps, AnnouncementTitle } from "./AnnouncementParts";
 
-/** «Mis motorizados»: dos filas con nombre y teléfono. */
+/** «Mis motorizados»: dos filas, solo con el nombre. */
 const ListPicture = () => {
     const t = useTokens();
     return (
         <Box sx={{ ...cardSx(t) }}>
-            {[["Pedro", "0414-1234567"], ["María", "0424-7654321"]].map(([name, phone], i) => (
+            {["Pedro", "María"].map((name, i) => (
                 <Box key={name} sx={{ px: 1.5, py: 1, borderTop: i ? `1px solid ${t.line}` : "none" }}>
                     <Typography sx={{ fontSize: 14, fontWeight: 600 }}>{name}</Typography>
-                    <Typography sx={{ fontSize: 12, color: t.muted }}>{phone}</Typography>
                 </Box>
             ))}
         </Box>
@@ -78,7 +79,7 @@ export const Novedades231: FC = () => {
     return (
         <>
             <AnnouncementEyebrow icon={<CampaignOutlined />}>Novedades en tu sistema · 1 minuto</AnnouncementEyebrow>
-            <AnnouncementTitle>Cada motorizado, con su nombre y su teléfono</AnnouncementTitle>
+            <AnnouncementTitle>Cada motorizado, con su nombre</AnnouncementTitle>
             <AnnouncementIntro>
                 Decidimos hacer este cambio para ayudarte como agencia: que siempre esté claro quién lleva cada pieza, que nadie cargue con lo que no le toca y
                 que la mercancía vuelva a tu estante a tiempo.
@@ -87,13 +88,13 @@ export const Novedades231: FC = () => {
                 label="Los cambios"
                 steps={[
                     {
-                        title: "Arma tu lista «Mis motorizados»",
-                        text: "Agrega a cada motorizado con su nombre y su teléfono. Lo haces una sola vez: en el menú, «Mis motorizados», o al despachar, con «Otro motorizado». Ahí mismo lo corriges o lo quitas.",
+                        title: "Tu lista «Mis motorizados»",
+                        text: "Cada motorizado que despachas queda en tu lista con su nombre. Solo el nombre: no te pedimos nada más. Si tienes dos con el mismo nombre, agrégale algo que los distinga, como «Pedro G.». En el menú, «Mis motorizados», lo agregas, lo corriges o lo quitas.",
                         picture: <ListPicture />,
                     },
                     {
                         title: "Al despachar, toca su nombre",
-                        text: "Al pasar un pedido a «Asignado a repartidor» o «En ruta», eliges al motorizado de tu lista con un toque. Si ya lo usaste antes, te pedimos su teléfono una sola vez.",
+                        text: "Al pasar un pedido a «Asignado a repartidor» o «En ruta», eliges al motorizado de tu lista con un toque. Si es uno nuevo, toca «Otro motorizado» y escribe su nombre: queda en tu lista para la próxima vez.",
                         picture: <PromptPicture />,
                     },
                     {

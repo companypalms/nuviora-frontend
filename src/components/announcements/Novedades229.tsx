@@ -3,9 +3,9 @@
 // (15/12/2026: «que sea un lenguaje de decidimos hacer estos cambios para ayudarte como agencia a hacer tu trabajo un poco más
 // fácil… y explicas por qué esto es necesario»; y «sin darle información de más que me pueda perjudicar a mí»). Lo que cambia en
 // su cierre de la semana, en palabras de la agencia: la línea «Retenido hasta que el dueño decida» (lo que está por aclarar, sin
-// decir de dónde salió la duda, y cuándo se paga), la venta no reportada que se descuenta al precio de venta (la regla 4 del
-// mensaje de las reglas, pregunta 18 del estudio: sin decir cómo ni cuándo se comprueba), y que el cliente que paga por pago
-// móvil ya recibe la cuenta de la tienda (la regla 6: ningún motorizado le da otra; sin decir en qué momento le llega). Nada
+// decir de dónde salió la duda, y cuándo se paga), la venta no reportada que se descuenta al precio de venta (lo que el dueño
+// decidió, pregunta 18 del estudio: sin decir cómo ni cuándo se comprueba), y que el cliente que paga por pago móvil ya recibe
+// la cuenta de la tienda (lo que el dueño decidió: ningún motorizado le da otra; sin decir en qué momento le llega). Nada
 // sobre la pregunta al cliente, IA, montos ni la tasa.
 // Los dibujitos copian cómo se ve cada línea en «Cierres / Servicios» › «Descuentos de tu cierre» (solo dibujo: no hacen nada).
 // La clave es novedades-229 (aquí y en App\Services\Announcements\Announcements).
