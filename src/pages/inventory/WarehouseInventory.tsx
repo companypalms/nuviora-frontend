@@ -147,7 +147,8 @@ export const WarehouseInventory: React.FC = () => {
                                         </TableCell>
                                         <TableCell>{item.product?.sku || '—'}</TableCell>
                                         <TableCell align="right" sx={{ fontWeight: 'bold' }}>
-                                            {item.quantity}
+                                            {/* S10 «a ciegas»: lo que la agencia tiene por contar llega sin números */}
+                                            {item.blind ? <Typography component="span" variant="body2" color="text.secondary" fontWeight="bold">Por contar</Typography> : item.quantity}
                                             {(item.defective_stock ?? 0) > 0 && (
                                                 <Typography variant="caption" color="warning.main" display="block">
                                                     incluye {item.defective_stock} defectuosa{item.defective_stock === 1 ? '' : 's'}
@@ -158,7 +159,7 @@ export const WarehouseInventory: React.FC = () => {
                                             ${Number(item.product?.price || 0).toFixed(2)}
                                         </TableCell>
                                         <TableCell align="right">
-                                            ${(Number(item.product?.price || 0) * item.quantity).toFixed(2)}
+                                            {item.blind ? '—' : `$${(Number(item.product?.price || 0) * item.quantity).toFixed(2)}`}
                                         </TableCell>
                                     </TableRow>
                                 ))}

@@ -14,7 +14,7 @@ export interface IWarehouse {
     user?: IUser;
     // Metrics
     total_products_unique?: number;
-    total_items_stock?: number;
+    total_items_stock?: number | null; // S10: null para la agencia con algo por contar («a ciegas»)
     created_at?: string;
     updated_at?: string;
 }
@@ -40,6 +40,8 @@ export interface IInventory {
     variants_stock?: IVariantStock[];
     /** Lo que el total tiene de más: stock cargado sin decir la variante */
     unassigned?: number;
+    /** S10 «a ciegas»: la agencia tiene este producto por contar; el servidor lo manda sin números («Por contar») */
+    blind?: boolean;
     warehouse?: IWarehouse;
     product?: IProduct;
     created_at: string;
@@ -123,6 +125,7 @@ export interface IProductStock {
         unassigned?: number;              // Cargado sin variante
         defective_stock?: number;         // Piezas defectuosas: están, pero no cuentan como disponibles
         to_return?: number;               // .202: de esas, las «Por devolver» (las confirma la agencia en su Kanban)
+        blind?: boolean;                  // S10 «a ciegas»: la agencia lo tiene por contar; llega sin números («Por contar»)
     }>;
     total_quantity: number;
 }

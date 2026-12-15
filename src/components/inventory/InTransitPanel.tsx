@@ -19,9 +19,11 @@ import { PurchaseFields } from "../finance/PurchaseFields";
 import { PurchaseValue, emptyPurchase, purchasePayload, purchaseReady, uploadPurchaseReceipt } from "../finance/purchase";
 import { useUserStore } from "../../store/user/UserStore";
 
-type TransferLine = { id: number; product: string; variant: string | null; quantity: number };
+// S10 «a ciegas»: lo que viene hacia una agencia que cuenta lo que le llega, ella lo ve sin cantidades (quantity y units null, blind)
+type TransferLine = { id: number; product: string; variant: string | null; quantity: number | null };
 type Transfer = {
-    id: number; status: string; status_label: string; from_warehouse: string; to_warehouse: string; units: number; lines: TransferLine[];
+    id: number; status: string; status_label: string; from_warehouse: string; to_warehouse: string; units: number | null; lines: TransferLine[];
+    blind?: boolean;
     notes: string | null; dispatched_at: string | null; created_at: string | null; created_by: string | null;
     purchase_id: number | null; purchase_status: string | null; waiting_purchase: boolean;
     awaiting_count?: boolean;
@@ -131,10 +133,10 @@ export const InTransitPanel: React.FC = () => {
                                         </TableCell>
                                         <TableCell>
                                             <Box sx={{ display: "flex", gap: 0.5, flexWrap: "wrap" }}>
-                                                {t.lines.map((l) => <Chip key={l.id} size="small" label={`${l.product}${l.variant ? ` ${l.variant}` : ""} × ${l.quantity}`} />)}
+                                                {t.lines.map((l) => <Chip key={l.id} size="small" label={`${l.product}${l.variant ? ` ${l.variant}` : ""}${l.quantity === null ? "" : ` × ${l.quantity}`}`} />)}
                                             </Box>
                                         </TableCell>
-                                        <TableCell align="right">{t.units}</TableCell>
+                                        <TableCell align="right">{t.units === null ? <Typography component="span" variant="body2" color="text.secondary">Por contar</Typography> : t.units}</TableCell>
                                         {canReceive && (
                                             <TableCell align="right" sx={{ whiteSpace: "nowrap" }}>
                                                 <Button size="small" variant="contained" disabled={busy !== null || t.waiting_purchase} onClick={() => sendTransfer(t)}>Salió</Button>
@@ -178,14 +180,14 @@ export const InTransitPanel: React.FC = () => {
                                         <TableCell>
                                             <b>{t.from_warehouse}</b> → <b>{t.to_warehouse}</b>
                                             {t.notes && <Typography variant="caption" color="text.secondary" display="block">{t.notes}</Typography>}
-                                            {t.awaiting_count && <Chip size="small" variant="outlined" sx={{ mt: 0.5 }} label="Esperando que la agencia lo cuente" />}
+                                            {t.awaiting_count && <Chip size="small" variant="outlined" sx={{ mt: 0.5 }} label={t.blind ? "Cuéntalo pieza por pieza en «Por recibir» cuando llegue" : "Esperando que la agencia lo cuente"} />}
                                         </TableCell>
                                         <TableCell>
                                             <Box sx={{ display: "flex", gap: 0.5, flexWrap: "wrap" }}>
-                                                {t.lines.map((l) => <Chip key={l.id} size="small" label={`${l.product}${l.variant ? ` ${l.variant}` : ""} × ${l.quantity}`} />)}
+                                                {t.lines.map((l) => <Chip key={l.id} size="small" label={`${l.product}${l.variant ? ` ${l.variant}` : ""}${l.quantity === null ? "" : ` × ${l.quantity}`}`} />)}
                                             </Box>
                                         </TableCell>
-                                        <TableCell align="right">{t.units}</TableCell>
+                                        <TableCell align="right">{t.units === null ? <Typography component="span" variant="body2" color="text.secondary">Por contar</Typography> : t.units}</TableCell>
                                         {canReceive && (
                                             <TableCell align="right" sx={{ whiteSpace: "nowrap" }}>
                                                 {t.awaiting_count

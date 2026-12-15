@@ -213,7 +213,8 @@ export const Warehouses: React.FC<Props> = ({ isEmbedded }) => {
                                     </Box>
                                     <Divider orientation="vertical" flexItem />
                                     <Box sx={{ textAlign: 'center', flex: 1 }}>
-                                        <Typography variant="h6" color="secondary.main">{warehouse.total_items_stock || 0}</Typography>
+                                        {/* S10 «a ciegas»: con algo por contar, la agencia no ve el total (llega vacío) */}
+                                        <Typography variant="h6" color="secondary.main">{warehouse.total_items_stock === null ? '—' : warehouse.total_items_stock || 0}</Typography>
                                         <Typography variant="caption" color="text.secondary" sx={{ lineHeight: 1 }}>Unidades</Typography>
                                     </Box>
                                 </Box>

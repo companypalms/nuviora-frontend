@@ -128,6 +128,7 @@ export const InventoryOverview: React.FC<Props> = ({ isEmbedded }) => {
                 unassigned: item.unassigned,
                 defective_stock: item.defective_stock ?? 0,
                 to_return: item.to_return ?? 0,
+                blind: !!item.blind, // S10 «a ciegas»: la agencia lo tiene por contar (llega sin números)
             });
             // Las defectuosas no cuentan como disponibles (Fran, 2026-10-02): van en su apartado de la tarjeta
             current.total_quantity += item.quantity - (item.defective_stock ?? 0);

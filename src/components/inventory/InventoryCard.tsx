@@ -45,6 +45,9 @@ export const InventoryCard: React.FC<InventoryCardProps> = ({
     flow
 }) => {
     const { product, warehouses, total_quantity } = productStock;
+    // S10 «a ciegas» (dueño, 15/12/2026: «vamos a hacerlo ya»): lo que la agencia tiene por contar (lo que le llega, su conteo
+    // abierto o la pregunta de un número) llega sin números. Se ve el producto, la cantidad no, hasta que lo cuente y lo firme
+    const blind = warehouses.some((w) => w.blind);
     // En revisión (Fran, 2026-10-02; Módulo 4, R3 y R8): las que vuelven de un cambio y las dañadas o perdidas. Se
     // muestran aparte y no cuentan como disponibles
     const defective = warehouses.filter((w) => (w.defective_stock ?? 0) > 0);
@@ -71,12 +74,23 @@ export const InventoryCard: React.FC<InventoryCardProps> = ({
                         </TypographyCustom>
                     </Box>
                     <Box sx={{ textAlign: 'right' }}>
-                        <TypographyCustom variant="h5" color={getStockColor(total_quantity)} fontWeight="bold">
-                            {total_quantity}
-                        </TypographyCustom>
-                        <TypographyCustom variant="caption" color="text.secondary">
-                            Total
-                        </TypographyCustom>
+                        {blind ? (
+                            <Tooltip title="Lo tienes por contar: la cantidad vuelve a verse cuando lo cuentes y lo firmes en «Por recibir».">
+                                <Box>
+                                    <TypographyCustom variant="subtitle1" color="text.secondary" fontWeight="bold">Por contar</TypographyCustom>
+                                    <TypographyCustom variant="caption" color="text.secondary">en «Por recibir»</TypographyCustom>
+                                </Box>
+                            </Tooltip>
+                        ) : (
+                            <>
+                                <TypographyCustom variant="h5" color={getStockColor(total_quantity)} fontWeight="bold">
+                                    {total_quantity}
+                                </TypographyCustom>
+                                <TypographyCustom variant="caption" color="text.secondary">
+                                    Total
+                                </TypographyCustom>
+                            </>
+                        )}
                     </Box>
                 </Box>
 
@@ -101,13 +115,17 @@ export const InventoryCard: React.FC<InventoryCardProps> = ({
                                 <TypographyCustom variant="body2" sx={{ flex: 1, fontWeight: 'bold' }} noWrap>
                                     {w.warehouse_name}
                                 </TypographyCustom>
-                                <TypographyCustom
-                                    variant="body2"
-                                    fontWeight="bold"
-                                    color={w.quantity - (w.defective_stock ?? 0) > 0 ? 'primary.main' : 'text.disabled'}
-                                >
-                                    {w.quantity - (w.defective_stock ?? 0)}
-                                </TypographyCustom>
+                                {w.blind ? (
+                                    <TypographyCustom variant="body2" color="text.secondary" fontWeight="bold">Por contar</TypographyCustom>
+                                ) : (
+                                    <TypographyCustom
+                                        variant="body2"
+                                        fontWeight="bold"
+                                        color={w.quantity - (w.defective_stock ?? 0) > 0 ? 'primary.main' : 'text.disabled'}
+                                    >
+                                        {w.quantity - (w.defective_stock ?? 0)}
+                                    </TypographyCustom>
+                                )}
                             </Box>
                             
                             {/* Tarea 4: stock por talla o variante, y lo cargado sin variante */}
