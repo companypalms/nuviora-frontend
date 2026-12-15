@@ -1,7 +1,7 @@
 import React, { useEffect, useState, useCallback, useRef } from 'react';
 import { LiteTopBar } from './LiteTopBar';
 import { LeaderAlarmBanner } from '../../components/clients/LeaderAlarms';
-import { LiteOrderCards, OrderStatusInfo, StatusChip, WhatsAppBubble } from './LiteOrderCards';
+import { LiteOrderCards, OrderStatusInfo, OrderTabs, StatusChip, WhatsAppBubble } from './LiteOrderCards';
 import {
     Box,
     Typography,
@@ -28,6 +28,8 @@ import {
 } from '@mui/material';
 import { useUserStore } from '../../store/user/UserStore';
 import { request } from '../../common/request';
+import { loadErrorMessage, readJson, UNREADABLE } from '../../common/loadError';
+import { LoadError } from '../../components/ui/LoadError';
 import { toast, ToastContainer, Bounce } from 'react-toastify';
 import 'react-toastify/dist/ReactToastify.css';
 // import { Layout } from '../../components/ui/Layout'; // Removed per request
@@ -50,6 +52,65 @@ import { ShelfCheckGate } from '../../components/orders/custody/ShelfCheckGate';
 import { AnnouncementGate } from '../../components/announcements/AnnouncementGate';
 import { ReturnsColumn } from '../../components/orders/custody/ReturnsColumn';
 
+// Las 15 pestañas de la vista simple: su nombre y lo que le piden al servidor (un estado, o «Con Comprobante»)
+const LITE_TABS = [
+    { label: "Reprogramado Hoy", status: "Reprogramado para hoy" },
+    { label: "Asignado a Mí", status: "Asignado a vendedor" },
+    { label: "Sin Stock", status: "Sin Stock" },
+    { label: "Con Comprobante", status: "Con Comprobante" },
+    { label: "Llamado 1", status: "Llamado 1" },
+    { label: "Llamado 2", status: "Llamado 2" },
+    { label: "Llamado 3", status: "Llamado 3" },
+    { label: "Esperando Ubicación", status: "Esperando Ubicacion" },
+    { label: "Listo para Agencia", status: "Asignar a agencia" },
+    { label: "Para Más Tarde", status: "Programado para mas tarde" },
+    { label: "Programado otro día", status: "Programado para otro dia" },
+    { label: "Novedades", status: "Novedades" },
+    { label: "Novedad Solucionada", status: "Novedad Solucionada" },
+    { label: "Entregadas", status: "Entregado" },
+    { label: "Canceladas", status: "Cancelado" }
+];
+
+/** El día (AAAA-MM-DD) de una fecha del servidor en hora de Venezuela, o null. */
+const caracasDay = (value?: string | null): string | null => {
+    if (!value) return null;
+    const d = new Date(value);
+    return Number.isNaN(d.getTime()) ? null : d.toLocaleDateString('en-CA', { timeZone: 'America/Caracas' });
+};
+
+type LiteTabOrder = {
+    status?: { description?: string } | null;
+    scheduled_for?: string | null;
+    updated_at?: string | null;
+    change_extra?: { change_receipt?: string | null } | null;
+};
+
+/**
+ * diseno-6: en qué pestañas sale una orden, con las reglas del servidor (OrderController::index): la de su estado
+ * («Programado otro día» solo si la fecha es después de hoy y se programó hoy, en hora de Venezuela) y, si tiene el
+ * comprobante del vuelto subido, también «Con Comprobante» (no es un estado: sale en cualquiera).
+ */
+const liteTabLabels = (order: LiteTabOrder): string[] => {
+    const labels: string[] = [];
+    const status = order.status?.description;
+    const tab = LITE_TABS.find((t) => t.status === status && t.status !== 'Con Comprobante');
+    if (tab) {
+        const today = caracasDay(new Date().toISOString());
+        const scheduled = caracasDay(order.scheduled_for);
+        const inTab = tab.status !== 'Programado para otro dia'
+            || (!!scheduled && !!today && scheduled > today && caracasDay(order.updated_at) === today);
+        if (inTab) labels.push(tab.label);
+    }
+    if (String(order.change_extra?.change_receipt ?? '').trim() !== '') labels.push('Con Comprobante');
+    return labels;
+};
+
+/** Lo que manda GET /orders a la vista simple. */
+type LitePage = { data: unknown[]; meta: { total: number; last_page: number } };
+
+/** diseno-3: por qué no cargó la bandeja (more: al pedir más, con «Cargar más»). */
+type LiteLoadError = { message: string; more: boolean };
+
 // Componente simple de Tabla Lite
 const LiteOrderTable = ({ statusTitle, searchTerm, onRefresh, onDataUpdate, leaderView = MY_ORDERS }: any) => {
     const user = useUserStore((state) => state.user);
@@ -62,6 +123,11 @@ const LiteOrderTable = ({ statusTitle, searchTerm, onRefresh, onDataUpdate, lead
     const [hasMore, setHasMore] = useState(true);
     const [selectedOrder, setSelectedOrder] = useState<any>(null); // Para abrir el Dialog Lite
     const [openDialog, setOpenDialog] = useState(false);
+    // diseno-3: «no cargó» con su motivo, separado de «no hay nada»; diseno-6: cuántas encontró la búsqueda
+    const [loadError, setLoadError] = useState<LiteLoadError | null>(null);
+    const [total, setTotal] = useState<number | null>(null);
+    // De qué bandeja son las filas a la vista: si falla la carga de otra (otra pestaña o búsqueda), no se dejan
+    const loadedKeyRef = useRef<string | null>(null);
 
     // .197 (dueño, 03/12/2026: "debe ser instantáneo… que no se le tenga que dar a ningún botón de actualizar"): una
     // carga que llega mientras otra está en camino ya no se pierde (antes se descartaba y el cambio no se veía hasta la
@@ -75,6 +141,16 @@ const LiteOrderTable = ({ statusTitle, searchTerm, onRefresh, onDataUpdate, lead
     const fetchOrders = useCallback(async (reset = false) => {
         if (!reset && loadingRef.current) return; // "Cargar más" no se encima con otra carga
         const seq = ++seqRef.current;
+        const key = `${statusTitle}|${searchTerm}|${leaderView.scope}|${leaderView.sellerId}`;
+        // diseno-3: lo que no cargó se dice; si las filas a la vista son de otra bandeja, se sacan (no son de esta)
+        const fail = (message: string) => {
+            setLoadError({ message, more: !reset });
+            if (reset && loadedKeyRef.current !== key) {
+                setOrders([]);
+                setHasMore(false);
+                setTotal(null);
+            }
+        };
         loadingRef.current = true;
         setLoading(true);
         try {
@@ -82,27 +158,38 @@ const LiteOrderTable = ({ statusTitle, searchTerm, onRefresh, onDataUpdate, lead
             const params = new URLSearchParams();
             params.append('per_page', '25');
             params.append('page', pageToLoad.toString());
-            params.append('status', statusTitle);
+            // diseno-6: con búsqueda, en todas las pestañas (sin la pestaña): cada fila dice en cuál está
             if (searchTerm) params.append('search', searchTerm);
+            else params.append('status', statusTitle);
             appendLeaderView(params, leaderView);
 
-            const { status, response } = await request(`/orders?${params.toString()}`, 'GET');
+            const res = await request(`/orders?${params.toString()}`, 'GET');
             if (seq !== seqRef.current) return; // ya salió otra más nueva: esta no vale
-            if (status === 200) {
-                const data = await response.json();
-                if (seq !== seqRef.current) return;
-                if (reset) {
-                    setOrders(data.data);
-                    setPage(2);
-                } else {
-                    setOrders(prev => [...prev, ...data.data]);
-                    setPage(prev => prev + 1);
-                }
-                setHasMore(data.meta.last_page >= pageToLoad + 1);
+            if (!res.ok) {
+                const message = await loadErrorMessage(res);
+                if (seq === seqRef.current) fail(message);
+                return;
             }
+            const data = await readJson<LitePage>(res);
+            if (seq !== seqRef.current) return;
+            if (!data || !Array.isArray(data.data) || !data.meta) {
+                fail(UNREADABLE);
+                return;
+            }
+            if (reset) {
+                setOrders(data.data);
+                setPage(2);
+            } else {
+                setOrders(prev => [...prev, ...data.data]);
+                setPage(prev => prev + 1);
+            }
+            setHasMore(data.meta.last_page >= pageToLoad + 1);
+            setTotal(typeof data.meta.total === 'number' ? data.meta.total : null);
+            setLoadError(null);
+            loadedKeyRef.current = key;
         } catch (e) {
             console.error(e);
-            if (seq === seqRef.current) toast.error("Error cargando órdenes");
+            if (seq === seqRef.current) fail(UNREADABLE);
         } finally {
             if (seq === seqRef.current) {
                 loadingRef.current = false;
@@ -191,6 +278,8 @@ const LiteOrderTable = ({ statusTitle, searchTerm, onRefresh, onDataUpdate, lead
         setOpenDialog(true);
     }, []);
 
+    const emptyText = searchTerm ? `No encontramos órdenes con «${searchTerm}» en ninguna pestaña.` : 'No hay órdenes en esta bandeja';
+
     return (
         <React.Fragment>
             <LiteNotificationMonitor orders={orders} onOpenOrder={handleOpenOrderById} />
@@ -206,6 +295,12 @@ const LiteOrderTable = ({ statusTitle, searchTerm, onRefresh, onDataUpdate, lead
                 onWhatsappMessage={bumpUnread}
                 onOpenOrder={handleOpenOrderById}
             />
+            {/* diseno-6: la búsqueda es en todas las pestañas; cada fila dice en cuál está */}
+            {searchTerm && total !== null && !loadError && (
+                <Typography variant="body2" color="text.secondary" role="status" sx={{ mb: 1, px: 0.5 }}>
+                    Resultados de «{searchTerm}» en todas tus pestañas: {total}
+                </Typography>
+            )}
             {isMobile ? (
                 <LiteOrderCards
                     orders={orders}
@@ -215,6 +310,10 @@ const LiteOrderTable = ({ statusTitle, searchTerm, onRefresh, onDataUpdate, lead
                     showWhatsApp={user.role?.description !== 'Agencia'}
                     onOpen={handleOpenOrder}
                     onLoadMore={() => fetchOrders(false)}
+                    tabsOf={searchTerm ? liteTabLabels : undefined}
+                    error={loadError}
+                    onRetry={() => fetchOrders(!loadError?.more)}
+                    emptyText={emptyText}
                 />
             ) : (
             <TableContainer component={Paper} elevation={0} sx={{ border: '1px solid', borderColor: 'divider', borderRadius: 2, maxHeight: '70vh', bgcolor: 'background.paper' }}>
@@ -260,6 +359,7 @@ const LiteOrderTable = ({ statusTitle, searchTerm, onRefresh, onDataUpdate, lead
                                 </TableCell>
                                 <TableCell>
                                     <StatusChip status={order.status?.description} />
+                                    {searchTerm && <OrderTabs labels={liteTabLabels(order)} />}
                                     <OrderStatusInfo order={order} onOpenDetail={() => handleOpenOrder(order, 'detail')} />
                                 </TableCell>
                                 <TableCell align="right">
@@ -281,14 +381,30 @@ const LiteOrderTable = ({ statusTitle, searchTerm, onRefresh, onDataUpdate, lead
                                 </TableCell>
                             </TableRow>
                         )}
-                        {!loading && orders.length === 0 && (
+                        {/* diseno-3: «no cargó» con su motivo y «Reintentar»; «No hay órdenes…» solo si cargó bien */}
+                        {!loading && loadError && orders.length === 0 && (
                             <TableRow>
-                                <TableCell colSpan={4} align="center" sx={{ py: 4 }}>
-                                    <Typography color="text.secondary">No hay órdenes en esta bandeja</Typography>
+                                <TableCell colSpan={4}>
+                                    <LoadError title="No se pudo cargar esta bandeja." detail={loadError.message} onRetry={() => fetchOrders(true)} />
                                 </TableCell>
                             </TableRow>
                         )}
-                        {!loading && hasMore && orders.length > 0 && (
+                        {!loading && loadError && orders.length > 0 && (
+                            <TableRow>
+                                <TableCell colSpan={4}>
+                                    <LoadError compact title={loadError.more ? 'No se pudo cargar más.' : 'No se pudo actualizar.'} detail={loadError.message}
+                                        onRetry={() => fetchOrders(!loadError.more)} />
+                                </TableCell>
+                            </TableRow>
+                        )}
+                        {!loading && !loadError && orders.length === 0 && (
+                            <TableRow>
+                                <TableCell colSpan={4} align="center" sx={{ py: 4 }}>
+                                    <Typography color="text.secondary">{emptyText}</Typography>
+                                </TableCell>
+                            </TableRow>
+                        )}
+                        {!loading && !loadError && hasMore && orders.length > 0 && (
                             <TableRow>
                                 <TableCell colSpan={4} align="center">
                                     <Button onClick={() => fetchOrders(false)} size="small">Cargar más</Button>
@@ -323,6 +439,9 @@ export const SalesLite = () => {
     const validateToken = useUserStore((state) => state.validateToken);
     const theme = useTheme();
     const [currentTab, setCurrentTab] = useState(0);
+    // diseno-6: lo que se escribe (searchInput) se busca medio segundo después de la última letra (searchTerm); al borrarlo,
+    // vuelve a la pestaña en el momento
+    const [searchInput, setSearchInput] = useState("");
     const [searchTerm, setSearchTerm] = useState("");
     const [commissions, setCommissions] = useState(0);
     const [loadingCommissions, setLoadingCommissions] = useState(false);
@@ -348,6 +467,12 @@ export const SalesLite = () => {
         leaderViewRef.current = leaderView;
         if (user.id) fetchCounts();
     }, [leaderView]);
+
+    useEffect(() => {
+        const term = searchInput.trim();
+        const timer = setTimeout(() => setSearchTerm(term), term ? 500 : 0);
+        return () => clearTimeout(timer);
+    }, [searchInput]);
 
     useEffect(() => {
         if (!user.id) {
@@ -455,26 +580,7 @@ export const SalesLite = () => {
         }
     };
 
-    // Definimos las Tabs disponibles para la vendedora Lite (Ajustado a requerimiento)
-    const TABS = [
-        { label: "Reprogramado Hoy", status: "Reprogramado para hoy" },
-        { label: "Asignado a Mí", status: "Asignado a vendedor" },
-        { label: "Sin Stock", status: "Sin Stock" },
-        { label: "Con Comprobante", status: "Con Comprobante" },
-        { label: "Llamado 1", status: "Llamado 1" },
-        { label: "Llamado 2", status: "Llamado 2" },
-        { label: "Llamado 3", status: "Llamado 3" },
-        { label: "Esperando Ubicación", status: "Esperando Ubicacion" },
-        { label: "Listo para Agencia", status: "Asignar a agencia" },
-        { label: "Para Más Tarde", status: "Programado para mas tarde" },
-        { label: "Programado otro día", status: "Programado para otro dia" },
-        { label: "Novedades", status: "Novedades" },
-        { label: "Novedad Solucionada", status: "Novedad Solucionada" },
-        { label: "Entregadas", status: "Entregado" },
-        { label: "Canceladas", status: "Cancelado" }
-    ];
-
-    const getCurrentStatus = () => TABS[currentTab].status;
+    const getCurrentStatus = () => LITE_TABS[currentTab].status;
 
     return (
         <Box sx={{ minHeight: '100vh', bgcolor: 'background.default', fontFamily: 'inherit', transition: 'background-color 0.3s' }}>
@@ -544,8 +650,8 @@ export const SalesLite = () => {
                     <TextField
                         sx={{ flex: { xs: '1 1 100%', sm: '1 1 240px' } }}
                         placeholder="Buscar cliente, teléfono o #orden..."
-                        value={searchTerm}
-                        onChange={(e) => setSearchTerm(e.target.value)}
+                        value={searchInput}
+                        onChange={(e) => setSearchInput(e.target.value)}
                         InputProps={{
                             startAdornment: (
                                 <InputAdornment position="start">
@@ -590,7 +696,7 @@ export const SalesLite = () => {
                         scrollButtons="auto"
                         allowScrollButtonsMobile
                     >
-                        {TABS.map((tab, idx) => (
+                        {LITE_TABS.map((tab, idx) => (
                             <Tab
                                 key={idx}
                                 label={

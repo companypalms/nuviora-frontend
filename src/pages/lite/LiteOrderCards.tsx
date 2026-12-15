@@ -8,6 +8,7 @@ import { grey } from "@mui/material/colors";
 import { statusColors } from "../../components/orders/OrderItem";
 import { OrderTimer } from "../../components/orders/OrderTimer";
 import { PhoneActionMenu } from "../../components/orders/PhoneActionMenu";
+import { LoadError } from "../../components/ui/LoadError";
 import { orderNo } from "../../lib/functions";
 
 /* eslint-disable @typescript-eslint/no-explicit-any -- las órdenes llegan del API sin tipo, igual que en la tabla */
@@ -104,6 +105,24 @@ export const StatusChip: React.FC<{ status?: string }> = ({ status }) => (
     />
 );
 
+/**
+ * diseno-6: con una búsqueda, en qué pestañas de la vista simple sale la orden («Pestaña: «Llamado 2»»; «Pestañas:
+ * «Entregadas» y «Con Comprobante»»; o «No sale en ninguna pestaña», por ejemplo «En ruta» sin comprobante).
+ */
+export const OrderTabs: React.FC<{ labels: string[] }> = ({ labels }) => {
+    const quoted = labels.map((l) => `«${l}»`);
+    const text = quoted.length === 0
+        ? "No sale en ninguna pestaña"
+        : quoted.length === 1
+            ? `Pestaña: ${quoted[0]}`
+            : `Pestañas: ${quoted.slice(0, -1).join(", ")} y ${quoted[quoted.length - 1]}`;
+    return (
+        <Typography variant="caption" display="block" color="text.secondary" sx={{ mt: 0.5 }}>
+            {text}
+        </Typography>
+    );
+};
+
 interface CardsProps {
     orders: any[];
     loading: boolean;
@@ -112,9 +131,17 @@ interface CardsProps {
     showWhatsApp: boolean;
     onOpen: (order: any, tab?: string) => void;
     onLoadMore: () => void;
+    /** diseno-6: con una búsqueda, en qué pestañas sale cada orden. */
+    tabsOf?: (order: any) => string[];
+    /** diseno-3: la bandeja no cargó (more: al pedir más), con su motivo. */
+    error?: { message: string; more: boolean } | null;
+    onRetry?: () => void;
+    /** Lo que se dice cuando cargó bien y no hay ninguna. */
+    emptyText?: string;
 }
 
-export const LiteOrderCards: React.FC<CardsProps> = ({ orders, loading, hasMore, userId, showWhatsApp, onOpen, onLoadMore }) => (
+export const LiteOrderCards: React.FC<CardsProps> = ({ orders, loading, hasMore, userId, showWhatsApp, onOpen, onLoadMore, tabsOf, error = null,
+    onRetry = () => undefined, emptyText = "No hay órdenes en esta bandeja" }) => (
     <Stack spacing={1.25}>
         {orders.map((order) => (
             <Paper
@@ -148,6 +175,7 @@ export const LiteOrderCards: React.FC<CardsProps> = ({ orders, loading, hasMore,
 
                 <Box sx={{ mt: 1 }}>
                     <StatusChip status={order.status?.description} />
+                    {tabsOf && <OrderTabs labels={tabsOf(order)} />}
                     <OrderStatusInfo order={order} onOpenDetail={() => onOpen(order, "detail")} />
                 </Box>
 
@@ -162,12 +190,21 @@ export const LiteOrderCards: React.FC<CardsProps> = ({ orders, loading, hasMore,
                 <CircularProgress size={24} />
             </Box>
         )}
-        {!loading && orders.length === 0 && (
-            <Paper elevation={0} role="status" sx={{ py: 5, textAlign: "center", border: "1px dashed", borderColor: "divider", borderRadius: 2 }}>
-                <Typography color="text.secondary">No hay órdenes en esta bandeja</Typography>
+        {/* diseno-3: «no cargó» con su motivo y «Reintentar»; el texto de vacío solo si cargó bien */}
+        {!loading && error && orders.length === 0 && (
+            <Paper elevation={0} sx={{ border: "1px solid", borderColor: "divider", borderRadius: 2 }}>
+                <LoadError title="No se pudo cargar esta bandeja." detail={error.message} onRetry={onRetry} />
             </Paper>
         )}
-        {!loading && hasMore && orders.length > 0 && (
+        {!loading && error && orders.length > 0 && (
+            <LoadError compact title={error.more ? "No se pudo cargar más." : "No se pudo actualizar."} detail={error.message} onRetry={onRetry} />
+        )}
+        {!loading && !error && orders.length === 0 && (
+            <Paper elevation={0} role="status" sx={{ py: 5, px: 2, textAlign: "center", border: "1px dashed", borderColor: "divider", borderRadius: 2 }}>
+                <Typography color="text.secondary">{emptyText}</Typography>
+            </Paper>
+        )}
+        {!loading && !error && hasMore && orders.length > 0 && (
             <Button onClick={onLoadMore} size="small">Cargar más</Button>
         )}
     </Stack>
