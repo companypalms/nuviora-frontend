@@ -136,8 +136,9 @@ const WatchSection = () => {
             <Stack direction="row" alignItems="center" justifyContent="space-between" sx={{ mb: 1 }}>
                 <Typography sx={{ fontSize: 13, color: t.muted }}>
                     {w.punto_cero === false
-                        // S8 (revisión): los textos de inventario-8 (trabajo/plan-graves-medianas/plan-238.md)
-                        ? "El reporte de cada mañana, los conteos y las recepciones esperaban el punto cero, que decidiste no hacer (09/12/2026)."
+                        // S8 (revisión): los textos de inventario-8 (trabajo/plan-graves-medianas/plan-238.md). Cierre de la S8: desde la .227 las
+                        // recepciones se cuentan con «Recepción a ciegas» de cada agencia, sin el punto cero; lo que sigue esperándolo es esto
+                        ? "El reporte de cada mañana y el conteo del sábado esperaban el punto cero, que decidiste no hacer (09/12/2026). Las alarmas de robo y la recepción a ciegas van sin él."
                         : "Cada noche revisa el libro, lo que vuelve de la calle, los conteos, las recepciones y los mensajes de los clientes de lo que volvió. Nunca mueve stock ni cobra."}
                 </Typography>
                 {w.punto_cero === false ? (
