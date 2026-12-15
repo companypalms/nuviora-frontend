@@ -1,6 +1,7 @@
 import { request } from "./request";
 import { askCancelReason } from "../components/orders/cancelReason";
 import { RIDER_STATUSES, askRiderName } from "../components/orders/riderName";
+import { askStreetHold, type StreetHoldPiece } from "../components/orders/streetHold";
 import { useUserStore } from "../store/user/UserStore";
 
 /**
@@ -21,6 +22,18 @@ const riderRefused = async (res: Awaited<ReturnType<typeof request>>) => {
     if (res.status !== 422) return null;
     const data = await res.response.clone().json().catch(() => null);
     return data?.rider_name_required ? String(data.message ?? "Elige el motorizado que lleva el pedido.") : null;
+};
+
+/**
+ * S1: el servidor pide confirmar las piezas antes de volver a salir (422 con street_hold_required): su pregunta y las piezas,
+ * o null si fue otro error.
+ */
+const holdAsked = async (res: Awaited<ReturnType<typeof request>>): Promise<{ message: string; pieces: StreetHoldPiece[] } | null> => {
+    if (res.status !== 422) return null;
+    const data = await res.response.clone().json().catch(() => null);
+    return data?.street_hold_required
+        ? { message: String(data.message ?? "Antes de salir: ¿está aquí la pieza?"), pieces: Array.isArray(data.pieces) ? data.pieces : [] }
+        : null;
 };
 
 export const sendOrderStatus = async (orderId: number | string, body: URLSearchParams) => {
@@ -50,12 +63,20 @@ export const sendOrderStatus = async (orderId: number | string, body: URLSearchP
     try {
         let res = await request(`/orders/${orderId}/status`, "PUT", body);
         // .224: si el servidor igual lo pide (o el nombre es muy largo), se pregunta otra vez con su mensaje
-        for (let tries = 0; tries < 3; tries++) {
+        // S1: y si el pedido volvió de la calle sin que nadie confirmara su pieza, antes de salir otra vez se pregunta si está
+        for (let tries = 0; tries < 4; tries++) {
             const refused = await riderRefused(res);
-            if (!refused) break;
-            const name = await askRiderName({ orderId, status: body.get("status") ?? "", current: body.get("rider_name"), error: refused });
-            if (!name) return null;
-            body.set("rider_name", name);
+            if (refused) {
+                const name = await askRiderName({ orderId, status: body.get("status") ?? "", current: body.get("rider_name"), error: refused });
+                if (!name) return null;
+                body.set("rider_name", name);
+            } else {
+                const hold = await holdAsked(res);
+                if (!hold || body.get("street_hold_answer")) break;
+                const answer = await askStreetHold({ orderId, status: body.get("status") ?? "", ...hold });
+                if (!answer) return null;
+                body.set("street_hold_answer", answer);
+            }
             res = await request(`/orders/${orderId}/status`, "PUT", body);
         }
         return res;

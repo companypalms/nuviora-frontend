@@ -68,6 +68,7 @@ import { InternalChatPage } from './pages/internal-chat/InternalChatPage';
 import { AgencyChatGateModal } from './components/internal-chat/AgencyChatGateModal';
 import { CancelReasonPrompt } from './components/orders/CancelReasonPrompt';
 import { RiderNamePrompt } from './components/orders/RiderNamePrompt';
+import { StreetHoldPrompt } from './components/orders/StreetHoldPrompt';
 import { ControlTower } from './pages/logistics/ControlTower';
 import { PiecesOnStreet } from './pages/admin/PiecesOnStreet';
 import { AgencyCounts } from './pages/admin/AgencyCounts';
@@ -109,6 +110,8 @@ function App() {
         <CancelReasonPrompt />
         {/* .224: «¿Qué motorizado lo lleva?» al pasar un pedido de la agencia a «Asignado a repartidor» o «En ruta» */}
         <RiderNamePrompt />
+        {/* S1: «Antes de salir: ¿está aquí la pieza?» al volver a sacar un pedido que volvió de la calle sin confirmar su pieza */}
+        <StreetHoldPrompt />
         <Routes>
           <Route path="/" element={<Login />} />
           <Route path="/recover-password" element={<RecoverPassword />} />
