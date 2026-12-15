@@ -25,7 +25,7 @@ const initialFormValues = {
     binance_usd: 0,
 };
 
-/** Plan «.236» (dinero-5): el número de un campo (llega como 360 o como "Bs 360.00"); vacío o 0 no se puede guardar. */
+/** .244 (dinero-5): el número de un campo (llega como 360 o como "Bs 360.00"); vacío o 0 no se puede guardar. */
 const rateOf = (value: unknown): number => Number(String(value ?? "").replace("Bs ", "").trim() || 0);
 const isZero = (value: unknown) => !(rateOf(value) > 0);
 
@@ -72,7 +72,7 @@ export const Currency = ({ isEmbedded }: { isEmbedded?: boolean }) => {
         }
     };
 
-    // Plan «.236» (dinero-5): una tasa que salta más de un 5 % espera el «¿Seguro?» antes de guardarse
+    // .244 (dinero-5): una tasa que salta más de un 5 % espera el «¿Seguro?» antes de guardarse
     const [pending, setPending] = useState<{ body: URLSearchParams; changes: RateBigChange[]; resetForm: () => void } | null>(null);
     const [saving, setSaving] = useState(false);
 

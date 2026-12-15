@@ -196,7 +196,7 @@ const PaymentMethodsSelector: React.FC<PaymentMethodsSelectorProps> = ({
         onSave?.(result);
     };
 
-    // Plan «.236» (dinero-18, dueño 14/12/2026): «Cálculo Mixto» anota el resto EN DÓLARES (las filas de pago son en dólares) y
+    // .244 (dinero-18, dueño 14/12/2026): «Cálculo Mixto» anota el resto EN DÓLARES (las filas de pago son en dólares) y
     // muestra sus Bs a la tasa Binance de la orden, la misma de la «Ref. Binance» de cada fila (antes ponía Bs a la tasa BCV
     // como si fueran dólares). El descuento sigue como estaba: no se anota y el pedido queda debiendo lo descontado (por
     // decidir, secciones/dinero › parte 7)

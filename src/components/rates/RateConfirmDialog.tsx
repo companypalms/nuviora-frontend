@@ -1,5 +1,5 @@
 // src/components/rates/RateConfirmDialog.tsx
-// Plan «.236» (dinero-5 = n8n-10, dueño 14/12/2026): si una tasa cambia más de un 5 % contra la guardada, antes de guardarla se
+// .244 (dinero-5 = n8n-10, dueño 14/12/2026): si una tasa cambia más de un 5 % contra la guardada, antes de guardarla se
 // pregunta «¿Seguro?», con la tasa de antes y la nueva (un cero de más o de menos cambia los Bs de todos los pedidos). Lo que dice
 // cada línea viene del servidor (ExchangeRates::confirmText). «Corregir» cierra sin guardar.
 import { FC } from "react";

@@ -28,7 +28,7 @@ export const pagoMovilBs = (order?: OrderPaymentInfo | null): number =>
  * .60: lo que va al final de la plantilla que copia la agencia para el motorizado, solo si la orden se paga por pago
  * móvil: los datos de la cuenta de ESA orden (tal como están en la cuenta, en el mismo orden) y el monto en Bs.
  * missing: se paga por pago móvil pero la orden todavía no tiene cuenta (quien copia ve un aviso).
- * Plan «.236» (dinero-17, dueño 14/12/2026: «la plantilla de la agencia nunca muestra una cuenta desactivada»): si la cuenta de
+ * .244 (dinero-17, dueño 14/12/2026: «la plantilla de la agencia nunca muestra una cuenta desactivada»): si la cuenta de
  * la orden está desactivada, en lugar de sus datos dice «pide la cuenta a la vendedora», con el monto (inactive: el aviso).
  */
 export const pagoMovilBlock = (order?: OrderPaymentInfo | null): { text: string; missing: boolean; inactive?: boolean } => {

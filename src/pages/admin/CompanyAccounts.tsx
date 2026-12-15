@@ -75,7 +75,7 @@ export const CompanyAccounts: React.FC<{ isEmbedded?: boolean }> = ({ isEmbedded
     const isAdmin = user.role?.description === 'Admin';
     const [accounts, setAccounts] = useState<ICompanyAccount[]>([]);
     const [loading, setLoading] = useState(false);
-    // Plan «.236» (dinero-17): la cuenta de pago móvil desactivada cuyas órdenes abiertas se pasan a otra (solo el Admin)
+    // .244 (dinero-17): la cuenta de pago móvil desactivada cuyas órdenes abiertas se pasan a otra (solo el Admin)
     const [moving, setMoving] = useState<ICompanyAccount | null>(null);
     const [dialogOpen, setDialogOpen] = useState(false);
     const [selectedAccount, setSelectedAccount] = useState<ICompanyAccount | null>(null);
@@ -198,7 +198,7 @@ export const CompanyAccounts: React.FC<{ isEmbedded?: boolean }> = ({ isEmbedded
         setLoading(true);
         try {
             const { status, response }: IResponse = await request(url, method, payload as any);
-            // Plan «.236»: solo 200 (o 201 al crear) es éxito; un 403 o un 422 dicen su motivo
+            // .244: solo 200 (o 201 al crear) es éxito; un 403 o un 422 dicen su motivo
             const json = await response.json().catch(() => ({}));
             if (status === 200 || status === 201) {
                 toast.success(selectedAccount ? 'Cuenta actualizada' : 'Cuenta creada');
@@ -216,7 +216,7 @@ export const CompanyAccounts: React.FC<{ isEmbedded?: boolean }> = ({ isEmbedded
         }
     };
 
-    // Plan «.236» (datos-2): solo el Admin, y solo una cuenta que nunca recibió pagos (el servidor lo revisa otra vez)
+    // .244 (datos-2): solo el Admin, y solo una cuenta que nunca recibió pagos (el servidor lo revisa otra vez)
     const handleDelete = async (account: ICompanyAccount) => {
         if (!window.confirm(`¿Borrar «${account.name}»? Nunca recibió pagos: no se pierde nada.`)) return;
 
@@ -239,7 +239,7 @@ export const CompanyAccounts: React.FC<{ isEmbedded?: boolean }> = ({ isEmbedded
     };
 
     /**
-     * Plan «.236» (dinero-17): al desactivar una cuenta de pago móvil que tienen órdenes abiertas, el Admin puede pasarlas a otra
+     * .244 (dinero-17): al desactivar una cuenta de pago móvil que tienen órdenes abiertas, el Admin puede pasarlas a otra
      * cuenta en el momento (la ventana). Si elige «Ahora no», queda el botón en la tarjeta y la tarea en «Tu día».
      */
     const offerMove = (saved: Partial<ICompanyAccount>) => {
@@ -391,7 +391,7 @@ export const CompanyAccounts: React.FC<{ isEmbedded?: boolean }> = ({ isEmbedded
                                             </Stack>
                                         )}
 
-                                        {/* Plan «.236» (dinero-17): la desactivada que todavía tienen órdenes abiertas */}
+                                        {/* .244 (dinero-17): la desactivada que todavía tienen órdenes abiertas */}
                                         {account.method === PAGO_MOVIL_KIND && !account.is_active && (account.open_orders ?? 0) > 0 && (
                                             <Box sx={{ mt: 1.5 }}>
                                                 <Stack direction="row" spacing={1} alignItems="flex-start">
@@ -428,7 +428,7 @@ export const CompanyAccounts: React.FC<{ isEmbedded?: boolean }> = ({ isEmbedded
                                         <IconButton color="primary" onClick={() => handleOpenDialog(account)}>
                                             <EditRounded />
                                         </IconButton>
-                                        {/* Plan «.236» (datos-2): una cuenta que ya recibió pagos solo se apaga */}
+                                        {/* .244 (datos-2): una cuenta que ya recibió pagos solo se apaga */}
                                         {isAdmin && account.used === false && (
                                             <IconButton color="error" aria-label="Borrar cuenta" onClick={() => handleDelete(account)}>
                                                 <DeleteRounded />

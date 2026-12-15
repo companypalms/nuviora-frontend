@@ -1,5 +1,5 @@
 // src/components/company-accounts/MoveOrdersDialog.tsx
-// Plan «.236» (dinero-17, dueño 14/12/2026: «al desactivar una cuenta, botón «Pasar sus órdenes abiertas a otra cuenta»»): las
+// .244 (dinero-17, dueño 14/12/2026: «al desactivar una cuenta, botón «Pasar sus órdenes abiertas a otra cuenta»»): las
 // órdenes abiertas que siguen con una cuenta de pago móvil desactivada pasan a otra cuenta, todas de una vez. Solo el Admin
 // (cambiar la cuenta de una orden es suyo). Las que ya le pagaron a esa cuenta se quedan con ella (lo decide el servidor).
 import { FC, useState } from "react";

@@ -150,7 +150,7 @@ export const OrderCompanyAccounts: React.FC<{ order?: OrderPaymentInfo & { id: n
                             <Typography variant="subtitle2" fontWeight="bold">Pago móvil de esta orden: {own.name}</Typography>
                             {bs > 0 && <Chip size="small" color="success" variant="outlined" label={fmtMoney(bs, 'VES')} />}
                         </Stack>
-                        {/* Plan «.236» (dinero-17): una cuenta desactivada ya no se da; sus datos y sus botones de copiar solo los ve el Admin */}
+                        {/* .244 (dinero-17): una cuenta desactivada ya no se da; sus datos y sus botones de copiar solo los ve el Admin */}
                         {!own.is_active && (
                             <Alert severity="warning" sx={{ mb: 1.5 }}>
                                 {isAdmin

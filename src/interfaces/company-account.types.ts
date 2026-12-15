@@ -18,9 +18,9 @@ export interface ICompanyAccount {
     takes_orders?: boolean;
     /** .60: lo que lleva hoy una cuenta de pago móvil (solo lo ve administración). */
     today?: { orders: number; bs: number };
-    /** Plan «.236» (dinero-17): cuántas órdenes abiertas tiene una cuenta de pago móvil (solo lo ve administración). */
+    /** .244 (dinero-17): cuántas órdenes abiertas tiene una cuenta de pago móvil (solo lo ve administración). */
     open_orders?: number;
-    /** Plan «.236» (datos-2): si ya recibió pagos (no se puede borrar, solo apagar; solo lo ve administración). */
+    /** .244 (datos-2): si ya recibió pagos (no se puede borrar, solo apagar; solo lo ve administración). */
     used?: boolean;
     created_at?: string;
     updated_at?: string;
