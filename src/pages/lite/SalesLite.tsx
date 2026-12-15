@@ -45,6 +45,7 @@ import { LeaderView, MY_ORDERS, appendLeaderView } from '../my-group/leaderView'
 import { orderNo } from "../../lib/functions";
 import { RiderBar } from '../../components/orders/custody/RiderBar';
 import { CustodyMorningGate } from '../../components/orders/custody/CustodyMorningGate';
+import { AnnouncementGate } from '../../components/announcements/AnnouncementGate';
 import { ReturnsColumn } from '../../components/orders/custody/ReturnsColumn';
 
 // Componente simple de Tabla Lite
@@ -497,7 +498,12 @@ export const SalesLite = () => {
                     </Box>
                 )}
             </Box>
-            {isAgency && <CustodyMorningGate />}
+            {/* .225: la agencia con «Vista Lite» también ve, una sola vez, el aviso de «Novedades»; la ventana del día siguiente, después */}
+            {isAgency && (
+                <AnnouncementGate>
+                    <CustodyMorningGate />
+                </AnnouncementGate>
+            )}
             {isAgency && (
                 <Dialog open={returnsOpen} onClose={() => setReturnsOpen(false)} fullScreen={phone} fullWidth maxWidth="sm" aria-labelledby="lite-returns-title"
                     PaperProps={{ sx: { borderRadius: phone ? 0 : '12px' } }}>

@@ -11,6 +11,7 @@ import { HelpChat } from '../help/HelpChat';
 import { EDITOR_ROLES } from '../meta-ads/editorShared';
 import { CalendarTimerMonitor } from '../calendar/CalendarTimerMonitor';
 import { CustodyMorningGate } from '../orders/custody/CustodyMorningGate';
+import { AnnouncementGate } from '../announcements/AnnouncementGate';
 import { RiderBar } from '../orders/custody/RiderBar';
 type Props = {
     children: React.ReactNode;
@@ -45,8 +46,11 @@ export const Layout: FC<Props> = ({ children, container = true, noMargin = false
             <BroadcastMonitor />
             {/* .108: los avisos del reloj de Tu día ("se acabó el tiempo", "ya es la hora"), en cualquier pantalla. Solo el Admin */}
             <CalendarTimerMonitor />
-            {/* .202: a la agencia, al día siguiente, la ventana de lo que no ha vuelto (no se cierra sin responder) */}
-            <CustodyMorningGate />
+            {/* .202: a la agencia, al día siguiente, la ventana de lo que no ha vuelto (no se cierra sin responder).
+                .225: antes, una sola vez, el aviso de «Novedades» (solo «Entendido» lo cierra); la ventana espera a que se cierre */}
+            <AnnouncementGate>
+                <CustodyMorningGate />
+            </AnnouncementGate>
             <SideBar />
             {isAgency ? (
                 <Box sx={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', background: pageBg, '--nx-agency-bar': `${barHeight}px` }}>

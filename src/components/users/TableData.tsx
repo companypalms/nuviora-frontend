@@ -117,7 +117,18 @@ export const TableData = ({ data, showDeactivation = false, canManage = false, i
     const roleName: string = data.role?.description ?? '';
     // Admin, Master y la cuenta de Shopify no se desactivan, ni uno mismo (el servidor también lo revisa)
     const canDeactivate = canManage && !isSelf && !PROTECTED_ROLES.includes(roleName);
-    const roleCell = <TableCell sx={{ whiteSpace: 'nowrap', textAlign: 'center' }}>{roleName}</TableCell>;
+    // .225 (dueño, 15/12/2026): la constancia del aviso de «Novedades» en la fila de cada agencia. Solo la trae el Admin
+    const news: { read_at_text: string | null } | null | undefined = data.announcement;
+    const roleCell = (
+        <TableCell sx={{ whiteSpace: 'nowrap', textAlign: 'center' }}>
+            {roleName}
+            {news && (
+                <Typography variant="caption" color="text.secondary" display="block" title={news.read_at_text ? 'Hora de Venezuela' : undefined}>
+                    {news.read_at_text ? `Leyó las novedades: ${news.read_at_text}` : 'Todavía no leyó las novedades'}
+                </Typography>
+            )}
+        </TableCell>
+    );
     const deactivationCell = showDeactivation ? (
         <TableCell sx={{ textAlign: 'center', minWidth: 180 }}>
             <Typography variant="body2">{shortDate(data.deactivated_at)}{data.deactivator ? ` · ${data.deactivator.names}` : ''}</Typography>

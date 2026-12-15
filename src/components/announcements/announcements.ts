@@ -1,0 +1,41 @@
+// src/components/announcements/announcements.ts
+// .225 «Novedades» (dueño, 15/12/2026: «quiero que en su perfil, apenas ellas entran el día de hoy, les aparezca un pop-up bien
+// estético, bien bonito… que sea un lenguaje de decidimos hacer estos cambios para ayudarte como agencia a hacer tu trabajo un
+// poco más fácil… y explicas por qué esto es necesario y por qué lo haría más fácil y lo haría más ordenado»): los avisos que
+// salen una sola vez, al entrar, encima de todo. El contenido vive aquí, en el panel; el servidor guarda quién leyó cada uno y
+// cuándo (App\Services\Announcements\Announcements, con la misma clave y los mismos roles).
+// Para un aviso nuevo: su contenido en un archivo como Novedades224.tsx, una línea en ANNOUNCEMENTS y otra en el servidor.
+import type { ComponentType } from "react";
+import { request } from "../../common/request";
+import { Novedades224 } from "./Novedades224";
+
+export type Announcement = {
+    /** La clave, igual que en el servidor («novedades-224»). */
+    key: string;
+    /** Los roles que lo ven. */
+    roles: string[];
+    /** Lo que dice (las piezas, en AnnouncementParts.tsx). */
+    Content: ComponentType;
+};
+
+/** En orden: si a alguien le faltan dos, primero el de arriba. */
+export const ANNOUNCEMENTS: Announcement[] = [
+    // .225: lo de la .224 explicado a las agencias (el motorizado de cada salida, «Por recibir» y la barra de arriba)
+    { key: "novedades-224", roles: ["Agencia"], Content: Novedades224 },
+];
+
+/** Las claves que esta persona todavía no leyó. null: no llegó la respuesta (no se traba a nadie: se pregunta otra vez después). */
+export const fetchPendingAnnouncements = async (): Promise<string[] | null> => {
+    const { status, response } = await request("/announcements/pending", "GET");
+    if (status !== 200) return null;
+    const json = await response.json?.().catch(() => null);
+
+    return Array.isArray(json?.data) ? json.data.filter((k: unknown): k is string => typeof k === "string") : null;
+};
+
+/** «Entendido»: queda la constancia en el servidor (dos veces da lo mismo). */
+export const markAnnouncementRead = async (key: string): Promise<boolean> => {
+    const { status } = await request(`/announcements/${encodeURIComponent(key)}/read`, "POST");
+
+    return status >= 200 && status < 300;
+};
