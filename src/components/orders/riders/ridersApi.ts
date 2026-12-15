@@ -15,8 +15,8 @@ export type RiderBrake = {
     how: string | null;
     /** Con el freno todavía en su fecha: lo que pasará desde ese día */
     warning: string | null;
-    /** El dueño lo dejó salir hoy */
-    pass: { reason: string; at: string | null } | null;
+    /** El dueño lo dejó salir hoy (revisión de la S7: a la agencia le llega solo cuándo; el motivo es del dueño) */
+    pass: { reason?: string; at: string | null } | null;
     /** Lo que pidió la agencia hoy */
     asked: { reason: string; at: string | null; answered: boolean } | null;
     can_ask: boolean;
@@ -42,8 +42,11 @@ export type RidersData = {
 export type OwnerRider = {
     id: number; name: string; phone: string; agency_id: number; agency: string; blocked: boolean;
     reasons: { kind: "late" | "sale" | "lost"; text: string; short: string }[];
-    short: string | null; pass: RiderBrake["pass"]; asked: RiderBrake["asked"];
+    short: string | null; pass: { reason: string; at: string | null } | null; asked: RiderBrake["asked"];
 };
+
+/** Revisión de la S7: el interruptor «Pedir el motorizado» (la lista con teléfono). */
+export type ListState = { on: boolean; since: string | null; quiet_until: string | null };
 
 /** S3: la constancia del acuerdo de una agencia. */
 export type AgreementState = {
@@ -52,7 +55,7 @@ export type AgreementState = {
 
 export type RidersOverview = {
     ready: boolean;
-    list: { on: boolean; since: string | null; quiet_until: string | null };
+    list: ListState;
     brake: BrakeState;
     riders: OwnerRider[];
     dubious: { id: number; name: string; phone: string; agency_id: number; agency: string; flag: string; at: string | null }[];
@@ -87,6 +90,8 @@ export const ridersApi = {
     // El dueño
     overview: () => call<RidersOverview>("/custody/riders/overview", "GET"),
     brake: (on: boolean) => call<BrakeState>("/custody/riders/brake", "POST", { on }),
+    /** Revisión de la S7: enciende o apaga la lista con teléfono (apagada, la agencia saca el pedido solo con el nombre). */
+    listSwitch: (on: boolean) => call<ListState>("/custody/riders/list", "POST", { on }),
     pass: (id: number, reason: string) => call<null>(`/custody/riders/${id}/pass`, "POST", { reason }),
     reviewed: (id: number) => call<null>(`/custody/riders/${id}/reviewed`, "POST"),
     agreementByPhone: (agencyId: number, note: string) => call<AgreementState>(`/custody/agreements/${agencyId}/phone`, "POST", { note }),
@@ -96,8 +101,11 @@ export const ridersApi = {
     answerAgreement: (answer: "accept" | "talk", name?: string) => call<AgreementState>("/announcements/agreement", "POST", { answer, name }),
 };
 
-/** El teléfono: de 10 a 15 dígitos (el servidor lo escribe siempre igual: «0414-1234567»). */
+/**
+ * El teléfono: de 10 a 15 dígitos (el servidor lo escribe siempre igual: «0414-1234567»). Revisión de la S7: el servidor revisa
+ * además que sea de una operadora de Venezuela (o de otro país con su + y su código) y lo dice con su mensaje.
+ */
 export const phoneProblem = (raw: string): string | null => {
     const digits = raw.replace(/\D+/g, "");
-    return digits.length < 10 || digits.length > 15 ? "Escribe el teléfono del motorizado con su código, por ejemplo 0414-1234567." : null;
+    return digits.length < 10 || digits.length > 15 ? "Escribe el teléfono del motorizado con su código, por ejemplo 0414-1234567 (si es de otro país, con su + y su código)." : null;
 };

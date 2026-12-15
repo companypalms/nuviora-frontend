@@ -8,6 +8,8 @@
 // S7 «Sin devolver, no sale»: el motorizado con piezas sin devolver sale con su punto rojo y «No puede salir»; al tocarlo, el
 // cuadro dice en palabras simples qué tiene, cómo se destraba y deja «Pedir permiso al dueño». Con el freno todavía en su fecha,
 // un aviso en ámbar dice lo que pasará desde ese día. Sin montos ni nada de cómo se comprobó.
+// Revisión de la S7: con el servidor de antes (sin «riders»), el cuadro no se rompe; un nombre de antes (sin teléfono) que está
+// frenado se agrega ahí mismo a «Mis motorizados» con su teléfono, y así ya puede pedir permiso.
 import { useEffect, useState } from "react";
 import { Box, Button, Dialog, Skeleton, Stack, TextField, Typography } from "@mui/material";
 import { toast } from "react-toastify";
@@ -47,6 +49,7 @@ export const RiderNamePrompt = () => {
     const [askOpen, setAskOpen] = useState(false);
     const [askReason, setAskReason] = useState("");
     const [askBusy, setAskBusy] = useState(false);
+    const [adding, setAdding] = useState(false);
 
     // Al abrir: lo que pide el servidor (o lo que ya traía) y la lista de la agencia
     useEffect(() => {
@@ -72,7 +75,8 @@ export const RiderNamePrompt = () => {
                 setNewName((n) => n || ask.current || "");
                 return;
             }
-            const list = res.data;
+            // Revisión de la S7 (fidelidad 9, regresiones 7): el servidor de antes no manda «riders»
+            const list = { ...res.data, riders: res.data.riders ?? [] };
             setData(list);
             setFailed(false);
             // Lo que ya traía (el servidor lo rechazó) o, de «Asignado a repartidor» a «En ruta», el mismo. Revisión de la .224: el
@@ -173,6 +177,28 @@ export const RiderNamePrompt = () => {
         setReload((n) => n + 1);
     };
 
+    // Revisión de la S7 (fidelidad 10): el nombre de antes frenado no tiene número en la lista; se agrega con su teléfono
+    const addLegacy = async () => {
+        if (!chosen) return;
+        const problem = phoneProblem(phone);
+        if (problem) {
+            setError(problem);
+            return;
+        }
+        setAdding(true);
+        const res = await ridersApi.add(chosen.name, phone.trim());
+        setAdding(false);
+        if (!res.ok || !res.data) {
+            setError(res.message ?? "No se pudo agregar. Inténtalo otra vez.");
+            return;
+        }
+        toast.success(res.message);
+        setPhone("");
+        setError(null);
+        setSelected(`id:${res.data.rider.id}`);
+        setReload((n) => n + 1);
+    };
+
     const buttonText = chosen ? (blocked ? "Elige a otro motorizado" : `Lo lleva ${chosen.name}`)
         : selected === NEW && typedName ? `Lo lleva ${typedName}` : "Elige el motorizado";
 
@@ -228,7 +254,20 @@ export const RiderNamePrompt = () => {
                     <Typography sx={{ fontSize: 13, color: t.muted, mt: 0.5 }}>{chosen.brake.how}</Typography>
                     {chosen.brake.asked && !chosen.brake.asked.answered ? (
                         <Typography sx={{ fontSize: 13, color: t.muted, mt: 1 }}>Ya pediste permiso hoy: el dueño lo está revisando.</Typography>
-                    ) : chosen.brake.can_ask && chosen.id !== null && (askOpen ? (
+                    ) : chosen.id === null ? (
+                        <Box sx={{ mt: 1.25 }}>
+                            <Typography sx={{ fontSize: 13 }}>Para pedir permiso al dueño, agrégalo primero a «Mis motorizados» con su teléfono.</Typography>
+                            <Stack direction={{ xs: "column", sm: "row" }} spacing={1} sx={{ mt: 1 }}>
+                                <TextField fullWidth size="small" label={`Teléfono de ${chosen.name}`} placeholder="0414-1234567" value={phone}
+                                    onChange={(e) => { setPhone(e.target.value); setError(null); }}
+                                    onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); void addLegacy(); } }}
+                                    inputProps={{ inputMode: "tel", maxLength: 24, autoComplete: "off" }} />
+                                <Button variant="outlined" onClick={addLegacy} disabled={adding} sx={{ ...lineSx(t), ...tapSx, textTransform: "none", flex: "none" }}>
+                                    {adding ? "Agregando…" : "Agregar"}
+                                </Button>
+                            </Stack>
+                        </Box>
+                    ) : chosen.brake.can_ask && (askOpen ? (
                         <Box sx={{ mt: 1.25 }}>
                             <TextField fullWidth size="small" autoFocus label="¿Por qué lo necesitas hoy?" value={askReason}
                                 onChange={(e) => { setAskReason(e.target.value); setError(null); }} inputProps={{ maxLength: 300 }} />

@@ -5,6 +5,8 @@
 // le avisa al dueño y la deja trabajar 24 horas (secciones/diseno › regla 10, «Nunca trabarse»). El texto viene del servidor
 // (App\Services\Agencies\AgencyAgreements): así lo que queda guardado es exactamente lo que la agencia leyó. Si no carga, no
 // traba a nadie: «Más tarde» lo deja para la próxima vez que entre.
+// Revisión de la S7 (trampa 7, regresiones 8): si guardar la respuesta falla (sin conexión, un error del servidor), también sale
+// «Más tarde»: la ventana tapa todo y no se cierra con Escape, y nunca debe trabar a la agencia (secciones/diseno › regla 10).
 import { useCallback, useEffect, useState, type FC } from "react";
 import { Box, Button, Dialog, Skeleton, Stack, TextField, Typography, useMediaQuery, useTheme } from "@mui/material";
 import HandshakeOutlined from "@mui/icons-material/HandshakeOutlined";
@@ -24,6 +26,7 @@ export const AgreementDialog: FC<{ onDone: () => void }> = ({ onDone }) => {
     const [name, setName] = useState("");
     const [busy, setBusy] = useState<"accept" | "talk" | null>(null);
     const [error, setError] = useState<string | null>(null);
+    const [saveFailed, setSaveFailed] = useState(false);
 
     const load = useCallback(async () => {
         setFailed(false);
@@ -44,6 +47,8 @@ export const AgreementDialog: FC<{ onDone: () => void }> = ({ onDone }) => {
         setBusy(null);
         if (!res.ok) {
             setError(res.message ?? "No se pudo guardar. Inténtalo otra vez.");
+            // Un error de los datos (422: falta el nombre) se corrige ahí mismo; cualquier otro deja salir con «Más tarde»
+            if (res.status !== 422) setSaveFailed(true);
             return;
         }
         toast.success(res.message);
@@ -94,6 +99,11 @@ export const AgreementDialog: FC<{ onDone: () => void }> = ({ onDone }) => {
                             onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); void send("accept"); } }} />
                         {error && <Typography id="agreement-error" role="alert" sx={{ fontSize: 13, color: t.red, mt: 0.75 }}>{error}</Typography>}
                         <Stack direction={{ xs: "column-reverse", sm: "row" }} spacing={1} justifyContent="flex-end" sx={{ mt: 1.25 }}>
+                            {saveFailed && (
+                                <Button variant="outlined" onClick={onDone} disabled={busy !== null} sx={{ ...lineSx(t), ...tapSx, textTransform: "none", fontSize: 15 }}>
+                                    Más tarde
+                                </Button>
+                            )}
                             <Button variant="outlined" onClick={() => send("talk")} disabled={busy !== null}
                                 sx={{ ...lineSx(t), ...tapSx, textTransform: "none", fontSize: 15 }}>
                                 {busy === "talk" ? "Guardando…" : "Lo hablo con el dueño"}

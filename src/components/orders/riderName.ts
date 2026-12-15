@@ -63,8 +63,13 @@ export const askRiderName = (ask: RiderAsk): Promise<RiderChoice | null> => {
     return new Promise((resolve) => useRiderPrompt.setState({ ask, resolve }));
 };
 
-/** S6: lo elegido va en el cambio de estado (rider_name siempre; rider_id o rider_phone si los hay). */
+/**
+ * S6: lo elegido va en el cambio de estado (rider_name siempre; rider_id o rider_phone si los hay). Revisión de la S7 (trampa 1):
+ * rider_ui=s6 le dice al servidor que este panel sabe pedir el teléfono; sin esa marca (una pestaña abierta desde antes de
+ * publicar) el servidor deja salir el pedido solo con el nombre, como en la .224, en vez de trabarlo.
+ */
 export const putRiderChoice = (body: URLSearchParams, choice: RiderChoice) => {
+    body.set("rider_ui", "s6");
     body.set("rider_name", choice.name);
     if (choice.id !== null) body.set("rider_id", String(choice.id)); else body.delete("rider_id");
     if (choice.phone) body.set("rider_phone", choice.phone); else body.delete("rider_phone");

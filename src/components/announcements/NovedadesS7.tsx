@@ -3,8 +3,11 @@
 // cambios para ayudarte como agencia a hacer tu trabajo un poco más fácil… y explicas por qué esto es necesario»; y «sin darle
 // información de más que me pueda perjudicar a mí»). Lo de la S6 y la S7 en palabras de la agencia: «Mis motorizados» con su
 // teléfono, elegir de la lista al despachar y «Sin devolver, no sale» (con el día en que empieza, que dice el servidor). Nada
-// sobre los teléfonos repetidos, las ventas no reportadas, los clientes, la IA, montos ni descuentos. Los dibujitos copian cómo
+// sobre los teléfonos repetidos, cómo se comprueba una entrega, los clientes, la IA, montos ni descuentos. Los dibujitos copian cómo
 // se ve cada cosa (solo dibujo: no hacen nada).
+// Revisión de la S7 (trampa 11, regresiones 6): «Sin devolver, no sale» nombra sus tres motivos, con las mismas palabras que la
+// regla 4 del acuerdo (que sale justo después), sin decir cómo se comprueba nada; y si el freno ya empezó, no dice «hasta
+// entonces, solo te avisamos».
 import { useEffect, useState, type FC } from "react";
 import { Box, Typography } from "@mui/material";
 import CampaignOutlined from "@mui/icons-material/CampaignOutlined";
@@ -62,12 +65,12 @@ const useBrakeStart = () => {
     const [brake, setBrake] = useState<BrakeState | null>(null);
     useEffect(() => {
         let alive = true;
-        ridersApi.list().then((res) => { if (alive && res.ok && res.data) setBrake(res.data.brake); });
+        ridersApi.list().then((res) => { if (alive && res.ok && res.data?.brake) setBrake(res.data.brake); });
         return () => { alive = false; };
     }, []);
-    if (brake?.on) return "Ya empezó";
-    if (brake?.scheduled && brake.date_text) return `Empieza el ${brake.date_text}`;
-    return "Empieza en unos días";
+    if (brake?.on) return "Ya empezó.";
+    if (brake?.scheduled && brake.date_text) return `Empieza el ${brake.date_text}; hasta entonces, solo te avisamos.`;
+    return "Empieza en unos días; hasta entonces, solo te avisamos.";
 };
 
 export const NovedadesS7: FC = () => {
@@ -95,7 +98,7 @@ export const NovedadesS7: FC = () => {
                     },
                     {
                         title: "Sin devolver, no sale",
-                        text: `Un motorizado con piezas vencidas sin devolver no lleva pedidos nuevos hasta que las devuelva: el cuadro te dice qué tiene y cómo se destraba. Mientras tanto, eliges a otro o le pides permiso al dueño. ${start}; hasta entonces, solo te avisamos.`,
+                        text: `Un motorizado no lleva pedidos nuevos mientras tenga una pieza vencida sin devolver, un pedido entregado sin reportarlo o dos piezas perdidas en la calle en 30 días: el cuadro te dice qué tiene y cómo se destraba. Mientras tanto, eliges a otro o le pides permiso al dueño. ${start}`,
                         picture: <StopPicture />,
                     },
                 ]}

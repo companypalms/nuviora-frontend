@@ -8,6 +8,8 @@
 //   revisé». La primera semana no llega la campanita, pero aquí se ven igual.
 // - S3: el acuerdo de cada agencia (quién aceptó y cuándo), con «Aceptado por teléfono» y una nota.
 // Los teléfonos de los motorizados son datos personales: solo los ve el dueño (y su agencia).
+// Revisión de la S7: el interruptor «Pedir el motorizado» (la lista con teléfono), para apagarla si un día traba a las agencias;
+// lo de otra agencia se ve con su nombre en cada pedido; y el freno dice que solo deja de frenar lo que la agencia te pasó.
 import { useCallback, useEffect, useState, type ReactNode } from "react";
 import { Box, Button, Skeleton, Stack, TextField, Typography } from "@mui/material";
 import { toast } from "react-toastify";
@@ -82,7 +84,8 @@ const BrakeCard = ({ data, onChanged }: { data: RidersOverview; onChanged: () =>
             </Stack>
             <Typography sx={{ fontSize: 13, color: t.muted, mt: 0.5 }}>
                 Un motorizado con una pieza vencida sin devolver, una venta no reportada cobrada en 30 días o dos pérdidas en la calle en 30 días no lleva pedidos
-                nuevos: la agencia elige a otro. La primera pérdida no frena, y lo que espera tu decisión más de 2 días deja de frenar.
+                nuevos: la agencia elige a otro. La primera pérdida no frena. Lo vencido frena hasta que vuelva o decidas; lo que la agencia te pasó («La tiene el
+                cliente») deja de frenar si espera tu decisión más de 2 días.
                 {b.scheduled && " Mientras tanto, las agencias ya lo ven como aviso al elegir el motorizado."}
             </Typography>
             {confirm ? (
@@ -100,6 +103,55 @@ const BrakeCard = ({ data, onChanged }: { data: RidersOverview; onChanged: () =>
                     {!b.on && <Button variant="contained" disableElevation onClick={() => setConfirm("on")} sx={{ ...inkSx(t), ...tapSx, textTransform: "none" }}>{b.scheduled ? "Encender ya" : "Encender"}</Button>}
                     {(b.on || b.scheduled) && <Button variant="outlined" onClick={() => setConfirm("off")} sx={{ ...lineSx(t), ...tapSx, textTransform: "none" }}>Apagar</Button>}
                 </Stack>
+            )}
+        </Box>
+    );
+};
+
+/** Revisión de la S7 (regresiones 5, trampa 1): «Pedir el motorizado», la lista con teléfono, con su «apagar». */
+const ListCard = ({ data, onChanged }: { data: RidersOverview; onChanged: () => void }) => {
+    const t = useTokens();
+    const [confirm, setConfirm] = useState(false);
+    const [busy, setBusy] = useState(false);
+    const on = data.list.on;
+    const save = async () => {
+        setBusy(true);
+        const res = await ridersApi.listSwitch(!on);
+        setBusy(false);
+        if (!res.ok) {
+            toast.error(res.message);
+            return;
+        }
+        toast.success(res.message);
+        setConfirm(false);
+        onChanged();
+    };
+
+    return (
+        <Box sx={{ ...cardSx(t), p: 2, mt: 1 }}>
+            <Stack direction="row" spacing={1} alignItems="center">
+                <Dot color={on ? t.green : t.gray} />
+                <Typography sx={{ fontSize: 15, fontWeight: 600 }}>{on ? "Pedir el motorizado de la lista: encendido" : "Pedir el motorizado de la lista: apagado"}</Typography>
+            </Stack>
+            <Typography sx={{ fontSize: 13, color: t.muted, mt: 0.5 }}>
+                {on ? "En cada salida, la agencia elige un motorizado de «Mis motorizados», con su teléfono. Si un día eso traba a las agencias, apágalo: sacan el pedido solo con el nombre, como antes."
+                    : "Las agencias sacan el pedido solo con el nombre del motorizado, sin teléfono. Así el freno no reconoce al mismo motorizado en otra agencia."}
+            </Typography>
+            {confirm ? (
+                <Stack direction={{ xs: "column", sm: "row" }} spacing={1} alignItems={{ sm: "center" }} sx={{ mt: 1.5 }}>
+                    <Typography sx={{ fontSize: 13, flex: 1 }}>
+                        {on ? "¿Apagarlo? Las agencias vuelven a sacar el pedido solo con el nombre." : "¿Encenderlo? Las agencias vuelven a elegir de su lista, con el teléfono."}
+                    </Typography>
+                    <Button variant="outlined" onClick={() => setConfirm(false)} disabled={busy} sx={{ ...lineSx(t), ...tapSx, textTransform: "none" }}>Cancelar</Button>
+                    <Button variant="contained" disableElevation onClick={save} disabled={busy} sx={{ ...inkSx(t), ...tapSx, textTransform: "none" }}>
+                        {busy ? "Guardando…" : on ? "Sí, apagar" : "Sí, encender"}
+                    </Button>
+                </Stack>
+            ) : (
+                <Box sx={{ mt: 1.5 }}>
+                    <Button variant={on ? "outlined" : "contained"} disableElevation onClick={() => setConfirm(true)}
+                        sx={{ ...(on ? lineSx(t) : inkSx(t)), ...tapSx, textTransform: "none" }}>{on ? "Apagar" : "Encender"}</Button>
+                </Box>
             )}
         </Box>
     );
@@ -186,6 +238,7 @@ export const RidersOwnerSection = () => {
             <Section name="Motorizados" dot={asking || braked ? t.red : undefined}
                 hint={[asking ? plural(asking, "pide permiso", "piden permiso") : "", braked ? plural(braked, "frenado", "frenados") : ""].filter(Boolean).join(" · ") || undefined}>
                 <BrakeCard data={data} onChanged={load} />
+                <ListCard data={data} onChanged={load} />
                 {data.riders.length === 0 ? (
                     <Typography sx={{ fontSize: 13, color: t.muted, mt: 1.25 }}>Ningún motorizado tiene piezas vencidas, ventas no reportadas ni pérdidas que lo frenen.</Typography>
                 ) : (
@@ -200,7 +253,7 @@ export const RidersOwnerSection = () => {
                     <Typography sx={{ fontSize: 13, color: t.muted, mb: 1 }}>Hasta el {data.list.quiet_until} no te llega la campanita: las agencias están cargando sus motorizados.</Typography>
                 )}
                 {data.dubious.length === 0 ? (
-                    <Typography sx={{ fontSize: 13, color: t.muted }}>Ningún motorizado dudoso: ningún teléfono se repite entre agencias.</Typography>
+                    <Typography sx={{ fontSize: 13, color: t.muted }}>Ningún motorizado dudoso por revisar.</Typography>
                 ) : (
                     <Box sx={{ ...cardSx(t) }}>
                         {data.dubious.map((d, i) => (
