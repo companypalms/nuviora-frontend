@@ -1,5 +1,5 @@
 // src/common/whatsappTemplates.ts
-// .232 (whatsapp-14): lo de las plantillas de WhatsApp que comparten «WhatsApp CRM» y el chat del pedido (TemplateSendDialog).
+// .240 (whatsapp-14): lo de las plantillas de WhatsApp que comparten «WhatsApp CRM» y el chat del pedido (TemplateSendDialog).
 // extractVars y buildPreview salieron tal cual de CrmChatArea.tsx.
 
 export interface ITemplate {

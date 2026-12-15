@@ -42,7 +42,7 @@ interface Message {
 }
 
 // ── Helpers ──────────────────────────────────────────────────────────────────
-// .232 (whatsapp-14): la ventana de plantillas (con extractVars y buildPreview) pasó a TemplateSendDialog, compartida con el chat
+// .240 (whatsapp-14): la ventana de plantillas (con extractVars y buildPreview) pasó a TemplateSendDialog, compartida con el chat
 // del pedido; aquí se ve y funciona igual que antes.
 function stringToColor(str: string): string {
     let hash = 0;
@@ -82,9 +82,9 @@ interface Props {
     onBack: () => void;
     isAdmin?: boolean;
     agents?: any[];
-    /** .232 (whatsapp-10): el servidor dijo que la ventana de 24 h de ese chat se cerró. */
+    /** .240 (whatsapp-10): el servidor dijo que la ventana de 24 h de ese chat se cerró. */
     onWindowClosed?: (clientId: number) => void;
-    /** .232 (whatsapp-12): quien mira es la dueña y el chat quedó leído (si solo miró, no se llama). */
+    /** .240 (whatsapp-12): quien mira es la dueña y el chat quedó leído (si solo miró, no se llama). */
     onRead?: (clientId: number) => void;
 }
 
@@ -96,7 +96,7 @@ export const CrmChatArea: FC<Props> = ({ selected, incomingMessage, deliveryUpda
     const [messages, setMessages] = useState<Message[]>([]);
     const [loading, setLoading] = useState(false);
     const [inputText, setInputText] = useState("");
-    // .232 (whatsapp-10): cada chat guarda su texto. El mismo cuadro sirve para todos los chats (sin key), así que el texto que
+    // .240 (whatsapp-10): cada chat guarda su texto. El mismo cuadro sirve para todos los chats (sin key), así que el texto que
     // no salió para A nunca aparece en el cuadro de B (y se manda a quien no era), y al volver a A sigue ahí
     const draftsRef = useRef<Record<number, string>>({});
     const currentIdRef = useRef<number | null>(null);
@@ -119,7 +119,7 @@ export const CrmChatArea: FC<Props> = ({ selected, incomingMessage, deliveryUpda
     const [orderOpen, setOrderOpen] = useState(false);
     const [showInfo, setShowInfo] = useState(false);
 
-    // Template picker (.232: TemplateSendDialog)
+    // Template picker (.240: TemplateSendDialog)
     const [tplOpen, setTplOpen] = useState(false);
 
     const fileInputRef = useRef<HTMLInputElement>(null);
@@ -156,7 +156,7 @@ export const CrmChatArea: FC<Props> = ({ selected, incomingMessage, deliveryUpda
         const { status, response } = await request(`/whatsapp-crm/conversations/${selected.client_id}/read`, "POST");
         if (status === 200) {
             const json = await response.json();
-            // .232 (whatsapp-12): solo la dueña lo marca leído; quien solo mira (marked = false) no le quita el «sin leer»
+            // .240 (whatsapp-12): solo la dueña lo marca leído; quien solo mira (marked = false) no le quita el «sin leer»
             if (json.marked) onRead?.(selected.client_id);
             if (json.conversation_bucket && onBucketUpdate) {
                 onBucketUpdate(selected.client_id, json.conversation_bucket);
@@ -165,7 +165,7 @@ export const CrmChatArea: FC<Props> = ({ selected, incomingMessage, deliveryUpda
     };
 
     useEffect(() => {
-        // .232 (whatsapp-10): el cuadro muestra el texto que este chat tenía guardado (o nada)
+        // .240 (whatsapp-10): el cuadro muestra el texto que este chat tenía guardado (o nada)
         currentIdRef.current = selected?.client_id ?? null;
         setInputText(selected ? draftsRef.current[selected.client_id] ?? "" : "");
         setShowEmoji(false);
@@ -203,7 +203,7 @@ export const CrmChatArea: FC<Props> = ({ selected, incomingMessage, deliveryUpda
         if (!selected) return;
         setAgentAnchorEl(null);
         const { status, response } = await request(`/whatsapp-crm/conversations/${selected.client_id}/assign`, "POST", { agent_id: agentId });
-        // .232 (whatsapp-1): lo que de verdad pasó («Listo: el chat de … ahora es de …») o por qué no se pudo
+        // .240 (whatsapp-1): lo que de verdad pasó («Listo: el chat de … ahora es de …») o por qué no se pudo
         const reply = await readReply(response);
         if (status === 200) {
             toast.success(reply?.message || "Listo: chat reasignado.");
@@ -214,7 +214,7 @@ export const CrmChatArea: FC<Props> = ({ selected, incomingMessage, deliveryUpda
     };
 
     // ── Enviar texto ─────────────────────────────────────────────────────────
-    // .232 (whatsapp-10): el texto no se borra antes de mandar. Si no sale, se queda en el cuadro de ESE chat y la pantalla dice
+    // .240 (whatsapp-10): el texto no se borra antes de mandar. Si no sale, se queda en el cuadro de ESE chat y la pantalla dice
     // por qué (si fue por la ventana, el chat pasa a «24h vencida»). Si Meta lo rechaza después, queda «fallido» con su motivo
     const handleSend = async (e?: React.FormEvent) => {
         e?.preventDefault();
@@ -332,7 +332,7 @@ export const CrmChatArea: FC<Props> = ({ selected, incomingMessage, deliveryUpda
                     </Box>
                     <Box sx={{ display: "flex", alignItems: "center", gap: 1 }}>
                         <Typography variant="caption" color="text.secondary" fontWeight={500}>{selected.client_phone}</Typography>
-                    {/* .232 (whatsapp-1): la dueña del chat (con «Reasignar Agente» puede no ser la del pedido) */}
+                    {/* .240 (whatsapp-1): la dueña del chat (con «Reasignar Agente» puede no ser la del pedido) */}
                     {isAdmin && (selected.chat_agent_name || selected.order?.agent_name || selected.agent_name) && (
                         <>
                             <Typography variant="caption" color="divider">•</Typography>
@@ -362,7 +362,7 @@ export const CrmChatArea: FC<Props> = ({ selected, incomingMessage, deliveryUpda
                                     <InfoOutlinedIcon fontSize="small" />
                                 </IconButton>
                             </Tooltip>
-                            {/* .232 (whatsapp-1): solo si el pedido es de quien mira (la nueva dueña de un chat cuyo pedido cerrado es de otra no lo abre) */}
+                            {/* .240 (whatsapp-1): solo si el pedido es de quien mira (la nueva dueña de un chat cuyo pedido cerrado es de otra no lo abre) */}
                             {selected.order?.can_open !== false && (
                             <Tooltip title={`Ver Orden #${selected.order?.order_number}`}>
                                 <Button
@@ -647,7 +647,7 @@ export const CrmChatArea: FC<Props> = ({ selected, incomingMessage, deliveryUpda
                 )}
             </Box>
 
-            {/* ── TEMPLATE DIALOG (.232: TemplateSendDialog, la misma del chat del pedido; aquí, igual que antes) ── */}
+            {/* ── TEMPLATE DIALOG (.240: TemplateSendDialog, la misma del chat del pedido; aquí, igual que antes) ── */}
             <TemplateSendDialog
                 open={tplOpen}
                 onClose={() => setTplOpen(false)}

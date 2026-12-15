@@ -1,5 +1,5 @@
 // src/components/whatsapp/TemplateSendDialog.tsx
-// .232 (whatsapp-14; dueño, 14/12/2026): la ventana «Enviar Plantilla» de «WhatsApp CRM», movida tal cual (con su estilo: un
+// .240 (whatsapp-14; dueño, 14/12/2026): la ventana «Enviar Plantilla» de «WhatsApp CRM», movida tal cual (con su estilo: un
 // arreglo chico) para usarla también en el chat del pedido. Se elige la plantilla, se llena cada casilla (la primera viene con
 // el primer nombre del cliente), se ve cómo queda y recién entonces se manda. Antes, en el chat del pedido, una plantilla oficial
 // salía al tocarla, con el nombre y el apellido en TODAS las casillas y sin vista previa.

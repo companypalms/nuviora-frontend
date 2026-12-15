@@ -73,7 +73,7 @@ export const WhatsAppCrmPage = () => {
     const [deliveryUpdate, setDeliveryUpdate] = useState<DeliveryInfo | null>(null);
     const [agents, setAgents] = useState<any[]>([]);
     const [sortBy, setSortBy] = useState<"latency" | "unread">("latency");
-    // .232 (whatsapp-2): «Repartir al abrir» (solo el Admin: el servidor manda settings solo a él)
+    // .240 (whatsapp-2): «Repartir al abrir» (solo el Admin: el servidor manda settings solo a él)
     const [distribute, setDistribute] = useState<boolean | undefined>(undefined);
 
     const { echo } = useSocketStore();
@@ -86,7 +86,7 @@ export const WhatsAppCrmPage = () => {
     const conversationsRef = useRef<CrmConversation[]>([]);
     const searchRef = useRef("");
     const sortByRef = useRef<"latency" | "unread">("latency");
-    // .232 (whatsapp-12): el chat abierto que quien mira dejó leído (es su dueña). Si solo lo mira (el Admin, el Gerente, la
+    // .240 (whatsapp-12): el chat abierto que quien mira dejó leído (es su dueña). Si solo lo mira (el Admin, el Gerente, la
     // líder), su «sin leer» no se pone en 0: la vendedora todavía no lo leyó
     const readByMeRef = useRef<number | null>(null);
 
@@ -272,7 +272,7 @@ export const WhatsAppCrmPage = () => {
                 }
 
                 const cur = prev[idx];
-                // .232 (whatsapp-12): con el chat abierto, el mensaje nuevo solo queda leído si quien mira es su dueña
+                // .240 (whatsapp-12): con el chat abierto, el mensaje nuevo solo queda leído si quien mira es su dueña
                 const readsIt = isActiveChat && readByMeRef.current == clientId;
                 const updated: CrmConversation = {
                     ...cur,
@@ -281,7 +281,7 @@ export const WhatsAppCrmPage = () => {
                     last_message_type: message.message_type ?? cur.last_message_type,
                     conversation_bucket: newBucket,
                     unread_count: isIncoming && !readsIt ? (cur.unread_count || 0) + 1 : cur.unread_count,
-                    // .232 (whatsapp-10): el cliente escribió: la ventana de 24 h se abre (se va el «⏱ 24h» de la tarjeta)
+                    // .240 (whatsapp-10): el cliente escribió: la ventana de 24 h se abre (se va el «⏱ 24h» de la tarjeta)
                     ...(isIncoming ? { is_window_open: true } : {}),
                 };
 
@@ -295,7 +295,7 @@ export const WhatsAppCrmPage = () => {
 
             // 3. Actualización de ÁREA DE CHAT
             if (isActiveChat) setIncomingMessage(message);
-            // .232 (whatsapp-10): con el chat abierto, al escribir el cliente pasa a «Sesión activa» al momento
+            // .240 (whatsapp-10): con el chat abierto, al escribir el cliente pasa a «Sesión activa» al momento
             if (isActiveChat && isIncoming) setSelected((prev) => (prev && prev.client_id == clientId ? { ...prev, is_window_open: true } : prev));
         });
 
@@ -352,7 +352,7 @@ export const WhatsAppCrmPage = () => {
     }, [echo]);
 
     // ── Handlers ──────────────────────────────────────────────────────────────
-    // .232 (whatsapp-12): abrir un chat ya no pone su «sin leer» en 0: lo hace el servidor solo si quien mira es la dueña (onRead)
+    // .240 (whatsapp-12): abrir un chat ya no pone su «sin leer» en 0: lo hace el servidor solo si quien mira es la dueña (onRead)
     const handleSelect = (conv: CrmConversation) => {
         readByMeRef.current = null;
         setIncomingMessage(null);
@@ -365,13 +365,13 @@ export const WhatsAppCrmPage = () => {
         setSelected((prev) => (prev && prev.client_id === clientId ? { ...prev, unread_count: 0 } : prev));
     };
 
-    // .232 (whatsapp-10): el servidor dijo que la ventana de ese chat se cerró: «24h vencida» en la fila y en el chat
+    // .240 (whatsapp-10): el servidor dijo que la ventana de ese chat se cerró: «24h vencida» en la fila y en el chat
     const handleWindowClosed = (clientId: number) => {
         setConversations((prev) => prev.map((c) => c.client_id === clientId ? { ...c, is_window_open: false } : c));
         setSelected((prev) => (prev && prev.client_id === clientId ? { ...prev, is_window_open: false } : prev));
     };
 
-    // .232 (whatsapp-2): «Repartir al abrir». Si no se guarda, vuelve como estaba y dice por qué
+    // .240 (whatsapp-2): «Repartir al abrir». Si no se guarda, vuelve como estaba y dice por qué
     const handleDistributeChange = async (on: boolean) => {
         const before = distribute;
         setDistribute(on);

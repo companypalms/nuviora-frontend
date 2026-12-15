@@ -130,7 +130,7 @@ const MAIN_STATUSES = ["Asignado a vendedor", "Llamado 1", "Llamado 2", "Llamado
 const SHORT: Record<string, string> = { "Asignado a vendedor": "Asignadas", "Reprogramado para hoy": "Reprog. hoy" };
 
 /**
- * .232 (whatsapp-2, regla 57; dueño, 14/12/2026): cuántos que escribieron por WhatsApp sin pedido y sin vendedora recibieron una
+ * .240 (whatsapp-2, regla 57; dueño, 14/12/2026): cuántos que escribieron por WhatsApp sin pedido y sin vendedora recibieron una
  * hoy al abrir, y cuántos fueron al grupo. Texto gris, sin color (arreglo chico en una pantalla de antes); solo si hubo alguno.
  */
 const WhatsappLeadsLine: React.FC<{ data: MyGroupData }> = ({ data }) => {

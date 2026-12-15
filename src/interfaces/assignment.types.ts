@@ -125,7 +125,7 @@ export interface MyGroupData {
     members: MyGroupMember[];
     shops: MyGroupShop[];
     saturation: { average: number | null; threshold: number; min_load: number };
-    /** .232 (whatsapp-2): los que escribieron sin pedido y sin vendedora y recibieron una hoy al abrir; members = {id: cuántos}. */
+    /** .240 (whatsapp-2): los que escribieron sin pedido y sin vendedora y recibieron una hoy al abrir; members = {id: cuántos}. */
     whatsapp_leads?: { total: number; members: Record<number, number> };
 }
 

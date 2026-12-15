@@ -34,7 +34,7 @@ function formatCountdown(ms: number): string {
 }
 
 // ─── Component ─────────────────────────────────────────────────────────────────
-// .232 (whatsapp-14): las plantillas se mandan con la misma ventana de «WhatsApp CRM» (TemplateSendDialog): casillas, la primera
+// .240 (whatsapp-14): las plantillas se mandan con la misma ventana de «WhatsApp CRM» (TemplateSendDialog): casillas, la primera
 // con el primer nombre del cliente, y vista previa. Antes una oficial salía al tocarla con el nombre y el apellido en todas
 
 export const OrderWhatsApp = ({ orderId }: { orderId: number }) => {
@@ -166,7 +166,7 @@ export const OrderWhatsApp = ({ orderId }: { orderId: number }) => {
         if (!orderId) return;
         try {
             const { status, response } = await request(`/orders/${orderId}/read-whatsapp`, 'PUT');
-            // .232 (whatsapp-12): solo si quedó leído (la vendedora del pedido o la dueña del chat); quien solo mira no lo cambia
+            // .240 (whatsapp-12): solo si quedó leído (la vendedora del pedido o la dueña del chat); quien solo mira no lo cambia
             const reply = status === 200 ? await readReply(response) as { marked?: boolean } | null : null;
             if (status === 200 && reply?.marked) {
                 const { status: ok, response } = await request(`/orders/${orderId}`, 'GET');
@@ -334,7 +334,7 @@ export const OrderWhatsApp = ({ orderId }: { orderId: number }) => {
                 setTimeout(() => scrollToBottom(), 100);
                 setInput('');
             } else {
-                // .232 (whatsapp-10): el motivo que dio el servidor (el texto sigue en el cuadro)
+                // .240 (whatsapp-10): el motivo que dio el servidor (el texto sigue en el cuadro)
                 const reply = await readReply(response);
                 toast.error(reply === null ? NO_RESPONSE : `No salió: ${reply.message || 'el servidor no dijo el motivo.'}`);
             }
@@ -347,7 +347,7 @@ export const OrderWhatsApp = ({ orderId }: { orderId: number }) => {
     };
 
     // ── Templates ─────────────────────────────────────────────────────────────
-    // .232 (whatsapp-14): la plantilla que se mandó entra al chat como cualquier mensaje nuestro
+    // .240 (whatsapp-14): la plantilla que se mandó entra al chat como cualquier mensaje nuestro
     const handleTemplateSent = (newMessage: { id: number | string }) => {
         setMessages(prev => {
             const messagesArray = Array.isArray(prev) ? prev : [];
@@ -697,7 +697,7 @@ export const OrderWhatsApp = ({ orderId }: { orderId: number }) => {
                 </Box>
             )}
 
-            {/* ── Templates Dialog (.232: la misma ventana de «WhatsApp CRM», con casillas y vista previa) ── */}
+            {/* ── Templates Dialog (.240: la misma ventana de «WhatsApp CRM», con casillas y vista previa) ── */}
             <TemplateSendDialog
                 open={showTemplates}
                 onClose={() => setShowTemplates(false)}

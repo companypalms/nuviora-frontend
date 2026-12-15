@@ -13,7 +13,7 @@ export interface CrmConversation {
     client_phone: string;
     agent_id: number | null;
     agent_name: string | null;
-    /** .232 (whatsapp-1): la dueña del chat (la puesta a mano o por reemplazo; si no, la del último pedido con vendedora). */
+    /** .240 (whatsapp-1): la dueña del chat (la puesta a mano o por reemplazo; si no, la del último pedido con vendedora). */
     chat_agent_id?: number | null;
     chat_agent_name?: string | null;
     is_lead: boolean;
@@ -39,7 +39,7 @@ export interface CrmConversation {
         location: string;
         address1: string | null;
         address2: string | null;
-        /** .232: «Ver Orden» solo si el pedido es de quien mira (o de su grupo), o si mira el Admin o el Gerente. */
+        /** .240: «Ver Orden» solo si el pedido es de quien mira (o de su grupo), o si mira el Admin o el Gerente. */
         can_open?: boolean;
     } | null;
 }
@@ -213,7 +213,7 @@ export const CrmContactCard: FC<Props> = ({ conv, isSelected, onClick }) => {
 
                 {/* Fila 3: chips de estado */}
                 <Box sx={{ display: "flex", alignItems: "center", gap: 0.8, flexWrap: "nowrap", overflow: "hidden" }}>
-                    {/* .232 (whatsapp-1): la dueña del chat, no la del pedido (con «Reasignar Agente» pueden ser distintas) */}
+                    {/* .240 (whatsapp-1): la dueña del chat, no la del pedido (con «Reasignar Agente» pueden ser distintas) */}
                     {(conv.chat_agent_name || conv.order?.agent_name || conv.agent_name) && (
                         <Box sx={{ display: "flex", alignItems: "center", gap: 0.3, bgcolor: alpha(theme.palette.info.main, 0.1), px: 0.8, py: 0.2, borderRadius: "6px" }}>
                             <Typography sx={{ fontSize: "0.6rem", color: "info.main", fontWeight: 800, flexShrink: 0, letterSpacing: "-0.2px" }}>

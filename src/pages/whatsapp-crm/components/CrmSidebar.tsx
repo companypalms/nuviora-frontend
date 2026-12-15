@@ -40,7 +40,7 @@ interface Props {
     leaderSlot?: React.ReactNode;
     sortBy: "latency" | "unread";
     onSortChange: (s: "latency" | "unread") => void;
-    /** .232 (whatsapp-2): «Repartir al abrir» (solo llega para el Admin). */
+    /** .240 (whatsapp-2): «Repartir al abrir» (solo llega para el Admin). */
     distribute?: boolean;
     onDistributeChange?: (on: boolean) => void;
 }
@@ -252,7 +252,7 @@ export const CrmSidebar: FC<Props> = ({
                     </FormControl>
                 )}
 
-                {/* .232 (whatsapp-2, regla 57): «Repartir al abrir», solo el Admin. Pieza nueva en una pantalla de antes: diseño nuevo
+                {/* .240 (whatsapp-2, regla 57): «Repartir al abrir», solo el Admin. Pieza nueva en una pantalla de antes: diseño nuevo
                     (tinta, 40/48 px; diseno › regla 3) */}
                 {distribute !== undefined && onDistributeChange && (
                     <Box sx={{ display: "flex", alignItems: "center", gap: 1, ...tapSx, border: `1px solid ${t.line}`, borderRadius: "10px", px: 1.5, py: 0.75 }}>
