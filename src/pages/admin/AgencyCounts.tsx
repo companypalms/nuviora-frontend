@@ -18,6 +18,7 @@ import { fmt } from "../../components/meta-ads/metaAds";
 import { countsApi, type AgencyProduct, type AgencyRow, type CountSummary, type CountsOverview, type Radiography, type SurpriseProposal, type WatchAlert, type WatchData } from "../../components/inventory/counts/countsApi";
 import { custodyApi } from "../../components/orders/custody/custodyApi";
 import { StockCountDialog } from "../../components/inventory/counts/StockCountDialog";
+import { TheftAlarmsCard } from "../../components/inventory/alarms/TheftAlarmsCard";
 
 export const AgencyCounts = () => {
     const t = useTokens();
@@ -130,16 +131,27 @@ const WatchSection = () => {
 
     return (
         <Section dot={w.open.length ? t.red : undefined} name="Vigilante" hint={w.open.length ? plural(w.open.length, "alerta", "alertas") : undefined}>
+            {/* S8: las alarmas de robo, con su propio interruptor (no necesitan el punto cero) */}
+            {w.alarms && <Box sx={{ mb: 1.5 }}><TheftAlarmsCard state={w.alarms} onChanged={load} mt={0} /></Box>}
             <Stack direction="row" alignItems="center" justifyContent="space-between" sx={{ mb: 1 }}>
                 <Typography sx={{ fontSize: 13, color: t.muted }}>
                     Cada noche revisa el libro, lo que vuelve de la calle, los conteos, las recepciones y los mensajes de los clientes de lo que volvió. Nunca mueve stock ni cobra.
                 </Typography>
-                <FormControlLabel sx={{ ml: 1, flexShrink: 0 }} control={<Switch size="small" checked={w.enabled} onChange={(e) => toggle(e.target.checked)} />}
-                    label={<Typography sx={{ fontSize: 13 }}>{w.enabled ? "Encendido" : "Apagado"}</Typography>} />
+                {w.punto_cero === false ? (
+                    // S8: sin el punto cero el vigilante completo no corre, aunque su interruptor diga «Encendido» (inventario-8)
+                    <Typography sx={{ fontSize: 13, ml: 1, flexShrink: 0, textAlign: "right" }}>Apagado: esperaba el punto cero</Typography>
+                ) : (
+                    <FormControlLabel sx={{ ml: 1, flexShrink: 0 }} control={<Switch size="small" checked={w.enabled} onChange={(e) => toggle(e.target.checked)} />}
+                        label={<Typography sx={{ fontSize: 13 }}>{w.enabled ? "Encendido" : "Apagado"}</Typography>} />
+                )}
             </Stack>
             <Box sx={{ ...cardSx(t), p: 2, mb: 1.5 }}>
                 {!w.report ? (
-                    <Typography sx={{ fontSize: 14, color: t.muted }}>Todavía no hay reporte de hoy: sale cada mañana a las 4:30 a. m.</Typography>
+                    <Typography sx={{ fontSize: 14, color: t.muted }}>
+                        {w.punto_cero === false
+                            ? "El reporte completo de la mañana esperaba el punto cero, que no se hará. Las alarmas de robo de arriba no lo necesitan: sus alertas salen aquí debajo y en «Tu día»."
+                            : "Todavía no hay reporte de hoy: sale cada mañana a las 4:30 a. m."}
+                    </Typography>
                 ) : (
                     <>
                         <Stack direction="row" spacing={1} alignItems="center">

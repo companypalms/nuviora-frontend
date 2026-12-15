@@ -4,6 +4,7 @@
 // la ventana del día siguiente) y la pantalla «Piezas en la calle» del dueño. Las reglas, en el servidor
 // (app/Services/Inventory/CustodyCases.php).
 import { request } from "../../../common/request";
+import type { AlarmsState } from "../../inventory/counts/countsApi";
 
 export type CustodyPiece = {
     id: number;
@@ -234,6 +235,7 @@ export type Overview = {
     history: CustodyPiece[];
     agencies: { id: number; name: string }[];
     switch?: ReturnsSwitch;
+    alarms?: AlarmsState | null; // S8: las alarmas de robo (null si no se pudieron leer)
 };
 
 /** .218: el interruptor de «Por devolver» sin el punto cero (since: cuándo lo encendió el dueño) */
