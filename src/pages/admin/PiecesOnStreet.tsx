@@ -24,6 +24,9 @@ import { fmt } from "../../components/meta-ads/metaAds";
 import { HOLD, NO_RIDER, custodyApi, pieceLabel, type CustodyPiece, type Overview, type ReturnsSwitch } from "../../components/orders/custody/custodyApi";
 import { StatementDialog } from "../../components/orders/custody/StatementDialog";
 import { TheftAlarmsCard } from "../../components/inventory/alarms/TheftAlarmsCard";
+// CLIENTE (S4 + S5 + S9): los mensajes al cliente (sus dos interruptores) y las posibles ventas no reportadas
+import { ClientSwitchesCard } from "../../components/clients/ClientSwitchesCard";
+import { UnreportedSalesSection } from "../../components/clients/UnreportedSalesSection";
 
 const STATUS: Record<string, string> = {
     pending: "Por devolver", extended: "Plazo extra", late: "Vencida", missing: "Perdida en la calle",
@@ -174,6 +177,8 @@ export const PiecesOnStreet = () => {
                     </Box>
                 ) : (
                     <>
+                        {/* CLIENTE: «Preguntar al cliente» y «Avisar al cliente antes de recibir», arriba de «Por devolver» */}
+                        <ClientSwitchesCard />
                         {data.switch && !data.switch.by_punto_cero && <ReturnsSwitchCard state={data.switch} onChanged={load} />}
                         {/* S8: las alarmas de robo, con su propio interruptor; las alertas se deciden en «Tu día» o en «Conteos de las agencias» */}
                         {data.alarms && <TheftAlarmsCard state={data.alarms} onChanged={load} link />}
@@ -194,6 +199,9 @@ export const PiecesOnStreet = () => {
                             </TextField>
                             <TextField size="small" label="Buscar un pedido en el historial" placeholder="4521" value={search} onChange={(e) => setSearch(e.target.value)} sx={{ flex: 1 }} />
                         </Stack>
+
+                        {/* CLIENTE (S5): el cliente dice que sí lo recibió (solo sale si hay algo) */}
+                        <UnreportedSalesSection />
 
                         <Section dot={data.to_decide.length ? t.red : undefined} name="Te toca decidir" hint={data.to_decide.length ? plural(data.to_decide.length, "pieza", "piezas") : undefined}>
                             {data.to_decide.length === 0
