@@ -62,9 +62,9 @@ export const ItemDetails: FC<{ item: CalendarItem; busy?: boolean; onDone: (i: C
     const [angle, setAngle] = useState<number | null>(null);
     const [review, setReview] = useState(false); // .219: «Revisa los batches nuevos», ahí mismo
     const [security, setSecurity] = useState(false); // S8: «Seguridad del inventario», ahí mismo
-    const [retrying, setRetrying] = useState(false); // .226: «Revisar otra vez todos»
+    const [retrying, setRetrying] = useState(false); // .234: «Revisar otra vez todos»
     const closed = isClosed(item);
-    // Plan .226 (dinero-3): «Revisar otra vez todos» manda a leer de nuevo los comprobantes «Sin revisar» (solo el Admin)
+    // .234 (dinero-3): «Revisar otra vez todos» manda a leer de nuevo los comprobantes «Sin revisar» (solo el Admin)
     const retryReceipts = async () => {
         setRetrying(true);
         try {

@@ -38,7 +38,7 @@ export const OrderHeader: React.FC<OrderHeaderProps> = ({
             {/* .168: pagó por adelantado: que nadie le cobre, y cómo va su pago */}
             {order.prepaid && (
                 <Grid size={{ xs: 12 }}>
-                    {/* .226: «Aprobar el pago» (solo el Admin) deja el pedido con su recuadro nuevo */}
+                    {/* .234: «Aprobar el pago» (solo el Admin) deja el pedido con su recuadro nuevo */}
                     <PrepaidBox prepaid={order.prepaid} orderId={order.id} onApproved={(prepaid) => onOrderSaved?.({ ...order, prepaid })} />
                 </Grid>
             )}

@@ -5,7 +5,7 @@
 // .173: también la encomienda que cobró la vendedora (queda "Ya pagó" sola al registrar el pago completo).
 // .223 (dueño, 14/12: "si la tasa de la tienda se aleja >5 % de Binance → «Revisar pago», sin confirmación automática"):
 // "rate" (lo revisa administración en «Por aprobar») y "rate_manual" (con la revisión automática apagada).
-// Plan .226 (dueño, 14/12/2026: «Que no se entregue sin mi aprobación»; 15/12/2026: «Solo yo… soy el único que tiene ese
+// .234 (dueño, 14/12/2026: «Que no se entregue sin mi aprobación»; 15/12/2026: «Solo yo… soy el único que tiene ese
 // poder»): con la tasa rara no se puede marcar «Entregado» hasta que el Admin apruebe el pago: el Admin tiene aquí «Aprobar el
 // pago» (botón en tinta); los demás leen que lo aprueba el Admin. Ya entregado: «delivered» («no hace falta escribirle»).
 import React, { useState } from "react";
@@ -26,7 +26,7 @@ export interface PrepaidInfo {
     source?: "form" | "seller" | string;
     /** .182: no mandó su ubicación ni con el recordatorio automático (o el recordatorio no salió) */
     location_missing?: boolean;
-    /** .226: el pago con la tasa rara que todavía no aprobó el Admin (las dos tasas y la frase) */
+    /** .234: el pago con la tasa rara que todavía no aprobó el Admin (las dos tasas y la frase) */
     rate_hold?: { rate: number | null; system_rate: number | null; gap_pct: number | null; text: string } | null;
 }
 
@@ -36,11 +36,11 @@ const STATE_TEXT: Record<string, { text: string; warn?: boolean }> = {
     confirmed: { text: "Pago validado y confirmado al cliente por WhatsApp." },
     seller: { text: "Escríbele al cliente que ya confirmamos su pago: no se le pudo avisar solo (revisa el historial del pedido).", warn: true },
     review: { text: "El comprobante tiene un problema: revísalo antes de confirmarle el pago al cliente.", warn: true },
-    // .223; .226: ya no promete «le llega solo» (depende de los 3 días y de que no se haya entregado). Revisión del plan .226
+    // .223; .234: ya no promete «le llega solo» (depende de los 3 días y de que no se haya entregado). Revisión de la .234
     // (15/12/2026): sin afirmar el «5 %», que no vale si el sistema no tenía la Binance del día (el detalle va en rate_hold.text)
     rate: { text: "Revisar pago: la tasa con que pagó el cliente no cuadra con la Binance del sistema (o no se pudo comparar). No le confirmes el pago: todavía no se puede marcar «Entregado» hasta que el Admin apruebe el pago.", warn: true },
     rate_manual: { text: "Revisar pago: la tasa con que pagó el cliente no cuadra con la Binance del sistema (o no se pudo comparar; cuántos Bs serían con la del sistema está en el historial). No le confirmes el pago: todavía no se puede marcar «Entregado» hasta que el Admin apruebe el pago.", warn: true },
-    // .226: ya entregado y sin problema en el comprobante
+    // .234: ya entregado y sin problema en el comprobante
     delivered: { text: "El pedido ya se entregó: no hace falta escribirle que ya confirmamos su pago." },
     registered: { text: "La vendedora registró el pago completo de la encomienda." },
 };

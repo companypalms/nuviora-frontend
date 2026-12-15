@@ -1,6 +1,6 @@
 // src/components/orders/receipt-checks/receiptChecks.ts
 // Revisión de comprobantes con IA (Fran, 2026-10-03): tipos, textos de cada estado y la consulta al servidor.
-// Plan .226 (dueño, 14/12/2026): el «Revisando» atascado (stuck), quién borra (admin_only_delete) y quién aprueba
+// .234 (dueño, 14/12/2026): el «Revisando» atascado (stuck), quién borra (admin_only_delete) y quién aprueba
 // (admin_only_approve: el pago con la tasa rara y el que fue a otra cuenta, solo el Admin, 15/12/2026); y la pantalla sigue
 // preguntando hasta 10 minutos más, así «Aprobar» y «Revisar otra vez» aparecen solos a los 5 minutos.
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -22,11 +22,11 @@ export interface ReceiptCheckView {
     approved_by: string | null;
     approved_at: string | null;
     review_note: string | null;
-    /** .226: lleva más de 5 minutos «Revisando» (30 si ya está en la fila de «Revisar otra vez») */
+    /** .234: lleva más de 5 minutos «Revisando» (30 si ya está en la fila de «Revisar otra vez») */
     stuck?: boolean;
-    /** .226: un «No cuadra» o una copia de otro pago: solo el Admin lo borra */
+    /** .234: un «No cuadra» o una copia de otro pago: solo el Admin lo borra */
     admin_only_delete?: boolean;
-    /** .226: por qué solo el Admin lo aprueba (la tasa rara del formulario o un pago a otra cuenta); null: también el Gerente y el Master */
+    /** .234: por qué solo el Admin lo aprueba (la tasa rara del formulario o un pago a otra cuenta); null: también el Gerente y el Master */
     admin_only_approve?: string | null;
 }
 
@@ -53,33 +53,33 @@ export const statusMeta = (check: ReceiptCheckView) => {
     return STATUS_META[check.status];
 };
 
-/** Quién aprueba: el Admin, el Gerente y el Master; .226: el pago con la tasa rara o a otra cuenta, solo el Admin. */
+/** Quién aprueba: el Admin, el Gerente y el Master; .234: el pago con la tasa rara o a otra cuenta, solo el Admin. */
 export const useCanApprove = () => {
     const role = useUserStore((s) => s.user.role?.description ?? "");
     return (check: Pick<ReceiptCheckView, "admin_only_approve">) =>
         check.admin_only_approve ? role === "Admin" : ["Admin", "Gerente", "Master"].includes(role);
 };
 
-/** .226: se puede aprobar un «No cuadra», «No se lee», «Revisar», «Sin revisar» o un «Revisando» atascado. */
+/** .234: se puede aprobar un «No cuadra», «No se lee», «Revisar», «Sin revisar» o un «Revisando» atascado. */
 export const approvable = (check: ReceiptCheckView) =>
     !check.approved && (["fail", "unreadable", "warning", "error"].includes(check.status) || (check.status === "pending" && !!check.stuck));
 
 /**
- * .226: el texto del candado en lugar de la papelera (un «No cuadra» o una copia de otro pago, para quien no es Admin).
- * Revisión del plan .226 (15/12/2026): al Gerente y al Master, que sí pueden aprobarlo ahí mismo, no se les dice «pide que lo
+ * .234: el texto del candado en lugar de la papelera (un «No cuadra» o una copia de otro pago, para quien no es Admin).
+ * Revisión de la .234 (15/12/2026): al Gerente y al Master, que sí pueden aprobarlo ahí mismo, no se les dice «pide que lo
  * aprueben»; si ya está aprobado, nada que pedir.
  */
 export const adminOnlyDeleteText = (check: ReceiptCheckView | undefined, canApproveHere: boolean) =>
     "Solo el Admin puede borrar este comprobante (no cuadra o es copia de otro pago)."
     + (check?.approved ? "" : canApproveHere ? " Si el pago está bien, apruébalo aquí («Aprobar», en su revisión)." : " Si el pago está bien, pide que lo aprueben.");
 
-/** .226: «Aprobar el pago» u otra aprobación cambió los comprobantes: los paneles abiertos se vuelven a pedir. */
+/** .234: «Aprobar el pago» u otra aprobación cambió los comprobantes: los paneles abiertos se vuelven a pedir. */
 const CHANGED = "receipt-checks:changed";
 export const notifyReceiptChecksChanged = () => window.dispatchEvent(new Event(CHANGED));
 
 const POLL_MS = 4000;
 const MAX_POLLS = 30;
-/** .226: después de los 2 minutos, si sigue «Revisando», cada 30 segundos hasta 10 minutos más (20 veces). */
+/** .234: después de los 2 minutos, si sigue «Revisando», cada 30 segundos hasta 10 minutos más (20 veces). */
 const SLOW_POLL_MS = 30000;
 const MAX_SLOW_POLLS = 20;
 

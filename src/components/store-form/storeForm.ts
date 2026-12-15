@@ -155,7 +155,7 @@ export interface StoreFormOrder {
     after_hours: boolean;
     // .223: la tasa de la landing con que pagó, la Binance del sistema de ese momento (null = de antes de la .223; 0 = no
     // había), cuánto se alejan y, si fue más de 5 % en un pago por adelantado, si falta revisarlo o ya se revisó.
-    // .226: «pending» hasta que el Admin apruebe el pago («Aprobar el pago»), en cualquier modo de la revisión
+    // .234: «pending» hasta que el Admin apruebe el pago («Aprobar el pago»), en cualquier modo de la revisión
     rate: number | null;
     system_rate: number | null;
     rate_gap_pct: number | null;

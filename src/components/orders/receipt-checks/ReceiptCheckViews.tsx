@@ -1,7 +1,7 @@
 // src/components/orders/receipt-checks/ReceiptCheckViews.tsx
 // Lo que se ve de la revisión con IA: una marca sobre cada comprobante y, debajo, el detalle con el motivo
 // (Fran, 2026-10-03). La agencia también lo ve, para pedir otra foto si no se lee.
-// Plan .226 (dueño, 14/12/2026 y 15/12/2026): un «Revisando» de más de 5 minutos tiene «Aprobar» y «Revisar otra vez»; el
+// .234 (dueño, 14/12/2026 y 15/12/2026): un «Revisando» de más de 5 minutos tiene «Aprobar» y «Revisar otra vez»; el
 // pago con la tasa rara y el que fue a otra cuenta solo los aprueba el Admin (los demás leen por qué); el aviso de que no se
 // puede entregar sale también con la revisión apagada (la tasa rara frena en cualquier modo). Arreglos chicos en una pantalla
 // de antes: conservan su estilo. «Aprobar el comprobante» se comparte con «Por aprobar» › «Comprobantes».
@@ -112,7 +112,7 @@ export const ReceiptChecksPanel: React.FC<PanelProps> = ({ orderId, receiptIds, 
     const [busy, setBusy] = useState(false);
 
     if (checks.length === 0) return null;
-    // .226: con la revisión apagada no hay revisiones que mostrar, pero el freno de la tasa rara sí puede estar
+    // .234: con la revisión apagada no hay revisiones que mostrar, pero el freno de la tasa rara sí puede estar
     if (mode === "off") {
         return block ? <Alert severity="error" sx={{ mt: 1, mb: 1.5, borderRadius: 2 }}>{block}</Alert> : null;
     }
@@ -147,7 +147,7 @@ export const ReceiptChecksPanel: React.FC<PanelProps> = ({ orderId, receiptIds, 
                     {block}
                 </Alert>
             )}
-            {/* revisión del plan .226 (15/12/2026): con el nombre de la pantalla del modo, y no debajo del freno de la tasa rara (que frena igual) */}
+            {/* revisión de la .234 (15/12/2026): con el nombre de la pantalla del modo, y no debajo del freno de la tasa rara (que frena igual) */}
             {mode === "observe" && isBoss && !block && (
                 <Typography variant="caption" color="text.secondary" display="block" sx={{ mb: 1 }}>
                     La revisión automática está en «Solo avisa»: marca los comprobantes, pero no frena la entrega.

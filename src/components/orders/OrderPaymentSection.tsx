@@ -34,7 +34,7 @@ export const OrderPaymentSection: React.FC<OrderPaymentSectionProps> = ({ order,
     const isDelivered = order.status?.description === 'Entregado';
     const isAdmin = user.role?.description === 'Admin';
     const canEdit = !isDelivered || isAdmin;
-    const canApprove = useCanApprove(); // revisión del plan .226: el texto del candado
+    const canApprove = useCanApprove(); // revisión de la .234: el texto del candado
 
     // Viewer states
     const [viewerOpen, setViewerOpen] = useState(false);
@@ -152,7 +152,7 @@ export const OrderPaymentSection: React.FC<OrderPaymentSectionProps> = ({ order,
 
             if (status === 200) {
                 const data = await response.json();
-                // .226: si la misma foto ya estaba en la orden, no se subió otra vez (lo dice el mensaje)
+                // .234: si la misma foto ya estaba en la orden, no se subió otra vez (lo dice el mensaje)
                 (data.repeated > 0 ? toast.info : toast.success)(data.message || 'Comprobante(s) subido(s) exitosamente');
                 if (onUpdate) onUpdate();
             } else {
@@ -397,7 +397,7 @@ export const OrderPaymentSection: React.FC<OrderPaymentSectionProps> = ({ order,
                                 }}
                                 onClick={() => handleOpenViewer(index)}
                             >
-                                {/* .226 (datos-3): un «No cuadra» o una copia de otro pago solo lo borra el Admin; los demás ven un candado que lo explica */}
+                                {/* .234 (datos-3): un «No cuadra» o una copia de otro pago solo lo borra el Admin; los demás ven un candado que lo explica */}
                                 {canEdit && receipt.id && !isAdmin && receiptChecks.byReceipt(receipt.id)?.admin_only_delete ? (
                                     <IconButton
                                         size="small"

@@ -428,9 +428,9 @@ const RateToday: React.FC<{ rc: StoreFormRateCheck; t: Tokens }> = ({ rc, t }) =
 
 /**
  * .223: la tasa de un pago por adelantado en «Pedidos del formulario»: las dos tasas y, si se alejaron más de 5 %, si falta
- * revisarlo. Plan .226 (dueño, 14/12/2026: «Que no se entregue sin mi aprobación»): el rojo sale en cualquier modo de la
+ * revisarlo. .234 (dueño, 14/12/2026: «Que no se entregue sin mi aprobación»): el rojo sale en cualquier modo de la
  * revisión, dice que todavía no se entrega, y trae «Aprobar el pago» (esta pantalla es solo del Admin).
- * Revisión del plan .226 (15/12/2026): mira el estado del pedido. Ya entregado (los de la .223, que no frenaba): ámbar, «ya se
+ * Revisión de la .234 (15/12/2026): mira el estado del pedido. Ya entregado (los de la .223, que no frenaba): ámbar, «ya se
  * entregó», y el «Aprobar el pago» no promete «ya se puede entregar». Cancelado o rechazado: sin aviso ni botón.
  */
 const OrderRate: React.FC<{ o: StoreFormOrder; t: Tokens; onApproved: () => void }> = ({ o, t, onApproved }) => {

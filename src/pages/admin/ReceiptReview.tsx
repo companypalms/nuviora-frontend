@@ -1,12 +1,12 @@
 // src/pages/admin/ReceiptReview.tsx
 // Comprobantes por revisar (Fran, 2026-10-03): los que la IA marcó porque no cuadran con el pago, no se leen,
 // tienen dudas o no se pudieron revisar. Fran abre la orden, mira la foto y lo aprueba si está bien.
-// Plan .226 (dueño, 14/12/2026 y 15/12/2026). La pregunta: «¿Qué comprobante frena una entrega y cómo lo libero?»
+// .234 (dueño, 14/12/2026 y 15/12/2026). La pregunta: «¿Qué comprobante frena una entrega y cómo lo libero?»
 // - Primero, con su punto rojo y «Frena la entrega» (en «observe», ámbar: «Frenaría la entrega»), lo que frena; su filtro va
 //   primero. Cada tarjeta trae «Aprobar» en tinta (el pago con la tasa rara o a otra cuenta, solo el Admin). Entran los
 //   «Revisando» atascados (filtro «Sin revisar»). «Revisar otra vez» sigue en el pedido.
 // - Arriba, el modo de la revisión: lo cambia o lo apaga solo el Admin (P3: manda sobre el servidor; al publicar, «enforce»).
-// - Revisión del plan .226 (15/12/2026): el comprobante de un pedido ya «Entregado» no frena nada (el servidor lo dice); fuera
+// - Revisión de la .234 (15/12/2026): el comprobante de un pedido ya «Entregado» no frena nada (el servidor lo dice); fuera
 //   de «Frena la entrega», si la tasa rara frena alguno, el filtro se llama «Frena o frenaría la entrega»; el diálogo del modo
 //   recuerda que la tasa rara frena igual.
 // Pantalla de antes: las piezas nuevas van con el diseño nuevo (secciones/diseno › regla 3).
@@ -34,7 +34,7 @@ import { ApproveReceiptDialog } from "../../components/orders/receipt-checks/Rec
 type Row = ReceiptCheckView & {
     created_at: string | null;
     receipt_url: string | null;
-    /** .226: frena (o frenaría, en «observe») la entrega; blocks_now: la frena hoy */
+    /** .234: frena (o frenaría, en «observe») la entrega; blocks_now: la frena hoy */
     blocks?: boolean;
     blocks_now?: boolean;
     order: { id: number; name: string; status: string | null; agent: string | null; agency: string | null; total: number };
@@ -51,7 +51,7 @@ const MODE_TEXT: Record<Mode, { label: string; line: string }> = {
     off: { label: "Apagada", line: "La revisión automática de comprobantes está apagada: nadie los lee ni los compara." },
 };
 
-/** .226: el modo de la revisión, arriba. Solo el Admin lo cambia (queda en la auditoría). */
+/** .234: el modo de la revisión, arriba. Solo el Admin lo cambia (queda en la auditoría). */
 const ModeCard: React.FC<{ state: ModeState; onChanged: (s: ModeState) => void }> = ({ state, onChanged }) => {
     const t = useTokens();
     const isAdmin = useUserStore((s) => s.user.role?.description) === "Admin";
@@ -104,7 +104,7 @@ const ModeCard: React.FC<{ state: ModeState; onChanged: (s: ModeState) => void }
                 <DialogTitle>¿Pasar la revisión a «{next ? MODE_TEXT[next].label : ""}»?</DialogTitle>
                 <DialogContent>
                     <Typography variant="body2">{next ? MODE_TEXT[next].line : ""}</Typography>
-                    {/* revisión del plan .226 (15/12/2026): lo que no cambia con el modo */}
+                    {/* revisión de la .234 (15/12/2026): lo que no cambia con el modo */}
                     {next && next !== "enforce" && (
                         <Typography variant="body2" sx={{ mt: 1 }}>La tasa rara del formulario sigue frenando «Entregado» hasta que apruebes el pago.</Typography>
                     )}
@@ -141,7 +141,7 @@ export const ReceiptReview: React.FC<{ isEmbedded?: boolean }> = ({ isEmbedded }
                 setRows(list);
                 setMode(data.mode ?? "off");
                 setModeState(data.mode_state ?? null);
-                // .226: arranca en «Frena la entrega» si hay alguno
+                // .234: arranca en «Frena la entrega» si hay alguno
                 setFilter((f) => f ?? (list.some((r) => r.blocks) ? "blocks" : "all"));
             } else {
                 toast.error("No se pudieron cargar los comprobantes");
@@ -160,7 +160,7 @@ export const ReceiptReview: React.FC<{ isEmbedded?: boolean }> = ({ isEmbedded }
     if (loadingSession || !isValid) return <Loading />;
 
     const enforce = mode === "enforce";
-    // revisión del plan .226 (15/12/2026): fuera de «Frena la entrega», la tasa rara frena igual (en rojo): el filtro lo dice
+    // revisión de la .234 (15/12/2026): fuera de «Frena la entrega», la tasa rara frena igual (en rojo): el filtro lo dice
     const someNow = rows.some((r) => r.blocks_now);
     const blockLabel = enforce ? "Frena la entrega" : someNow ? "Frena o frenaría la entrega" : "Frenaría la entrega";
     // «Sin revisar» incluye los «Revisando» atascados
