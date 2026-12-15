@@ -16,7 +16,9 @@ const serverMessage = async (response: Response, fallback: string) => {
 export const useOrderDialogLogic = (
     id: number | undefined,
     open: boolean,
-    setOpen: React.Dispatch<React.SetStateAction<boolean>>
+    setOpen: React.Dispatch<React.SetStateAction<boolean>>,
+    // .229: solo la ventana completa (con el menú «Acciones») vuelve a pedir postpone_targets después de un cambio de estado
+    opts: { postponeTargets?: boolean } = {}
 ) => {
     const { selectedOrder, setSelectedOrder, updateOrderInColumns, initialTabId } = useOrdersStore();
 
@@ -102,6 +104,29 @@ export const useOrderDialogLogic = (
         }
     };
 
+
+    // .229 (pedidos-4): «Postponer Orden» abre la ventana ya en el único Programado que el servidor le acepta a este rol desde
+    // ese estado (en «Pendiente de asignación a agencia», la vendedora solo «otro día»); con los dos, como siempre. Sin lo que
+    // quedó de la vez anterior (el Programado o la solución de una novedad).
+    const openPostponeFromActions = (targets: string[]) => {
+        setTargetStatus(targets.length === 1 ? targets[0] : undefined);
+        setPendingExtraData(null);
+        setOpenPostpone(true);
+    };
+
+    // .229 (pedidos-4): después de un cambio de estado, a qué Programado puede llevarlo ahora quien lo mira (postpone_targets):
+    // la respuesta del cambio no lo trae. Si falla, queda la lista de antes: el servidor igual contesta por qué no.
+    const refreshPostponeTargets = async (orderId: number) => {
+        try {
+            const { status, response }: IResponse = await request(`/orders/${orderId}`, "GET");
+            if (status !== 200) return;
+            const data = await response.json();
+            const current = useOrdersStore.getState().selectedOrder;
+            if (current?.id === orderId) setSelectedOrder({ ...current, postpone_targets: data.order?.postpone_targets ?? [] });
+        } catch {
+            // se queda la lista de antes
+        }
+    };
 
     const changeStatus = async (status: string, extraData: any = null) => {
         if (!selectedOrder) return;
@@ -208,6 +233,7 @@ export const useOrderDialogLogic = (
             if (ok === 200) {
                 const data = await response.json();
                 updateOrderInColumns(data.order);
+                if (opts.postponeTargets) refreshPostponeTargets(selectedOrder.id);
                 toast.success(`Orden ${orderNo(selectedOrder.name)} actualizada a ${status} ✅`);
 
                 // Cleanup
@@ -579,6 +605,7 @@ export const useOrderDialogLogic = (
 
         openCancel, setOpenCancel,
         openPostpone, setOpenPostpone,
+        openPostponeFromActions,
         loadingReview,
         openAssignDeliverer, setOpenAssignDeliverer,
         openAssign, setOpenAssign,

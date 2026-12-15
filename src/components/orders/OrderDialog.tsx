@@ -87,6 +87,7 @@ export const OrderDialog: FC<OrderDialogProps> = ({ id, open, setOpen }) => {
         openCancel, setOpenCancel,
 
         openPostpone, setOpenPostpone,
+        openPostponeFromActions,
         loadingReview,
         newLocation,
         handleClose,
@@ -120,7 +121,7 @@ export const OrderDialog: FC<OrderDialogProps> = ({ id, open, setOpen }) => {
         refreshOrder,
         updateProductQuantity,
         updateOrderTotal,
-    } = useOrderDialogLogic(id, open, setOpen);
+    } = useOrderDialogLogic(id, open, setOpen, { postponeTargets: true });
 
     const isAgencia = user?.role?.description === 'Agencia';
     const isAdmin = ['Admin', 'Gerente', 'Master'].includes(user?.role?.description || '');
@@ -344,6 +345,18 @@ export const OrderDialog: FC<OrderDialogProps> = ({ id, open, setOpen }) => {
     const handleMenuOpen = (event: React.MouseEvent<HTMLElement>) => setAnchorEl(event.currentTarget);
     const handleMenuClose = () => setAnchorEl(null);
 
+    // .229 (pedidos-4): «Postponer Orden» sale solo si el servidor deja a este rol llevarlo a algún Programado desde su estado
+    // (nunca a la agencia; un cancelado, solo el Admin). Y el ⋮ «Acciones» sale solo si adentro hay algo (las mismas
+    // condiciones del menú de abajo): a la agencia en un pedido que no está entregado, por ejemplo, se le abría vacío.
+    const postponeTargets: string[] = Array.isArray(order.postpone_targets) ? order.postpone_targets : [];
+    const viewerRole = user.role?.description || '';
+    const currentStatus = order.status?.description;
+    const hasActions = canRelocate(user, currentStatus)
+        || ['Admin', 'Gerente'].includes(viewerRole)
+        || (!!user.leader_group && leaderCanMove(currentStatus))
+        || postponeTargets.length > 0
+        || (!(order.is_return || order.is_exchange) && currentStatus === 'Entregado');
+
     return (
         <>
             <Dialog
@@ -498,11 +511,13 @@ export const OrderDialog: FC<OrderDialogProps> = ({ id, open, setOpen }) => {
                                     </IconButton>
                                 </Tooltip>
 
-                                <Tooltip title="Acciones">
-                                    <IconButton onClick={handleMenuOpen} sx={{ color: 'white', p: { xs: 1, sm: 1 }, display: { xs: 'none', sm: 'flex' } }}>
-                                        <MoreVertRounded sx={{ fontSize: { xs: '1.2rem', sm: '1.5rem' } }} />
-                                    </IconButton>
-                                </Tooltip>
+                                {hasActions && (
+                                    <Tooltip title="Acciones">
+                                        <IconButton onClick={handleMenuOpen} sx={{ color: 'white', p: { xs: 1, sm: 1 }, display: { xs: 'none', sm: 'flex' } }}>
+                                            <MoreVertRounded sx={{ fontSize: { xs: '1.2rem', sm: '1.5rem' } }} />
+                                        </IconButton>
+                                    </Tooltip>
+                                )}
 
                                 {/* ❌ CLOSE BUTTON (DESKTOP ONLY) */}
                                 <IconButton onClick={handleClose} sx={{ ml: 1, color: 'white', display: { xs: 'none', sm: 'flex' } }}>
@@ -738,7 +753,7 @@ export const OrderDialog: FC<OrderDialogProps> = ({ id, open, setOpen }) => {
                                             onOrderSaved={updateOrder}
                                         />
                                         {/* CLIENTE (S4 y S9): lo que contestó el cliente y si recibió la cuenta de la tienda (nunca la agencia) */}
-                                        {!isAgencia && <ClientAnswerBox orderId={order.id} />}
+                                        {!isAgencia && <ClientAnswerBox orderId={order.id} status={order.status?.description} />}
                                     </Paper>
                                 </Grid>
 
@@ -1034,10 +1049,12 @@ export const OrderDialog: FC<OrderDialogProps> = ({ id, open, setOpen }) => {
                         </MenuItem>
                     )}
 
-                    <MenuItem onClick={() => { handleMenuClose(); setOpenPostpone(true); }}>
-                        <ListItemIcon><EventRepeatRounded fontSize="small" /></ListItemIcon>
-                        <ListItemText>Postponer Orden</ListItemText>
-                    </MenuItem>
+                    {postponeTargets.length > 0 && (
+                        <MenuItem onClick={() => { handleMenuClose(); openPostponeFromActions(postponeTargets); }}>
+                            <ListItemIcon><EventRepeatRounded fontSize="small" /></ListItemIcon>
+                            <ListItemText>Postponer Orden</ListItemText>
+                        </MenuItem>
+                    )}
 
                     {!(order.is_return || order.is_exchange) && order.status?.description === 'Entregado' && (
                         <>

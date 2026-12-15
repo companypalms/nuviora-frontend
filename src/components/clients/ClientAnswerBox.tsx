@@ -9,7 +9,8 @@ import { geist, useTokens } from "../ui/design";
 import { Dot } from "../ui/designParts";
 import { CLIENTS_EVENT, clientsApi, type OrderClientMessages } from "./clientsApi";
 
-export const ClientAnswerBox = ({ orderId }: { orderId: number }) => {
+// .229: con el estado del pedido, se vuelve a pedir cuando cambia (al reabrirlo en «Llamado 1» ya no dice «pásalo a…»)
+export const ClientAnswerBox = ({ orderId, status }: { orderId: number; status?: string }) => {
     const t = useTokens();
     const [data, setData] = useState<OrderClientMessages | null>(null);
     useEffect(() => {
@@ -21,7 +22,7 @@ export const ClientAnswerBox = ({ orderId }: { orderId: number }) => {
             alive = false;
             window.removeEventListener(CLIENTS_EVENT, load);
         };
-    }, [orderId]);
+    }, [orderId, status]);
 
     const q = data?.question;
     const p = data?.pay_notice;
@@ -31,7 +32,9 @@ export const ClientAnswerBox = ({ orderId }: { orderId: number }) => {
         if (!q) return null;
         if (q.answer === "yes") return { color: t.red, text: `El cliente dijo: «Sí, me lo entregaron»${q.answered_at ? ` (${q.answered_at})` : ""}` + (q.leader_finding_label ? ` · la líder: ${q.leader_finding_label.toLowerCase()}` : "") };
         if (q.answer === "no") return { color: t.gray, text: `El cliente dijo: «No me lo entregaron»${q.answered_at ? ` (${q.answered_at})` : ""}` };
-        if (q.answer === "wants") return { color: t.amber, text: `El cliente dijo: «Todavía lo quiero»${q.answered_at ? ` (${q.answered_at})` : ""}: escríbele` };
+        // .229: si quien lo mira lo puede reabrir (la vendedora del pedido, en las 72 horas de la pregunta), cómo y hasta cuándo
+        if (q.answer === "wants") return { color: t.amber, text: `El cliente dijo: «Todavía lo quiero»${q.answered_at ? ` (${q.answered_at})` : ""}: escríbele`
+            + (q.reopen_until ? `. Si lo quiere, pásalo a «Llamado 1» en el menú de estados (hasta el ${q.reopen_until})` : "") };
         const wrote = q.client_wrote ? ": no tocó ningún botón, pero escribió un texto, léelo en el chat" : "";
         if (q.answer === "none") return { color: q.client_wrote ? t.amber : t.gray, text: q.client_wrote ? `Le preguntamos «¿Te lo entregaron?» el ${q.sent_at}${wrote}` : `Le preguntamos «¿Te lo entregaron?» el ${q.sent_at} y no respondió` };
         if (q.status === "sent") return { color: q.client_wrote ? t.amber : t.gray, text: `Le preguntamos «¿Te lo entregaron?» el ${q.sent_at}${wrote}` };

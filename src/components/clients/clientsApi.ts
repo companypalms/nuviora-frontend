@@ -92,6 +92,8 @@ export type OrderClientMessages = {
         alarm: boolean;
         leader_finding_label: string | null;
         decision: string | null;
+        /** .229: el cliente tocó «Todavía lo quiero» y quien lo mira lo puede reabrir en «Llamado 1» hasta esta fecha («18/12 13:00»). */
+        reopen_until?: string | null;
     } | null;
     pay_notice: { status: "pending" | "sent" | "failed" | "skipped"; sent_at: string | null; account: string | null; reason: string | null } | null;
 };
