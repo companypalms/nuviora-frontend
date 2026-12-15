@@ -6,6 +6,8 @@
 // .217 (dueño, 07/12/2026): arriba, «Por conseguir»: lo que el último plan aprobado quería comprar sin proveedor. Sale de aquí
 // cuando el dueño registra la compra.
 // Plan «.227» (inventario-11; dueño, 14/12/2026: «respeta «Llega a» sin proveedor»): cada uno dice dónde llega («llega a …»).
+// Revisión del 15/12/2026: y avisa que lo de los otros almacenes lo reparte el plan cuando llegue la compra; mientras esté por
+// recibir, el plan puede volver a pedirlo (un almacén solo presta lo que tiene hoy, .211), para no comprarlo dos veces.
 import React, { useCallback, useEffect, useState } from "react";
 import { Box, Button, Stack, Typography } from "@mui/material";
 import { toast } from "react-toastify";
@@ -81,6 +83,9 @@ export const BatchesPanel: React.FC = () => {
                                 </Typography>
                             ))}
                         </Box>
+                        <Typography sx={{ fontSize: 13, color: t.muted, mt: 1 }}>
+                            Lo que va a otros almacenes lo reparte el plan cuando llegue la compra. Mientras esté por recibir, el plan puede volver a pedirlo: no lo compres dos veces.
+                        </Typography>
                     </Box>
                 </Section>
             )}

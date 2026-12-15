@@ -10,8 +10,12 @@
 // .217: una compra sin proveedor no frena el plan: al aprobar queda en «Pedidos» › «Por conseguir».
 // Plan «.227» (inventario-11; dueño, 14/12/2026: «cambiar el proveedor rehace el plan con bulto, mínimo y plazo del nuevo;
 // respeta «Llega a» sin proveedor»): el proveedor elegido rehace las cuentas (el producto pasa a su tarjeta y el costo muestra
-// el suyo si no escribiste uno). Con «Llega a» en un producto sin proveedor, sus traslados se ven, pero «Se arma cuando
-// registres la compra» y no cuentan en «Aprobar» (al aprobar no se crean: los arma el plan siguiente, como la .217).
+// el suyo si no escribiste uno). Con «Llega a» en un producto sin proveedor, sus traslados se ven, pero «Lo arma el plan cuando
+// llegue la compra» y no cuentan en «Aprobar» (al aprobar no se crean, como la .217).
+// Revisión del 15/12/2026:
+// (1) esos traslados los arma un plan cuando la compra ya llegó, no al registrarla: un almacén solo presta lo que tiene hoy
+//     (.211), y mientras la compra esté por recibir el plan vuelve a pedir lo de los otros almacenes; ya no promete «cuando
+//     registres la compra».
 // Plan «.227» (ia-6; dueño, 14/12/2026: «el texto de la IA del plan pasa por el control de números; sus avisos marcados como
 // «de la IA»»): en «Revisión antes de aprobar», arriba los avisos con números; lo de la IA va aparte, al final, bajo «De la
 // IA», con cada aviso marcado y, si escribe un monto o un porcentaje que no está en los datos, el aviso rojo de los reportes.
@@ -319,7 +323,7 @@ export const PlanDecide: React.FC<{ plan: Plan; config: ReplConfig; onDraft: (p:
                                             <Box sx={{ flex: 1, minWidth: 0 }}>
                                                 <Typography sx={{ fontSize: 15, fontWeight: 600 }}>{label(tr)}</Typography>
                                                 <Typography sx={{ fontSize: 13, color: short ? t.amber : t.muted }}>
-                                                    {afterBuy ? "Se arma cuando registres la compra" : tr.depends_on_purchase ? "Sale cuando llegue la compra" : short ? `En ${tr.from} hay ${f} libres` : f !== undefined ? `En ${tr.from} hay ${f} libres` : ""}
+                                                    {afterBuy ? "Lo arma el plan cuando llegue la compra" : tr.depends_on_purchase ? "Sale cuando llegue la compra" : short ? `En ${tr.from} hay ${f} libres` : f !== undefined ? `En ${tr.from} hay ${f} libres` : ""}
                                                     {tr.fixed ? " · lo fijaste tú" : ""}
                                                 </Typography>
                                             </Box>
@@ -359,13 +363,13 @@ export const PlanDecide: React.FC<{ plan: Plan; config: ReplConfig; onDraft: (p:
                         <Typography sx={{ fontSize: 15 }}><b>Compras:</b> {plural(units, "pieza", "piezas")} · {money(shown.capital.required_usd)} · {plural(orders, "pedido", "pedidos")} (uno por proveedor)
                             {toGet.length > 0 && ` · ${toGet.length} por conseguir (sin proveedor)`}</Typography>
                         <Typography sx={{ fontSize: 15, mt: 0.5 }}><b>Traslados:</b> {plural(counted.length, "traslado", "traslados")} · {plural(moved, "pieza", "piezas")}
-                            {later > 0 && ` · ${later} se ${later === 1 ? "arma" : "arman"} cuando registres la compra`}</Typography>
+                            {later > 0 && ` · ${later} ${later === 1 ? "lo arma" : "los arma"} el plan cuando llegue la compra`}</Typography>
                         <Typography sx={{ fontSize: 14, color: t.muted, mt: 0.5 }}>
                             {n ? `Cambiaste ${plural(n, "cosa", "cosas")}: se guarda tu versión, con lo que recomendaba el sistema al lado.` : "Sin cambios: se aprueba lo que recomienda el sistema."}
                         </Typography>
                         <Typography sx={{ fontSize: 13, color: t.muted, mt: 0.5 }}>
                             Las compras quedan «por recibir» y nace un pedido por proveedor (lo mandas tú desde «Pedidos»); los traslados quedan pendientes de salir.
-                            {toGet.length > 0 && " Lo que no tiene proveedor queda en «Pedidos» › «Por conseguir», y sus traslados los calcula el próximo plan cuando registres la compra."}
+                            {toGet.length > 0 && " Lo que no tiene proveedor queda en «Pedidos» › «Por conseguir», y sus traslados los arma el plan cuando llegue la compra (mientras esté por recibir, el plan puede volver a pedir lo de los otros almacenes)."}
                         </Typography>
                     </Box>
                     <Box sx={{ ...cardSx(t), p: 2, mt: 1.5 }} aria-live="polite">
