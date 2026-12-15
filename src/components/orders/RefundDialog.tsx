@@ -6,6 +6,8 @@ import { request } from "../../common/request";
 import { ButtonCustom } from "../custom";
 import { fmtMoney } from "../../lib/money";
 import { REFUND_METHODS } from "../../common/refunds";
+import { ReturnReasonPicker } from "./ReturnReasonPicker";
+import type { ReturnReason } from "../../common/returnReasons";
 
 type Props = {
     open: boolean;
@@ -21,12 +23,16 @@ type Props = {
 /**
  * Devolución = reembolso (Fran §7): se le transfiere el dinero al cliente y el producto se queda con él.
  * No sale ninguna agencia, no se mueve stock y la vendedora conserva su comisión.
+ * Plan «.238» (negocio-6): pide por qué devuelve el cliente (Talla, Defecto, No era lo que esperaba u Otro); con «Otro», la
+ * nota es obligatoria. «Pérdidas» lo cuenta en «¿Por qué cambian o devuelven?».
  */
 export const RefundDialog: FC<Props> = ({ open, onClose, orderId, orderName, refundable, methods = REFUND_METHODS, onSaved }) => {
     const [amount, setAmount] = useState('');
     const [method, setMethod] = useState('');
     const [date, setDate] = useState(dayjs().format('YYYY-MM-DD'));
     const [notes, setNotes] = useState('');
+    const [reason, setReason] = useState<ReturnReason | ''>('');
+    const [tried, setTried] = useState(false);
     const [file, setFile] = useState<File | null>(null);
     const [saving, setSaving] = useState(false);
 
@@ -36,12 +42,23 @@ export const RefundDialog: FC<Props> = ({ open, onClose, orderId, orderName, ref
             setMethod('');
             setDate(dayjs().format('YYYY-MM-DD'));
             setNotes('');
+            setReason('');
+            setTried(false);
             setFile(null);
         }
     }, [open, refundable]);
 
     const save = async () => {
         const value = Number(amount);
+        setTried(true);
+        if (!reason) {
+            toast.error('Elige por qué devuelve el cliente.');
+            return;
+        }
+        if (reason === 'otro' && !notes.trim()) {
+            toast.error('Escribe el motivo del reembolso.');
+            return;
+        }
         if (!value || value <= 0) {
             toast.error('Escribe el monto del reembolso');
             return;
@@ -49,6 +66,7 @@ export const RefundDialog: FC<Props> = ({ open, onClose, orderId, orderName, ref
         setSaving(true);
         const body = new FormData();
         body.append('amount_usd', String(value));
+        body.append('reason', reason);
         if (method) body.append('method', method);
         body.append('refunded_at', date);
         if (notes.trim()) body.append('notes', notes.trim());
@@ -79,6 +97,7 @@ export const RefundDialog: FC<Props> = ({ open, onClose, orderId, orderName, ref
                     <Alert severity="info" sx={{ borderRadius: 2 }}>
                         Se le devuelve el dinero al cliente y el producto se queda con él: no sale ninguna agencia, no se mueve el stock y la vendedora conserva su comisión.
                     </Alert>
+                    <ReturnReasonPicker label="¿Por qué devuelve?" value={reason} onChange={setReason} error={tried && !reason} disabled={saving} />
                     <TextField
                         label="Monto devuelto (USD)"
                         type="number"
@@ -101,7 +120,8 @@ export const RefundDialog: FC<Props> = ({ open, onClose, orderId, orderName, ref
                         slotProps={{ inputLabel: { shrink: true } }}
                         fullWidth
                     />
-                    <TextField label="Motivo o nota" value={notes} onChange={(e) => setNotes(e.target.value)} multiline minRows={2} fullWidth />
+                    <TextField label="Nota" value={notes} onChange={(e) => setNotes(e.target.value)} multiline minRows={2} fullWidth
+                        helperText="Obligatoria si elegiste «Otro»" error={tried && reason === 'otro' && !notes.trim()} />
                     <Stack direction="row" spacing={1} alignItems="center">
                         <Button component="label" variant="outlined" size="small">
                             Comprobante

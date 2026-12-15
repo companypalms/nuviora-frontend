@@ -13,6 +13,7 @@ type Refund = {
     method: string | null;
     refunded_at: string;
     notes: string | null;
+    reason_label?: string | null; // plan «.238»: el motivo (null en los de antes)
     has_receipt: boolean;
     user_name: string | null;
 };
@@ -80,6 +81,7 @@ export const OrderRefundsCard: FC<Props> = ({ order, canRegister, onChange }) =>
                                 <Typography variant="caption" color="text.secondary" display="block">
                                     {r.refunded_at}{r.user_name ? ` · registró ${r.user_name}` : ''}
                                 </Typography>
+                                {r.reason_label && <Typography variant="caption" display="block" fontWeight="bold">Motivo: {r.reason_label}</Typography>}
                                 {r.notes && <Typography variant="caption" display="block">{r.notes}</Typography>}
                             </Box>
                             {r.has_receipt && (

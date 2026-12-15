@@ -34,6 +34,7 @@ const movedText = (due: string, date: string): string => {
 import { AngleDecisionDialog } from "./AngleDecisionDialog";
 import { OwnerReviewDialog } from "../meta-ads/ownerReview";
 import { SecurityAlarmsDialog } from "../inventory/alarms/SecurityAlarmsDialog";
+import { ForgottenTransfersDialog } from "./ForgottenTransfersDialog";
 import { PlanChip, PlanPatch } from "./PlanMenu";
 
 export type RowHandlers = {
@@ -76,6 +77,7 @@ export const ItemDetails: FC<{ item: CalendarItem; busy?: boolean; onDone: (i: C
     const [review, setReview] = useState(false); // .219: «Revisa los batches nuevos», ahí mismo
     const [security, setSecurity] = useState(false); // S8: «Seguridad del inventario», ahí mismo
     const [retrying, setRetrying] = useState(false); // .234: «Revisar otra vez todos»
+    const [transfers, setTransfers] = useState(false); // plan «.238»: «Traslados olvidados», ahí mismo
     const closed = isClosed(item);
     // .234 (dinero-3): «Revisar otra vez todos» manda a leer de nuevo los comprobantes «Sin revisar» (solo el Admin)
     const retryReceipts = async () => {
@@ -124,7 +126,7 @@ export const ItemDetails: FC<{ item: CalendarItem; busy?: boolean; onDone: (i: C
                 <Stack direction="row" gap={0.75} flexWrap="wrap" sx={{ mt: 1.25 }}>
                     {actions.map((a) => (
                         <Button key={a.label} variant="outlined" size="small" disabled={busy || retrying} sx={{ ...lineSx(t), minHeight: 36, fontSize: 13 }}
-                            onClick={() => (a.retry ? retryReceipts() : a.security ? setSecurity(true) : a.review ? setReview(true) : a.angle ? setAngle(a.angle) : a.pay ? onPay(item, a.pay) : a.mark ? onDone(item) : a.link && navigate(a.link))}>
+                            onClick={() => (a.retry ? retryReceipts() : a.transfers ? setTransfers(true) : a.security ? setSecurity(true) : a.review ? setReview(true) : a.angle ? setAngle(a.angle) : a.pay ? onPay(item, a.pay) : a.mark ? onDone(item) : a.link && navigate(a.link))}>
                             {a.label}
                         </Button>
                     ))}
@@ -133,6 +135,7 @@ export const ItemDetails: FC<{ item: CalendarItem; busy?: boolean; onDone: (i: C
             {angle !== null && <AngleDecisionDialog id={angle} onClose={() => setAngle(null)} />}
             {review && <OwnerReviewDialog open={review} onClose={() => setReview(false)} />}
             {security && <SecurityAlarmsDialog open={security} onClose={() => setSecurity(false)} />}
+            {transfers && <ForgottenTransfersDialog open={transfers} onClose={() => setTransfers(false)} />}
         </Box>
     );
 };

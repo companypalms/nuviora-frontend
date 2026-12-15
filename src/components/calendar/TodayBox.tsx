@@ -17,6 +17,7 @@ import { PlanPatch } from "./PlanMenu";
 import { clockOf, clockText, runningOf, useTick } from "./timer";
 import { OwnerReviewDialog } from "../meta-ads/ownerReview";
 import { SecurityAlarmsDialog } from "../inventory/alarms/SecurityAlarmsDialog";
+import { ForgottenTransfersDialog } from "./ForgottenTransfersDialog";
 
 /** Cuántas cosas siguen debajo de la de ahora (en el celular, menos, para que no tape todo); el resto, en Tu día. */
 const NEXT = 4;
@@ -30,6 +31,7 @@ export const TodayBox: FC = () => {
     const [tick, setTick] = useState(0);
     const [review, setReview] = useState(false); // .219: «Revisa los batches nuevos», ahí mismo
     const [security, setSecurity] = useState(false); // S8: «Seguridad del inventario», ahí mismo
+    const [transfers, setTransfers] = useState(false); // plan «.238»: «Traslados olvidados», ahí mismo
     const refresh = useCallback(() => setTick((x) => x + 1), []);
     const { busy, actions, payDialog } = useCalendarActions(refresh);
 
@@ -71,7 +73,7 @@ export const TodayBox: FC = () => {
     const [first, ...rest] = runAt > 0 ? [order[runAt], ...order.filter((_, i) => i !== runAt)] : order;
     const item = byKey[planKey(first)];
     const clock = running && runAt >= 0 ? clockOf(running.timer, now + (data.clock_offset ?? 0)) : null;
-    const link = item.actions.find((a) => a.link || a.review || a.security);
+    const link = item.actions.find((a) => a.link || a.review || a.security || a.transfers);
     const next = rest.slice(0, phone ? NEXT_PHONE : NEXT);
     return (
         <Box sx={{ ...geist, ...cardSx(t), color: t.ink, p: { xs: "12px 12px", sm: "14px 16px" } }}>
@@ -98,9 +100,10 @@ export const TodayBox: FC = () => {
                 <Typography sx={{ fontSize: 13, color: item.status === "overdue" ? t.red : t.muted, mt: 0.25 }}>{first.reason}</Typography>
                 <Stack direction="row" spacing={1} useFlexGap flexWrap="wrap" sx={{ mt: 1.25 }}>
                     <DoneButton item={item} busy={busy === itemKey(item)} onDone={actions.onToggle} onPay={actions.onPay} />
-                    {link && <Button variant="outlined" sx={{ ...lineSx(t), minHeight: { xs: 48, sm: 40 } }} onClick={() => (link.security ? setSecurity(true) : link.review ? setReview(true) : link.link && navigate(link.link))}>{link.label}</Button>}
+                    {link && <Button variant="outlined" sx={{ ...lineSx(t), minHeight: { xs: 48, sm: 40 } }} onClick={() => (link.transfers ? setTransfers(true) : link.security ? setSecurity(true) : link.review ? setReview(true) : link.link && navigate(link.link))}>{link.label}</Button>}
                     {review && <OwnerReviewDialog open={review} onClose={() => setReview(false)} />}
                     {security && <SecurityAlarmsDialog open={security} onClose={() => setSecurity(false)} />}
+                    {transfers && <ForgottenTransfersDialog open={transfers} onClose={() => { setTransfers(false); refresh(); }} />}
                 </Stack>
             </Box>
             {next.length > 0 && (

@@ -16,7 +16,6 @@ import {
     Divider,
     DialogActions,
     Collapse,
-    DialogTitle,
     TextField,
     Chip,
     Alert,
@@ -55,8 +54,6 @@ import {
     EventRepeatRounded,
     ScheduleRounded
 } from "@mui/icons-material";
-import { request } from "../../common/request";
-import { toast } from "react-toastify";
 import { DailyRatesDialog } from "../../components/orders/DailyRatesDialog";
 
 // Import other mandatory dialogs for logic to work
@@ -74,6 +71,8 @@ import { ReportNovedadDialog } from "../../components/orders/ReportNovedadDialog
 import { ResolveNovedadDialog } from "../../components/orders/ResolveNovedadDialog";
 import { RelocateDialog } from "../../components/orders/RelocateDialog";
 import { RefundDialog } from "../../components/orders/RefundDialog";
+import { ExchangeDialog } from "../../components/orders/ExchangeDialog";
+import { exchangeSummary } from "../../common/returnReasons";
 import { orderNo } from "../../lib/functions";
 
 interface LiteOrderDialogProps {
@@ -154,8 +153,8 @@ export const LiteOrderDialog: FC<LiteOrderDialogProps> = ({ id, open, setOpen, o
     const [showWhatsApp, setShowWhatsApp] = useState(false);
 
     const [stagedPayments, setStagedPayments] = useState<any[]>([]);
-    const [confirmReturnOpen, setConfirmReturnOpen] = useState(false);
-    const [creatingReturn, setCreatingReturn] = useState(false);
+    // Plan «.238»: «Cambio» abre la misma ventana del cambio que la vista completa (motivo, productos y tallas)
+    const [openExchange, setOpenExchange] = useState(false);
     // diseno-4: «Devolución» es el reembolso (secciones/dinero › regla 30), con la misma ventana que la vista completa
     const [openRefund, setOpenRefund] = useState(false);
 
@@ -193,28 +192,6 @@ export const LiteOrderDialog: FC<LiteOrderDialogProps> = ({ id, open, setOpen, o
     const canRefund = deliveredOriginal && ['Admin', 'Gerente', 'Master', 'Vendedor'].includes(viewerRole);
     const canExchange = deliveredOriginal && ['Admin', 'Gerente', 'Vendedor'].includes(viewerRole);
     const chatLabel = viewerRole === 'Agencia' ? 'Chat con la vendedora' : 'Chat con la agencia';
-
-    const handleCreateReturn = async () => {
-        setCreatingReturn(true);
-        try {
-            const body = new URLSearchParams();
-            body.append('type', 'cambio');
-            const { status, response } = await request(`/orders/${order.id}/create-return`, 'POST', body);
-            const data = await response.json();
-            if (status === 200 && data.status) {
-                toast.success('✅ Orden de cambio creada: #' + data.order?.name);
-                setConfirmReturnOpen(false);
-                refreshOrder();
-            } else {
-                toast.error(data.message || 'Error al crear el cambio');
-            }
-        } catch (error) {
-            console.error(error);
-            toast.error('Error de conexión');
-        } finally {
-            setCreatingReturn(false);
-        }
-    };
 
     return (
         <Dialog
@@ -314,7 +291,7 @@ export const LiteOrderDialog: FC<LiteOrderDialogProps> = ({ id, open, setOpen, o
                                         size="small"
                                         variant="outlined"
                                         startIcon={<EventRepeatRounded />}
-                                        onClick={() => setConfirmReturnOpen(true)}
+                                        onClick={() => setOpenExchange(true)}
                                         sx={{ borderRadius: 3, textTransform: 'none' }}
                                     >
                                         Cambio
@@ -357,7 +334,7 @@ export const LiteOrderDialog: FC<LiteOrderDialogProps> = ({ id, open, setOpen, o
                             </Button>
                         )}
                         {canExchange && (
-                            <Button variant="outlined" startIcon={<EventRepeatRounded />} onClick={() => setConfirmReturnOpen(true)}
+                            <Button variant="outlined" startIcon={<EventRepeatRounded />} onClick={() => setOpenExchange(true)}
                                 sx={{ flex: 1, minHeight: 48, borderRadius: 3, textTransform: 'none' }}>
                                 Cambio
                             </Button>
@@ -374,6 +351,10 @@ export const LiteOrderDialog: FC<LiteOrderDialogProps> = ({ id, open, setOpen, o
                             {Boolean(order.is_exchange) ? 'ORDEN DE CAMBIO' : 'ORDEN DE DEVOLUCIÓN'}
                         </AlertTitle>
                         Esta es una orden de {Boolean(order.is_exchange) ? 'cambio' : 'devolución'}. El total es $0 y no requiere registro de pagos.
+                        {/* Plan «.238»: el motivo y la talla que retira la agencia */}
+                        {Boolean(order.is_exchange) && exchangeSummary(order) && (
+                            <Typography variant="body2" fontWeight="bold" sx={{ mt: 0.5 }}>{exchangeSummary(order)}</Typography>
+                        )}
                     </Alert>
                 )}
 
@@ -733,28 +714,8 @@ export const LiteOrderDialog: FC<LiteOrderDialogProps> = ({ id, open, setOpen, o
                 onConfirm={(qty, price, variantId) => { addUpsell(upsellCandidate.id, qty, price, true, variantId); setShowUpsellConfirm(false); }}
             />
 
-            {/* CONFIRMAR CAMBIO (la devolución es un reembolso: RefundDialog), con lo mismo que dice la vista completa */}
-            <Dialog open={confirmReturnOpen} onClose={() => setConfirmReturnOpen(false)}>
-                <DialogTitle>Generar orden de cambio</DialogTitle>
-                <DialogContent>
-                    <Typography variant="body1" sx={{ mb: 2 }}>
-                        Esto creará una orden de <strong>CAMBIO</strong> basada en la orden {orderNo(order.name)}.
-                    </Typography>
-                    <Typography variant="body2" color="text.secondary">
-                        • El cliente no paga (Total: $0) y no genera comisión<br />
-                        • La lleva la agencia que entregó la orden (o la de su ciudad)<br />
-                        • Lleva los mismos productos y tallas: la pieza buena sale de su almacén<br />
-                        • La agencia retira la pieza defectuosa, que queda en su almacén como defectuosa<br />
-                        • Es una sola carrera para la agencia
-                    </Typography>
-                </DialogContent>
-                <DialogActions>
-                    <Button onClick={() => setConfirmReturnOpen(false)} disabled={creatingReturn}>Cancelar</Button>
-                    <ButtonCustom onClick={handleCreateReturn} disabled={creatingReturn}>
-                        {creatingReturn ? 'Creando...' : 'Crear Cambio'}
-                    </ButtonCustom>
-                </DialogActions>
-            </Dialog>
+            {/* Plan «.238»: el cambio, con la misma ventana que la vista completa (la devolución es un reembolso: RefundDialog) */}
+            {canExchange && <ExchangeDialog open={openExchange} onClose={() => setOpenExchange(false)} order={order} onCreated={refreshOrder} />}
             {canRefund && (
                 <RefundDialog
                     open={openRefund}

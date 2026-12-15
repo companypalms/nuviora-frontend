@@ -213,6 +213,16 @@ export type LossesResponse = SectionBase & {
     who: { rows: CountRow[]; help: string };
     novelties: { rows: CountRow[]; help: string };
     latest: { rows: LatestReason[]; help: string };
+    /** Plan «.238»: ¿por qué cambian o devuelven? (por motivo y por producto; cuenta pedidos, no dinero) */
+    returns_why?: ReturnsWhy;
+};
+
+/** Las claves de los motivos: talla, defecto, no_esperado, otro y none («Sin motivo (de antes)»). */
+export type ReturnsWhy = {
+    by_reason: { key: string; label: string; exchanges: number; refunds: number; total: number }[];
+    by_product: { product: string; counts: Record<string, number>; total: number }[];
+    labels: Record<string, string>;
+    help: string;
 };
 
 export type InsightsAnalysis = {

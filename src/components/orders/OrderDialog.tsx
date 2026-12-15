@@ -1,4 +1,4 @@
-import { AppBar, Box, Dialog, DialogActions, Divider, IconButton, Toolbar, Typography, useTheme, DialogContent, Tab, Tabs, Grid, Paper, Tooltip, Zoom, Fab, Menu, MenuItem, ListItemIcon, ListItemText, DialogTitle, TextField, Button, Alert, AlertTitle, Badge, Chip } from "@mui/material";
+import { AppBar, Box, Dialog, DialogActions, Divider, IconButton, Toolbar, Typography, useTheme, DialogContent, Tab, Tabs, Grid, Paper, Tooltip, Zoom, Fab, Menu, MenuItem, ListItemIcon, ListItemText, TextField, Button, Alert, AlertTitle, Badge, Chip } from "@mui/material";
 import ForumRoundedIcon from "@mui/icons-material/ForumRounded";
 import CloseRoundedIcon from "@mui/icons-material/CloseRounded";
 import React, { FC, useState, useEffect } from "react";
@@ -25,6 +25,8 @@ import { OrderCompanyAccounts } from "./OrderCompanyAccounts";
 import { OrderRefundsCard } from "./OrderRefundsCard";
 import { OrderTripsCard } from "./OrderTripsCard";
 import { RefundDialog } from "./RefundDialog";
+import { ExchangeDialog } from "./ExchangeDialog";
+import { exchangeSummary } from "../../common/returnReasons";
 import { fmtMoney } from "../../lib/money";
 import { pagoMovilBlock } from "../../lib/paymentAccount";
 import { courierSummaryBlock } from "../../lib/courier";
@@ -57,7 +59,6 @@ import {
     EditRounded,
     WhatsApp
 } from "@mui/icons-material";
-import { request } from "../../common/request";
 import { MarkDeliveredDialog } from "./MarkDeliveredDialog";
 import { ReportNovedadDialog } from "./ReportNovedadDialog";
 import { ResolveNovedadDialog } from "./ResolveNovedadDialog";
@@ -184,10 +185,10 @@ export const OrderDialog: FC<OrderDialogProps> = ({ id, open, setOpen }) => {
     const [showUpsellConfirm, setShowUpsellConfirm] = useState(false);
     const [upsellCandidate, setUpsellCandidate] = useState<any>(null);
     const [stagedPayments, setStagedPayments] = useState<any[]>([]);
-    const [confirmReturnOpen, setConfirmReturnOpen] = useState(false);
+    // Plan «.238»: «Generar Cambio» abre la ventana del cambio (motivo, productos y tallas)
+    const [openExchange, setOpenExchange] = useState(false);
     // Devolución = reembolso (tarea 3b): se registra en la orden, sin crear otra
     const [openRefund, setOpenRefund] = useState(false);
-    const [creatingReturn, setCreatingReturn] = useState(false);
     const [isAddingRegular, setIsAddingRegular] = useState(false);
 
     useEffect(() => {
@@ -314,29 +315,6 @@ export const OrderDialog: FC<OrderDialogProps> = ({ id, open, setOpen }) => {
         // .244 (dinero-17): una cuenta desactivada ya no se da
         if (pagoMovil.inactive) {
             toast.warning('La cuenta de pago móvil de esta orden está desactivada: la plantilla dice «pide la cuenta a la vendedora».');
-        }
-    };
-
-    const handleCreateReturn = async () => {
-        if (!order) return;
-        setCreatingReturn(true);
-        try {
-            const body = new URLSearchParams();
-            body.append('type', 'cambio');
-            const { status, response } = await request(`/orders/${order.id}/create-return`, 'POST', body);
-            const data = await response.json();
-            if (status === 200 && data.status) {
-                toast.success('✅ Orden de cambio creada: #' + data.order?.name);
-                setConfirmReturnOpen(false);
-                refreshOrder();
-            } else {
-                toast.error(data.message || 'Error al crear el cambio');
-            }
-        } catch (error) {
-            console.error(error);
-            toast.error('Error de conexión');
-        } finally {
-            setCreatingReturn(false);
         }
     };
 
@@ -661,6 +639,10 @@ export const OrderDialog: FC<OrderDialogProps> = ({ id, open, setOpen }) => {
                                     {Boolean(order.is_exchange) ? 'ORDEN DE CAMBIO' : 'ORDEN DE DEVOLUCIÓN'}
                                 </AlertTitle>
                                 Esta es una orden de {Boolean(order.is_exchange) ? 'cambio' : 'devolución'}. El total es $0 y no requiere registro de pagos.
+                                {/* Plan «.238»: el motivo y la talla que retira la agencia («devuelve 2XL, se lleva L») */}
+                                {Boolean(order.is_exchange) && exchangeSummary(order) && (
+                                    <Typography variant="body2" fontWeight="bold" sx={{ mt: 0.5 }}>{exchangeSummary(order)}</Typography>
+                                )}
                             </Alert>
                         )}
 
@@ -1078,7 +1060,7 @@ export const OrderDialog: FC<OrderDialogProps> = ({ id, open, setOpen }) => {
                         </MenuItem>
                     )}
                     {canExchange && (
-                        <MenuItem onClick={() => { handleMenuClose(); setConfirmReturnOpen(true); }}>
+                        <MenuItem onClick={() => { handleMenuClose(); setOpenExchange(true); }}>
                             <ListItemIcon><EventRepeatRounded fontSize="small" /></ListItemIcon>
                             <ListItemText>Generar Cambio</ListItemText>
                         </MenuItem>
@@ -1115,28 +1097,8 @@ export const OrderDialog: FC<OrderDialogProps> = ({ id, open, setOpen }) => {
                     onGone={handleClose} />
                 <DailyRatesDialog open={openRates} onClose={() => setOpenRates(false)} />
 
-                {/* CONFIRMAR CAMBIO (la devolución es un reembolso: RefundDialog) */}
-                <Dialog open={confirmReturnOpen} onClose={() => setConfirmReturnOpen(false)}>
-                    <DialogTitle>Generar orden de cambio</DialogTitle>
-                    <DialogContent>
-                        <Typography variant="body1" sx={{ mb: 2 }}>
-                            Esto creará una orden de <strong>CAMBIO</strong> basada en la orden {orderNo(order.name)}.
-                        </Typography>
-                        <Typography variant="body2" color="text.secondary">
-                            • El cliente no paga (Total: $0) y no genera comisión<br />
-                            • La lleva la agencia que entregó la orden (o la de su ciudad)<br />
-                            • Lleva los mismos productos y tallas: la pieza buena sale de su almacén<br />
-                            • La agencia retira la pieza defectuosa, que queda en su almacén como defectuosa<br />
-                            • Es una sola carrera para la agencia
-                        </Typography>
-                    </DialogContent>
-                    <DialogActions>
-                        <Button onClick={() => setConfirmReturnOpen(false)} disabled={creatingReturn}>Cancelar</Button>
-                        <ButtonCustom onClick={handleCreateReturn} disabled={creatingReturn}>
-                            {creatingReturn ? 'Creando...' : 'Crear Cambio'}
-                        </ButtonCustom>
-                    </DialogActions>
-                </Dialog>
+                {/* Plan «.238»: el cambio, con su motivo, sus productos y sus tallas (la devolución es un reembolso: RefundDialog) */}
+                {canExchange && <ExchangeDialog open={openExchange} onClose={() => setOpenExchange(false)} order={order} onCreated={refreshOrder} />}
                 <RefundDialog
                     open={openRefund}
                     onClose={() => setOpenRefund(false)}

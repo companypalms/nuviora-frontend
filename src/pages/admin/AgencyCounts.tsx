@@ -6,7 +6,7 @@
 // agencia y se marca «Es cierto».
 // S10 «La agencia firma lo que recibe y cuenta a ciegas» (dueño, 15/12/2026: «vamos a hacerlo ya»; la recomendada: por agencia,
 // empezando por PYP): en cada agencia, su interruptor «Recepción a ciegas». Nace apagado en todas.
-import { useCallback, useEffect, useState } from "react";
+import { Fragment, useCallback, useEffect, useState } from "react";
 import { Box, Button, Checkbox, Collapse, Dialog, FormControlLabel, LinearProgress, Skeleton, Stack, Switch, TextField, Typography } from "@mui/material";
 import { ReportProblemRounded } from "@mui/icons-material";
 import { toast } from "react-toastify";
@@ -42,10 +42,19 @@ export const AgencyCounts = () => {
         <Layout>
             <Box sx={{ ...geist, color: t.ink, maxWidth: 760, mx: "auto", px: { xs: 0, sm: 1 }, py: 2, pb: 6 }}>
                 <Typography component="h1" sx={{ fontSize: 22, fontWeight: 600, letterSpacing: "-0.01em" }}>Conteos de las agencias</Typography>
-                <Typography sx={{ fontSize: 14, color: t.muted, mt: 0.5 }}>
-                    Cada sábado, al cierre, cada agencia cuenta todo lo de su bodega y lo firma. El stock de cada producto es provisional hasta que es
-                    cierto: cuando aceptas un conteo, cuando queda en 0 o cuando tú lo dices. Ya cierto, lo que falte después es un faltante.
-                </Typography>
+                {data?.weekly_on === false ? (
+                    // Plan «.238» (inventario-8): sin el punto cero el conteo del sábado no sale; se cuenta cuando el dueño lo pide
+                    <Typography sx={{ fontSize: 14, color: t.muted, mt: 0.5 }}>
+                        El conteo de cada sábado está apagado: esperaba el punto cero. Hoy se cuenta cuando tú lo pides («Pedir un conteo») o anotas
+                        el que te pasó la agencia. El stock de cada producto es provisional hasta que es cierto: cuando aceptas un conteo o cuando tú
+                        lo dices. Ya cierto, lo que falte después es un faltante.
+                    </Typography>
+                ) : (
+                    <Typography sx={{ fontSize: 14, color: t.muted, mt: 0.5 }}>
+                        Cada sábado, al cierre, cada agencia cuenta todo lo de su bodega y lo firma. El stock de cada producto es provisional hasta que es
+                        cierto: cuando aceptas un conteo, cuando queda en 0 o cuando tú lo dices. Ya cierto, lo que falte después es un faltante.
+                    </Typography>
+                )}
 
                 {error && !data ? (
                     <Box role="alert" sx={{ ...cardSx(t), p: 3, mt: 2.5 }}>
@@ -291,8 +300,11 @@ const ReviewCard = ({ count: c, onChanged }: { count: CountSummary; onChanged: (
     const t = useTokens();
     const [busy, setBusy] = useState(false);
 
+    // Plan «.238» (inventario-8): las líneas cuyo «debería haber» puede estar inflado por pedidos ya cerrados que siguen apartando
+    const inflated = (c.lines ?? []).filter((l) => l.inflated);
     const run = async (what: "accept" | "reopen") => {
         if (what === "reopen" && !window.confirm(`¿Pedirle a ${c.agency} que cuente otra vez?`)) return;
+        if (what === "accept" && inflated.length > 0 && !window.confirm(`Ojo: en ${plural(inflated.length, "producto", "productos")} el «debería haber» puede estar inflado por piezas apartadas de pedidos ya cerrados. Si la pieza no está, no es un faltante de la agencia. ¿Aceptar igual?`)) return;
         setBusy(true);
         const res = what === "accept" ? await countsApi.accept(c.id) : await countsApi.reopen(c.id);
         setBusy(false);
@@ -317,7 +329,8 @@ const ReviewCard = ({ count: c, onChanged }: { count: CountSummary; onChanged: (
                 </Box>
                 <Box component="tbody">
                     {(c.lines ?? []).map((l, i) => (
-                        <Box component="tr" key={i} sx={{ borderTop: `1px solid ${t.line}`, "& td": { py: 0.75 } }}>
+                        <Fragment key={i}>
+                        <Box component="tr" sx={{ borderTop: `1px solid ${t.line}`, "& td": { py: 0.75 } }}>
                             <td>{l.product}{l.size ? ` · ${l.size}` : ""}</td>
                             <Box component="td" sx={{ textAlign: "right" }}>{l.expected}</Box>
                             <Box component="td" sx={{ textAlign: "right", fontWeight: 600 }}>
@@ -330,6 +343,19 @@ const ReviewCard = ({ count: c, onChanged }: { count: CountSummary; onChanged: (
                                 </Stack>
                             </Box>
                         </Box>
+                        {l.inflated && (
+                            <Box component="tr" sx={{ "& td": { pb: 0.75 } }}>
+                                <Box component="td" colSpan={4}>
+                                    <Stack direction="row" spacing={0.75} alignItems="flex-start">
+                                        <Box sx={{ pt: "5px" }}><Dot color={t.amber} size={7} /></Box>
+                                        <Typography sx={{ fontSize: 12, color: t.muted, overflowWrap: "anywhere" }}>
+                                            Este número puede estar inflado: {plural(l.inflated.pieces, "apartada", "apartadas")} por pedidos ya cerrados ({l.inflated.orders.join(", ")})
+                                        </Typography>
+                                    </Stack>
+                                </Box>
+                            </Box>
+                        )}
+                        </Fragment>
                     ))}
                 </Box>
             </Box>
@@ -393,7 +419,7 @@ const AgencyCard = ({ row: a, onChanged }: { row: AgencyRow; onChanged: () => vo
             <Typography sx={{ fontSize: 13, color: t.muted, mt: 1 }}>
                 {a.open
                     ? <><Dot color={a.open.overdue ? t.red : t.amber} size={7} /> {a.open.status === "recount" ? "Recontando" : "Contando"} · {a.open.overdue ? "vencido" : `hasta ${a.open.due}`}</>
-                    : `Próximo conteo: sábado ${a.next}`}
+                    : a.next ? `Próximo conteo: sábado ${a.next}` : "Conteo del sábado: Apagado: esperaba el punto cero"}
                 {a.last ? ` · último aceptado ${a.last.when} (${a.last.accuracy === 100 ? "cuadró" : `${a.last.accuracy ?? 0} % cuadró`})` : ""}
             </Typography>
             <Box sx={{ display: "grid", gridTemplateColumns: { xs: "repeat(2, 1fr)", sm: "repeat(4, 1fr)" }, gap: 1, mt: 1.25 }}>

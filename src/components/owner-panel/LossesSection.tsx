@@ -2,14 +2,16 @@
 // Panel del dueño › Pérdidas (diccionario de métricas, §4 y §8): las tarjetas, el análisis con IA de los motivos, la dona
 // de motivos de cancelación, en qué momento y quién cancela, los rechazos por su última novedad y los últimos motivos
 // escritos. Los números y sus explicaciones vienen del backend (Metrics\Rules\LossRules).
+// Plan «.238»: la caja «¿Por qué cambian o devuelven?» (con el diseño nuevo: tinta y grises, sin color), por motivo y por producto.
 import React, { FC } from "react";
-import { Box, Chip, Stack, Typography, useTheme } from "@mui/material";
+import { Box, Chip, Stack, Table, TableBody, TableCell, TableHead, TableRow, Typography, useTheme } from "@mui/material";
+import { cardSx, geist, plural, useTokens } from "../ui/design";
 import { Cell, Pie, PieChart, ResponsiveContainer, Tooltip as ChartTooltip } from "recharts";
 import { Panel } from "../ui/surface/Panel";
 import { MetricCard } from "./MetricCard";
 import { AiInsights } from "./AiInsights";
 import { BoxTitle, ChartTip, Empty, SectionTitle } from "./parts";
-import { CountRow, Filters, LossesResponse, count, pct } from "./ownerPanel";
+import { CountRow, Filters, LossesResponse, ReturnsWhy, count, pct } from "./ownerPanel";
 
 const share = (n: number, total: number) => (total > 0 ? pct(Math.round((n / total) * 1000) / 10) : "—");
 
@@ -96,6 +98,67 @@ const ReasonsDonut: FC<{ data: LossesResponse }> = ({ data }) => {
     );
 };
 
+/**
+ * Plan «.238» (secciones/panel-y-reportes › regla 80): los cambios creados y los reembolsos registrados en el período, por
+ * motivo (una fila por motivo, con su barra en tinta) y por producto (una tabla que se desplaza dentro de su tarjeta en el
+ * celular). Cuenta pedidos, no dinero: el dinero devuelto sigue en su tarjeta.
+ */
+const ReturnsWhyBox: FC<{ data: ReturnsWhy }> = ({ data }) => {
+    const t = useTokens();
+    const max = Math.max(...data.by_reason.map((r) => r.total), 1);
+    const keys = Object.keys(data.labels);
+    const titleId = React.useId();
+
+    return (
+        <Box component="section" aria-labelledby={titleId} sx={{ ...cardSx(t), ...geist, color: t.ink, p: 2, minWidth: 0 }}>
+            <Typography id={titleId} component="h2" sx={{ fontSize: 15, fontWeight: 600 }} title={data.help}>¿Por qué cambian o devuelven?</Typography>
+            <Typography sx={{ fontSize: 13, color: t.muted, mb: 1.5 }}>Cambios creados y reembolsos registrados en este período, por motivo y por producto.</Typography>
+            {data.by_reason.length === 0 ? (
+                <Typography sx={{ fontSize: 14, color: t.muted, py: 2, textAlign: "center" }}>No hubo cambios ni reembolsos en este período.</Typography>
+            ) : (
+                <>
+                    <Stack spacing={1.25} component="ul" sx={{ m: 0, p: 0 }}>
+                        {data.by_reason.map((r) => (
+                            <Box key={r.key} component="li" sx={{ listStyle: "none" }}>
+                                <Stack direction="row" justifyContent="space-between" gap={1} flexWrap="wrap">
+                                    <Typography sx={{ fontSize: 14, fontWeight: 600 }}>{r.label}</Typography>
+                                    <Typography sx={{ fontSize: 13, color: t.muted }}>
+                                        {[r.exchanges ? plural(r.exchanges, "cambio", "cambios") : "", r.refunds ? plural(r.refunds, "reembolso", "reembolsos") : ""].filter(Boolean).join(" · ")}
+                                    </Typography>
+                                </Stack>
+                                <Box aria-hidden sx={{ height: 6, borderRadius: 3, bgcolor: t.soft, overflow: "hidden", mt: 0.5 }}>
+                                    <Box sx={{ height: "100%", width: `${(r.total / max) * 100}%`, bgcolor: t.ink, borderRadius: 3, transition: "width 200ms" }} />
+                                </Box>
+                            </Box>
+                        ))}
+                    </Stack>
+                    <Typography component="h3" sx={{ fontSize: 14, fontWeight: 600, mt: 2.5, mb: 0.5 }}>Por producto</Typography>
+                    <Box sx={{ overflowX: "auto", border: `1px solid ${t.line}`, borderRadius: "8px" }} tabIndex={0} aria-label="Por producto: se desplaza de lado">
+                        <Table size="small" sx={{ minWidth: 560, "& th, & td": { fontFamily: "inherit", borderColor: t.line, color: t.ink, whiteSpace: "nowrap" } }}>
+                            <TableHead>
+                                <TableRow>
+                                    <TableCell sx={{ fontWeight: 600 }}>Producto</TableCell>
+                                    {keys.map((k) => <TableCell key={k} align="right" sx={{ fontWeight: 600 }}>{k === "none" ? "Sin motivo" : data.labels[k]}</TableCell>)}
+                                    <TableCell align="right" sx={{ fontWeight: 600 }}>Total</TableCell>
+                                </TableRow>
+                            </TableHead>
+                            <TableBody>
+                                {data.by_product.map((p) => (
+                                    <TableRow key={p.product}>
+                                        <TableCell sx={{ maxWidth: 220, overflow: "hidden", textOverflow: "ellipsis" }} title={p.product}>{p.product}</TableCell>
+                                        {keys.map((k) => <TableCell key={k} align="right" sx={{ color: p.counts[k] ? t.ink : `${t.faint} !important` }}>{p.counts[k] ?? 0}</TableCell>)}
+                                        <TableCell align="right" sx={{ fontWeight: 600 }}>{p.total}</TableCell>
+                                    </TableRow>
+                                ))}
+                            </TableBody>
+                        </Table>
+                    </Box>
+                </>
+            )}
+        </Box>
+    );
+};
+
 const Latest: FC<{ data: LossesResponse }> = ({ data }) => (
     <Panel>
         <BoxTitle title="Últimos motivos escritos" subtitle="Lo que escribió quien canceló, tal cual, del más nuevo al más viejo." help={data.latest.help} />
@@ -146,6 +209,8 @@ export const LossesSection: FC<{ data: LossesResponse; loading: boolean; filters
                     <CountBars rows={data.novelties.rows} empty="No hubo rechazos en puerta en este período." />
                 </Panel>
             </Box>
+
+            {data.returns_why && <ReturnsWhyBox data={data.returns_why} />}
 
             <Latest data={data} />
         </Stack>

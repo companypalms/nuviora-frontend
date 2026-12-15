@@ -18,7 +18,9 @@ export type AgencyCount = {
     street: string[];
 };
 
-export type CountLine = { product: string; size: string | null; expected: number; counted: number | null; recount: number | null; final: number; diff: number; verified: boolean; effect: string };
+export type CountLine = { product: string; size: string | null; expected: number; counted: number | null; recount: number | null; final: number; diff: number; verified: boolean; effect: string;
+    /** Plan «.238»: el «debería haber» puede estar inflado por piezas apartadas de pedidos ya cerrados (solo avisa) */
+    inflated?: { pieces: number; orders: string[] } | null };
 
 export type CountSummary = {
     id: number;
@@ -41,7 +43,8 @@ export type AgencyRow = {
     agency: string;
     verified: number;
     products: number;
-    next: string;
+    /** El próximo conteo del sábado; null sin el punto cero (plan «.238»: el conteo del sábado está apagado) */
+    next: string | null;
     open: { id: number; status: string; due: string; overdue: boolean; kind: string } | null;
     last: { when: string; accuracy: number | null } | null;
     // .206: el tablero de la agencia (este mes)
@@ -59,6 +62,8 @@ export type AgencyRow = {
 };
 
 export type CountsOverview = {
+    /** Plan «.238»: si el conteo de cada sábado está encendido (necesita el punto cero). Un servidor de antes no lo manda. */
+    weekly_on?: boolean;
     scoreboard: { verified: number; products: number; review: number; short_value: number; short_pieces: number };
     review: CountSummary[];
     agencies: AgencyRow[];
