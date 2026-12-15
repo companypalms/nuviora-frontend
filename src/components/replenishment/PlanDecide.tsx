@@ -8,7 +8,7 @@
 // al llegar a «Aprobar», la revisión (los avisos con números y la IA) sale sola, sin tope. Solo avisa: no cambia nada.
 // .216 (dueño, 07/12/2026, «apruebo»): la cantidad de una compra o de un traslado también se escribe.
 // .217: una compra sin proveedor no frena el plan: al aprobar queda en «Pedidos» › «Por conseguir».
-// Plan «.227» (inventario-11; dueño, 14/12/2026: «cambiar el proveedor rehace el plan con bulto, mínimo y plazo del nuevo;
+// .235 (inventario-11; dueño, 14/12/2026: «cambiar el proveedor rehace el plan con bulto, mínimo y plazo del nuevo;
 // respeta «Llega a» sin proveedor»): el proveedor elegido rehace las cuentas (el producto pasa a su tarjeta y el costo muestra
 // el suyo si no escribiste uno). Con «Llega a» en un producto sin proveedor, sus traslados se ven, pero «Lo arma el plan cuando
 // llegue la compra» y no cuentan en «Aprobar» (al aprobar no se crean, como la .217).
@@ -20,7 +20,7 @@
 //     el proveedor elegido trae su costo; si nunca le compraste, queda sin costo para que lo escribas.
 // (3) «No hay nada raro.» no sale si la IA escribió números que no están en los datos, y si la IA no contesta, la frase ya
 //     no dice «estos» de unos avisos que están arriba.
-// Plan «.227» (ia-6; dueño, 14/12/2026: «el texto de la IA del plan pasa por el control de números; sus avisos marcados como
+// .235 (ia-6; dueño, 14/12/2026: «el texto de la IA del plan pasa por el control de números; sus avisos marcados como
 // «de la IA»»): en «Revisión antes de aprobar», arriba los avisos con números; lo de la IA va aparte, al final, bajo «De la
 // IA», con cada aviso marcado y, si escribe un monto o un porcentaje que no está en los datos, el aviso rojo de los reportes.
 import React, { useEffect, useMemo, useState } from "react";
@@ -38,7 +38,7 @@ type Review = {
     checks: { level: "alto" | "medio" | "bajo"; product: string; text: string }[];
     ai: { resumen: string; avisos: { producto: string; texto: string; nivel: "alto" | "medio" | "bajo" }[]; porque: { producto: string; texto: string }[] } | null;
     source: "ai" | "example" | "error";
-    unknown_numbers?: string[]; // plan «.227» (ia-6): montos en $ o porcentajes que escribió la IA y no están en los datos
+    unknown_numbers?: string[]; // .235 (ia-6): montos en $ o porcentajes que escribió la IA y no están en los datos
 };
 
 export type Constraints = {
@@ -94,7 +94,7 @@ export const PlanDecide: React.FC<{ plan: Plan; config: ReplConfig; onDraft: (p:
     const [editing, setEditing] = useState<number | null>(null);        // el producto con «Proveedor, costo y almacén» abierto
     const [capFor, setCapFor] = useState<number | null>(null);          // el producto con su tope abierto
     const [budgetText, setBudgetText] = useState("");
-    const [costText, setCostText] = useState<Record<number, string>>({}); // plan «.227»: lo que escribe en «Costo por unidad»
+    const [costText, setCostText] = useState<Record<number, string>>({}); // .235: lo que escribe en «Costo por unidad»
     const [review, setReview] = useState<Review | null>(null);
     const [reviewing, setReviewing] = useState(false);
     const editable = plan.editable !== false;
@@ -161,9 +161,9 @@ export const PlanDecide: React.FC<{ plan: Plan; config: ReplConfig; onDraft: (p:
     const costOf = (p: Purchase) => c.cost?.[p.product_id] ?? p.unit_cost_usd;
     const receivingOf = (p: Purchase) => c.receiving?.[p.product_id] ?? p.receiving_warehouse_id;
     const free = (tr: Transfer) => shown.free?.[`${tr.from_warehouse_id}|${tr.product_id}|${tr.variant_id ?? 0}`];
-    // plan «.227»: la compra del plan como se generó (el recálculo ya trae el proveedor y el almacén que elegiste)
+    // .235: la compra del plan como se generó (el recálculo ya trae el proveedor y el almacén que elegiste)
     const base = (p: Purchase) => plan.purchases.find((x) => skuOf(x) === skuOf(p)) ?? p;
-    // plan «.227»: el traslado que reparte una compra sin proveedor no se crea al aprobar: lo arma el plan siguiente
+    // .235: el traslado que reparte una compra sin proveedor no se crea al aprobar: lo arma el plan siguiente
     const waitsBuy = (tr: Transfer) => tr.depends_on_purchase && !(c.supplier?.[tr.product_id] ?? shown.purchases.find((p) => p.product_id === tr.product_id)?.supplier_id);
     const levelColor = (l: "alto" | "medio" | "bajo") => (l === "alto" ? t.red : l === "medio" ? t.amber : t.gray);
 
@@ -186,7 +186,7 @@ export const PlanDecide: React.FC<{ plan: Plan; config: ReplConfig; onDraft: (p:
         return `${plural(s.units, "pieza", "piezas")} · ${money(s.usd)}${min}`;
     };
     const units = buying.reduce((a, p) => a + p.recommended, 0);
-    const counted = shown.transfers.filter((tr) => !waitsBuy(tr)); // plan «.227»: los que se arman después no cuentan aquí
+    const counted = shown.transfers.filter((tr) => !waitsBuy(tr)); // .235: los que se arman después no cuentan aquí
     const later = shown.transfers.length - counted.length;
     const moved = counted.reduce((a, tr) => a + tr.quantity, 0);
     const orders = new Set(buying.filter((p) => supplierOf(p)).map((p) => supplierOf(p))).size;
@@ -281,12 +281,12 @@ export const PlanDecide: React.FC<{ plan: Plan; config: ReplConfig; onDraft: (p:
                                             {first && editing === p.product_id && (
                                                 <Box sx={{ mt: 1 }}>
                                                     <Stack direction={{ xs: "column", sm: "row" }} gap={1.5}>
-                                                        {/* plan «.227»: se compara con el del plan como se generó (el recálculo ya trae el elegido) */}
+                                                        {/* .235: se compara con el del plan como se generó (el recálculo ya trae el elegido) */}
                                                         <TextField select size="small" label="Proveedor" value={supplierOf(p) ?? ""} sx={{ flex: 1 }}
                                                             onChange={(e) => setProduct("supplier", p.product_id, Number(e.target.value) === base(p).supplier_id ? null : Number(e.target.value))}>
                                                             {config.suppliers.filter((s) => s.is_active || s.id === supplierOf(p)).map((s) => <MenuItem key={s.id} value={s.id}>{s.name}</MenuItem>)}
                                                         </TextField>
-                                                        {/* plan «.227»: sin un costo escrito muestra el del proveedor elegido; el que escribes manda */}
+                                                        {/* .235: sin un costo escrito muestra el del proveedor elegido; el que escribes manda */}
                                                         <TextField size="small" label="Costo por unidad (USD)" value={costText[p.product_id] ?? String(costOf(p) ?? "")} sx={{ flex: 1 }} inputProps={{ inputMode: "decimal" }}
                                                             onChange={(e) => {
                                                                 const v = e.target.value;
@@ -326,7 +326,7 @@ export const PlanDecide: React.FC<{ plan: Plan; config: ReplConfig; onDraft: (p:
                                 {rows.map((tr) => {
                                     const f = free(tr);
                                     const short = !tr.depends_on_purchase && f !== undefined && tr.quantity > f;
-                                    const afterBuy = waitsBuy(tr); // plan «.227»: de una compra sin proveedor
+                                    const afterBuy = waitsBuy(tr); // .235: de una compra sin proveedor
                                     return (
                                         <Stack key={pairOf(tr) + String(tr.depends_on_purchase)} direction={{ xs: "column", sm: "row" }} alignItems={{ sm: "center" }} gap={1} sx={{ borderTop: `1px solid ${t.line}`, mt: 1.25, pt: 1.25 }}>
                                             <Box sx={{ flex: 1, minWidth: 0 }}>
@@ -386,7 +386,7 @@ export const PlanDecide: React.FC<{ plan: Plan; config: ReplConfig; onDraft: (p:
                         {reviewing && !review && <Typography sx={{ fontSize: 14, color: t.muted, mt: 0.5 }}>Revisando tu plan…</Typography>}
                         {review && (
                             <>
-                                {/* plan «.227» (ia-6; dueño, 14/12/2026: «sus avisos marcados como «de la IA»»): arriba, solo los avisos
+                                {/* .235 (ia-6; dueño, 14/12/2026: «sus avisos marcados como «de la IA»»): arriba, solo los avisos
                                     con números; lo de la IA va aparte, al final y en chico (diseno › regla 14) */}
                                 {review.checks.map((x, i) => (
                                     <Stack key={i} direction="row" gap={1} alignItems="flex-start" sx={{ mt: 0.75 }}>

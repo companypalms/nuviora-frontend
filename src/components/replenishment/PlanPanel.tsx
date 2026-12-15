@@ -58,7 +58,7 @@ export type Plan = {
     // .213: el tope de dinero, lo libre de cada origen (al recalcular), si se puede cambiar y la versión del dueño
     budget?: { total: number | null; cut: number; days_full: number | null; days_with_cap: number | null } | null;
     free?: Record<string, number>; editable?: boolean; parent_id?: number | null;
-    supplier_recalc?: boolean; // plan «.227» (revisión del 15/12/2026): si elegir otro proveedor rehace las cuentas (los de antes, no)
+    supplier_recalc?: boolean; // .235 (revisión del 15/12/2026): si elegir otro proveedor rehace las cuentas (los de antes, no)
 };
 type Summary = { id: number; generated_at: string; generated_by: string | null; coverage_days: number; capital_required_usd: number; state_text?: string; parent_id?: number | null };
 
