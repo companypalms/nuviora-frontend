@@ -9,6 +9,7 @@ import { request } from "../../common/request";
 import { IResponse } from "../../interfaces/response-type";
 import { toast } from "react-toastify";
 import { Form, Formik } from "formik";
+import { RateBigChange, RateConfirmDialog } from "../../components/rates/RateConfirmDialog";
 
 interface CurrencyState {
     bcv_usd: number | null;
@@ -23,6 +24,10 @@ const initialFormValues = {
     bcv_eur: 0,
     binance_usd: 0,
 };
+
+/** Plan «.236» (dinero-5): el número de un campo (llega como 360 o como "Bs 360.00"); vacío o 0 no se puede guardar. */
+const rateOf = (value: unknown): number => Number(String(value ?? "").replace("Bs ", "").trim() || 0);
+const isZero = (value: unknown) => !(rateOf(value) > 0);
 
 export const Currency = ({ isEmbedded }: { isEmbedded?: boolean }) => {
     const user = useUserStore((state) => state.user);
@@ -67,14 +72,21 @@ export const Currency = ({ isEmbedded }: { isEmbedded?: boolean }) => {
         }
     };
 
-    const onSubmit = async (values: typeof initialFormValues, resetForm: () => void) => {
-        try {
-            console.log({ values })
-            const body = new URLSearchParams();
-            body.append("bcv_usd", String(values.bcv_usd).replace('Bs ', ''));
-            body.append("bcv_eur", String(values.bcv_eur).replace('Bs ', ''));
-            body.append("binance_usd", String(values.binance_usd).replace('Bs ', ''));
+    // Plan «.236» (dinero-5): una tasa que salta más de un 5 % espera el «¿Seguro?» antes de guardarse
+    const [pending, setPending] = useState<{ body: URLSearchParams; changes: RateBigChange[]; resetForm: () => void } | null>(null);
+    const [saving, setSaving] = useState(false);
 
+    const onSubmit = async (values: typeof initialFormValues, resetForm: () => void) => {
+        const body = new URLSearchParams();
+        body.append("bcv_usd", String(values.bcv_usd).replace('Bs ', ''));
+        body.append("bcv_eur", String(values.bcv_eur).replace('Bs ', ''));
+        body.append("binance_usd", String(values.binance_usd).replace('Bs ', ''));
+        await send(body, resetForm);
+    };
+
+    const send = async (body: URLSearchParams, resetForm: () => void) => {
+        setSaving(true);
+        try {
             const { status, response }: IResponse = await request("/currency", "POST", body);
             if (status === 200) {
                 const { data } = await response.json();
@@ -86,14 +98,34 @@ export const Currency = ({ isEmbedded }: { isEmbedded?: boolean }) => {
                     has_values: true,
                 });
                 toast.success("Tasas actualizadas correctamente");
+                setPending(null);
                 resetForm();
+            } else if (status === 422) {
+                const json = await response.json().catch(() => ({}));
+                if (json.code === "big_change" && Array.isArray(json.changes)) {
+                    setPending({ body, changes: json.changes, resetForm });
+                } else {
+                    // el mensaje del servidor («La tasa tiene que ser mayor que 0.»), no uno genérico
+                    const first = json.errors ? (Object.values(json.errors)[0] as string[] | undefined)?.[0] : undefined;
+                    toast.error(first ?? json.message ?? "No se logró actualizar las tasas");
+                }
             } else {
                 toast.error("No se logró actualizar las tasas");
             }
         } catch (err) {
             console.error(err);
             toast.error("No se logró conectar con el servidor");
+        } finally {
+            setSaving(false);
         }
+    };
+
+    /** «Sí, guardar»: lo mismo, con confirm=1. */
+    const confirmPending = () => {
+        if (!pending) return;
+        const body = new URLSearchParams(pending.body);
+        body.set("confirm", "1");
+        send(body, pending.resetForm);
     };
 
     useEffect(() => {
@@ -239,6 +271,8 @@ export const Currency = ({ isEmbedded }: { isEmbedded?: boolean }) => {
                                             customInput={TextFieldCustom}
                                             size="small"
                                             value={values.bcv_usd}
+                                            error={isZero(values.bcv_usd)}
+                                            helperText={isZero(values.bcv_usd) ? "No puede ser 0" : undefined}
                                             label="Dólar BCV (Bs)"
                                             name="bcv_usd"
                                             decimalScale={2}
@@ -255,6 +289,8 @@ export const Currency = ({ isEmbedded }: { isEmbedded?: boolean }) => {
                                             customInput={TextFieldCustom}
                                             size="small"
                                             value={values.bcv_eur}
+                                            error={isZero(values.bcv_eur)}
+                                            helperText={isZero(values.bcv_eur) ? "No puede ser 0" : undefined}
                                             label="Euro BCV (Bs)"
                                             name="bcv_eur"
                                             decimalScale={2}
@@ -271,6 +307,8 @@ export const Currency = ({ isEmbedded }: { isEmbedded?: boolean }) => {
                                             customInput={TextFieldCustom}
                                             size="small"
                                             value={values.binance_usd}
+                                            error={isZero(values.binance_usd)}
+                                            helperText={isZero(values.binance_usd) ? "No puede ser 0" : undefined}
                                             label="Dólar Binance (Bs)"
                                             name="binance_usd"
                                             decimalScale={2}
@@ -283,7 +321,8 @@ export const Currency = ({ isEmbedded }: { isEmbedded?: boolean }) => {
                                         />
                                     </Grid>
                                     <Grid size={{ xs: 12 }}>
-                                        <ButtonCustom type="submit" variant="contained">
+                                        <ButtonCustom type="submit" variant="contained"
+                                            disabled={saving || isZero(values.bcv_usd) || isZero(values.bcv_eur) || isZero(values.binance_usd)}>
                                             Actualizar tasas
                                         </ButtonCustom>
                                     </Grid>
@@ -293,6 +332,9 @@ export const Currency = ({ isEmbedded }: { isEmbedded?: boolean }) => {
                     </Formik>
                 </Box>
             </Box>
+            {pending && (
+                <RateConfirmDialog changes={pending.changes} saving={saving} onConfirm={confirmPending} onClose={() => setPending(null)} />
+            )}
         </PageLayout>
     );
 };
