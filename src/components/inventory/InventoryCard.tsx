@@ -184,7 +184,8 @@ export const InventoryCard: React.FC<InventoryCardProps> = ({
                                 </Box>
                                 {(w.to_return ?? 0) > 0 && (
                                     <TypographyCustom variant="caption" color="text.secondary" sx={{ display: 'block' }}>
-                                        De ellas, {w.to_return} por devolver: las confirma la agencia en su Kanban
+                                        {/* P1S2: también lo que llegó dañado y lo apartado por una «Falta»: se decide en «Piezas en la calle» */}
+                                        De ellas, {w.to_return} por devolver o por decidir en «Piezas en la calle»
                                     </TypographyCustom>
                                 )}
                                 {(w.variants_stock ?? []).some((v) => v.defective_stock > 0) && (

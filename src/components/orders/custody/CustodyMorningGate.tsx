@@ -7,8 +7,11 @@
 // .224: cada pieza dice qué motorizado la tenía («Lo tiene: Pedro»), y lo de la calle, con quién salió.
 // S1 (dueño, 15/12/2026): también pregunta por las piezas «Por confirmar» (un pedido que volvió de la calle como novedad o
 // reprogramado y la sigue apartando): «Sí, está aquí» solo anota que volvió a la bodega; no se marcan dañadas.
+// P1S2 (S2, dueño 15/12/2026 con la recomendada): «Vino dañada» pide una foto, y el plazo extra solo se gana respondiendo a
+// tiempo: la pieza que ya venció sin respuesta no lo tiene (el texto lo dice).
 import { useCallback, useEffect, useState } from "react";
-import { Box, Button, Dialog, Stack, TextField, Typography } from "@mui/material";
+import { Box, Button, CircularProgress, Dialog, Stack, TextField, Typography } from "@mui/material";
+import { CheckRounded, PhotoCameraOutlined } from "@mui/icons-material";
 import { toast } from "react-toastify";
 import { usePermissions } from "../../../hooks/usePermissions";
 import { geist, inkSx, lineSx, plural, tapSx, useTokens } from "../../ui/design";
@@ -26,6 +29,8 @@ export const CustodyMorningGate = () => {
     const [answers, setAnswers] = useState<Record<number, Answer>>({});
     const [errors, setErrors] = useState<Record<number, string>>({});
     const [saving, setSaving] = useState(false);
+    // P1S2 (S2): la foto de cada pieza que vino dañada: subiendo o lista
+    const [photos, setPhotos] = useState<Record<number, "uploading" | "ok">>({});
     const setMorningOpen = useMorningGate((s) => s.setOpen);
     const open = isAgency && pieces.length > 0;
 
@@ -66,12 +71,33 @@ export const CustodyMorningGate = () => {
         });
     };
     const answered = pieces.filter((p) => answers[p.id]?.arrived !== undefined).length;
+    const upload = async (id: number, file: File | undefined) => {
+        if (!file) return;
+        setPhotos((m) => ({ ...m, [id]: "uploading" }));
+        const res = await custodyApi.photo(id, file);
+        if (!res.ok) {
+            toast.error(res.message);
+            setPhotos((m) => {
+                const next = { ...m };
+                delete next[id];
+                return next;
+            });
+            return;
+        }
+        setPhotos((m) => ({ ...m, [id]: "ok" }));
+        setErrors((e) => {
+            const next = { ...e };
+            delete next[id];
+            return next;
+        });
+    };
 
     const save = async () => {
         const problems: Record<number, string> = {};
         for (const p of pieces) {
             const a = answers[p.id];
             if (a?.arrived === undefined) problems[p.id] = "Responde si llegó o no.";
+            else if (a.arrived && a.damaged && photos[p.id] !== "ok" && !p.photo_fresh) problems[p.id] = "Toma una foto de la pieza dañada.";
             else if (!a.arrived && !a.reason) problems[p.id] = "Elige por qué no ha llegado.";
             else if (!a.arrived && a.reason === "other" && !a.note?.trim()) problems[p.id] = "Escribe qué pasó.";
         }
@@ -92,6 +118,7 @@ export const CustodyMorningGate = () => {
         }
         toast.success(res.message);
         setAnswers({});
+        setPhotos({});
         window.dispatchEvent(new Event(CUSTODY_EVENT));
         load();
     };
@@ -132,8 +159,20 @@ export const CustodyMorningGate = () => {
                         {a.arrived === true && p.kind !== HOLD && (
                             <Button size="small" onClick={() => set(p.id, { damaged: !a.damaged })} aria-pressed={!!a.damaged}
                                 sx={{ mt: 1, textTransform: "none", color: a.damaged ? t.amber : t.muted, px: 0 }}>
-                                {a.damaged ? "Vino dañada (queda en revisión) · cambiar" : "¿Vino dañada? Tócalo"}
+                                {a.damaged ? "Vino dañada (lo decide el dueño) · cambiar" : "¿Vino dañada? Tócalo"}
                             </Button>
+                        )}
+                        {/* P1S2 (S2): la dañada, con su foto */}
+                        {a.arrived === true && a.damaged && p.kind !== HOLD && (
+                            <Box sx={{ mt: 0.5 }}>
+                                <Button component="label" size="small" variant="outlined" disabled={photos[p.id] === "uploading"}
+                                    startIcon={photos[p.id] === "uploading" ? <CircularProgress size={14} /> : photos[p.id] === "ok" || p.photo_fresh ? <CheckRounded /> : <PhotoCameraOutlined />}
+                                    sx={{ ...lineSx(t), ...tapSx, textTransform: "none" }}>
+                                    {photos[p.id] === "uploading" ? "Subiendo la foto…" : photos[p.id] === "ok" || p.photo_fresh ? "Foto lista · cambiar" : "Tomar foto de la pieza dañada"}
+                                    <input hidden type="file" accept="image/*" capture="environment"
+                                        onChange={(e) => { upload(p.id, e.target.files?.[0]); e.target.value = ""; }} />
+                                </Button>
+                            </Box>
                         )}
 
                         {a.arrived === false && (
@@ -157,6 +196,8 @@ export const CustodyMorningGate = () => {
                                         <Typography sx={{ fontSize: 13, color: t.ink }}>
                                             {a.reason === "lost_street" ? "Lo decide el dueño." : a.reason === "client_has"
                                                 ? "Le avisamos al dueño ahora: puede ser una entrega sin marcar."
+                                                // P1S2 (S2): el plazo extra solo se gana respondiendo a tiempo
+                                                : p.status === "late" ? "Ya venció sin respuesta: no hay plazo extra. Te lo recordamos cada hora y le avisamos al dueño."
                                                 : "Tienes plazo hasta el cierre de hoy. Si no llega, te lo recordamos cada hora y le avisamos al dueño."}
                                         </Typography>
                                     </Stack>
