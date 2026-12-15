@@ -66,8 +66,8 @@ export const AnnouncementGate: FC<{ children?: ReactNode }> = ({ children }) => 
         let alive = true;
         fetchPendingAnnouncements().then((keys) => {
             if (!alive) return;
-            // No llegó la respuesta (sin conexión, o el candado del chat de la agencia): no se traba a nadie; se pregunta de
-            // nuevo en la próxima pantalla
+            // No llegó la respuesta (sin conexión; el candado del chat de la agencia no la frena desde la .225): no se traba a
+            // nadie; se pregunta de nuevo en la próxima pantalla
             if (keys === null) {
                 setFailedFor(userId);
                 return;
