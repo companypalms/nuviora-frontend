@@ -3,7 +3,7 @@
 // modifica en meta"): en una misión de subir, bajar o devolver el presupuesto, el botón "Aprobar y cambiar en Meta".
 // Primero muestra lo que hay en Meta ahora y lo que va a cambiar, lo que el sistema revisa y lo que lo impide; al aprobar,
 // el sistema lo cambia, vuelve a leer para confirmarlo y la misión queda hecha. Si no se pudo, lo dice (y "Volver a intentar").
-// meta-ads-5 (la versión del botón Aprobar): al bajar al mínimo con gastos mínimos que no caben, la ventana dice cuáles se
+// meta-ads-5 (la versión del botón Aprobar, .238): al bajar al mínimo con gastos mínimos que no caben, la ventana dice cuáles se
 // quitan antes, y la misión muestra cómo terminó esa parte (su fila, clave + "#min"; «Volver a intentar» es el del presupuesto).
 import React, { useContext, useEffect, useState } from "react";
 import { Box, Button, CircularProgress, Dialog, DialogActions, DialogContent, DialogTitle, Stack, Typography, useMediaQuery, useTheme } from "@mui/material";
@@ -33,7 +33,7 @@ type Plan = {
     /** meta-ads-5: los gastos mínimos que se quitan antes de bajar, y lo que suman los de sus otros conjuntos. */
     mins?: PlanMin[];
     mins_left?: number;
-    /** Revisión del botón Aprobar: si los que quedan caben en el presupuesto nuevo (la misma cuenta del "no" del servidor). */
+    /** Revisión del botón Aprobar (.238): si los que quedan caben en el presupuesto nuevo (la misma cuenta del "no" del servidor). */
     mins_fit?: boolean;
 };
 

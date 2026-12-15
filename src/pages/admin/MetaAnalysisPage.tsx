@@ -121,7 +121,7 @@ type Sent = { code: string | null; status: string; status_label: string; editor:
 type Turn = { pick: number; open: string[]; full: boolean };
 type Data = {
     analysis: Analysis | null; dates: { date: string; versions: number }[]; runs_left: number; queue_pending?: number; new_product?: NewProductView | null; upload_on?: boolean; budget_on?: boolean;
-    /** diseno-5 (la versión del botón Aprobar): alguna conexión tiene el permiso para cambiar Meta (si no viene, se cuenta que sí). */
+    /** diseno-5 (la versión del botón Aprobar, .238): alguna conexión tiene el permiso para cambiar Meta (si no viene, se cuenta que sí). */
     can_write?: boolean;
 };
 
@@ -344,7 +344,7 @@ const TaskRow: React.FC<{ item: UrgentItem; mark?: Mark; onMark: (status: Mark["
 
 /**
  * La misión de ahora, en grande: una sola cosa, con "Hecho" y "No estoy de acuerdo". La siguiente entra sola. diseno-5 (la
- * versión del botón Aprobar): si tiene un «Aprobar…» que el sistema puede hacer, esos son los únicos botones de tinta y "Hecho"
+ * versión del botón Aprobar, .238): si tiene un «Aprobar…» que el sistema puede hacer, esos son los únicos botones de tinta y "Hecho"
  * pasa a ser el texto «Ya lo hice a mano en Meta» (marca la misión igual).
  */
 const MissionCard: React.FC<{ item: UrgentItem; mark?: Mark; n: number; total: number; onMark: (status: Mark["status"] | null, note?: string) => void; onReload?: () => void }> = ({ item, mark, n, total, onMark, onReload }) => {

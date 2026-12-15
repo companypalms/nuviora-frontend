@@ -1,5 +1,5 @@
 // src/components/meta-ads/approveOpen.ts
-// diseno-5 (la versión del botón Aprobar): ¿la misión de ahora tiene algún «Aprobar…» que el sistema puede hacer? Entonces los
+// diseno-5 (la versión del botón Aprobar, .238): ¿la misión de ahora tiene algún «Aprobar…» que el sistema puede hacer? Entonces los
 // «Aprobar…» son los únicos botones de tinta y «Hecho» pasa a ser el texto «Ya lo hice a mano en Meta» (MissionCard), para que
 // nadie marque la misión creyendo que el sistema ya cambió Meta.
 // Copia la condición `canApprove` de cada «Aprobar…» (cada una dice de qué componente es). Si cambia una de ellas, hay que
