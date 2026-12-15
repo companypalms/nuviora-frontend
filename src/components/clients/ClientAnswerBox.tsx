@@ -32,9 +32,10 @@ export const ClientAnswerBox = ({ orderId, status }: { orderId: number; status?:
         if (!q) return null;
         if (q.answer === "yes") return { color: t.red, text: `El cliente dijo: «Sí, me lo entregaron»${q.answered_at ? ` (${q.answered_at})` : ""}` + (q.leader_finding_label ? ` · la líder: ${q.leader_finding_label.toLowerCase()}` : "") };
         if (q.answer === "no") return { color: t.gray, text: `El cliente dijo: «No me lo entregaron»${q.answered_at ? ` (${q.answered_at})` : ""}` };
-        // .229: si quien lo mira lo puede reabrir (la vendedora del pedido, en las 72 horas de la pregunta), cómo y hasta cuándo
+        // .229: si quien lo mira lo puede reabrir, cómo; y hasta cuándo solo a la vendedora del pedido (las 72 horas de la
+        // pregunta). Revisión (15/12/2026): el dueño lo ve sin plazo, porque para él no hay
         if (q.answer === "wants") return { color: t.amber, text: `El cliente dijo: «Todavía lo quiero»${q.answered_at ? ` (${q.answered_at})` : ""}: escríbele`
-            + (q.reopen_until ? `. Si lo quiere, pásalo a «Llamado 1» en el menú de estados (hasta el ${q.reopen_until})` : "") };
+            + (q.can_reopen ? `. Si lo quiere, pásalo a «Llamado 1» en el menú de estados${q.reopen_until ? ` (hasta el ${q.reopen_until})` : ""}` : "") };
         const wrote = q.client_wrote ? ": no tocó ningún botón, pero escribió un texto, léelo en el chat" : "";
         if (q.answer === "none") return { color: q.client_wrote ? t.amber : t.gray, text: q.client_wrote ? `Le preguntamos «¿Te lo entregaron?» el ${q.sent_at}${wrote}` : `Le preguntamos «¿Te lo entregaron?» el ${q.sent_at} y no respondió` };
         if (q.status === "sent") return { color: q.client_wrote ? t.amber : t.gray, text: `Le preguntamos «¿Te lo entregaron?» el ${q.sent_at}${wrote}` };

@@ -92,7 +92,9 @@ export type OrderClientMessages = {
         alarm: boolean;
         leader_finding_label: string | null;
         decision: string | null;
-        /** .229: el cliente tocó «Todavía lo quiero» y quien lo mira lo puede reabrir en «Llamado 1» hasta esta fecha («18/12 13:00»). */
+        /** .229: el cliente tocó «Todavía lo quiero» y quien lo mira lo puede reabrir en «Llamado 1» (la vendedora del pedido, o el dueño). */
+        can_reopen?: boolean;
+        /** .229: hasta cuándo, solo para la vendedora del pedido (las 72 horas de la pregunta, «18/12 13:00»); el dueño no tiene plazo. */
         reopen_until?: string | null;
     } | null;
     pay_notice: { status: "pending" | "sent" | "failed" | "skipped"; sent_at: string | null; account: string | null; reason: string | null } | null;
