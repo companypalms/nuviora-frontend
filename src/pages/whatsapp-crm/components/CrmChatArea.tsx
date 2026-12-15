@@ -1,9 +1,8 @@
 import { FC, useEffect, useRef, useState } from "react";
 import {
     Box, Typography, Avatar, IconButton, TextField, CircularProgress,
-    Chip, Tooltip, Button, Alert, Dialog, DialogTitle,
-    DialogContent, DialogActions, List, ListItemButton, ListItemText, Divider,
-    Stack, ClickAwayListener, useTheme, alpha, Collapse,
+    Chip, Tooltip, Button, Alert, ListItemText, Divider,
+    ClickAwayListener, useTheme, alpha, Collapse,
     Menu, MenuItem, ListItemIcon
 } from "@mui/material";
 import {
@@ -26,6 +25,8 @@ import { LiteOrderDialog } from "../../lite/LiteOrderDialog";
 import { useUserStore } from "../../../store/user/UserStore";
 import { DeliveryFailure, DeliveryTicks } from "../../../components/whatsapp/MessageDelivery";
 import { DeliveryInfo, undeliveredOutline, withDelivery } from "../../../common/whatsappDelivery";
+import { TemplateSendDialog } from "../../../components/whatsapp/TemplateSendDialog";
+import { NO_RESPONSE, readReply } from "../../../common/whatsappTemplates";
 
 // ── Tipos ────────────────────────────────────────────────────────────────────
 interface Message {
@@ -40,32 +41,9 @@ interface Message {
     message_type: string;
 }
 
-interface ITemplate {
-    id: number;
-    name: string;
-    label: string;
-    body: string;
-    is_official: boolean;
-    meta_components?: any[];
-}
-
 // ── Helpers ──────────────────────────────────────────────────────────────────
-const extractVars = (tpl: ITemplate): string[] => {
-    let allText = tpl.body;
-    tpl.meta_components?.forEach((c) => { if (c.text) allText += " " + c.text; });
-    const matches = allText.match(/\{\{\d+\}\}/g) || [];
-    const nums = [...new Set(matches.map((m) => m.replace(/\D/g, "")))].sort((a, b) => +a - +b);
-    return nums;
-};
-
-const buildPreview = (tpl: ITemplate, vars: Record<string, string>) => {
-    let full = "";
-    const header = tpl.meta_components?.find((c: any) => c.type === "HEADER")?.text;
-    if (header) full += header.replace(/\{\{(\d+)\}\}/g, (_: string, n: string) => vars[n] ? `*${vars[n]}*` : `{{${n}}}`) + "\n\n";
-    full += tpl.body.replace(/\{\{(\d+)\}\}/g, (_: string, n: string) => vars[n] ? `*${vars[n]}*` : `{{${n}}}`);
-    return full;
-};
-
+// .232 (whatsapp-14): la ventana de plantillas (con extractVars y buildPreview) pasó a TemplateSendDialog, compartida con el chat
+// del pedido; aquí se ve y funciona igual que antes.
 function stringToColor(str: string): string {
     let hash = 0;
     for (let i = 0; i < str.length; i++) hash = str.charCodeAt(i) + ((hash << 5) - hash);
@@ -104,9 +82,13 @@ interface Props {
     onBack: () => void;
     isAdmin?: boolean;
     agents?: any[];
+    /** .232 (whatsapp-10): el servidor dijo que la ventana de 24 h de ese chat se cerró. */
+    onWindowClosed?: (clientId: number) => void;
+    /** .232 (whatsapp-12): quien mira es la dueña y el chat quedó leído (si solo miró, no se llama). */
+    onRead?: (clientId: number) => void;
 }
 
-export const CrmChatArea: FC<Props> = ({ selected, incomingMessage, deliveryUpdate, onRefresh, onBucketUpdate, onBack, isAdmin, agents }) => {
+export const CrmChatArea: FC<Props> = ({ selected, incomingMessage, deliveryUpdate, onRefresh, onBucketUpdate, onBack, isAdmin, agents, onWindowClosed, onRead }) => {
     const theme = useTheme();
     const navigate = useNavigate();
     const isLite = useUserStore((s) => s.user.is_lite_view);
@@ -114,6 +96,14 @@ export const CrmChatArea: FC<Props> = ({ selected, incomingMessage, deliveryUpda
     const [messages, setMessages] = useState<Message[]>([]);
     const [loading, setLoading] = useState(false);
     const [inputText, setInputText] = useState("");
+    // .232 (whatsapp-10): cada chat guarda su texto. El mismo cuadro sirve para todos los chats (sin key), así que el texto que
+    // no salió para A nunca aparece en el cuadro de B (y se manda a quien no era), y al volver a A sigue ahí
+    const draftsRef = useRef<Record<number, string>>({});
+    const currentIdRef = useRef<number | null>(null);
+    const setDraft = (text: string) => {
+        setInputText(text);
+        if (currentIdRef.current !== null) draftsRef.current[currentIdRef.current] = text;
+    };
     const [sending, setSending] = useState(false);
     const [uploading, setUploading] = useState(false);
     const [showEmoji, setShowEmoji] = useState(false);
@@ -129,12 +119,8 @@ export const CrmChatArea: FC<Props> = ({ selected, incomingMessage, deliveryUpda
     const [orderOpen, setOrderOpen] = useState(false);
     const [showInfo, setShowInfo] = useState(false);
 
-    // Template picker
+    // Template picker (.232: TemplateSendDialog)
     const [tplOpen, setTplOpen] = useState(false);
-    const [templates, setTemplates] = useState<ITemplate[]>([]);
-    const [tplLoading, setTplLoading] = useState(false);
-    const [selectedTpl, setSelectedTpl] = useState<ITemplate | null>(null);
-    const [tplVars, setTplVars] = useState<Record<string, string>>({});
 
     const fileInputRef = useRef<HTMLInputElement>(null);
     const bottomRef = useRef<HTMLDivElement>(null);
@@ -170,6 +156,8 @@ export const CrmChatArea: FC<Props> = ({ selected, incomingMessage, deliveryUpda
         const { status, response } = await request(`/whatsapp-crm/conversations/${selected.client_id}/read`, "POST");
         if (status === 200) {
             const json = await response.json();
+            // .232 (whatsapp-12): solo la dueña lo marca leído; quien solo mira (marked = false) no le quita el «sin leer»
+            if (json.marked) onRead?.(selected.client_id);
             if (json.conversation_bucket && onBucketUpdate) {
                 onBucketUpdate(selected.client_id, json.conversation_bucket);
             }
@@ -177,6 +165,10 @@ export const CrmChatArea: FC<Props> = ({ selected, incomingMessage, deliveryUpda
     };
 
     useEffect(() => {
+        // .232 (whatsapp-10): el cuadro muestra el texto que este chat tenía guardado (o nada)
+        currentIdRef.current = selected?.client_id ?? null;
+        setInputText(selected ? draftsRef.current[selected.client_id] ?? "" : "");
+        setShowEmoji(false);
         if (selected) { fetchMessages(); markAsRead(); }
         else { setMessages([]); }
     }, [selected?.client_id]);
@@ -210,29 +202,47 @@ export const CrmChatArea: FC<Props> = ({ selected, incomingMessage, deliveryUpda
     const handleAssignAgent = async (agentId: number) => {
         if (!selected) return;
         setAgentAnchorEl(null);
-        const { status } = await request(`/whatsapp-crm/conversations/${selected.client_id}/assign`, "POST", { agent_id: agentId });
+        const { status, response } = await request(`/whatsapp-crm/conversations/${selected.client_id}/assign`, "POST", { agent_id: agentId });
+        // .232 (whatsapp-1): lo que de verdad pasó («Listo: el chat de … ahora es de …») o por qué no se pudo
+        const reply = await readReply(response);
         if (status === 200) {
-            toast.success("Agente reasignado ✅");
+            toast.success(reply?.message || "Listo: chat reasignado.");
             onRefresh();
         } else {
-            toast.error("Error al reasignar agente");
+            toast.error(reply === null ? NO_RESPONSE : `No se pudo reasignar: ${reply.message || "el servidor no dijo el motivo."}`);
         }
     };
 
     // ── Enviar texto ─────────────────────────────────────────────────────────
+    // .232 (whatsapp-10): el texto no se borra antes de mandar. Si no sale, se queda en el cuadro de ESE chat y la pantalla dice
+    // por qué (si fue por la ventana, el chat pasa a «24h vencida»). Si Meta lo rechaza después, queda «fallido» con su motivo
     const handleSend = async (e?: React.FormEvent) => {
         e?.preventDefault();
         if (!inputText.trim() || !selected) return;
-        setSending(true);
+        const id = selected.client_id;
         const text = inputText;
-        setInputText(""); setShowEmoji(false);
+        setSending(true); setShowEmoji(false);
         try {
-            const { status, response } = await request(`/whatsapp-crm/conversations/${selected.client_id}/messages`, "POST", { body: text });
+            const { status, response } = await request(`/whatsapp-crm/conversations/${id}/messages`, "POST", { body: text });
             if (status === 201 || status === 200) {
                 const json = await response.json();
-                setMessages((prev) => [...prev, json]);
+                delete draftsRef.current[id];
+                if (currentIdRef.current === id) {
+                    setMessages((prev) => [...prev, json]);
+                    setInputText("");
+                }
                 onRefresh();
-            } else { toast.error("Error enviando mensaje"); }
+                return;
+            }
+            const reply = await readReply(response);
+            if (reply === null) {
+                toast.error(NO_RESPONSE);
+            } else if (reply.window_closed) {
+                toast.error("La ventana de 24 horas se cerró: usa «Enviar Plantilla». Tu mensaje sigue en el cuadro.");
+                onWindowClosed?.(id);
+            } else {
+                toast.error(`No salió: ${reply.message || "el servidor no dijo el motivo."}`);
+            }
         } finally { setSending(false); }
     };
 
@@ -273,31 +283,6 @@ export const CrmChatArea: FC<Props> = ({ selected, incomingMessage, deliveryUpda
         if (!mediaRecorderRef.current || !isRecording) return;
         if (!send) mediaRecorderRef.current.onstop = () => mediaRecorderRef.current?.stream?.getTracks().forEach((t) => t.stop());
         mediaRecorderRef.current.stop(); setIsRecording(false); clearInterval(recIntervalRef.current);
-    };
-
-    // ── Plantillas ───────────────────────────────────────────────────────────
-    const openTemplates = async () => {
-        setTplLoading(true); setSelectedTpl(null); setTplVars({}); setTplOpen(true);
-        try {
-            const { status, response } = await request("/whatsapp-templates", "GET");
-            if (status === 200) setTemplates(await response.json());
-        } finally { setTplLoading(false); }
-    };
-
-    const handleSendTemplate = async () => {
-        if (!selectedTpl || !selected) return;
-        setSending(true);
-        try {
-            const nums = extractVars(selectedTpl);
-            const vars = nums.map((n) => tplVars[n] ?? "");
-            const preview = buildPreview(selectedTpl, tplVars);
-            const payload: any = { body: preview };
-            if (selectedTpl.is_official) { payload.template_name = selectedTpl.name; payload.vars = vars; }
-            const { status, response } = await request(`/whatsapp-crm/conversations/${selected.client_id}/messages`, "POST", payload);
-            if (status === 201 || status === 200) {
-                const json = await response.json(); setMessages((prev) => [...prev, json]); onRefresh(); setTplOpen(false);
-            } else { const e = await response.json(); toast.error(e.message || "Error enviando plantilla"); }
-        } finally { setSending(false); }
     };
 
     // ── Emojis ───────────────────────────────────────────────────────────────
@@ -347,11 +332,12 @@ export const CrmChatArea: FC<Props> = ({ selected, incomingMessage, deliveryUpda
                     </Box>
                     <Box sx={{ display: "flex", alignItems: "center", gap: 1 }}>
                         <Typography variant="caption" color="text.secondary" fontWeight={500}>{selected.client_phone}</Typography>
-                    {isAdmin && (selected.order?.agent_name || selected.agent_name) && (
+                    {/* .232 (whatsapp-1): la dueña del chat (con «Reasignar Agente» puede no ser la del pedido) */}
+                    {isAdmin && (selected.chat_agent_name || selected.order?.agent_name || selected.agent_name) && (
                         <>
                             <Typography variant="caption" color="divider">•</Typography>
                             <Typography variant="caption" color="info.main" sx={{ fontWeight: 800 }}>
-                                👤 {selected.order?.agent_name || selected.agent_name}
+                                👤 {selected.chat_agent_name || selected.order?.agent_name || selected.agent_name}
                             </Typography>
                         </>
                     )}
@@ -376,6 +362,8 @@ export const CrmChatArea: FC<Props> = ({ selected, incomingMessage, deliveryUpda
                                     <InfoOutlinedIcon fontSize="small" />
                                 </IconButton>
                             </Tooltip>
+                            {/* .232 (whatsapp-1): solo si el pedido es de quien mira (la nueva dueña de un chat cuyo pedido cerrado es de otra no lo abre) */}
+                            {selected.order?.can_open !== false && (
                             <Tooltip title={`Ver Orden #${selected.order?.order_number}`}>
                                 <Button
                                     size="small"
@@ -387,6 +375,7 @@ export const CrmChatArea: FC<Props> = ({ selected, incomingMessage, deliveryUpda
                                     Ver Orden
                                 </Button>
                             </Tooltip>
+                            )}
                         </>
                     )}
                     <Tooltip title="Mover a...">
@@ -583,7 +572,7 @@ export const CrmChatArea: FC<Props> = ({ selected, incomingMessage, deliveryUpda
                         <Box sx={{ flexGrow: 1, p: 1.5, bgcolor: alpha(theme.palette.warning.main, 0.1), border: "1px dashed", borderColor: alpha(theme.palette.warning.main, 0.3), borderRadius: "10px", textAlign: "center" }}>
                             <Typography variant="body2" color="warning.main" fontWeight={700}>⚠️ Ventana de 24h cerrada. Para hablar con el cliente debes usar una plantilla oficial.</Typography>
                         </Box>
-                        <Button variant="contained" color="primary" onClick={openTemplates} startIcon={<VerifiedRounded />} sx={{ borderRadius: "10px", textTransform: "none", fontWeight: 700, py: 1 }}>
+                        <Button variant="contained" color="primary" onClick={() => setTplOpen(true)} startIcon={<VerifiedRounded />} sx={{ borderRadius: "10px", textTransform: "none", fontWeight: 700, py: 1 }}>
                             Enviar Plantilla
                         </Button>
                     </Box>
@@ -617,7 +606,7 @@ export const CrmChatArea: FC<Props> = ({ selected, incomingMessage, deliveryUpda
                                         <Typography variant="caption" fontWeight={700} color="text.secondary" sx={{ display: "block", mb: 1 }}>Emojis rápidos</Typography>
                                         <Box sx={{ display: "flex", flexWrap: "wrap", gap: 0.5 }}>
                                             {EMOJIS.map((em) => (
-                                                <Box key={em} onClick={() => { setInputText((p) => p + em); setShowEmoji(false); }} sx={{ fontSize: "1.4rem", cursor: "pointer", p: 0.5, borderRadius: "8px", "&:hover": { bgcolor: alpha(theme.palette.text.primary, 0.08) }, transition: "background 0.1s" }}>{em}</Box>
+                                                <Box key={em} onClick={() => { setDraft(inputText + em); setShowEmoji(false); }} sx={{ fontSize: "1.4rem", cursor: "pointer", p: 0.5, borderRadius: "8px", "&:hover": { bgcolor: alpha(theme.palette.text.primary, 0.08) }, transition: "background 0.1s" }}>{em}</Box>
                                             ))}
                                         </Box>
                                     </Box>
@@ -629,7 +618,7 @@ export const CrmChatArea: FC<Props> = ({ selected, incomingMessage, deliveryUpda
                             fullWidth
                             placeholder="Escribe un mensaje..."
                             value={inputText}
-                            onChange={(e) => setInputText(e.target.value)}
+                            onChange={(e) => setDraft(e.target.value)}
                             disabled={uploading}
                             onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); handleSend(e as any); } }}
                             sx={{ 
@@ -658,57 +647,15 @@ export const CrmChatArea: FC<Props> = ({ selected, incomingMessage, deliveryUpda
                 )}
             </Box>
 
-            {/* ── TEMPLATE DIALOG ─────────────────────────────────────────────── */}
-            <Dialog open={tplOpen} onClose={() => setTplOpen(false)} maxWidth="sm" fullWidth PaperProps={{ sx: { borderRadius: "16px", backgroundImage: "none" } }}>
-                <DialogTitle sx={{ fontWeight: 800, display: "flex", alignItems: "center", gap: 1.5, borderBottom: "1px solid", borderColor: "divider" }}>
-                    <VerifiedRounded color="primary" /> Enviar Plantilla
-                </DialogTitle>
-                <DialogContent sx={{ p: 0 }}>
-                    {tplLoading ? (
-                        <Box sx={{ display: "flex", justifyContent: "center", p: 6 }}><CircularProgress /></Box>
-                    ) : !selectedTpl ? (
-                        <List disablePadding>
-                            {templates.length === 0 && <Box sx={{ p: 6, textAlign: "center" }}><Typography color="text.secondary">No hay plantillas registradas.</Typography></Box>}
-                            {templates.map((tpl, i) => (
-                                <Box key={tpl.id}>
-                                    <ListItemButton onClick={() => { setSelectedTpl(tpl); const nums = extractVars(tpl); const defs: Record<string, string> = {}; if (nums[0]) defs[nums[0]] = selected?.client_name?.split(" ")[0] ?? ""; setTplVars(defs); }} sx={{ py: 2, px: 3 }}>
-                                        <Box sx={{ mr: 2, color: tpl.is_official ? "primary.main" : "text.secondary" }}>{tpl.is_official ? <VerifiedRounded /> : <MessageRounded />}</Box>
-                                        <ListItemText 
-                                            primary={<Typography fontWeight={700}>{tpl.label}</Typography>} 
-                                            secondary={<Typography variant="body2" color="text.secondary" noWrap>{tpl.body}</Typography>} 
-                                        />
-                                    </ListItemButton>
-                                    {i < templates.length - 1 && <Divider />}
-                                </Box>
-                            ))}
-                        </List>
-                    ) : (
-                        <Box sx={{ p: 4 }}>
-                            <Button size="small" onClick={() => setSelectedTpl(null)} sx={{ mb: 3, textTransform: "none", fontWeight: 700 }}>← Volver a la lista</Button>
-                            <Typography variant="h6" fontWeight={800} sx={{ mb: 2 }}>{selectedTpl.label}</Typography>
-                            {extractVars(selectedTpl).length > 0 && (
-                                <Stack spacing={2} sx={{ mb: 3 }}>
-                                    {extractVars(selectedTpl).map((num) => (
-                                        <TextField key={num} label={`Variable {{${num}}}`} variant="outlined" fullWidth value={tplVars[num] ?? ""} onChange={(e) => setTplVars((p) => ({ ...p, [num]: e.target.value }))} sx={{ "& .MuiOutlinedInput-root": { borderRadius: "10px" } }} />
-                                    ))}
-                                </Stack>
-                            )}
-                            <Box sx={{ p: 2, bgcolor: alpha(theme.palette.primary.main, 0.05), border: "1px solid", borderColor: alpha(theme.palette.primary.main, 0.1), borderRadius: "12px" }}>
-                                <Typography variant="caption" fontWeight={700} color="primary.main" sx={{ display: "block", mb: 1 }}>Vista previa del mensaje</Typography>
-                                <Typography variant="body2" sx={{ whiteSpace: "pre-wrap" }}>{buildPreview(selectedTpl, tplVars)}</Typography>
-                            </Box>
-                        </Box>
-                    )}
-                </DialogContent>
-                <DialogActions sx={{ p: 2.5, borderTop: "1px solid", borderColor: "divider" }}>
-                    <Button onClick={() => setTplOpen(false)} color="inherit" sx={{ fontWeight: 700, textTransform: "none" }}>Cancelar</Button>
-                    {selectedTpl && (
-                        <Button variant="contained" onClick={handleSendTemplate} disabled={sending} startIcon={sending ? <CircularProgress size={16} color="inherit" /> : <SendRounded />} sx={{ borderRadius: "8px", textTransform: "none", fontWeight: 700, px: 3 }}>
-                            Enviar Plantilla
-                        </Button>
-                    )}
-                </DialogActions>
-            </Dialog>
+            {/* ── TEMPLATE DIALOG (.232: TemplateSendDialog, la misma del chat del pedido; aquí, igual que antes) ── */}
+            <TemplateSendDialog
+                open={tplOpen}
+                onClose={() => setTplOpen(false)}
+                clientFirstName={selected.client_name?.split(" ")[0] ?? ""}
+                sendUrl={`/whatsapp-crm/conversations/${selected.client_id}/messages`}
+                windowOpen={isWindowOpen}
+                onSent={(json) => { setMessages((prev) => [...prev, json as unknown as Message]); onRefresh(); }}
+            />
 
             {/* ── ORDER DIALOG — ÚNICA DIFERENCIA LITE / PRO ───────────────── */}
             {orderId && (

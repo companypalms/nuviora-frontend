@@ -4,7 +4,7 @@ import {
     Box, Typography, TextField, InputAdornment, Divider,
     IconButton, Tooltip, CircularProgress, Button, Chip,
     useTheme, alpha, Select, MenuItem, FormControl,
-    Menu, ListItemIcon, ListItemText
+    Menu, ListItemIcon, ListItemText, Switch
 } from "@mui/material";
 import {
     SearchRounded, RefreshRounded, WifiOffRounded,
@@ -14,6 +14,7 @@ import {
 } from "@mui/icons-material";
 import { useNavigate } from "react-router-dom";
 import { CrmContactCard, CrmConversation } from "./CrmContactCard";
+import { tapSx, useTokens } from "../../../components/ui/design";
 
 type BucketFilter = "all" | "requires_attention" | "follow_up" | "closed";
 
@@ -39,6 +40,9 @@ interface Props {
     leaderSlot?: React.ReactNode;
     sortBy: "latency" | "unread";
     onSortChange: (s: "latency" | "unread") => void;
+    /** .232 (whatsapp-2): «Repartir al abrir» (solo llega para el Admin). */
+    distribute?: boolean;
+    onDistributeChange?: (on: boolean) => void;
 }
 
 const BUCKET_TABS: { key: BucketFilter; label: string; color: string; icon: any }[] = [
@@ -69,8 +73,11 @@ export const CrmSidebar: FC<Props> = ({
     leaderSlot,
     sortBy,
     onSortChange,
+    distribute,
+    onDistributeChange,
 }) => {
     const theme = useTheme();
+    const t = useTokens();
     const navigate = useNavigate();
     const listRef = useRef<HTMLDivElement>(null);
 
@@ -243,6 +250,31 @@ export const CrmSidebar: FC<Props> = ({
                             ))}
                         </Select>
                     </FormControl>
+                )}
+
+                {/* .232 (whatsapp-2, regla 57): «Repartir al abrir», solo el Admin. Pieza nueva en una pantalla de antes: diseño nuevo
+                    (tinta, 40/48 px; diseno › regla 3) */}
+                {distribute !== undefined && onDistributeChange && (
+                    <Box sx={{ display: "flex", alignItems: "center", gap: 1, ...tapSx, border: `1px solid ${t.line}`, borderRadius: "10px", px: 1.5, py: 0.75 }}>
+                        <Box sx={{ flex: 1, minWidth: 0 }}>
+                            <Typography sx={{ fontSize: 13, fontWeight: 600, color: t.ink }}>Repartir al abrir</Typography>
+                            <Typography sx={{ fontSize: 12, color: t.muted, lineHeight: 1.35 }}>
+                                A quienes escribieron sin pedido y sin vendedora (de noche o con la tienda cerrada) se les da una vendedora del turno al abrir.
+                            </Typography>
+                        </Box>
+                        <Box sx={{ display: "flex", alignItems: "center", flexShrink: 0 }}>
+                            <Switch
+                                checked={distribute}
+                                onChange={(e) => onDistributeChange(e.target.checked)}
+                                inputProps={{ "aria-label": "Repartir al abrir" }}
+                                sx={{
+                                    "& .MuiSwitch-switchBase.Mui-checked": { color: t.ink },
+                                    "& .MuiSwitch-switchBase.Mui-checked + .MuiSwitch-track": { bgcolor: t.ink, opacity: 0.5 },
+                                }}
+                            />
+                            <Typography sx={{ fontSize: 12, fontWeight: 600, color: t.ink, minWidth: 64 }}>{distribute ? "Encendido" : "Apagado"}</Typography>
+                        </Box>
+                    </Box>
                 )}
 
                 {/* Botón de Ordenar — visible para TODOS los usuarios */}

@@ -129,6 +129,26 @@ const scrollRow = {
 const MAIN_STATUSES = ["Asignado a vendedor", "Llamado 1", "Llamado 2", "Llamado 3", "Reprogramado para hoy"];
 const SHORT: Record<string, string> = { "Asignado a vendedor": "Asignadas", "Reprogramado para hoy": "Reprog. hoy" };
 
+/**
+ * .232 (whatsapp-2, regla 57; dueño, 14/12/2026): cuántos que escribieron por WhatsApp sin pedido y sin vendedora recibieron una
+ * hoy al abrir, y cuántos fueron al grupo. Texto gris, sin color (arreglo chico en una pantalla de antes); solo si hubo alguno.
+ */
+const WhatsappLeadsLine: React.FC<{ data: MyGroupData }> = ({ data }) => {
+    const leads = data.whatsapp_leads;
+    if (!leads || leads.total <= 0) return null;
+    const names = data.members
+        .filter((m) => (leads.members[m.id] ?? 0) > 0)
+        .map((m) => `${m.name.split(" ")[0]} ${leads.members[m.id]}`);
+    const inGroup = Object.values(leads.members).reduce((a, n) => a + n, 0);
+    const where = data.read_only ? "en este grupo" : "en tu grupo";
+    return (
+        <Typography variant="caption" color="text.secondary" display="block" sx={{ mt: 0.5 }}>
+            WhatsApp: hoy {leads.total} {leads.total === 1 ? "persona que escribió" : "personas que escribieron"} sin pedido y sin vendedora
+            {leads.total === 1 ? " recibió una" : " recibieron una"} al abrir; {inGroup > 0 ? `${inGroup} ${where} (${names.join(", ")}).` : `ninguna ${where}.`}
+        </Typography>
+    );
+};
+
 const NowCard: React.FC<{ data: MyGroupData }> = ({ data }) => {
     const main = MAIN_STATUSES.map((d) => data.statuses.find((s) => s.description === d)).filter(Boolean) as MyGroupData["statuses"];
     const rest = data.statuses.filter((s) => !MAIN_STATUSES.includes(s.description));
@@ -144,6 +164,7 @@ const NowCard: React.FC<{ data: MyGroupData }> = ({ data }) => {
             <NotesDialog seller={notesOf} mode={data.read_only ? "admin" : "leader"} onClose={() => setNotesOf(null)} />
             <Typography variant="subtitle1" fontWeight={700}>Ahora mismo</Typography>
             <Typography variant="caption" color="text.secondary">Órdenes que cada una tiene en curso en este momento.</Typography>
+            <WhatsappLeadsLine data={data} />
             {data.members.filter((m) => m.saturated).map((m) => (
                 <Alert key={m.id} severity="warning" sx={{ mt: 1 }}>
                     <strong>{m.name}</strong> está saturada: tiene {m.load} pedidos en carga,

@@ -6,10 +6,12 @@ import { WHATSAPP_ACCEPT, whatsappFileTooBig, readUploadError } from '../../comm
 import { toast } from 'react-toastify';
 import { useSocketStore } from '../../store/sockets/SocketStore';
 import { useUserStore } from '../../store/user/UserStore';
-import { Avatar, Badge, Dialog, DialogTitle, DialogContent, List, ListItem, ListItemText, ListItemButton, Divider } from '@mui/material';
+import { Avatar, Badge } from '@mui/material';
 import { useOrdersStore } from '../../store/orders/OrdersStore';
 import { DeliveryFailure, DeliveryTicks } from '../whatsapp/MessageDelivery';
 import { DeliveryInfo, undeliveredOutline, withDelivery } from '../../common/whatsappDelivery';
+import { TemplateSendDialog } from '../whatsapp/TemplateSendDialog';
+import { NO_RESPONSE, readReply } from '../../common/whatsappTemplates';
 
 // ─── 24-hour window helpers ────────────────────────────────────────────────────
 const WINDOW_MS = 24 * 60 * 60 * 1000; // 86 400 000 ms
@@ -32,16 +34,8 @@ function formatCountdown(ms: number): string {
 }
 
 // ─── Component ─────────────────────────────────────────────────────────────────
-const extractVars = (tpl: any) => {
-    const allText = [
-        tpl.body,
-        ...(tpl.meta_components || []).map((c: any) => c.text || '')
-    ].join(' ');
-    const matches = allText.match(/\{\{(\d+)\}\}/g);
-    if (!matches) return [];
-    const nums = matches.map(m => parseInt(m.match(/\d+/)![0]));
-    return [...new Set(nums)].sort((a, b) => a - b);
-};
+// .232 (whatsapp-14): las plantillas se mandan con la misma ventana de «WhatsApp CRM» (TemplateSendDialog): casillas, la primera
+// con el primer nombre del cliente, y vista previa. Antes una oficial salía al tocarla con el nombre y el apellido en todas
 
 export const OrderWhatsApp = ({ orderId }: { orderId: number }) => {
     const [messages, setMessages] = useState<any[]>([]);
@@ -52,8 +46,6 @@ export const OrderWhatsApp = ({ orderId }: { orderId: number }) => {
     const [hasMore, setHasMore] = useState(true);
     const [loadingMore, setLoadingMore] = useState(false);
     const [showTemplates, setShowTemplates] = useState(false);
-    const [templates, setTemplates] = useState<any[]>([]);
-    const [loadingTemplates, setLoadingTemplates] = useState(false);
 
     // 24-h window state
     const [windowMsLeft, setWindowMsLeft] = useState<number>(0);
@@ -173,8 +165,10 @@ export const OrderWhatsApp = ({ orderId }: { orderId: number }) => {
     const markAsRead = async () => {
         if (!orderId) return;
         try {
-            const { status } = await request(`/orders/${orderId}/read-whatsapp`, 'PUT');
-            if (status === 200) {
+            const { status, response } = await request(`/orders/${orderId}/read-whatsapp`, 'PUT');
+            // .232 (whatsapp-12): solo si quedó leído (la vendedora del pedido o la dueña del chat); quien solo mira no lo cambia
+            const reply = status === 200 ? await readReply(response) as { marked?: boolean } | null : null;
+            if (status === 200 && reply?.marked) {
                 const { status: ok, response } = await request(`/orders/${orderId}`, 'GET');
                 if (ok) {
                     const data = await response.json();
@@ -317,20 +311,16 @@ export const OrderWhatsApp = ({ orderId }: { orderId: number }) => {
         }
     };
     
-    const handleSend = async (e?: React.FormEvent, templateName?: string, vars?: string[], customBody?: string) => {
+    const handleSend = async (e?: React.FormEvent) => {
         if (e) e.preventDefault();
-        const bodyToSend = customBody || input.trim();
-        if (!bodyToSend && !templateName) return;
+        const bodyToSend = input.trim();
+        if (!bodyToSend) return;
 
         setSending(true);
         try {
             const body = new URLSearchParams();
             body.append('body', bodyToSend);
             body.append('is_from_client', '0');
-            if (templateName) {
-                body.append('template_name', templateName);
-                if (vars) vars.forEach(v => body.append('vars[]', v));
-            }
 
             const { status, response } = await request(`/orders/${orderId}/whatsapp-messages`, 'POST', body);
             if (status === 201) {
@@ -342,9 +332,11 @@ export const OrderWhatsApp = ({ orderId }: { orderId: number }) => {
                     return [...messagesArray, newMessage];
                 });
                 setTimeout(() => scrollToBottom(), 100);
-                if (!templateName) setInput('');
+                setInput('');
             } else {
-                toast.error('Error al enviar mensaje');
+                // .232 (whatsapp-10): el motivo que dio el servidor (el texto sigue en el cuadro)
+                const reply = await readReply(response);
+                toast.error(reply === null ? NO_RESPONSE : `No salió: ${reply.message || 'el servidor no dijo el motivo.'}`);
             }
         } catch (error) {
             console.error(error);
@@ -355,35 +347,14 @@ export const OrderWhatsApp = ({ orderId }: { orderId: number }) => {
     };
 
     // ── Templates ─────────────────────────────────────────────────────────────
-    const fetchTemplates = async () => {
-        setLoadingTemplates(true);
-        try {
-            const { status, response } = await request('/whatsapp-templates', 'GET');
-            if (status === 200) setTemplates(await response.json());
-        } catch (error) {
-            console.error(error);
-        } finally {
-            setLoadingTemplates(false);
-        }
-    };
-
-    useEffect(() => { fetchTemplates(); }, []);
-
-    const handleQuickReply = async (template: any) => {
-        if (template.is_official) {
-            const varNums = extractVars(template);
-            // Fill all variables with clientName as fallback
-            const vars = varNums.map(() => clientName);
-            
-            let finalBody = template.body;
-            varNums.forEach(n => {
-                finalBody = finalBody.replace(`{{${n}}}`, clientName);
-            });
-            
-            await handleSend(undefined, template.name, vars, finalBody);
-        } else {
-            setInput(template.body);
-        }
+    // .232 (whatsapp-14): la plantilla que se mandó entra al chat como cualquier mensaje nuestro
+    const handleTemplateSent = (newMessage: { id: number | string }) => {
+        setMessages(prev => {
+            const messagesArray = Array.isArray(prev) ? prev : [];
+            if (messagesArray.some(m => m.id === newMessage.id)) return messagesArray;
+            return [...messagesArray, newMessage];
+        });
+        setTimeout(() => scrollToBottom(), 100);
     };
 
     // ── Early return ──────────────────────────────────────────────────────────
@@ -726,82 +697,16 @@ export const OrderWhatsApp = ({ orderId }: { orderId: number }) => {
                 </Box>
             )}
 
-            {/* ── Templates Dialog ── */}
-            <Dialog open={showTemplates} onClose={() => setShowTemplates(false)}
-                PaperProps={{ sx: { borderRadius: 4, bgcolor: '#2a3942', color: 'white', maxWidth: '400px', width: '100%' } }}>
-                <DialogTitle sx={{ fontWeight: 'bold', borderBottom: '1px solid rgba(255,255,255,0.05)' }}>
-                    Plantillas de Respuesta
-                    {!windowOpen && (
-                        <Typography variant="caption" display="block" sx={{ color: '#ff9800', mt: 0.5, fontWeight: 400 }}>
-                            ⚠️ Ventana cerrada — solo plantillas <strong>Oficial</strong> llegarán al cliente.
-                        </Typography>
-                    )}
-                </DialogTitle>
-                <DialogContent sx={{ p: 0 }}>
-                    {loadingTemplates ? (
-                        <Box sx={{ p: 4, textAlign: 'center' }}><CircularProgress size={24} color="secondary" /></Box>
-                    ) : (
-                        <List sx={{ py: 0 }}>
-                            {templates.length === 0 && (
-                                <Box sx={{ p: 3, textAlign: 'center', opacity: 0.5 }}>
-                                    <Typography variant="body2">No hay plantillas registradas.</Typography>
-                                </Box>
-                            )}
-                            {templates.map((qr, i) => (
-                                <React.Fragment key={qr.id || i}>
-                                    <ListItem disablePadding>
-                                        <ListItemButton
-                                            onClick={() => { handleQuickReply(qr); setShowTemplates(false); }}
-                                            disabled={!windowOpen && !qr.is_official}
-                                            sx={{
-                                                py: 2, '&:hover': { bgcolor: 'rgba(255,255,255,0.05)' },
-                                                '&.Mui-disabled': { opacity: 0.35 }
-                                            }}
-                                        >
-                                            <ListItemText
-                                                primary={
-                                                    <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
-                                                        {qr.label}
-                                                        {!!qr.is_official && (
-                                                            <Box component="span" sx={{ fontSize: '0.6rem', bgcolor: 'secondary.main', color: 'white', px: 0.8, py: 0.2, borderRadius: 1, textTransform: 'uppercase' }}>
-                                                                Oficial
-                                                            </Box>
-                                                        )}
-                                                        {!windowOpen && !qr.is_official && (
-                                                            <Box component="span" sx={{ fontSize: '0.6rem', bgcolor: 'rgba(255,68,68,0.2)', color: '#ff4444', px: 0.8, py: 0.2, borderRadius: 1 }}>
-                                                                No disponible
-                                                            </Box>
-                                                        )}
-                                                    </Box>
-                                                }
-                                                secondary={
-                                                    <Box sx={{ mt: 0.5 }}>
-                                                        {qr.meta_components?.find((c: any) => c.type === 'HEADER')?.text && (
-                                                            <Typography variant="caption" display="block" sx={{ fontWeight: 'bold', color: 'white', borderBottom: '1px solid rgba(255,255,255,0.1)', pb: 0.5, mb: 0.5 }}>
-                                                                {qr.meta_components.find((c: any) => c.type === 'HEADER').text}
-                                                            </Typography>
-                                                        )}
-                                                        <Typography variant="caption" sx={{ color: 'rgba(255,255,255,0.5)', fontStyle: 'italic' }}>
-                                                            {qr.body}
-                                                        </Typography>
-                                                    </Box>
-                                                }
-                                                primaryTypographyProps={{ fontWeight: 'bold', color: 'secondary.main', mb: 0.5 }}
-                                            />
-                                        </ListItemButton>
-                                    </ListItem>
-                                    {i < templates.length - 1 && <Divider sx={{ borderColor: 'rgba(255,255,255,0.05)' }} />}
-                                </React.Fragment>
-                            ))}
-                        </List>
-                    )}
-                </DialogContent>
-                <Box sx={{ p: 2, textAlign: 'center' }}>
-                    <Button fullWidth onClick={() => setShowTemplates(false)} sx={{ color: '#8696a0', textTransform: 'none' }}>
-                        Cerrar
-                    </Button>
-                </Box>
-            </Dialog>
+            {/* ── Templates Dialog (.232: la misma ventana de «WhatsApp CRM», con casillas y vista previa) ── */}
+            <TemplateSendDialog
+                open={showTemplates}
+                onClose={() => setShowTemplates(false)}
+                clientFirstName={(order?.client?.first_name ?? '').trim().split(' ')[0] ?? ''}
+                sendUrl={`/orders/${orderId}/whatsapp-messages`}
+                windowOpen={windowOpen}
+                onSent={handleTemplateSent}
+                onQuickReply={setInput}
+            />
         </Paper>
     );
 };

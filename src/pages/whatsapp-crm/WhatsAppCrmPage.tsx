@@ -11,6 +11,7 @@ import { appendLeaderView, LeaderView, MY_ORDERS } from "../my-group/leaderView"
 import { CrmChatArea } from "./components/CrmChatArea";
 import { CrmConversation } from "./components/CrmContactCard";
 import { DeliveryInfo } from "../../common/whatsappDelivery";
+import { NO_RESPONSE, readReply } from "../../common/whatsappTemplates";
 
 // ── helpers de notificación ──────────────────────────────────────────────────
 function playPing() {
@@ -72,6 +73,8 @@ export const WhatsAppCrmPage = () => {
     const [deliveryUpdate, setDeliveryUpdate] = useState<DeliveryInfo | null>(null);
     const [agents, setAgents] = useState<any[]>([]);
     const [sortBy, setSortBy] = useState<"latency" | "unread">("latency");
+    // .232 (whatsapp-2): «Repartir al abrir» (solo el Admin: el servidor manda settings solo a él)
+    const [distribute, setDistribute] = useState<boolean | undefined>(undefined);
 
     const { echo } = useSocketStore();
     const user = useUserStore((s) => s.user);
@@ -83,6 +86,9 @@ export const WhatsAppCrmPage = () => {
     const conversationsRef = useRef<CrmConversation[]>([]);
     const searchRef = useRef("");
     const sortByRef = useRef<"latency" | "unread">("latency");
+    // .232 (whatsapp-12): el chat abierto que quien mira dejó leído (es su dueña). Si solo lo mira (el Admin, el Gerente, la
+    // líder), su «sin leer» no se pone en 0: la vendedora todavía no lo leyó
+    const readByMeRef = useRef<number | null>(null);
 
     useEffect(() => { selectedRef.current = selected; }, [selected]);
     useEffect(() => { bucketRef.current = bucket; }, [bucket]);
@@ -147,9 +153,9 @@ export const WhatsAppCrmPage = () => {
                     merged.forEach(c => uniqueMap.set(c.client_id, c));
                     const uniqueList = Array.from(uniqueMap.values());
 
-                    // Si el chat activo está en la lista, mantener unread_count = 0
+                    // Si el chat activo está en la lista y quien mira lo dejó leído, mantener unread_count = 0
                     const updatedList = uniqueList.map((c) =>
-                        selectedRef.current?.client_id === c.client_id
+                        selectedRef.current?.client_id === c.client_id && readByMeRef.current === c.client_id
                             ? { ...c, unread_count: 0 }
                             : c
                     );
@@ -161,11 +167,12 @@ export const WhatsAppCrmPage = () => {
 
                 setHasMore(!!json.next_page_url);
                 if (json.bucket_counts) setBucketCounts(json.bucket_counts);
+                if (json.settings) setDistribute(!!json.settings.repartir_al_abrir);
 
                 // Actualizar el chat seleccionado si está en la respuesta
                 if (selectedRef.current) {
                     const updated = newItems.find((c) => c.client_id === selectedRef.current!.client_id);
-                    if (updated) setSelected((prev) => ({ ...prev!, ...updated, unread_count: 0 }));
+                    if (updated) setSelected((prev) => ({ ...prev!, ...updated, ...(readByMeRef.current === updated.client_id ? { unread_count: 0 } : {}) }));
                 }
             }
         } catch (err) {
@@ -265,13 +272,17 @@ export const WhatsAppCrmPage = () => {
                 }
 
                 const cur = prev[idx];
+                // .232 (whatsapp-12): con el chat abierto, el mensaje nuevo solo queda leído si quien mira es su dueña
+                const readsIt = isActiveChat && readByMeRef.current == clientId;
                 const updated: CrmConversation = {
                     ...cur,
                     last_message: message.body ?? cur.last_message,
                     last_message_at: message.sent_at || new Date().toISOString(),
                     last_message_type: message.message_type ?? cur.last_message_type,
                     conversation_bucket: newBucket,
-                    unread_count: isIncoming && !isActiveChat ? (cur.unread_count || 0) + 1 : cur.unread_count,
+                    unread_count: isIncoming && !readsIt ? (cur.unread_count || 0) + 1 : cur.unread_count,
+                    // .232 (whatsapp-10): el cliente escribió: la ventana de 24 h se abre (se va el «⏱ 24h» de la tarjeta)
+                    ...(isIncoming ? { is_window_open: true } : {}),
                 };
 
                 // Si el bucket cambió y NO coincide con el filtro -> Remover (excepto si es el activo)
@@ -284,6 +295,8 @@ export const WhatsAppCrmPage = () => {
 
             // 3. Actualización de ÁREA DE CHAT
             if (isActiveChat) setIncomingMessage(message);
+            // .232 (whatsapp-10): con el chat abierto, al escribir el cliente pasa a «Sesión activa» al momento
+            if (isActiveChat && isIncoming) setSelected((prev) => (prev && prev.client_id == clientId ? { ...prev, is_window_open: true } : prev));
         });
 
         // Meta avisó que un mensaje se entregó, se leyó o no llegó: solo importa en el chat abierto
@@ -339,10 +352,37 @@ export const WhatsAppCrmPage = () => {
     }, [echo]);
 
     // ── Handlers ──────────────────────────────────────────────────────────────
+    // .232 (whatsapp-12): abrir un chat ya no pone su «sin leer» en 0: lo hace el servidor solo si quien mira es la dueña (onRead)
     const handleSelect = (conv: CrmConversation) => {
-        setConversations((prev) => prev.map((c) => c.client_id === conv.client_id ? { ...c, unread_count: 0 } : c));
+        readByMeRef.current = null;
         setIncomingMessage(null);
         setSelected(conv);
+    };
+
+    const handleRead = (clientId: number) => {
+        readByMeRef.current = clientId;
+        setConversations((prev) => prev.map((c) => c.client_id === clientId ? { ...c, unread_count: 0 } : c));
+        setSelected((prev) => (prev && prev.client_id === clientId ? { ...prev, unread_count: 0 } : prev));
+    };
+
+    // .232 (whatsapp-10): el servidor dijo que la ventana de ese chat se cerró: «24h vencida» en la fila y en el chat
+    const handleWindowClosed = (clientId: number) => {
+        setConversations((prev) => prev.map((c) => c.client_id === clientId ? { ...c, is_window_open: false } : c));
+        setSelected((prev) => (prev && prev.client_id === clientId ? { ...prev, is_window_open: false } : prev));
+    };
+
+    // .232 (whatsapp-2): «Repartir al abrir». Si no se guarda, vuelve como estaba y dice por qué
+    const handleDistributeChange = async (on: boolean) => {
+        const before = distribute;
+        setDistribute(on);
+        const { status, response } = await request("/whatsapp-crm/settings", "PUT", { repartir_al_abrir: on });
+        const reply = await readReply(response);
+        if (status === 200) {
+            toast.success(reply?.message || (on ? "Repartir al abrir: Encendido." : "Repartir al abrir: Apagado."));
+        } else {
+            setDistribute(before);
+            toast.error(`No se guardó: ${reply === null ? NO_RESPONSE : reply.message || "el servidor no dijo el motivo."}`);
+        }
     };
 
     const handleBucketUpdate = (clientId: number, newBucket: string) => {
@@ -398,6 +438,8 @@ export const WhatsAppCrmPage = () => {
                                     leaderSlot={user?.leader_group ? <LeaderViewSelect value={leaderView} onChange={(v) => { setLeaderView(v); setSelected(null); }} minWidth={0} fullWidth /> : undefined}
                                     sortBy={sortBy}
                                     onSortChange={(s) => setSortBy(s)}
+                                    distribute={distribute}
+                                    onDistributeChange={handleDistributeChange}
                                 />
                         </Box>
 
@@ -412,6 +454,8 @@ export const WhatsAppCrmPage = () => {
                                     onBack={() => setSelected(null)}
                                     isAdmin={isAdmin}
                                     agents={agents}
+                                    onWindowClosed={handleWindowClosed}
+                                    onRead={handleRead}
                                 />
                         </Box>
                     </>
