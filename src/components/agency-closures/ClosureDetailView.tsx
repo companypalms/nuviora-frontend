@@ -70,6 +70,24 @@ const GapParts: React.FC<{ parts: GapPart[]; onPick: (p: GapPart) => void }> = (
 
 const rowTitle = (r: ClosureRow) => r.order?.name ?? (r.external_order_id ? `${r.external_order_id}` : `Fila ${r.position}`);
 
+/** CLIENTE (revisión): «Deshacer» el cobro de una venta no reportada mientras el cierre no se paga (vuelve a «por decidir»). */
+const UndoSaleButton: React.FC<{ chargeId: number; onDone: () => void }> = ({ chargeId, onDone }) => {
+    const [busy, setBusy] = useState(false);
+    const undo = async () => {
+        if (!window.confirm("¿Deshacer este cobro? Vuelve a «por decidir» en «Piezas en la calle» y sus carreras se le pagan otra vez.")) return;
+        setBusy(true);
+        const res = await clientsApi.undoCharge(chargeId);
+        setBusy(false);
+        if (res.ok) {
+            toast.success("Listo: el cobro se deshizo.");
+            onDone();
+        } else {
+            toast.error(res.message ?? "No se pudo deshacer.");
+        }
+    };
+    return <Button size="small" variant="outlined" onClick={undo} disabled={busy} sx={{ textTransform: "none", minHeight: { xs: 48, sm: 32 } }}>{busy ? "Deshaciendo…" : "Deshacer"}</Button>;
+};
+
 /** CLIENTE (S5): «Soltar» lo retenido: se paga en este cierre (o, si ya se pagó con eso retenido, en el próximo). */
 const ReleaseButton: React.FC<{ chargeId: number; onDone: () => void }> = ({ chargeId, onDone }) => {
     const [busy, setBusy] = useState(false);
@@ -205,6 +223,12 @@ export const ClosureDetailView: React.FC<{ id: number }> = ({ id }) => {
                                             <Stack key={ch.id} direction="row" spacing={1} alignItems="center" sx={{ mt: 0.5, pl: 1 }}>
                                                 <Typography variant="body2" sx={{ flex: 1, minWidth: 0 }}>{money(ch.amount)} · {ch.status_label}</Typography>
                                                 {ch.releasable && <ReleaseButton chargeId={ch.id} onDone={load} />}
+                                            </Stack>
+                                        ))}
+                                        {g.key === "sales" && g.items.filter((ch) => ch.status === "pending").map((ch) => (
+                                            <Stack key={ch.id} direction="row" spacing={1} alignItems="center" sx={{ mt: 0.5, pl: 1 }}>
+                                                <Typography variant="body2" sx={{ flex: 1, minWidth: 0, overflowWrap: "anywhere" }}>{ch.description} · {money(ch.amount)}</Typography>
+                                                <UndoSaleButton chargeId={ch.id} onDone={load} />
                                             </Stack>
                                         ))}
                                     </Box>

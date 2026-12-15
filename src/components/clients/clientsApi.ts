@@ -57,11 +57,17 @@ export type UnreportedSale = DeliveryAlarm & {
     can_deliver: boolean;
     decision: string | null;
     wait_until: string | null;
+    /** Revisión: lo que se cobra si no lo cambias: venta + carreras de una semana ya aprobada − lo ya cobrado por la pieza. */
+    suggested?: { sale: number; trips: number; already: number; total: number };
 };
+
+/** Un cobro de venta no reportada que todavía no se pagó (se puede deshacer, salvo el que también cerró la pieza). */
+export type ChargedSale = { charge_id: number; order: string; agency: string | null; amount: number; can_undo: boolean };
 
 export type OwnerSales = {
     items: UnreportedSale[];
     waiting: UnreportedSale[];
+    charged?: ChargedSale[];
     recovered_month: number;
     charged_month: number;
     decisions: Record<string, string>;
@@ -117,5 +123,7 @@ export const clientsApi = {
     decide: (id: number, decision: string, note?: string, amount?: number | null) =>
         call<null>(`/delivery-checks/${id}/decide`, "POST", { decision, note, ...(amount !== null && amount !== undefined ? { amount } : {}) }),
     release: (chargeId: number) => call<null>(`/agency-holds/${chargeId}/release`, "POST"),
+    /** Deshacer el cobro de una venta no reportada (mientras su cierre no se pague): vuelve a «por decidir». */
+    undoCharge: (chargeId: number) => call<null>(`/custody/charges/${chargeId}/cancel`, "POST", { reason: "El dueño deshizo el cobro de la venta no reportada" }),
     forOrder: (orderId: number) => call<OrderClientMessages>(`/orders/${orderId}/client-messages`, "GET"),
 };

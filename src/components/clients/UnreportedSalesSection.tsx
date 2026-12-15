@@ -3,6 +3,8 @@
 // «Piezas en la calle», arriba de lo demás, cada pedido cuyo cliente tocó «Sí, me lo entregaron», con sus pruebas y cuatro
 // botones: «Cobrar la venta a la agencia» (con dos señales o tu nota), «Marcar entregado», «Falsa alarma» y «Esperar». Nada se
 // cobra solo: decides tú. Mientras no decidas, su precio queda retenido en el cierre de la agencia («Soltar», en el cierre).
+// Revisión: la ventana de cobro muestra el monto que de verdad se cobra, con su desglose; «Abrir el pedido» para pasarlo a
+// «Entregado» después de «Marcar entregado»; y los cobros que todavía no se pagaron se pueden deshacer.
 import { useCallback, useEffect, useState } from "react";
 import { Box, Button, Collapse, Dialog, Stack, TextField, Typography } from "@mui/material";
 import { toast } from "react-toastify";
@@ -10,11 +12,14 @@ import { cardSx, inkSx, lineSx, plural, tapSx, useTokens } from "../ui/design";
 import { Dot, Section, TextAction } from "../ui/designParts";
 import { fmt } from "../meta-ads/metaAds";
 import { AlarmChat, AlarmFacts, AlarmStory } from "./AlarmEvidence";
-import { CLIENTS_EVENT, clientsApi, clientsChanged, type OwnerSales, type UnreportedSale } from "./clientsApi";
+import { CLIENTS_EVENT, clientsApi, clientsChanged, type ChargedSale, type OwnerSales, type UnreportedSale } from "./clientsApi";
+import { OrderDialog } from "../orders/OrderDialog";
 
 const ChargeDialog = ({ sale, onClose, onDone }: { sale: UnreportedSale; onClose: () => void; onDone: () => void }) => {
     const t = useTokens();
-    const [amount, setAmount] = useState(String(sale.sale_price));
+    // Lo que se cobra si no lo cambias (el servidor lo calcula igual): venta + carreras ya aprobadas − lo ya cobrado por la pieza
+    const suggested = sale.suggested ?? { sale: sale.sale_price, trips: 0, already: 0, total: sale.sale_price };
+    const [amount, setAmount] = useState(String(suggested.total));
     const [note, setNote] = useState("");
     const [busy, setBusy] = useState(false);
     const needsNote = !sale.can_charge;
@@ -25,7 +30,7 @@ const ChargeDialog = ({ sale, onClose, onDone }: { sale: UnreportedSale; onClose
             return;
         }
         setBusy(true);
-        const res = await clientsApi.decide(sale.id, "charge", note.trim() || undefined, n === sale.sale_price ? null : n);
+        const res = await clientsApi.decide(sale.id, "charge", note.trim() || undefined, n === suggested.total ? null : n);
         setBusy(false);
         if (res.ok) {
             toast.success(res.message ?? "Listo.");
@@ -45,8 +50,16 @@ const ChargeDialog = ({ sale, onClose, onDone }: { sale: UnreportedSale; onClose
                 <li>La venta cuenta como entregada en tus números y en las reglas de Meta.</li>
                 <li>La agencia ve el pedido, la fecha y «Se comprobó la entrega», nunca de dónde salió la prueba.</li>
             </Box>
-            <TextField label="Monto a descontar (US$)" value={amount} onChange={(e) => setAmount(e.target.value)} size="small" sx={{ mt: 2 }} fullWidth
-                helperText={`El precio de venta del pedido es ${fmt.money(sale.sale_price)} (sin el envío).`} inputProps={{ inputMode: "decimal" }} />
+            <Box sx={{ mt: 2, fontSize: 14 }} aria-label="De dónde sale el monto">
+                <Stack direction="row" justifyContent="space-between"><span>Precio de venta (sin el envío)</span><span>{fmt.money(suggested.sale)}</span></Stack>
+                {suggested.trips > 0 && <Stack direction="row" justifyContent="space-between"><span>+ Carreras de una semana ya aprobada</span><span>{fmt.money(suggested.trips)}</span></Stack>}
+                {suggested.already > 0 && <Stack direction="row" justifyContent="space-between"><span>− Ya se le cobró por la pieza</span><span>{fmt.money(suggested.already)}</span></Stack>}
+                <Stack direction="row" justifyContent="space-between" sx={{ fontWeight: 600, borderTop: `1px solid ${t.line}`, mt: 0.5, pt: 0.5 }}><span>Se le cobra</span><span>{fmt.money(suggested.total)}</span></Stack>
+            </Box>
+            <TextField label="Monto a descontar (US$)" value={amount} onChange={(e) => setAmount(e.target.value)} size="small" sx={{ mt: 1.5 }} fullWidth
+                helperText={suggested.already > 0 && Number(amount.replace(",", ".")) !== suggested.total
+                    ? `Ojo: ya se le cobraron ${fmt.money(suggested.already)} por la pieza. Lo que escribas se cobra aparte de eso.`
+                    : "Si lo cambias, se cobra exactamente lo que escribas."} inputProps={{ inputMode: "decimal" }} />
             <TextField label={needsNote ? "Tu nota: por qué cobras (obligatoria)" : "Nota (opcional)"} value={note} onChange={(e) => setNote(e.target.value)}
                 size="small" sx={{ mt: 1.5 }} fullWidth multiline minRows={2} inputProps={{ maxLength: 500 }}
                 helperText={needsNote ? "Solo está la respuesta del cliente: hace falta otra señal o tu nota (10 letras o más)." : undefined} />
@@ -62,6 +75,7 @@ const ChargeDialog = ({ sale, onClose, onDone }: { sale: UnreportedSale; onClose
 const SaleCard = ({ sale, onChanged }: { sale: UnreportedSale; onChanged: () => void }) => {
     const t = useTokens();
     const [more, setMore] = useState(false);
+    const [orderOpen, setOrderOpen] = useState(false);
     const [charging, setCharging] = useState(false);
     const [busy, setBusy] = useState<string | null>(null);
     const decide = async (decision: "delivered" | "false_alarm" | "wait") => {
@@ -111,7 +125,12 @@ const SaleCard = ({ sale, onChanged }: { sale: UnreportedSale; onChanged: () => 
                 {sale.payments.receipts > 0 ? `${plural(sale.payments.receipts, "comprobante", "comprobantes")} (${sale.payments.receipt_status.join(", ")})` : "ningún comprobante."}
             </Typography>
 
-            <TextAction onClick={() => setMore((v) => !v)} aria-expanded={more} sx={{ mt: 1, fontSize: 13 }}>{more ? "Ocultar el detalle" : "Ver qué pasó y lo que escribió el cliente"}</TextAction>
+            <Stack direction="row" spacing={2} flexWrap="wrap" useFlexGap sx={{ mt: 1 }}>
+                <TextAction onClick={() => setMore((v) => !v)} aria-expanded={more} sx={{ fontSize: 13 }}>{more ? "Ocultar el detalle" : "Ver qué pasó y lo que escribió el cliente"}</TextAction>
+                {/* «Marcar entregado» no cambia el pedido: desde aquí lo abres y lo pasas a «Entregado» con su comprobante */}
+                <TextAction onClick={() => setOrderOpen(true)} sx={{ fontSize: 13 }}>Abrir el pedido</TextAction>
+            </Stack>
+            {orderOpen && <OrderDialog id={sale.order_id} open={orderOpen} setOpen={setOrderOpen} />}
             <Collapse in={more} unmountOnExit>
                 <Box sx={{ mt: 1.5 }}>
                     <AlarmStory a={sale} />
@@ -126,7 +145,7 @@ const SaleCard = ({ sale, onChanged }: { sale: UnreportedSale; onChanged: () => 
                     Cobrar la venta a la agencia
                 </Button>
                 <Button onClick={() => decide("delivered")} disabled={!!busy || !sale.can_deliver} variant="outlined" sx={{ ...lineSx(t), ...tapSx, textTransform: "none" }}
-                    title={sale.can_deliver ? "Hay un pago a la empresa: la agencia no mintió" : "No hay ningún comprobante de un pago a la empresa"}>
+                    title={sale.can_deliver ? "Hay un pago a la empresa: la agencia no mintió. No se le cobra; después abre el pedido y pásalo a «Entregado»" : "No hay ningún comprobante de un pago a la empresa"}>
                     {busy === "delivered" ? "Guardando…" : "Marcar entregado"}
                 </Button>
                 <Button onClick={() => decide("false_alarm")} disabled={!!busy} variant="outlined" sx={{ ...lineSx(t), ...tapSx, textTransform: "none" }}>
@@ -137,6 +156,42 @@ const SaleCard = ({ sale, onChanged }: { sale: UnreportedSale; onChanged: () => 
                 </Button>
             </Stack>
             {charging && <ChargeDialog sale={sale} onClose={() => setCharging(false)} onDone={() => { setCharging(false); clientsChanged(); onChanged(); }} />}
+        </Box>
+    );
+};
+
+/** Revisión: los cobros que todavía no se pagaron en el cierre de la agencia, con «Deshacer» (vuelven a «por decidir»). */
+const ChargedList = ({ charged, onChanged }: { charged: ChargedSale[]; onChanged: () => void }) => {
+    const t = useTokens();
+    const [busy, setBusy] = useState<number | null>(null);
+    const undo = async (c: ChargedSale) => {
+        if (!window.confirm(`¿Deshacer el cobro de ${c.order}? Vuelve a «por decidir» y sus carreras se le pagan otra vez.`)) return;
+        setBusy(c.charge_id);
+        const res = await clientsApi.undoCharge(c.charge_id);
+        setBusy(null);
+        if (res.ok) {
+            toast.success("Listo: el cobro se deshizo y vuelve a estar por decidir.");
+            clientsChanged();
+            onChanged();
+        } else {
+            toast.error(res.message ?? "No se pudo deshacer.");
+        }
+    };
+
+    return (
+        <Box sx={{ mt: 1.5 }}>
+            <Typography sx={{ fontSize: 13, color: t.muted }}>Cobradas, todavía sin pagar el cierre (se pueden deshacer)</Typography>
+            {charged.map((c) => (
+                <Stack key={c.charge_id} direction="row" spacing={1} alignItems="center" sx={{ fontSize: 13, mt: 0.5 }} flexWrap="wrap" useFlexGap>
+                    <Dot color={t.ink} size={6} />
+                    <Box component="span" sx={{ flex: 1, minWidth: 0 }}>{c.order}{c.agency ? ` · ${c.agency}` : ""} · {fmt.money(c.amount)}</Box>
+                    {c.can_undo ? (
+                        <TextAction onClick={() => undo(c)} disabled={busy !== null} sx={{ fontSize: 13 }}>{busy === c.charge_id ? "Deshaciendo…" : "Deshacer"}</TextAction>
+                    ) : (
+                        <Box component="span" sx={{ color: t.muted }}>No se deshace: también cerró la pieza que no volvió</Box>
+                    )}
+                </Stack>
+            ))}
         </Box>
     );
 };
@@ -168,7 +223,8 @@ export const UnreportedSalesSection = () => {
             </Section>
         );
     }
-    if (!data || (data.items.length === 0 && data.waiting.length === 0 && data.charged_month === 0)) return null;
+    const charged = data?.charged ?? [];
+    if (!data || (data.items.length === 0 && data.waiting.length === 0 && data.charged_month === 0 && charged.length === 0)) return null;
 
     return (
         <Section dot={data.items.length ? t.red : undefined} name="Posibles ventas no reportadas"
@@ -189,6 +245,7 @@ export const UnreportedSalesSection = () => {
                     ))}
                 </Box>
             )}
+            {charged.length > 0 && <ChargedList charged={charged} onChanged={load} />}
         </Section>
     );
 };
