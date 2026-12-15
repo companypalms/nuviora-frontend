@@ -1034,10 +1034,13 @@ export const OrderDialog: FC<OrderDialogProps> = ({ id, open, setOpen }) => {
                                 <ListItemIcon><AssignmentIndRounded fontSize="small" /></ListItemIcon>
                                 <ListItemText>Reasignar Vendedor</ListItemText>
                             </MenuItem>
-                            <MenuItem onClick={() => { handleMenuClose(); setOpenAssignDeliverer(true); }}>
-                                <ListItemIcon><LocalShippingRounded fontSize="small" /></ListItemIcon>
-                                <ListItemText>Asignar Repartidor</ListItemText>
-                            </MenuItem>
+                            {/* .229 (la (b) del dueño, 15/12/2026): lo pasa a «Asignado a repartidor»; un cancelado, solo el dueño lo saca */}
+                            {(viewerRole === 'Admin' || currentStatus !== 'Cancelado') && (
+                                <MenuItem onClick={() => { handleMenuClose(); setOpenAssignDeliverer(true); }}>
+                                    <ListItemIcon><LocalShippingRounded fontSize="small" /></ListItemIcon>
+                                    <ListItemText>Asignar Repartidor</ListItemText>
+                                </MenuItem>
+                            )}
                         </>
                     )}
 

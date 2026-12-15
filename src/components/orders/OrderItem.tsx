@@ -503,15 +503,18 @@ export const OrderItem: FC<OrderItemProps> = ({ order }) => {
                                     <AddRoundedIcon />
                                 )}
                             </Avatar>
-                            <Box
-                                sx={{ width: 30, height: 30, cursor: "pointer", display: "flex", alignItems: "center", justifyContent: "center", borderRadius: '50%', bgcolor: grey[300] }}
-                                onClick={(e) => {
-                                    e.stopPropagation();
-                                    setActiveModal('assign_deliverer', order);
-                                }}
-                            >
-                                <AddRoundedIcon sx={{ color: grey[500] }} />
-                            </Box>
+                            {/* .229 (la (b) del dueño, 15/12/2026): asignar repartidor lo pasa a «Asignado a repartidor»; un cancelado, solo el dueño lo saca */}
+                            {(isAdmin || order.status?.description !== ORDER_STATUS.CANCELADO) && (
+                                <Box
+                                    sx={{ width: 30, height: 30, cursor: "pointer", display: "flex", alignItems: "center", justifyContent: "center", borderRadius: '50%', bgcolor: grey[300] }}
+                                    onClick={(e) => {
+                                        e.stopPropagation();
+                                        setActiveModal('assign_deliverer', order);
+                                    }}
+                                >
+                                    <AddRoundedIcon sx={{ color: grey[500] }} />
+                                </Box>
+                            )}
                         </Box>
                     ) : (
                         <Avatar

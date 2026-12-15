@@ -8,6 +8,7 @@ import {
     Table, TableBody, TableCell, TableHead, TableRow, TextField, Typography,
 } from "@mui/material";
 import { toast } from "react-toastify";
+import { useUserStore } from "../../store/user/UserStore";
 import { api, CandidatesResponse, clock, errorMessage, hour, mapsLink, OrderDetail, TowerOrder } from "./logistics";
 
 type Props = { row: TowerOrder | null; onClose: () => void; onDone: () => void };
@@ -110,6 +111,9 @@ export const AgencyDialog: React.FC<Props> = ({ row, onClose, onDone }) => {
 /** §13: lo logístico lo resuelve el operador; lo comercial solo se escala a la vendedora. */
 export const NoveltyDialog: React.FC<Props> = ({ row, onClose, onDone }) => {
     const n = row?.open_novelty ?? null;
+    // .229 (la (b) del dueño, 15/12/2026): escalar pasa el pedido a «Novedades»; si ya se canceló, solo el dueño lo saca de «Cancelado»
+    const isOwner = useUserStore((s) => s.user?.role?.description) === "Admin";
+    const cancelledLocked = row?.order?.status?.description === "Cancelado" && !isOwner;
     const [text, setText] = useState("");
     const [saving, setSaving] = useState(false);
     useEffect(() => { setText(""); }, [row]);
@@ -143,6 +147,9 @@ export const NoveltyDialog: React.FC<Props> = ({ row, onClose, onDone }) => {
                             {n.comments.map((c, i) => <Typography key={i} variant="body2"><b>{c.name}</b> ({hour(c.at)}): {c.text}</Typography>)}
                         </Box>
                     )}
+                    {cancelledLocked && !n.escalated_at && (
+                        <Alert severity="info" sx={{ mt: 2 }}>El pedido está cancelado: no se escala a la vendedora. Solo el dueño puede sacarlo de «Cancelado».</Alert>
+                    )}
                     {n.escalated_at ? (
                         <Alert severity="info" sx={{ mt: 2 }}>La tiene la vendedora: la orden está en "Novedades". Cuando la marque "Novedad Solucionada", vuelve a la ruta.</Alert>
                     ) : (
@@ -157,8 +164,10 @@ export const NoveltyDialog: React.FC<Props> = ({ row, onClose, onDone }) => {
                 {n && !n.escalated_at && (
                     <>
                         <Button disabled={!text.trim() || saving} onClick={() => run(`/logistics/novelties/${n.id}/comment`, { text })}>Solo comentar</Button>
-                        <Button variant={n.commercial ? "contained" : "outlined"} color="secondary" disabled={saving}
-                            onClick={() => run(`/logistics/novelties/${n.id}/escalate`, { comment: text || null })}>Escalar a la vendedora</Button>
+                        {!cancelledLocked && (
+                            <Button variant={n.commercial ? "contained" : "outlined"} color="secondary" disabled={saving}
+                                onClick={() => run(`/logistics/novelties/${n.id}/escalate`, { comment: text || null })}>Escalar a la vendedora</Button>
+                        )}
                         {!n.commercial && <Button variant="contained" disabled={!text.trim() || saving} onClick={() => run(`/logistics/novelties/${n.id}/resolve`, { result: text })}>Resuelta: sigue la ruta</Button>}
                     </>
                 )}
