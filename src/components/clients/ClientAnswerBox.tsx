@@ -36,7 +36,8 @@ export const ClientAnswerBox = ({ orderId }: { orderId: number }) => {
         if (q.answer === "none") return { color: q.client_wrote ? t.amber : t.gray, text: q.client_wrote ? `Le preguntamos «¿Te lo entregaron?» el ${q.sent_at}${wrote}` : `Le preguntamos «¿Te lo entregaron?» el ${q.sent_at} y no respondió` };
         if (q.status === "sent") return { color: q.client_wrote ? t.amber : t.gray, text: `Le preguntamos «¿Te lo entregaron?» el ${q.sent_at}${wrote}` };
         // Revisión: todavía no salió (sale a una hora al azar, con la tienda abierta)
-        if (q.status === "scheduled") return { color: t.gray, text: `Le vamos a preguntar «¿Te lo entregaron?» cerca de las ${q.due_at?.slice(6)} (hora de Venezuela)` };
+        // Revisión 2: la hora que de verdad sale (fuera del horario, o esperando la apertura, sale al abrir)
+        if (q.status === "scheduled") return { color: t.gray, text: `Le vamos a preguntar «¿Te lo entregaron?» ${q.due_label ?? `cerca de las ${q.due_at?.slice(6)}`} (hora de Venezuela)` };
         return { color: t.gray, text: `No se le preguntó «¿Te lo entregaron?»${q.skip_reason ? `: ${q.skip_reason}` : ""}` };
     })();
     const pay = (() => {

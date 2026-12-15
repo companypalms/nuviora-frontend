@@ -14,6 +14,8 @@ export type ClientSwitch = {
     templates: TemplateState[];
     /** Encendido y con todas sus plantillas «Activa» en Meta: manda de verdad. */
     ready: boolean;
+    /** CLIENTE (revisión 2): las preguntas de los últimos 7 días que no salieron porque n8n todavía tiene el flujo viejo. */
+    n8n_old?: number;
 };
 
 export type AlarmMessage = { at: string | null; body: string; media: { link: string | null; type: string | null } | null };
@@ -79,6 +81,8 @@ export type OrderClientMessages = {
     question: {
         status: "scheduled" | "sent" | "failed" | "skipped";
         due_at: string | null;
+        /** CLIENTE (revisión 2): cuándo sale de verdad («cerca de las 14:20», «hoy, al abrir», «al abrir el próximo día de trabajo»). */
+        due_label?: string | null;
         sent_at: string | null;
         skip_reason: string | null;
         answer: "yes" | "no" | "wants" | "none" | null;

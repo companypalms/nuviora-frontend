@@ -1,7 +1,8 @@
 // src/components/clients/ClientSwitchesCard.tsx
 // CLIENTE (S4 y S9 del estudio de la seguridad del inventario; dueño, 15/12/2026): los dos interruptores de lo que el sistema le
-// escribe al cliente, arriba de «Piezas en la calle». Nacen apagados. Encendidos, si Meta todavía no aprueba la plantilla
-// («Activa»), no se manda nada y aquí se dice, con el estado de cada plantilla.
+// escribe al cliente, arriba de «Piezas en la calle». Revisión 2 (dueño: «dame la versión ya con los interruptores encendidos»):
+// al publicar quedan encendidos. Encendidos, si Meta todavía no aprueba la plantilla («Activa»), no se manda nada y aquí se dice,
+// con el estado de cada plantilla. Con el flujo viejo de n8n, la pregunta no sale (al cliente le llega «cancelado_basico»).
 import { useCallback, useEffect, useState } from "react";
 import { Box, Button, Dialog, Skeleton, Stack, Typography } from "@mui/material";
 import { toast } from "react-toastify";
@@ -14,8 +15,8 @@ const ABOUT: Record<ClientSwitch["key"], { what: string; confirm: string[] }> = 
     question: {
         what: "1 a 3 horas después de que la vendedora cancela (o se rechaza) un pedido que salió con el motorizado, el cliente recibe «¿Te lo entregaron?» con 3 botones. Si toca «Sí, me lo entregaron», te llega a ti y a la líder de vendedoras.",
         confirm: [
-            // CLIENTE: la pregunta reemplaza a «cancelado_basico» de n8n solo con el flujo nuevo importado (flujos-n8n/generador)
-            "Necesita en tu n8n el flujo nuevo, el que no le manda «cancelado_basico» a estos pedidos. Con el flujo viejo, el cliente recibe los dos mensajes.",
+            // CLIENTE (revisión 2): con el flujo viejo de n8n, al cliente le llega «cancelado_basico» y la pregunta no sale (nunca los dos)
+            "Sale cuando tu n8n tiene el flujo nuevo, el que no le manda «cancelado_basico» a estos pedidos. Con el viejo, al cliente le llega «cancelado_basico» y la pregunta no sale: nunca le llegan los dos.",
             "Sale solo con la tienda abierta, a una hora al azar, una vez por salida. Nunca en encomiendas.",
             "Solo el botón «Sí, me lo entregaron» de esa pregunta dispara «gracias_por_avisarnos» y la alarma. Lo que el cliente escriba lo lee una persona.",
             "La agencia nunca se entera de lo que respondió el cliente.",
@@ -76,6 +77,15 @@ const SwitchRow = ({ state, onChanged, first }: { state: ClientSwitch; onChanged
                         <Typography sx={{ fontSize: 12, color: t.muted, mt: 0.5 }}>
                             Mientras la plantilla no esté «Activa», no se le manda nada al cliente.
                         </Typography>
+                    )}
+                    {/* Revisión 2: la pregunta no sale mientras n8n tenga el flujo viejo (al cliente le llega «cancelado_basico») */}
+                    {state.on && (state.n8n_old ?? 0) > 0 && (
+                        <Stack direction="row" spacing={0.75} alignItems="center" sx={{ mt: 0.5 }}>
+                            <Dot color={t.amber} size={8} />
+                            <Typography sx={{ fontSize: 12, color: t.ink }}>
+                                {state.n8n_old === 1 ? "1 pregunta no salió" : `${state.n8n_old} preguntas no salieron`} en los últimos 7 días porque tu n8n todavía tiene el flujo viejo (al cliente le llegó «cancelado_basico»). Importa el flujo nuevo.
+                            </Typography>
+                        </Stack>
                     )}
                 </Box>
                 <Button variant={state.on ? "outlined" : "contained"} disableElevation onClick={() => setConfirm(!state.on)}
