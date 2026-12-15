@@ -8,6 +8,8 @@
 // .235 (inventario-11; dueño, 14/12/2026: «respeta «Llega a» sin proveedor»): cada uno dice dónde llega («llega a …»).
 // Revisión del 15/12/2026: y avisa que lo de los otros almacenes lo reparte el plan cuando llegue la compra; mientras esté por
 // recibir, el plan puede volver a pedirlo (un almacén solo presta lo que tiene hoy, .211), para no comprarlo dos veces.
+// Ajuste del dueño 1 (15/12/2026, la (B)): con el interruptor encendido, cada uno dice «Se crea solo cuando registres la
+// compra: 18 a PYP, 4 a Dalgo»; al registrarla nacen esos traslados «Pendiente», atados a la compra.
 import React, { useCallback, useEffect, useState } from "react";
 import { Box, Button, Stack, Typography } from "@mui/material";
 import { toast } from "react-toastify";
@@ -22,7 +24,11 @@ type Batch = {
 };
 
 /** .217: lo aprobado sin proveedor */
-type ToGet = { product_id: number; product: string; quantity: number; sizes: string; forecast_id: number; approved_at: string; warehouse?: string | null };
+type ToGet = {
+    product_id: number; product: string; quantity: number; sizes: string; forecast_id: number; approved_at: string; warehouse?: string | null;
+    // ajuste del dueño 1 (15/12/2026): los traslados que se crean solos al registrar la compra («18 a PYP»)
+    transfers?: { to: string | null; quantity: number }[];
+};
 
 /** "2026-12-09" → "09/12" */
 const dayMonth = (d: string | null) => (d ? `${d.slice(8, 10)}/${d.slice(5, 7)}` : "—");
@@ -80,11 +86,18 @@ export const BatchesPanel: React.FC = () => {
                                 <Typography component="li" key={g.product_id} sx={{ fontSize: 14 }}>
                                     Busca <b>{plural(g.quantity, "pieza", "piezas")}</b> de {g.product}{g.sizes && <Box component="span" sx={{ color: t.muted }}> ({g.sizes})</Box>}
                                     {g.warehouse && <Box component="span" sx={{ color: t.muted }}> · llega a {g.warehouse}</Box>}
+                                    {(g.transfers ?? []).length > 0 && (
+                                        <Box component="span" sx={{ display: "block", fontSize: 13, color: t.muted }}>
+                                            Se crea solo cuando registres la compra: {(g.transfers ?? []).map((tr) => `${tr.quantity} a ${tr.to ?? "otro almacén"}`).join(", ")}.
+                                        </Box>
+                                    )}
                                 </Typography>
                             ))}
                         </Box>
                         <Typography sx={{ fontSize: 13, color: t.muted, mt: 1 }}>
-                            Lo que va a otros almacenes lo reparte el plan cuando llegue la compra. Mientras esté por recibir, el plan puede volver a pedirlo: no lo compres dos veces.
+                            {toGet.some((g) => (g.transfers ?? []).length > 0)
+                                ? "Regístrala en el almacén donde llega: sus traslados nacen «Pendiente» y salen cuando toques «Salió» (el mismo día o el siguiente: tú decides). Si llega a otro almacén, no se crean y te avisa."
+                                : "Lo que va a otros almacenes lo reparte el plan cuando llegue la compra. Mientras esté por recibir, el plan puede volver a pedirlo: no lo compres dos veces."}
                         </Typography>
                     </Box>
                 </Section>

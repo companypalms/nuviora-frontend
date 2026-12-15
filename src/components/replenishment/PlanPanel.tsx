@@ -59,6 +59,7 @@ export type Plan = {
     budget?: { total: number | null; cut: number; days_full: number | null; days_with_cap: number | null } | null;
     free?: Record<string, number>; editable?: boolean; parent_id?: number | null;
     supplier_recalc?: boolean; // .235 (revisión del 15/12/2026): si elegir otro proveedor rehace las cuentas (los de antes, no)
+    to_get_transfers?: boolean; // ajuste del dueño 1 (15/12/2026): los traslados de una compra sin proveedor se crean solos al registrarla
 };
 type Summary = { id: number; generated_at: string; generated_by: string | null; coverage_days: number; capital_required_usd: number; state_text?: string; parent_id?: number | null };
 

@@ -93,6 +93,14 @@ export const SettingsPanel: React.FC<{ data: ReplConfig; onSaved: () => void }> 
                         <NumberField label="Mínimo de un traslado" value={v("transfer_min_units")} onChange={(val) => set("transfer_min_units", val)} unit="unidades"
                             helper="Si la ruta ya pasa por ahí, puede mandar menos" width={240} />
                     </Stack>
+                    {/* Ajuste del dueño 1 (15/12/2026): el interruptor de los traslados de «Por conseguir» (se encendió al publicar) */}
+                    <Stack direction="row" alignItems="center" gap={1} sx={{ mt: 1 }}>
+                        <Switch checked={v("to_get_transfers") === "1"} onChange={(e) => set("to_get_transfers", e.target.checked ? "1" : "0")} />
+                        <Typography variant="body2">Crear solos los traslados de «Por conseguir» al registrar la compra</Typography>
+                    </Stack>
+                    <Typography variant="caption" color="text.secondary" display="block">
+                        De un producto sin proveedor con «Llega a»: al registrar su compra en ese almacén nacen sus traslados «Pendiente» y salen cuando tocas «Salió». Apagado, los arma el plan cuando llegue la compra.
+                    </Typography>
                 </Box>
                 {weightGroup("score_weights", "Prioridad de reposición (§81)", "Ordena las urgencias de 0 a 100. No decide cuánto comprar.")}
                 {weightGroup("score_ranges", "Rangos de la prioridad (§82)", "Desde qué puntaje es crítico, alta prioridad o para monitorizar.")}

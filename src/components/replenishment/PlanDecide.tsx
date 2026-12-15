@@ -23,6 +23,10 @@
 // .235 (ia-6; dueño, 14/12/2026: «el texto de la IA del plan pasa por el control de números; sus avisos marcados como
 // «de la IA»»): en «Revisión antes de aprobar», arriba los avisos con números; lo de la IA va aparte, al final, bajo «De la
 // IA», con cada aviso marcado y, si escribe un monto o un porcentaje que no está en los datos, el aviso rojo de los reportes.
+// Ajuste del dueño 1 (15/12/2026: «a o b, porque depende si el viaje a Valencia se va a hacer ese mismo día o al día
+// siguiente»; se programa la (B)): con el interruptor de Reabastecimiento encendido (to_get_transfers), los traslados de una
+// compra sin proveedor dicen «Se crea solo cuando registres la compra» y sí cuentan en «Aprobar»: al registrar la compra nacen
+// «Pendiente», atados a ella, y salen cuando el dueño toca «Salió». Apagado, como antes («Lo arma el plan…»).
 import React, { useEffect, useMemo, useState } from "react";
 import { Alert, Box, Button, ButtonBase, InputBase, MenuItem, Stack, TextField, Typography } from "@mui/material";
 import { AddRounded, RemoveRounded } from "@mui/icons-material";
@@ -165,6 +169,8 @@ export const PlanDecide: React.FC<{ plan: Plan; config: ReplConfig; onDraft: (p:
     const base = (p: Purchase) => plan.purchases.find((x) => skuOf(x) === skuOf(p)) ?? p;
     // .235: el traslado que reparte una compra sin proveedor no se crea al aprobar: lo arma el plan siguiente
     const waitsBuy = (tr: Transfer) => tr.depends_on_purchase && !(c.supplier?.[tr.product_id] ?? shown.purchases.find((p) => p.product_id === tr.product_id)?.supplier_id);
+    // Ajuste del dueño 1 (15/12/2026, la (B)): con el interruptor, esos traslados se crean solos al registrar la compra y cuentan en «Aprobar»
+    const autoBuild = shown.to_get_transfers ?? plan.to_get_transfers ?? false;
     const levelColor = (l: "alto" | "medio" | "bajo") => (l === "alto" ? t.red : l === "medio" ? t.amber : t.gray);
 
     const buying = shown.purchases.filter((p) => p.recommended > 0);
@@ -186,8 +192,9 @@ export const PlanDecide: React.FC<{ plan: Plan; config: ReplConfig; onDraft: (p:
         return `${plural(s.units, "pieza", "piezas")} · ${money(s.usd)}${min}`;
     };
     const units = buying.reduce((a, p) => a + p.recommended, 0);
-    const counted = shown.transfers.filter((tr) => !waitsBuy(tr)); // .235: los que se arman después no cuentan aquí
+    const counted = shown.transfers.filter((tr) => autoBuild || !waitsBuy(tr)); // .235: los que arma el plan después no cuentan aquí (ajuste 1: los que se crean solos, sí)
     const later = shown.transfers.length - counted.length;
+    const onBuy = autoBuild ? shown.transfers.filter(waitsBuy).length : 0; // ajuste 1: los que nacen al registrar la compra
     const moved = counted.reduce((a, tr) => a + tr.quantity, 0);
     const orders = new Set(buying.filter((p) => supplierOf(p)).map((p) => supplierOf(p))).size;
     const n = changes(c);
@@ -332,7 +339,7 @@ export const PlanDecide: React.FC<{ plan: Plan; config: ReplConfig; onDraft: (p:
                                             <Box sx={{ flex: 1, minWidth: 0 }}>
                                                 <Typography sx={{ fontSize: 15, fontWeight: 600 }}>{label(tr)}</Typography>
                                                 <Typography sx={{ fontSize: 13, color: short ? t.amber : t.muted }}>
-                                                    {afterBuy ? "Lo arma el plan cuando llegue la compra" : tr.depends_on_purchase ? "Sale cuando llegue la compra" : short ? `En ${tr.from} hay ${f} libres` : f !== undefined ? `En ${tr.from} hay ${f} libres` : ""}
+                                                    {afterBuy ? (autoBuild ? "Se crea solo cuando registres la compra" : "Lo arma el plan cuando llegue la compra") : tr.depends_on_purchase ? "Sale cuando llegue la compra" : short ? `En ${tr.from} hay ${f} libres` : f !== undefined ? `En ${tr.from} hay ${f} libres` : ""}
                                                     {tr.fixed ? " · lo fijaste tú" : ""}
                                                 </Typography>
                                             </Box>
@@ -341,7 +348,7 @@ export const PlanDecide: React.FC<{ plan: Plan; config: ReplConfig; onDraft: (p:
                                                 {tr.fixed && <TextAction sx={{ fontSize: 13 }} onClick={() => unfix(tr)}>Deshacer</TextAction>}
                                                 {editable && <TextAction sx={{ fontSize: 13 }} onClick={() => forbid(tr)}>Quitar</TextAction>}
                                                 {tr.depends_on_purchase
-                                                    ? <Typography sx={{ minWidth: 44, textAlign: "center", fontSize: 18, fontWeight: 600, color: afterBuy ? t.muted : undefined }}>{tr.quantity}</Typography>
+                                                    ? <Typography sx={{ minWidth: 44, textAlign: "center", fontSize: 18, fontWeight: 600, color: afterBuy && !autoBuild ? t.muted : undefined }}>{tr.quantity}</Typography>
                                                     : <Stepper value={c.fixed_transfers?.[pairOf(tr)] ?? tr.quantity} step={1} min={1} disabled={!editable} name={label(tr)}
                                                         onStep={(d) => stepTransfer(tr, d)} onSet={(q) => fixTransfer(tr, q)} />}
                                             </Stack>
@@ -372,13 +379,16 @@ export const PlanDecide: React.FC<{ plan: Plan; config: ReplConfig; onDraft: (p:
                         <Typography sx={{ fontSize: 15 }}><b>Compras:</b> {plural(units, "pieza", "piezas")} · {money(shown.capital.required_usd)} · {plural(orders, "pedido", "pedidos")} (uno por proveedor)
                             {toGet.length > 0 && ` · ${toGet.length} por conseguir (sin proveedor)`}</Typography>
                         <Typography sx={{ fontSize: 15, mt: 0.5 }}><b>Traslados:</b> {plural(counted.length, "traslado", "traslados")} · {plural(moved, "pieza", "piezas")}
-                            {later > 0 && ` · ${later} ${later === 1 ? "lo arma" : "los arma"} el plan cuando llegue la compra`}</Typography>
+                            {later > 0 && ` · ${later} ${later === 1 ? "lo arma" : "los arma"} el plan cuando llegue la compra`}
+                            {onBuy > 0 && ` · ${onBuy} ${onBuy === 1 ? "se crea solo" : "se crean solos"} cuando registres la compra`}</Typography>
                         <Typography sx={{ fontSize: 14, color: t.muted, mt: 0.5 }}>
                             {n ? `Cambiaste ${plural(n, "cosa", "cosas")}: se guarda tu versión, con lo que recomendaba el sistema al lado.` : "Sin cambios: se aprueba lo que recomienda el sistema."}
                         </Typography>
                         <Typography sx={{ fontSize: 13, color: t.muted, mt: 0.5 }}>
                             Las compras quedan «por recibir» y nace un pedido por proveedor (lo mandas tú desde «Pedidos»); los traslados quedan pendientes de salir.
-                            {toGet.length > 0 && " Lo que no tiene proveedor queda en «Pedidos» › «Por conseguir», y sus traslados los arma el plan cuando llegue la compra (mientras esté por recibir, el plan puede volver a pedir lo de los otros almacenes)."}
+                            {toGet.length > 0 && (autoBuild
+                                ? " Lo que no tiene proveedor queda en «Pedidos» › «Por conseguir», y sus traslados se crean solos cuando registres la compra en el almacén donde llega (salen cuando toques «Salió»)."
+                                : " Lo que no tiene proveedor queda en «Pedidos» › «Por conseguir», y sus traslados los arma el plan cuando llegue la compra (mientras esté por recibir, el plan puede volver a pedir lo de los otros almacenes).")}
                         </Typography>
                     </Box>
                     <Box sx={{ ...cardSx(t), p: 2, mt: 1.5 }} aria-live="polite">

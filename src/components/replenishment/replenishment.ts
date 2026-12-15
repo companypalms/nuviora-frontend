@@ -11,6 +11,8 @@ export type ReplSettings = {
     reliability_weights: Weights<"accuracy" | "stockout" | "excess">;
     paused_demand_pct: number; excess_multiplier: number; dead_stock_days: number; trend_stable_pct: number;
     auto_plan_before_route: number;
+    /** Ajuste del dueño 1 (15/12/2026): 1 = los traslados de «Por conseguir» se crean solos al registrar la compra. */
+    to_get_transfers?: number;
 };
 
 export type ProductRow = {
