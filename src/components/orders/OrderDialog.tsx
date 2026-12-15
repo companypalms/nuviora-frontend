@@ -311,6 +311,10 @@ export const OrderDialog: FC<OrderDialogProps> = ({ id, open, setOpen }) => {
         if (pagoMovil.missing) {
             toast.warning('Esta orden se paga por pago móvil y todavía no tiene cuenta: la plantilla va sin los datos del pago móvil.');
         }
+        // Plan «.236» (dinero-17): una cuenta desactivada ya no se da
+        if (pagoMovil.inactive) {
+            toast.warning('La cuenta de pago móvil de esta orden está desactivada: la plantilla dice «pide la cuenta a la vendedora».');
+        }
     };
 
     const handleCreateReturn = async () => {

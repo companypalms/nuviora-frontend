@@ -44,6 +44,7 @@ const getIconColor = (name: string): any => {
 export const OrderCompanyAccounts: React.FC<{ order?: OrderPaymentInfo & { id: number }; onChange?: () => void }> = ({ order, onChange }) => {
     const user = useUserStore((state) => state.user);
     const isAdmin = user.role?.description === 'Admin';
+    const isAgency = user.role?.description === 'Agencia';
     const [accounts, setAccounts] = useState<ICompanyAccount[]>([]);
     const [loading, setLoading] = useState(true);
     const [saving, setSaving] = useState(false);
@@ -143,19 +144,24 @@ export const OrderCompanyAccounts: React.FC<{ order?: OrderPaymentInfo & { id: n
 
             <Stack spacing={2}>
                 {own && (
-                    <Box sx={{ p: 2, borderRadius: 3, bgcolor: 'action.hover', border: '2px solid', borderColor: 'success.main' }}>
+                    <Box sx={{ p: 2, borderRadius: 3, bgcolor: 'action.hover', border: '2px solid', borderColor: own.is_active ? 'success.main' : 'warning.main' }}>
                         <Stack direction="row" spacing={1.5} alignItems="center" sx={{ mb: 1.5, flexWrap: 'wrap', rowGap: 0.5 }}>
                             <ContactlessRounded color="success" />
                             <Typography variant="subtitle2" fontWeight="bold">Pago móvil de esta orden: {own.name}</Typography>
                             {bs > 0 && <Chip size="small" color="success" variant="outlined" label={fmtMoney(bs, 'VES')} />}
                         </Stack>
+                        {/* Plan «.236» (dinero-17): una cuenta desactivada ya no se da; sus datos y sus botones de copiar solo los ve el Admin */}
                         {!own.is_active && (
                             <Alert severity="warning" sx={{ mb: 1.5 }}>
-                                Esta cuenta está desactivada. {isAdmin ? 'Cámbiala abajo.' : 'Pídele al Admin que la cambie.'}
+                                {isAdmin
+                                    ? 'Esta cuenta está desactivada: la agencia ya no la ve. Cámbiala abajo o pasa todas sus órdenes en «Cuentas de la empresa».'
+                                    : isAgency
+                                        ? 'No des esta cuenta: está desactivada. Pide la cuenta a la vendedora.'
+                                        : 'No des esta cuenta: está desactivada. Pídele al Admin que la cambie.'}
                             </Alert>
                         )}
-                        {detailRows(own.details)}
-                        {isAdmin && pagoMovil.length > 1 && (
+                        {(own.is_active || isAdmin) && detailRows(own.details)}
+                        {isAdmin && (pagoMovil.length > 1 || (!own.is_active && pagoMovil.length >= 1)) && (
                             <TextField
                                 select size="small" fullWidth label="Cambiar la cuenta de esta orden" sx={{ mt: 2 }}
                                 value={pagoMovil.some((a) => a.id === own.id) ? own.id : ''} disabled={saving}

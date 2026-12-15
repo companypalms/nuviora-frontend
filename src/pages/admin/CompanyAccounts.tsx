@@ -49,6 +49,7 @@ import { toast } from 'react-toastify';
 import { useValidateSession } from '../../hooks/useValidateSession';
 import { fmtMoney } from '../../lib/money';
 import { PAGO_MOVIL_KIND } from '../../lib/paymentAccount';
+import { MoveOrdersDialog } from '../../components/company-accounts/MoveOrdersDialog';
 
 const ICON_OPTIONS = [
     { label: 'Banco', value: 'AccountBalanceRounded', icon: <AccountBalanceRounded /> },
@@ -71,8 +72,11 @@ const IconRenderer = ({ iconName, color = 'inherit' }: { iconName: string | null
 
 export const CompanyAccounts: React.FC<{ isEmbedded?: boolean }> = ({ isEmbedded }) => {
     const { loadingSession, isValid, user } = useValidateSession();
+    const isAdmin = user.role?.description === 'Admin';
     const [accounts, setAccounts] = useState<ICompanyAccount[]>([]);
     const [loading, setLoading] = useState(false);
+    // Plan «.236» (dinero-17): la cuenta de pago móvil desactivada cuyas órdenes abiertas se pasan a otra (solo el Admin)
+    const [moving, setMoving] = useState<ICompanyAccount | null>(null);
     const [dialogOpen, setDialogOpen] = useState(false);
     const [selectedAccount, setSelectedAccount] = useState<ICompanyAccount | null>(null);
 
@@ -193,13 +197,16 @@ export const CompanyAccounts: React.FC<{ isEmbedded?: boolean }> = ({ isEmbedded
 
         setLoading(true);
         try {
-            const { status }: IResponse = await request(url, method, payload as any);
-            if (status) {
+            const { status, response }: IResponse = await request(url, method, payload as any);
+            // Plan «.236»: solo 200 (o 201 al crear) es éxito; un 403 o un 422 dicen su motivo
+            const json = await response.json().catch(() => ({}));
+            if (status === 200 || status === 201) {
                 toast.success(selectedAccount ? 'Cuenta actualizada' : 'Cuenta creada');
                 handleCloseDialog();
                 loadAccounts();
+                offerMove(json);
             } else {
-                toast.error('Error al guardar la cuenta');
+                toast.error(json.message ?? 'Error al guardar la cuenta');
             }
         } catch (error) {
             console.error(error);
@@ -209,15 +216,19 @@ export const CompanyAccounts: React.FC<{ isEmbedded?: boolean }> = ({ isEmbedded
         }
     };
 
-    const handleDelete = async (id: number) => {
-        if (!window.confirm('¿Estás seguro de eliminar esta cuenta?')) return;
+    // Plan «.236» (datos-2): solo el Admin, y solo una cuenta que nunca recibió pagos (el servidor lo revisa otra vez)
+    const handleDelete = async (account: ICompanyAccount) => {
+        if (!window.confirm(`¿Borrar «${account.name}»? Nunca recibió pagos: no se pierde nada.`)) return;
 
         setLoading(true);
         try {
-            const { status }: IResponse = await request(`/company-accounts/${id}`, 'DELETE');
-            if (status) {
+            const { status, response }: IResponse = await request(`/company-accounts/${account.id}`, 'DELETE');
+            if (status === 204) {
                 toast.success('Cuenta eliminada');
                 loadAccounts();
+            } else {
+                const json = await response.json().catch(() => ({}));
+                toast.error(json.message ?? 'No se pudo borrar la cuenta');
             }
         } catch (error) {
             console.error(error);
@@ -227,14 +238,28 @@ export const CompanyAccounts: React.FC<{ isEmbedded?: boolean }> = ({ isEmbedded
         }
     };
 
+    /**
+     * Plan «.236» (dinero-17): al desactivar una cuenta de pago móvil que tienen órdenes abiertas, el Admin puede pasarlas a otra
+     * cuenta en el momento (la ventana). Si elige «Ahora no», queda el botón en la tarjeta y la tarea en «Tu día».
+     */
+    const offerMove = (saved: Partial<ICompanyAccount>) => {
+        if (isAdmin && saved.method === PAGO_MOVIL_KIND && saved.is_active === false && (saved.open_orders ?? 0) > 0) {
+            setMoving(saved as ICompanyAccount);
+        }
+    };
+
     const handleToggleActive = async (account: ICompanyAccount) => {
         try {
-            const { status }: IResponse = await request(`/company-accounts/${account.id}`, 'PUT', {
+            const { status, response }: IResponse = await request(`/company-accounts/${account.id}`, 'PUT', {
                 ...account,
                 is_active: !account.is_active
             } as any);
-            if (status) {
+            const json = await response.json().catch(() => ({}));
+            if (status === 200) {
                 loadAccounts();
+                offerMove(json);
+            } else {
+                toast.error(json.message ?? 'No se pudo cambiar la cuenta');
             }
         } catch (error) {
             console.error(error);
@@ -244,11 +269,14 @@ export const CompanyAccounts: React.FC<{ isEmbedded?: boolean }> = ({ isEmbedded
     // .60: pausar una cuenta de pago móvil (no recibe órdenes nuevas; las que ya la tienen se quedan con ella)
     const handleToggleTakes = async (account: ICompanyAccount) => {
         try {
-            const { status }: IResponse = await request(`/company-accounts/${account.id}`, 'PUT', {
+            const { status, response }: IResponse = await request(`/company-accounts/${account.id}`, 'PUT', {
                 takes_orders: !(account.takes_orders ?? true)
             });
-            if (status) {
+            if (status === 200) {
                 loadAccounts();
+            } else {
+                const json = await response.json().catch(() => ({}));
+                toast.error(json.message ?? 'No se pudo cambiar la cuenta');
             }
         } catch (error) {
             console.error(error);
@@ -292,7 +320,7 @@ export const CompanyAccounts: React.FC<{ isEmbedded?: boolean }> = ({ isEmbedded
                     <Alert severity={receiving.length === 0 ? 'warning' : 'info'} sx={{ mb: 3, borderRadius: 3 }}>
                         {receiving.length === 0
                             ? 'Ninguna cuenta de pago móvil está recibiendo órdenes: las órdenes nuevas con pago móvil quedan sin cuenta. Activa o reanuda al menos una.'
-                            : <>Pago móvil: cada orden con pago móvil recibe <b>una</b> de tus {receiving.length} cuentas que reciben órdenes, la que menos bolívares lleva hoy. La agencia la ve al final de la plantilla y la vendedora en la orden. Para que una deje de recibir (por ejemplo, si llega al límite), apaga "Recibe órdenes": las órdenes que ya la tienen se quedan con ella.</>}
+                            : <>Pago móvil: cada orden con pago móvil recibe <b>una</b> de tus {receiving.length} cuentas que reciben órdenes, la que menos bolívares lleva hoy. La agencia la ve al final de la plantilla y la vendedora en la orden. Para que una deje de recibir (por ejemplo, si llega al límite), apaga "Recibe órdenes": las órdenes que ya la tienen se quedan con ella. Si la desactivas, nadie más que el Admin ve sus datos y puedes pasar sus órdenes abiertas a otra cuenta.</>}
                     </Alert>
                 )}
 
@@ -363,6 +391,24 @@ export const CompanyAccounts: React.FC<{ isEmbedded?: boolean }> = ({ isEmbedded
                                             </Stack>
                                         )}
 
+                                        {/* Plan «.236» (dinero-17): la desactivada que todavía tienen órdenes abiertas */}
+                                        {account.method === PAGO_MOVIL_KIND && !account.is_active && (account.open_orders ?? 0) > 0 && (
+                                            <Box sx={{ mt: 1.5 }}>
+                                                <Stack direction="row" spacing={1} alignItems="flex-start">
+                                                    <Box aria-hidden sx={{ width: 8, height: 8, borderRadius: '50%', bgcolor: 'warning.main', mt: '6px', flex: 'none' }} />
+                                                    <Typography variant="body2">
+                                                        {account.open_orders === 1 ? '1 orden abierta sigue' : `${account.open_orders} órdenes abiertas siguen`} con esta cuenta. La agencia ve «pide la cuenta a la vendedora».
+                                                        {!isAdmin && ' Pídele al Admin que las pase a otra cuenta.'}
+                                                    </Typography>
+                                                </Stack>
+                                                {isAdmin && (
+                                                    <Button size="small" variant="outlined" onClick={() => setMoving(account)} sx={{ mt: 1, textTransform: 'none', borderRadius: 2 }}>
+                                                        Pasar sus órdenes abiertas a otra cuenta
+                                                    </Button>
+                                                )}
+                                            </Box>
+                                        )}
+
                                         <Divider sx={{ my: 2 }} />
 
                                         <Stack spacing={1.5}>
@@ -382,9 +428,12 @@ export const CompanyAccounts: React.FC<{ isEmbedded?: boolean }> = ({ isEmbedded
                                         <IconButton color="primary" onClick={() => handleOpenDialog(account)}>
                                             <EditRounded />
                                         </IconButton>
-                                        <IconButton color="error" onClick={() => handleDelete(account.id)}>
-                                            <DeleteRounded />
-                                        </IconButton>
+                                        {/* Plan «.236» (datos-2): una cuenta que ya recibió pagos solo se apaga */}
+                                        {isAdmin && account.used === false && (
+                                            <IconButton color="error" aria-label="Borrar cuenta" onClick={() => handleDelete(account)}>
+                                                <DeleteRounded />
+                                            </IconButton>
+                                        )}
                                     </CardActions>
                                 </Card>
                             </Grid>
@@ -563,6 +612,11 @@ export const CompanyAccounts: React.FC<{ isEmbedded?: boolean }> = ({ isEmbedded
                         </Button>
                     </DialogActions>
                 </Dialog>
+
+                {moving && (
+                    <MoveOrdersDialog account={moving} accounts={accounts} onClose={() => setMoving(null)}
+                        onDone={() => { setMoving(null); loadAccounts(); }} />
+                )}
             </Box>
         </PageLayout>
     );
