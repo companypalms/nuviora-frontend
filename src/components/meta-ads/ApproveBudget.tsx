@@ -33,6 +33,8 @@ type Plan = {
     /** meta-ads-5: los gastos mínimos que se quitan antes de bajar, y lo que suman los de sus otros conjuntos. */
     mins?: PlanMin[];
     mins_left?: number;
+    /** Revisión del botón Aprobar: si los que quedan caben en el presupuesto nuevo (la misma cuenta del "no" del servidor). */
+    mins_fit?: boolean;
 };
 
 /** En la misión: el botón o, si ya se aprobó, cómo terminó (con "Volver a intentar" si Meta no lo cambió). */
@@ -132,7 +134,8 @@ const ApproveDialog: React.FC<{ analysisId: number; itemKey: string; onClose: ()
                                                 : <Box component="span" sx={{ color: t.muted }}>{m.note ?? "Ya no tiene gasto mínimo"}</Box>}
                                         </Typography>
                                     ))}
-                                    {plan.mins_left != null && (
+                                    {/* Solo si de verdad caben: si no, el "no" de abajo ya dice cuánto suman */}
+                                    {plan.mins_left != null && plan.mins_fit && (
                                         <Typography sx={{ fontSize: 13, color: t.muted, mt: 0.5 }}>
                                             Así los gastos mínimos que quedan ({fmt.money(plan.mins_left)}) caben en {fmt.money(plan.to)}.
                                         </Typography>
