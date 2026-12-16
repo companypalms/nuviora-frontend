@@ -333,6 +333,7 @@ export const TEXT_LABELS: Record<string, string> = {
     title: "Título", step_offer: "Paso: la oferta", step_data: "Paso: tus datos", step_delivery: "Paso: entrega y pago", step_confirm: "Paso: confirmar",
     size_label: "Talla", size_sold_out: "Talla sin stock (al lado de su nombre)",
     offer_not_here: "Oferta que no hay en su ciudad ({lugar})", offer_changed: "Aviso: le cambiamos la oferta ({lugar}, {oferta})",
+    offer_not_here_size: "Oferta que no hay en su talla ({talla})", offer_changed_size: "Aviso: le cambiamos la oferta por su talla ({talla}, {oferta})",
     size_not_here: "Aviso: su talla no está en su ciudad ({talla}, {lugar})", place_courier: "Cómo se llama la encomienda en los avisos",
     size_sold_out_msg: "Talla agotada: aviso al tocarla", where_sold_out: "Ciudad sin stock (al lado de su nombre)",
     where_sold_out_msg: "Ciudad agotada: aviso ({ciudad})", where_sold_out_courier: "Ciudad agotada: ofrece la encomienda",
