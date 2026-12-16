@@ -24,7 +24,7 @@ import { OrderDialog } from "../../../components/orders/OrderDialog";
 import { LiteOrderDialog } from "../../lite/LiteOrderDialog";
 import { useUserStore } from "../../../store/user/UserStore";
 import { DeliveryFailure, DeliveryTicks } from "../../../components/whatsapp/MessageDelivery";
-import { DeliveryInfo, undeliveredOutline, withDelivery } from "../../../common/whatsappDelivery";
+import { DeliveryInfo, isUndelivered, undeliveredOutline, withDelivery } from "../../../common/whatsappDelivery";
 import { TemplateSendDialog } from "../../../components/whatsapp/TemplateSendDialog";
 import { NO_RESPONSE, readReply } from "../../../common/whatsappTemplates";
 import { AiSuggestion, Suggestion } from "../../../components/whatsapp/AiSuggestion";
@@ -95,6 +95,9 @@ export const CrmChatArea: FC<Props> = ({ selected, incomingMessage, deliveryUpda
     const isLite = useUserStore((s) => s.user.is_lite_view);
 
     const [messages, setMessages] = useState<Message[]>([]);
+    // Etapa C: de qué chat son los mensajes que se ven. Al pasar de un chat a otro, los del anterior siguen en pantalla hasta que
+    // llegan los nuevos: la sugerencia solo se pide cuando los mensajes cargados son del chat abierto (si no, se pedía otra vez)
+    const [loadedFor, setLoadedFor] = useState<number | null>(null);
     const [loading, setLoading] = useState(false);
     const [inputText, setInputText] = useState("");
     // .240 (whatsapp-10): cada chat guarda su texto. El mismo cuadro sirve para todos los chats (sin key), así que el texto que
@@ -131,6 +134,8 @@ export const CrmChatArea: FC<Props> = ({ selected, incomingMessage, deliveryUpda
 
     const fileInputRef = useRef<HTMLInputElement>(null);
     const bottomRef = useRef<HTMLDivElement>(null);
+    // «Editar» en la sugerencia pone el cursor en el cuadro (en el teléfono, así sale el teclado)
+    const textInputRef = useRef<HTMLInputElement>(null);
 
     // Bucket Menu
     const [bucketAnchorEl, setBucketAnchorEl] = useState<null | HTMLElement>(null);
@@ -145,12 +150,16 @@ export const CrmChatArea: FC<Props> = ({ selected, incomingMessage, deliveryUpda
     // ── Carga de mensajes ────────────────────────────────────────────────────
     const fetchMessages = async () => {
         if (!selected) return;
+        const id = selected.client_id;
         setLoading(true);
         try {
-            const { status, response } = await request(`/whatsapp-crm/conversations/${selected.client_id}/messages`, "GET");
+            const { status, response } = await request(`/whatsapp-crm/conversations/${id}/messages`, "GET");
             if (status === 200) {
                 const json = await response.json();
+                // si mientras cargaba se abrió otro chat, estos mensajes ya no son los de la pantalla
+                if (currentIdRef.current !== id) return;
                 setMessages(Array.isArray(json) ? json : []);
+                setLoadedFor(id);
                 scrollToBottom();
             }
         } finally {
@@ -174,6 +183,7 @@ export const CrmChatArea: FC<Props> = ({ selected, incomingMessage, deliveryUpda
     useEffect(() => {
         // .240 (whatsapp-10): el cuadro muestra el texto que este chat tenía guardado (o nada)
         currentIdRef.current = selected?.client_id ?? null;
+        setLoadedFor(null);
         setInputText(selected ? draftsRef.current[selected.client_id] ?? "" : "");
         setShowEmoji(false);
         if (selected) { fetchMessages(); markAsRead(); }
@@ -242,9 +252,11 @@ export const CrmChatArea: FC<Props> = ({ selected, incomingMessage, deliveryUpda
                     if (fromBox) setInputText("");
                 }
                 onRefresh();
-                return true;
+                // si Meta lo rechazó, queda «fallido» con su motivo; la sugerencia sigue ahí para volver a usarla
+                return !isUndelivered(json);
             }
-            if (!fromBox && currentIdRef.current === id) {
+            // la sugerencia que no salió pasa al cuadro solo si estaba vacío: nunca borra lo que ella tenía escrito
+            if (!fromBox && currentIdRef.current === id && !(draftsRef.current[id] ?? "").trim()) {
                 setDraft(text);
                 if (suggestionId) suggestionRef.current[id] = suggestionId;
             }
@@ -267,12 +279,13 @@ export const CrmChatArea: FC<Props> = ({ selected, incomingMessage, deliveryUpda
         await sendText(inputText, true, suggestionRef.current[selected.client_id]);
     };
 
-    // La sugerencia: «Usar» la manda tal cual; «Editar» la pone en el cuadro (y se recuerda cuál era)
+    // La sugerencia: «Usar y enviar» la manda tal cual; «Editar» la pone en el cuadro con el cursor (y se recuerda cuál era)
     const sendSuggestion = (s: Suggestion) => sendText(s.text, false, s.id);
     const editSuggestion = (s: Suggestion) => {
         if (!selected) return;
         setDraft(s.text);
         suggestionRef.current[selected.client_id] = s.id;
+        window.setTimeout(() => textInputRef.current?.focus(), 0);
     };
 
     // ── Subir archivo ────────────────────────────────────────────────────────
@@ -335,9 +348,10 @@ export const CrmChatArea: FC<Props> = ({ selected, incomingMessage, deliveryUpda
     const isWindowOpen = selected.is_window_open;
     const orderId = selected.order?.id;
     const avatarColor = stringToColor(selected.client_name || selected.client_phone);
-    // Etapa C: se pide la sugerencia solo si lo último es del cliente y la ventana está abierta (el servidor decide el resto)
-    const lastMessage = messages[messages.length - 1];
-    const suggestionTrigger = isWindowOpen && lastMessage?.is_from_client ? `${selected.client_id}:${lastMessage.id}` : null;
+    // Etapa C: se pide la sugerencia solo si lo último es del cliente, la ventana está abierta y los mensajes son de este chat
+    // (el servidor decide el resto). Un mensaje nuestro que Meta rechazó no le llegó: no cuenta como respuesta
+    const lastMessage = [...messages].reverse().find((m) => m.is_from_client || !isUndelivered(m));
+    const suggestionTrigger = isWindowOpen && loadedFor === selected.client_id && lastMessage?.is_from_client ? `${selected.client_id}:${lastMessage.id}` : null;
 
     // Dynamic background based on theme
     const bgPattern = theme.palette.mode === "dark" 
@@ -594,12 +608,13 @@ export const CrmChatArea: FC<Props> = ({ selected, incomingMessage, deliveryUpda
                         </Box>
                     );
                 })}
+                {/* ── LA RESPUESTA QUE SUGIERE LA IA (etapa C: la vendedora decide; la IA no envía nada). Va en la lista, después
+                    del último mensaje del cliente: se mueve con los mensajes y nunca tapa la pregunta ni el cuadro ── */}
+                <AiSuggestion url={`/whatsapp-crm/conversations/${selected.client_id}/suggestion`} trigger={suggestionTrigger}
+                    onUse={sendSuggestion} onEdit={editSuggestion} onShown={scrollToBottom} sending={sending}
+                    sx={{ alignSelf: "stretch", ml: { md: "auto" }, maxWidth: { md: "75%" }, flexShrink: 0 }} />
                 <div ref={bottomRef} />
             </Box>
-
-            {/* ── LA RESPUESTA QUE SUGIERE LA IA (etapa C: la vendedora decide; la IA no envía nada) ── */}
-            <AiSuggestion url={`/whatsapp-crm/conversations/${selected.client_id}/suggestion`} trigger={suggestionTrigger}
-                onUse={sendSuggestion} onEdit={editSuggestion} sending={sending} sx={{ mx: { xs: 1.5, md: 3 }, mb: 1, flexShrink: 0 }} />
 
             {/* ── INPUT AREA ─────────────────────────────────────────────────── */}
             <Box component="form" onSubmit={handleSend} sx={{ p: 2, display: "flex", alignItems: "center", gap: 1.5, bgcolor: "background.paper", zIndex: 2, flexShrink: 0, borderTop: "1px solid", borderColor: "divider" }}>
@@ -655,6 +670,7 @@ export const CrmChatArea: FC<Props> = ({ selected, incomingMessage, deliveryUpda
                             placeholder="Escribe un mensaje..."
                             value={inputText}
                             onChange={(e) => setDraft(e.target.value)}
+                            inputRef={textInputRef}
                             disabled={uploading}
                             onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); handleSend(e as any); } }}
                             sx={{ 

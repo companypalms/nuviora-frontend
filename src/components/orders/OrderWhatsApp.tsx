@@ -9,7 +9,7 @@ import { useUserStore } from '../../store/user/UserStore';
 import { Avatar, Badge } from '@mui/material';
 import { useOrdersStore } from '../../store/orders/OrdersStore';
 import { DeliveryFailure, DeliveryTicks } from '../whatsapp/MessageDelivery';
-import { DeliveryInfo, undeliveredOutline, withDelivery } from '../../common/whatsappDelivery';
+import { DeliveryInfo, isUndelivered, undeliveredOutline, withDelivery } from '../../common/whatsappDelivery';
 import { TemplateSendDialog } from '../whatsapp/TemplateSendDialog';
 import { NO_RESPONSE, readReply } from '../../common/whatsappTemplates';
 import { AiSuggestion, Suggestion } from '../whatsapp/AiSuggestion';
@@ -313,8 +313,12 @@ export const OrderWhatsApp = ({ orderId }: { orderId: number }) => {
     };
     
     // La IA en WhatsApp, etapa C: si el texto del cuadro vino de «Editar» en la sugerencia, cuál era (el servidor cuenta si salió
-    // tal cual o cambiada). «Usar» la manda por aquí mismo, como un mensaje de la vendedora, sin tocar el cuadro (fromBox = false)
+    // tal cual o cambiada). «Usar y enviar» la manda por aquí mismo, como un mensaje de la vendedora, sin tocar el cuadro
+    // (fromBox = false). «Editar» pone el cursor en el cuadro (en el teléfono, así sale el teclado)
     const suggestionIdRef = useRef<number | null>(null);
+    const textInputRef = useRef<HTMLInputElement>(null);
+    const inputValueRef = useRef(input);
+    inputValueRef.current = input;
     const sendBody = async (bodyToSend: string, fromBox: boolean, suggestionId: number | null): Promise<boolean> => {
         if (!bodyToSend) return false;
 
@@ -339,10 +343,12 @@ export const OrderWhatsApp = ({ orderId }: { orderId: number }) => {
                     setInput('');
                     suggestionIdRef.current = null;
                 }
-                return true;
+                // si Meta lo rechazó, queda «fallido» con su motivo; la sugerencia sigue ahí para volver a usarla
+                return !isUndelivered(newMessage);
             }
-            // .240 (whatsapp-10): el motivo que dio el servidor (el texto sigue en el cuadro; el de «Usar» pasa al cuadro)
-            if (!fromBox) {
+            // .240 (whatsapp-10): el motivo que dio el servidor (el texto sigue en el cuadro). La sugerencia que no salió pasa al
+            // cuadro solo si estaba vacío: nunca borra lo que la vendedora tenía escrito
+            if (!fromBox && !inputValueRef.current.trim()) {
                 setInput(bodyToSend);
                 suggestionIdRef.current = suggestionId;
             }
@@ -367,6 +373,7 @@ export const OrderWhatsApp = ({ orderId }: { orderId: number }) => {
     const editSuggestion = (s: Suggestion) => {
         setInput(s.text);
         suggestionIdRef.current = s.id;
+        window.setTimeout(() => textInputRef.current?.focus(), 0);
     };
 
     // ── Templates ─────────────────────────────────────────────────────────────
@@ -391,8 +398,9 @@ export const OrderWhatsApp = ({ orderId }: { orderId: number }) => {
 
     const clientPhone = order?.client?.phone || '';
 
-    // Etapa C: se pide la sugerencia solo si lo último es del cliente (el servidor decide el resto)
-    const lastMessage = messages[messages.length - 1];
+    // Etapa C: se pide la sugerencia solo si lo último es del cliente (el servidor decide el resto). Un mensaje nuestro que Meta
+    // rechazó no le llegó: no cuenta como respuesta
+    const lastMessage = [...messages].reverse().find((m) => m.is_from_client || !isUndelivered(m));
     const suggestionTrigger = lastMessage?.is_from_client ? `${orderId}:${lastMessage.id}` : null;
 
     const windowUrgent = windowMsLeft > 0 && windowMsLeft < 2 * 60 * 60 * 1000; // < 2 h remaining
@@ -647,6 +655,13 @@ export const OrderWhatsApp = ({ orderId }: { orderId: number }) => {
                         );
                     })
                 )}
+                {/* ── La respuesta que sugiere la IA (etapa C: la vendedora decide; la IA no envía nada). Va en la lista, después
+                    del último mensaje del cliente: en el teléfono el chat mide 450 px y así nunca tapa la pregunta ni el cuadro ── */}
+                {windowOpen && (
+                    <AiSuggestion url={`/orders/${orderId}/whatsapp-suggestion`} trigger={suggestionTrigger} dark
+                        onUse={sendSuggestion} onEdit={editSuggestion} onShown={() => setTimeout(() => scrollToBottom(), 80)} sending={sending}
+                        sx={{ alignSelf: 'stretch', ml: { md: 'auto' }, maxWidth: { md: '75%' }, flexShrink: 0 }} />
+                )}
                 <div ref={messagesEndRef} style={{ height: 1 }} />
             </Box>
 
@@ -678,12 +693,6 @@ export const OrderWhatsApp = ({ orderId }: { orderId: number }) => {
                 </Box>
             )}
 
-            {/* ── La respuesta que sugiere la IA (etapa C: la vendedora decide; la IA no envía nada) ── */}
-            {windowOpen && (
-                <AiSuggestion url={`/orders/${orderId}/whatsapp-suggestion`} trigger={suggestionTrigger}
-                    onUse={sendSuggestion} onEdit={editSuggestion} sending={sending} sx={{ mx: 1.5, mb: 1, mt: 0.5 }} />
-            )}
-
             {/* ── Input Area (only when window is open) ── */}
             {windowOpen && (
                 <Box component="form" onSubmit={handleSend} sx={{
@@ -709,6 +718,7 @@ export const OrderWhatsApp = ({ orderId }: { orderId: number }) => {
                         placeholder="Escribe un mensaje..."
                         value={input}
                         onChange={(e) => { setInput(e.target.value); if (!e.target.value.trim()) suggestionIdRef.current = null; }}
+                        inputRef={textInputRef}
                         disabled={sending}
                         autoComplete="off"
                         sx={{

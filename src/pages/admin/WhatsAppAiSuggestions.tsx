@@ -4,6 +4,8 @@
 // El interruptor nace apagado (lo prende el dueño; cada cambio queda en la auditoría), el tope del día y el marcador: cuántas
 // sugerencias se usaron tal cual, cuántas se cambiaron y cuántas se ignoraron, en total y por tema del manual. Con eso se sabe
 // si la etapa D (la IA atiende sola) vale la pena. La IA nunca envía nada sola.
+// Cada tema juega hacia su meta (la ficha: «La usaron tal cual 41 de 50» hasta «Listo para soltar»): al menos 50 decididas y,
+// de ellas, el 80 % tal cual. El servidor dice la meta y qué tema ya la pasó.
 import React, { useCallback, useEffect, useState } from "react";
 import { Box, Button, Skeleton, Stack, TextField, Typography } from "@mui/material";
 import { ReportProblemRounded } from "@mui/icons-material";
@@ -21,8 +23,9 @@ type Board = {
     approved_topics: number;
     today: { count: number; daily: number; tokens_in: number; tokens_out: number; usd: number | null };
     days: number;
+    goal: { uses: number; rate: number };
     score: Counts & { pending: number; blocked: number; none: number; failed: number };
-    topics: (Counts & { id: number; topic: string; kind: string; product: string | null })[];
+    topics: (Counts & { id: number; topic: string; kind: string; product: string | null; ready: boolean })[];
     no_topic: Counts;
     blocked: { id: number; at: string | null; reason: string | null; text: string | null }[];
 };
@@ -53,6 +56,21 @@ const UsedBar: React.FC<{ c: Counts; t: Tokens; label: string }> = ({ c, t, labe
                     "@media (prefers-reduced-motion: reduce)": { transition: "none" } }} />
             </Box>
         </Box>
+    );
+};
+
+/** Lo que le falta a un tema para «Listo para soltar» (o que ya lo está), con su punto de color y su palabra. */
+const TopicGoal: React.FC<{ c: Counts; ready: boolean; goal: Board["goal"]; t: Tokens }> = ({ c, ready, goal, t }) => {
+    if (ready) return <Signal color={t.green}>Listo para soltar: las vendedoras ya la usan tal cual.</Signal>;
+    const of = total(c);
+    const rate = of > 0 ? Math.round((c.used / of) * 100) : 0;
+    const missing = Math.max(0, goal.uses - of);
+    return (
+        <Typography sx={{ fontSize: 12, color: t.muted, mt: 0.5 }}>
+            {`Meta para soltarlo: ${goal.uses} decididas con el ${goal.rate} % o más tal cual · `}
+            {missing > 0 ? `faltan ${plural(missing, "decidida", "decididas")}` : `va en ${rate} % tal cual`}
+            {missing > 0 && of > 0 ? ` (va en ${rate} %)` : ""}
+        </Typography>
     );
 };
 
@@ -211,6 +229,7 @@ export const SuggestionsPanel: React.FC = () => {
                                     <Typography sx={{ fontSize: 12, color: t.muted, whiteSpace: "nowrap" }}>{x.product ?? "Para todos"}</Typography>
                                 </Stack>
                                 <UsedBar c={x} t={t} label={`Usadas tal cual en ${x.topic}`} />
+                                <TopicGoal c={x} ready={x.ready} goal={board.goal} t={t} />
                             </Box>
                         ))}
                         {total(board.no_topic) > 0 && (
