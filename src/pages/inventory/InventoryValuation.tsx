@@ -2,20 +2,39 @@ import React, { useCallback, useEffect, useState } from 'react';
 import {
     Box, Typography, Stack, Paper, Table, TableHead, TableRow, TableCell,
     TableBody, TableContainer, Chip, Alert, Skeleton, TextField, MenuItem,
-    Divider, Tooltip, IconButton, Button,
+    Tooltip, IconButton, Button,
 } from '@mui/material';
 import {
     TrendingUp as ProfitIcon,
-    Inventory as StockIcon,
     Refresh as RefreshIcon,
     DownloadRounded,
-    WarningAmberRounded as WarnIcon,
-    CheckCircleRounded as OkIcon,
     AccountBalance as ValuationIcon,
 } from '@mui/icons-material';
 import { request } from '../../common/request';
 import * as XLSX from 'xlsx';
 import dayjs from 'dayjs';
+
+// Un solo valor del inventario (dueño, 14/12/2026: diseno-11): «Valoración» muestra el mismo valor por lotes que Finanzas ›
+// «Inventario» (lo que queda de cada lote, a su costo más su transporte y los costos de traer su compra). La columna «Costo»
+// dice de dónde sale: «Lotes» o, en un producto sin stock, «Última compra». Ya no usa las viejas «Órdenes de compra».
+
+/** De dónde sale el costo: los lotes (con stock) o la última compra (sin stock). */
+type CostSource = 'lots' | 'last_purchase' | null;
+const COST_LABEL: Record<string, string> = { lots: 'Lotes', last_purchase: 'Última compra' };
+const COST_HELP: Record<string, string> = {
+    lots: 'El promedio de lo que queda en los lotes (compra + transporte)',
+    last_purchase: 'Sin stock: el costo de la última compra',
+};
+const costLabel = (s: CostSource) => (s ? COST_LABEL[s] ?? '—' : '—');
+
+/** La marca del costo: sin colores de alarma (no es una señal), con su porqué al pasar el mouse. */
+const CostChip: React.FC<{ source: CostSource }> = ({ source }) => (
+    source ? (
+        <Tooltip title={COST_HELP[source] ?? ''}>
+            <Chip size="small" label={costLabel(source)} variant="outlined" />
+        </Tooltip>
+    ) : <Typography variant="caption" color="text.secondary">—</Typography>
+);
 
 // ─── Types ───────────────────────────────────────────────────────────────────
 
@@ -27,11 +46,10 @@ interface ValuationRow {
     quantity: number;
     sale_price_usd: number;
     effective_cost_usd: number;
-    cost_source: 'purchase_order' | 'manual';
+    cost_source: CostSource;
     total_value_usd: number;
     margin_usd: number | null;
     margin_pct: number | null;
-    last_receipt_at: string | null;
 }
 
 interface Summary {
@@ -39,8 +57,9 @@ interface Summary {
     total_warehouses: number;
     total_units: number;
     total_value_usd: number;
-    products_with_po_cost: number;
-    products_with_manual_cost: number;
+    review_value_usd: number;
+    review_units?: number;
+    without_cost_units: number;
     avg_margin_pct: number | null;
 }
 
@@ -58,7 +77,7 @@ interface ProfitRow {
     total_stock: number;
     sale_price_usd: number;
     effective_cost_usd: number;
-    cost_source: 'purchase_order' | 'manual';
+    cost_source: CostSource;
     total_value_usd: number;
     margin_usd: number | null;
     margin_pct: number | null;
@@ -167,7 +186,7 @@ export const InventoryValuation: React.FC = () => {
                 'Stock':              r.quantity,
                 'Precio Venta (USD)': r.sale_price_usd,
                 'Costo Efectivo (USD)': r.effective_cost_usd,
-                'Fuente Costo':       r.cost_source === 'purchase_order' ? 'OC' : 'Manual',
+                'Fuente Costo':       costLabel(r.cost_source),
                 'Valor Total (USD)':  r.total_value_usd,
                 'Margen USD':         r.margin_usd ?? '—',
                 'Margen %':           r.margin_pct ?? '—',
@@ -178,7 +197,7 @@ export const InventoryValuation: React.FC = () => {
                 'Stock Total':        r.total_stock,
                 'Precio Venta (USD)': r.sale_price_usd,
                 'Costo Efectivo (USD)': r.effective_cost_usd,
-                'Fuente Costo':       r.cost_source === 'purchase_order' ? 'OC' : 'Manual',
+                'Fuente Costo':       costLabel(r.cost_source),
                 'Valor Inventario':   r.total_value_usd,
                 'Margen USD':         r.margin_usd ?? '—',
                 'Margen %':           r.margin_pct ?? '—',
@@ -222,18 +241,17 @@ export const InventoryValuation: React.FC = () => {
                     {summary && (
                         <Stack direction="row" spacing={2} sx={{ mb: 3, flexWrap: 'wrap' }}>
                             {[
-                                { label: 'Valor Total Inventario', value: fmt(summary.total_value_usd), color: 'primary.main', bold: true },
-                                { label: 'Unidades en Stock',      value: summary.total_units.toLocaleString(), color: 'text.primary' },
-                                { label: 'Productos únicos',       value: summary.total_products, color: 'text.primary' },
-                                { label: 'Margen Promedio',        value: pct(summary.avg_margin_pct), color: marginColor(summary.avg_margin_pct) },
-                                { label: 'Costo vía OC',           value: summary.products_with_po_cost, color: 'success.main' },
-                                { label: 'Costo manual',           value: summary.products_with_manual_cost, color: 'warning.main' },
+                                { label: 'Valor del inventario',   value: fmt(summary.total_value_usd), color: 'primary.main', bold: true, note: 'el mismo de Finanzas › «Inventario»' },
+                                { label: 'Unidades para vender',   value: summary.total_units.toLocaleString(), color: 'text.primary', note: summary.without_cost_units > 0 ? `${summary.without_cost_units} sin costo (valen $0)` : null },
+                                { label: 'En revisión',            value: fmt(summary.review_value_usd), color: 'text.primary', note: 'aparte: no se vende' },
+                                { label: 'Margen promedio',        value: pct(summary.avg_margin_pct), color: marginColor(summary.avg_margin_pct), note: null },
                             ].map((kpi, i) => (
                                 <Paper key={i} elevation={0} sx={{ p: 2, borderRadius: 3, border: '1px solid', borderColor: 'divider', flex: '1 1 140px', minWidth: 120 }}>
                                     <Typography variant="caption" color="text.secondary">{kpi.label}</Typography>
-                                    <Typography variant="h5" fontWeight="800" color={kpi.color as any}>
+                                    <Typography variant="h5" fontWeight="800" color={kpi.color}>
                                         {kpi.value}
                                     </Typography>
+                                    {kpi.note && <Typography variant="caption" color="text.secondary" display="block">{kpi.note}</Typography>}
                                 </Paper>
                             ))}
                         </Stack>
@@ -267,9 +285,8 @@ export const InventoryValuation: React.FC = () => {
             {/* ── PROFITABILITY VIEW ── */}
             {view === 'profitability' && (
                 <Alert severity="info" sx={{ mb: 3, borderRadius: 3 }}>
-                    El costo efectivo prioriza el <strong>costo promedio ponderado de las OCs recibidas</strong>. 
-                    Si no hay OCs para un producto, usa el campo <code>cost_usd</code> del producto.
-                    El margen = precio venta − costo efectivo.
+                    El costo es el promedio de lo que queda en los lotes (su compra más su transporte). Sin stock, el de la última compra.
+                    Margen = precio de venta − costo.
                 </Alert>
             )}
 
@@ -332,7 +349,7 @@ export const InventoryValuation: React.FC = () => {
                                 <TableCell sx={{ fontWeight: 'bold' }} align="right">Stock</TableCell>
                                 <TableCell sx={{ fontWeight: 'bold' }} align="right">Precio Venta</TableCell>
                                 <TableCell sx={{ fontWeight: 'bold' }} align="right">Costo Efectivo</TableCell>
-                                <TableCell sx={{ fontWeight: 'bold' }} align="center">Fuente</TableCell>
+                                <TableCell sx={{ fontWeight: 'bold' }} align="center">Costo</TableCell>
                                 <TableCell sx={{ fontWeight: 'bold' }} align="right">Valor Total</TableCell>
                                 <TableCell sx={{ fontWeight: 'bold' }} align="right">Margen</TableCell>
                             </TableRow>
@@ -342,7 +359,7 @@ export const InventoryValuation: React.FC = () => {
                                 <TableRow>
                                     <TableCell colSpan={8} align="center" sx={{ py: 5, color: 'text.secondary' }}>
                                         {rows.length === 0
-                                            ? '📦 No hay inventario valorado. Primero recepciona mercancía via Órdenes de Compra.'
+                                            ? 'Todavía no hay inventario con lotes.'
                                             : 'No hay resultados para el filtro aplicado.'}
                                     </TableCell>
                                 </TableRow>
@@ -365,15 +382,7 @@ export const InventoryValuation: React.FC = () => {
                                         <Typography variant="body2" fontWeight="bold">{fmt(row.effective_cost_usd)}</Typography>
                                     </TableCell>
                                     <TableCell align="center">
-                                        <Tooltip title={row.cost_source === 'purchase_order' ? 'Costo calculado de OCs recibidas' : 'Costo manual del producto'}>
-                                            <Chip
-                                                size="small"
-                                                icon={row.cost_source === 'purchase_order' ? <OkIcon sx={{ fontSize: '12px !important' }} /> : <WarnIcon sx={{ fontSize: '12px !important' }} />}
-                                                label={row.cost_source === 'purchase_order' ? 'OC' : 'Manual'}
-                                                color={row.cost_source === 'purchase_order' ? 'success' : 'warning'}
-                                                variant="outlined"
-                                            />
-                                        </Tooltip>
+                                        <CostChip source={row.cost_source} />
                                     </TableCell>
                                     <TableCell align="right">
                                         <Typography variant="body2" fontWeight="bold" color="primary.main">
@@ -381,7 +390,7 @@ export const InventoryValuation: React.FC = () => {
                                         </Typography>
                                     </TableCell>
                                     <TableCell align="right">
-                                        <Typography variant="body2" fontWeight="bold" color={marginColor(row.margin_pct) as any}>
+                                        <Typography variant="body2" fontWeight="bold" color={marginColor(row.margin_pct)}>
                                             {pct(row.margin_pct)}
                                         </Typography>
                                         <Typography variant="caption" color="text.secondary">
@@ -414,7 +423,7 @@ export const InventoryValuation: React.FC = () => {
                                 <TableCell sx={{ fontWeight: 'bold' }} align="right">Stock</TableCell>
                                 <TableCell sx={{ fontWeight: 'bold' }} align="right">Precio Venta</TableCell>
                                 <TableCell sx={{ fontWeight: 'bold' }} align="right">Costo Efectivo</TableCell>
-                                <TableCell sx={{ fontWeight: 'bold' }} align="center">Fuente</TableCell>
+                                <TableCell sx={{ fontWeight: 'bold' }} align="center">Costo</TableCell>
                                 <TableCell sx={{ fontWeight: 'bold' }} align="right">Valor Inventario</TableCell>
                                 <TableCell sx={{ fontWeight: 'bold' }} align="right">Margen Unit.</TableCell>
                                 <TableCell sx={{ fontWeight: 'bold' }} align="right">Margen %</TableCell>
@@ -441,12 +450,7 @@ export const InventoryValuation: React.FC = () => {
                                         <Typography variant="body2" fontWeight="bold">{fmt(row.effective_cost_usd)}</Typography>
                                     </TableCell>
                                     <TableCell align="center">
-                                        <Chip
-                                            size="small"
-                                            label={row.cost_source === 'purchase_order' ? 'OC' : 'Manual'}
-                                            color={row.cost_source === 'purchase_order' ? 'success' : 'warning'}
-                                            variant="outlined"
-                                        />
+                                        <CostChip source={row.cost_source} />
                                     </TableCell>
                                     <TableCell align="right">
                                         <Typography variant="body2" fontWeight="bold" color="primary.main">
@@ -454,12 +458,12 @@ export const InventoryValuation: React.FC = () => {
                                         </Typography>
                                     </TableCell>
                                     <TableCell align="right">
-                                        <Typography variant="body2" color={marginColor(row.margin_pct) as any}>
+                                        <Typography variant="body2" color={marginColor(row.margin_pct)}>
                                             {fmt(row.margin_usd, 2)}
                                         </Typography>
                                     </TableCell>
                                     <TableCell align="right">
-                                        <Typography variant="body2" fontWeight="bold" color={marginColor(row.margin_pct) as any}>
+                                        <Typography variant="body2" fontWeight="bold" color={marginColor(row.margin_pct)}>
                                             {pct(row.margin_pct)}
                                         </Typography>
                                     </TableCell>
