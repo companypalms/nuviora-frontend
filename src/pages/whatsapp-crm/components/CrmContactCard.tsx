@@ -3,6 +3,7 @@ import { Box, Typography, Avatar, Badge, Chip, useTheme, alpha } from "@mui/mate
 import dayjs from "dayjs";
 import relativeTime from "dayjs/plugin/relativeTime";
 import "dayjs/locale/es";
+import type { ClientHistory } from "../../../components/orders/clientHistory";
 
 dayjs.extend(relativeTime);
 dayjs.locale("es");
@@ -24,6 +25,8 @@ export interface CrmConversation {
     last_message_type: string;
     conversation_bucket: "requires_attention" | "follow_up" | "closed";
     conversation_id: number | null;
+    /** negocio-3: los otros pedidos del cliente, sin su último pedido (el del chat); null en un lead o sin pedidos antes */
+    history?: ClientHistory | null;
     order: {
         id: number;
         order_number: string;

@@ -52,6 +52,8 @@ import { CustodyMorningGate } from '../../components/orders/custody/CustodyMorni
 import { ShelfCheckGate } from '../../components/orders/custody/ShelfCheckGate';
 import { AnnouncementGate } from '../../components/announcements/AnnouncementGate';
 import { ReturnsColumn } from '../../components/orders/custody/ReturnsColumn';
+import { ClientHistoryLine } from '../../components/orders/ClientHistoryLine';
+import { loadClientHistory, seesClientHistory } from '../../components/orders/clientHistory';
 
 // Las 15 pestañas de la vista simple: su nombre y lo que le piden al servidor (un estado, o «Con Comprobante»)
 const LITE_TABS = [
@@ -126,6 +128,9 @@ const LiteOrderTable = ({ statusTitle, searchTerm, onRefresh, onDataUpdate, lead
     // En el teléfono, tarjetas: la tabla no cabe (2026-10-03)
     const isMobile = useMediaQuery(theme.breakpoints.down('sm'));
     const [orders, setOrders] = useState<any[]>([]);
+    // negocio-3: para saber, al llegar un pedido en vivo, si su fila ya tiene el historial del cliente
+    const ordersRef = useRef(orders);
+    ordersRef.current = orders;
     const [loading, setLoading] = useState(false);
     const [page, setPage] = useState(1);
     const [hasMore, setHasMore] = useState(true);
@@ -253,6 +258,12 @@ const LiteOrderTable = ({ statusTitle, searchTerm, onRefresh, onDataUpdate, lead
             }
             return [updated, ...rest]; // la lista va de la más reciente a la más vieja
         });
+        // negocio-3: una fila nueva que llegó en vivo no trae el historial del cliente: se pide aparte (una vez por pedido)
+        if (belongs && seesClientHistory(user.role?.description) && ordersRef.current.find(o => o.id === incoming.id)?.client_history === undefined) {
+            loadClientHistory(incoming.id).then((h) => {
+                if (h !== undefined) setOrders(prev => prev.map(o => o.id === incoming.id ? { ...o, client_history: h } : o));
+            });
+        }
     }, [searchTerm, leaderView, statusTitle, user.role?.description, reloadSoon]);
 
     // .197: un WhatsApp del cliente suma su burbuja al instante, sin recargar la lista
@@ -361,6 +372,8 @@ const LiteOrderTable = ({ statusTitle, searchTerm, onRefresh, onDataUpdate, lead
                                     <Typography variant="body2" color="text.secondary">
                                         {order.client?.first_name} {order.client?.last_name}
                                     </Typography>
+                                    {/* negocio-3: los otros pedidos del cliente */}
+                                    <ClientHistoryLine history={order.client_history} maxWidth={260} />
                                     <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
                                         <PhoneActionMenu
                                             phone={order.client.phone}

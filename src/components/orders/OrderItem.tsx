@@ -33,6 +33,7 @@ import { usePermissions, ROLES } from "../../hooks/usePermissions";
 import { grey, orange, red } from "@mui/material/colors";
 import { orderNo } from "../../lib/functions";
 import { glowBorder } from "../ui/surface/glow";
+import { ClientHistoryLine } from "./ClientHistoryLine";
 
 interface OrderItemProps {
     order: any;
@@ -340,6 +341,8 @@ export const OrderItem: FC<OrderItemProps> = ({ order }) => {
                 >
                     {order.client?.first_name} {order.client?.last_name}
                 </TypographyCustom>
+                {/* negocio-3: los otros pedidos del cliente (solo lo trae la lista de la vendedora, el Admin, el Gerente y el Master) */}
+                <ClientHistoryLine history={order.client_history} maxWidth={220} />
                 {order.client?.phone && (
                     <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
                         <PhoneActionMenu

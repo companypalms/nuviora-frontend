@@ -10,6 +10,7 @@ import { OrderTimer } from "../../components/orders/OrderTimer";
 import { PhoneActionMenu } from "../../components/orders/PhoneActionMenu";
 import { LoadError } from "../../components/ui/LoadError";
 import { orderNo } from "../../lib/functions";
+import { ClientHistoryLine } from "../../components/orders/ClientHistoryLine";
 
 /* eslint-disable @typescript-eslint/no-explicit-any -- las órdenes llegan del API sin tipo, igual que en la tabla */
 
@@ -155,6 +156,8 @@ export const LiteOrderCards: React.FC<CardsProps> = ({ orders, loading, hasMore,
                         <Typography variant="body2" color="text.secondary" noWrap>
                             {order.client?.first_name} {order.client?.last_name}
                         </Typography>
+                        {/* negocio-3: los otros pedidos del cliente */}
+                        <ClientHistoryLine history={order.client_history} />
                     </Box>
                     <Box sx={{ textAlign: "right", flexShrink: 0 }}>
                         <Typography variant="subtitle2" fontWeight="bold">{order.current_total_price} {order.currency}</Typography>

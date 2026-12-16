@@ -28,6 +28,7 @@ import { DeliveryInfo, isUndelivered, undeliveredOutline, withDelivery } from ".
 import { TemplateSendDialog } from "../../../components/whatsapp/TemplateSendDialog";
 import { NO_RESPONSE, readReply } from "../../../common/whatsappTemplates";
 import { AiSuggestion, Suggestion } from "../../../components/whatsapp/AiSuggestion";
+import { ClientHistoryLine } from "../../../components/orders/ClientHistoryLine";
 
 // ── Tipos ────────────────────────────────────────────────────────────────────
 interface Message {
@@ -398,6 +399,8 @@ export const CrmChatArea: FC<Props> = ({ selected, incomingMessage, deliveryUpda
                             </>
                         )}
                     </Box>
+                    {/* negocio-3: los otros pedidos del cliente y, si rechazó en la puerta, el aviso */}
+                    <ClientHistoryLine history={selected.history} />
                 </Box>
 
                 {/* Acciones del header */}

@@ -1,6 +1,7 @@
 import { create } from "zustand";
 import { sendOrderStatus } from "../../common/orderStatus";
 import { toast } from "react-toastify";
+import type { ClientHistory } from "../../components/orders/clientHistory";
 
 // Estructura de cada columna
 interface ColumnState {
@@ -59,6 +60,8 @@ interface OrdersState {
     setBoardError: (message: string | null, clear?: boolean) => void;
 
     updateOrderInColumns: (order: any) => void; // Para realtime updates o ediciones
+    /** negocio-3: el historial del cliente de una tarjeta que llegó en vivo sin él (lo pide clientHistory.ts) */
+    setClientHistory: (orderId: number, history: ClientHistory | null) => void;
     /** .222 (pedidos-6): el pedido ya no es de quien lo mira (se repartió a otra): sale del tablero */
     removeOrderFromColumns: (orderId: number) => void;
     moveOrder: (orderId: number, fromStatus: string, toStatus: string, orderData: any) => void; // Optimistic UI
@@ -175,6 +178,8 @@ export const useOrdersStore = create<OrdersState>((set, get) => ({
             const newStatus = order.status?.description; // Estatus actualizado
             let moved = false;
             let updated = false;
+            // negocio-3: lo que llega en vivo no trae el historial del cliente: la tarjeta conserva el que tenía al cambiar de columna
+            let previous = null as { client_history?: ClientHistory | null } | null;
 
             // 1. Buscar order en todas las columnas
             Object.keys(newCols).forEach(colKey => {
@@ -183,6 +188,7 @@ export const useOrdersStore = create<OrdersState>((set, get) => ({
 
                 if (idx !== -1) {
                     // Encontramos la orden en la columna 'colKey'
+                    previous = previous ?? col.items[idx];
 
                     // Caso A: El status cambió y ya no pertenece a esta columna
                     if (newStatus && newStatus !== colKey) {
@@ -207,7 +213,9 @@ export const useOrdersStore = create<OrdersState>((set, get) => ({
                 // Si la columna destino existe en memoria, la agregamos
                 if (newCols[newStatus]) {
                     // Insertar al principio para feedback inmediato
-                    const targetItems = [order, ...newCols[newStatus].items];
+                    const card = order.client_history === undefined && previous?.client_history !== undefined
+                        ? { ...order, client_history: previous.client_history } : order;
+                    const targetItems = [card, ...newCols[newStatus].items];
                     // Validar unicidad por si acaso (aunque acabamos de limpiar)
                     const uniqueItems = Array.from(new Map(targetItems.map(item => [item.id, item])).values());
 
@@ -232,6 +240,19 @@ export const useOrdersStore = create<OrdersState>((set, get) => ({
                 : state.selectedOrder;
 
             return { columns: newCols, selectedOrder: newSelected };
+        }),
+
+    setClientHistory: (orderId, history) =>
+        set((state) => {
+            const newCols = { ...state.columns };
+            Object.keys(newCols).forEach(colKey => {
+                const col = newCols[colKey];
+                if (col.items.some(o => o.id === orderId)) {
+                    newCols[colKey] = { ...col, items: col.items.map(o => o.id === orderId ? { ...o, client_history: history } : o) };
+                }
+            });
+            const selectedOrder = state.selectedOrder?.id === orderId ? { ...state.selectedOrder, client_history: history } : state.selectedOrder;
+            return { columns: newCols, selectedOrder };
         }),
 
     removeOrderFromColumns: (orderId) =>
