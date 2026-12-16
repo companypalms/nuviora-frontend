@@ -27,6 +27,9 @@
 // El formulario sin terminar (5A, dueño 15/12/2026, sin casilla de permiso): en «Ajustes», «Guardar el formulario sin terminar»
 // (apagado de entrada); debajo de «¿Funciona?», «Formularios sin terminar» (¿cuántos se van y cuántos vuelven?), y «↩ Recuperado»
 // en los pedidos que volvieron por un mensaje.
+// La 5B (n8n le escribe): en «Formularios sin terminar», «Mensajes de WhatsApp»: «Escribirle por WhatsApp (n8n)» (apagado de
+// entrada; no se prende sin las 2 plantillas «Activa»), la línea de estado con el freno, el marcador, el veredicto del grupo sin
+// mensajes, cada mensaje, el tope del día, lo que cobra Meta por mensaje y las 2 plantillas con su texto exacto para Meta.
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import { Autocomplete, Box, Button, Checkbox, FormControlLabel, MenuItem, Skeleton, Stack, Switch, TextField, ToggleButton, ToggleButtonGroup, Typography } from "@mui/material";
 import { ContentCopyRounded, ReportProblemRounded } from "@mui/icons-material";
@@ -37,9 +40,9 @@ import { api, dateTime } from "../../components/meta-ads/metaAds";
 import { appear, cardSx, geist, inkSx, lineSx, tapSx, Tokens, useTokens } from "../../components/ui/design";
 import { Dot, NumberedSteps, Scoreboard, Section, TextAction } from "../../components/ui/designParts";
 import {
-    abandonedDetail, abandonedText, bsText, COLOR_LABELS, CourierOffice, ExperimentArm, ExperimentNow, extraStatsText, extraToday, offerToday, offerUsd, pctText, rateText, snippet, StoreFormData as Data, StoreFormDesign, StoreFormKpi, StoreFormOffer,
+    ABANDONED_META_STEPS, abandonedDetail, abandonedText, abandonedVerdictText, abandonedWaStatus, bsText, COLOR_LABELS, CourierOffice, ExperimentArm, ExperimentNow, extraStatsText, extraToday, offerToday, offerUsd, pctText, rateText, snippet, StoreFormData as Data, StoreFormDesign, StoreFormKpi, StoreFormOffer,
     StoreFormOrder, StoreFormProduct, StoreFormRateCheck, StoreFormSettings as Settings, StoreFormSettingsInput, StoreFormTemplate, TEXT_LABELS, usdText, WA_CODES,
-    StoreFormAbandoned,
+    StoreFormAbandoned, StoreFormAbandonedWhatsapp, usdPrice,
 } from "../../components/store-form/storeForm";
 
 const stateColor = (t: Tokens, s: StoreFormKpi["state"]) => ({ ok: t.green, bad: t.red, wait: t.gray, info: t.faint }[s]);
@@ -763,6 +766,115 @@ const AbandonedCard: React.FC<{ a: StoreFormAbandoned; t: Tokens }> = ({ a, t })
     </Box>
 );
 
+/**
+ * El formulario sin terminar (5B): «¿Los mensajes de WhatsApp traen pedidos y cuánto cuestan?». La línea de estado (con el
+ * freno si se apagó solo), «Escribirle por WhatsApp (n8n)» (nace apagado; no se prende sin las 2 plantillas «Activa»), el
+ * marcador de 3 números de verdad (con mensaje, volvieron por el mensaje, cada recuperado te costó), el veredicto del grupo sin
+ * mensajes, cada mensaje, el tope del día, el precio por mensaje (USD, de la factura de Meta: se ve solo aquí) y las 2
+ * plantillas con su texto exacto para crearlas en Meta. Sin nombres ni teléfonos.
+ */
+const AbandonedWhatsappCard: React.FC<{ w: StoreFormAbandonedWhatsapp; t: Tokens; onSaved: (w: StoreFormAbandonedWhatsapp) => void }> = ({ w, t, onSaved }) => {
+    const [daily, setDaily] = useState(String(w.daily_max));
+    const [price, setPrice] = useState(w.price_usd === null ? "" : String(w.price_usd));
+    const [control, setControl] = useState(w.control_on);
+    const [saving, setSaving] = useState(false);
+    useEffect(() => { setDaily(String(w.daily_max)); setPrice(w.price_usd === null ? "" : String(w.price_usd)); setControl(w.control_on); }, [w]);
+    const status = abandonedWaStatus(w);
+    const tone = { green: t.green, amber: t.amber, red: t.red, gray: t.gray }[status.tone];
+    const v = w.verdict;
+    const changed = daily !== String(w.daily_max) || price !== (w.price_usd === null ? "" : String(w.price_usd)) || control !== w.control_on;
+    const put = async (body: Record<string, unknown>) => {
+        setSaving(true);
+        try {
+            const res = await api<{ message: string; abandoned_whatsapp: StoreFormAbandonedWhatsapp }>("/store-form/sin-terminar", "PUT", body);
+            toast.success(res.message);
+            onSaved(res.abandoned_whatsapp);
+        } catch (e) { toast.error((e as Error).message); } finally { setSaving(false); }
+    };
+    const copy = async (text: string) => {
+        try { await navigator.clipboard.writeText(text); toast.success("Copiado"); } catch { toast.error("No se pudo copiar: selecciónalo y cópialo a mano."); }
+    };
+    const cell = { py: 0.75, px: 1, fontSize: 13, borderBottom: `1px solid ${t.line}`, textAlign: "right" as const, whiteSpace: "nowrap" as const };
+    return (
+        <Box sx={{ ...cardSx(t), p: { xs: 1.5, sm: 2 }, mt: 1 }}>
+            <Typography component="h3" sx={{ fontSize: 15, fontWeight: 600 }}>Mensajes de WhatsApp</Typography>
+            <Stack direction="row" spacing={0.75} alignItems="flex-start" sx={{ fontSize: 13, mt: 0.75 }} role="status">
+                <Box sx={{ pt: "5px" }}><Dot color={tone} size={8} /></Box><span>{status.text}</span>
+            </Stack>
+            <Box sx={{ mt: 1.25 }}>
+                <FormControlLabel sx={{ m: 0, gap: 1 }} label={<Typography sx={{ fontSize: 15, fontWeight: 600 }}>Escribirle por WhatsApp (n8n)</Typography>}
+                    control={<Switch checked={w.on} disabled={saving} onChange={(e) => put({ whatsapp_on: e.target.checked })} />} />
+                <Typography sx={{ fontSize: 13, color: t.muted }}>Hasta 2 mensajes a quien se fue sin terminar: a los 20–30 minutos y el siguiente día de trabajo, en horario, nunca un domingo ni un feriado. Con «Terminar mi pedido» (abre su formulario con sus datos, sin la dirección) y «No, gracias» (no recibe nunca más). Se apaga solo si muchos dicen «No, gracias» o si baja la nota de tu número en Meta.</Typography>
+            </Box>
+            <Box sx={{ mt: -0.5 }}>
+                <Scoreboard tiles={[
+                    { label: "Con mensaje", value: w.messaged,
+                        help: `Recibieron al menos un mensaje (últimos 7 días). Sin mensaje, para comparar: ${w.control}. Avisados a n8n: ${w.notified}.` },
+                    { label: "Volvieron por el mensaje", value: w.recovered, color: w.recovered > 0 ? t.green : undefined,
+                        help: "Pidieron después de recibir un mensaje (por el botón, por WhatsApp o con una vendedora). Los que pidieron antes de cualquier mensaje van aparte: volvieron solos." },
+                    { label: "Cada recuperado te costó", value: w.cost.per_recovered_usd !== null ? usdText(w.cost.per_recovered_usd) : w.price_usd === null ? "Falta el precio" : "—",
+                        help: w.price_usd === null ? "Pon abajo lo que te cobra Meta por cada mensaje de marketing (lo ves en tu factura de WhatsApp Manager): sin eso, el costo no se inventa."
+                            : `Lo que costaron los ${w.cost.sent} mensajes (${w.cost.total_usd !== null ? usdText(w.cost.total_usd) : "—"}) dividido entre los que volvieron por el mensaje.` },
+                ]} />
+            </Box>
+            <Stack direction="row" spacing={0.75} alignItems="flex-start" sx={{ fontSize: 13, mt: 1.25 }}>
+                <Box sx={{ pt: "5px" }}><Dot color={v.ready ? (v.better ? t.green : t.red) : t.gray} size={8} /></Box><span>{abandonedVerdictText(w)}</span>
+            </Stack>
+
+            <Box sx={{ overflowX: "auto", mt: 1.5 }}>
+                <Box component="table" sx={{ borderCollapse: "collapse", width: "100%", minWidth: 520, fontVariantNumeric: "tabular-nums" }} aria-label="Cada mensaje, últimos 7 días">
+                    <thead>
+                        <tr>
+                            {["Mensaje", "Enviados", "Entregados", "Leídos", "Tocaron «Terminar mi pedido»", "«No, gracias»", "Pidieron"].map((h, i) => (
+                                <Box component="th" key={h} sx={{ ...cell, fontWeight: 600, color: t.muted, textAlign: i === 0 ? "left" : "right", whiteSpace: "normal" }}>{h}</Box>
+                            ))}
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {w.by_message.map((m) => (
+                            <tr key={m.n}>
+                                <Box component="td" sx={{ ...cell, textAlign: "left" }}>{m.n === 1 ? "1 · a los 20–30 min" : `${m.n} · día siguiente`}</Box>
+                                {[m.sent, m.delivered, m.read, m.clicked, m.no_thanks, m.ordered].map((x, i) => <Box component="td" key={i} sx={cell}>{x}</Box>)}
+                            </tr>
+                        ))}
+                    </tbody>
+                </Box>
+            </Box>
+
+            <Stack direction={{ xs: "column", sm: "row" }} spacing={1.5} sx={{ mt: 2 }}>
+                <TextField size="small" type="number" label="Mensajes por día (tope)" value={daily} onChange={(e) => setDaily(e.target.value)}
+                    helperText={`De 10 a 1.000. Hoy van ${w.today}.`} slotProps={{ htmlInput: { min: 10, max: 1000 } }} />
+                <TextField size="small" type="number" label="Lo que te cobra Meta por mensaje (USD)" value={price} onChange={(e) => setPrice(e.target.value)}
+                    helperText={w.price_usd !== null ? `Hoy: ${usdPrice(w.price_usd)} por mensaje de marketing.` : "De tu factura de WhatsApp Manager (marketing, Venezuela). Vacío: el costo no se inventa."}
+                    slotProps={{ htmlInput: { min: 0, max: 1, step: 0.001 } }} />
+            </Stack>
+            <Box sx={{ mt: 1 }}>
+                <FormControlLabel sx={{ m: 0, gap: 1 }} label={<Typography sx={{ fontSize: 15, fontWeight: 600 }}>Grupo sin mensajes, para comparar</Typography>}
+                    control={<Switch checked={control} onChange={(e) => setControl(e.target.checked)} />} />
+                <Typography sx={{ fontSize: 13, color: t.muted }}>1 de cada 5 que se van no recibe nada, hasta juntar {v.control_target}: así se sabe cuántos vuelven por el mensaje y no por su cuenta. Después le llega a todos.</Typography>
+            </Box>
+            <Button variant="contained" disableElevation disabled={saving || !changed} sx={{ ...inkSx(t), ...tapSx, mt: 1.5 }}
+                onClick={() => put({ daily_max: Number(daily), price_usd: price.trim() === "" ? null : Number(price), control })}>{saving ? "Guardando…" : "Guardar"}</Button>
+
+            <Typography sx={{ fontSize: 14, fontWeight: 600, mt: 2.5 }}>Las 2 plantillas para Meta</Typography>
+            <NumberedSteps size={13} label="Cómo crear cada plantilla en Meta" steps={ABANDONED_META_STEPS(w)} />
+            {w.templates.map((x) => (
+                <Box key={x.name} sx={{ mt: 1.5 }}>
+                    <Stack direction="row" spacing={1} alignItems="center" flexWrap="wrap" useFlexGap>
+                        <Typography sx={{ fontSize: 14, fontWeight: 600, overflowWrap: "anywhere" }}>{x.name}</Typography>
+                        <Stack direction="row" spacing={0.75} alignItems="center" sx={{ fontSize: 13 }}>
+                            <Dot color={x.active ? t.green : t.gray} size={8} /><span>{x.active ? "Activa" : x.status}</span>
+                        </Stack>
+                    </Stack>
+                    <Typography sx={{ fontSize: 13, color: t.muted }}>{x.when}</Typography>
+                    <Box component="pre" sx={{ mt: 0.75, p: 1.5, bgcolor: t.soft, borderRadius: "8px", fontSize: 13, whiteSpace: "pre-wrap", overflowWrap: "anywhere", userSelect: "all", m: 0, fontFamily: "inherit" }}>{x.text}</Box>
+                    <TextAction onClick={() => copy(x.text)} sx={{ fontSize: 13, mt: 0.5 }}>Copiar el texto</TextAction>
+                </Box>
+            ))}
+        </Box>
+    );
+};
+
 /** El bloque para pegar en la landing, con los pasos. */
 const SnippetCard: React.FC<{ data: Data; t: Tokens }> = ({ data, t }) => {
     const code = snippet(data.base_url);
@@ -909,6 +1021,10 @@ export const StoreFormPage: React.FC = () => {
                         {data.abandoned && (
                             <Section name="Formularios sin terminar" hint={`Últimos ${data.abandoned.days} días`}>
                                 <AbandonedCard a={data.abandoned} t={t} />
+                                {/* La 5B: los mensajes de WhatsApp */}
+                                {data.abandoned_whatsapp && (
+                                    <AbandonedWhatsappCard w={data.abandoned_whatsapp} t={t} onSaved={(w) => setData({ ...data, abandoned_whatsapp: w })} />
+                                )}
                             </Section>
                         )}
 

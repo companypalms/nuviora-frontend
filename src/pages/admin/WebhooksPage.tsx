@@ -477,6 +477,8 @@ export const WebhooksPage: FC<{ isEmbedded?: boolean }> = ({ isEmbedded }) => {
                                 <MenuItem value="whatsapp.message_received"><strong>Recibir mensaje de WhatsApp</strong></MenuItem>
                                 {/* .173: subieron la foto de la guía de una encomienda (n8n se la manda al cliente) */}
                                 <MenuItem value="order.courier_guide">Foto de la guía de una encomienda</MenuItem>
+                                {/* El formulario sin terminar (5B): el flujo aparte de n8n que le escribe a quien se fue sin pedir */}
+                                <MenuItem value="storefront.abandoned">Formulario sin terminar</MenuItem>
                             </Select>
                         </FormControl>
 

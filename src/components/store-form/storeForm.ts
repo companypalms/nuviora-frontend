@@ -5,6 +5,7 @@
 // Ofertas por ciudad (dueño, 15/12/2026): el interruptor y en qué ciudades sale hoy cada oferta.
 // La venta extra (dueño, 15/12/2026): la de cada producto, dónde sale hoy y cuántos pedidos la sumaron.
 // El formulario sin terminar (5A, dueño 15/12/2026): el interruptor, la tarjeta «Formularios sin terminar» y «↩ Recuperado».
+// La 5B: los mensajes de WhatsApp (el interruptor, el tope, el precio, cada mensaje, el costo, el veredicto y las 2 plantillas).
 
 export interface StoreFormSettings {
     enabled: boolean;
@@ -225,6 +226,47 @@ export interface StoreFormAbandoned {
     blocked: number;
     blocked_ordered: number;
 }
+/** Un mensaje del formulario sin terminar (5B), de los últimos 7 días: cuántos salieron, llegaron, se leyeron, tocaron el botón, dijeron «No, gracias» y pidieron. */
+export interface StoreFormAbandonedMessage {
+    n: number;
+    template: string;
+    sent: number;
+    delivered: number;
+    read: number;
+    clicked: number;
+    no_thanks: number;
+    ordered: number;
+}
+
+/**
+ * El formulario sin terminar (5B): los mensajes de WhatsApp (n8n le escribe; el sistema decide si sale). on = «Escribirle por
+ * WhatsApp (n8n)» (apagado de entrada); brake = el freno que lo apagó solo; templates = las 2 plantillas de Meta, con su texto
+ * exacto y si están «Activa»; by_message = cada mensaje; cost = lo que costaron con el precio por mensaje que pone el dueño
+ * (USD, de su factura de Meta); verdict = el grupo sin mensajes contra el que recibe (pregunta 3). Sin nombres ni teléfonos.
+ */
+export interface StoreFormAbandonedWhatsapp {
+    on: boolean;
+    since: string | null;
+    brake: { at: string; reason: string; text: string } | null;
+    control_on: boolean;
+    daily_max: number;
+    today: number;
+    price_usd: number | null;
+    quality: string | null;
+    templates: { n: number; name: string; when: string; text: string; active: boolean; status: string }[];
+    buttons: string[];
+    back_url: string;
+    notified: number;
+    control: number;
+    messaged: number;
+    recovered: number;
+    by_message: StoreFormAbandonedMessage[];
+    cost: { sent: number; total_usd: number | null; per_recovered_usd: number | null };
+    verdict: {
+        ready: boolean; control: number; control_target: number; control_assigned: number; control_back: number; messaged: number; messaged_back: number;
+        control_rate: number | null; messaged_rate: number | null; per_100: number | null; better: boolean | null;
+    };
+}
 
 /** .223: «La tasa de hoy»: la última tasa que mandó tu landing al lado de la Binance del sistema. */
 export interface StoreFormRateCheck {
@@ -270,6 +312,8 @@ export interface StoreFormData {
     experiment: StoreFormExperiment;
     /** El formulario sin terminar (5A): la tarjeta (un servidor de antes no la manda) */
     abandoned?: StoreFormAbandoned;
+    /** La 5B: los mensajes de WhatsApp (null si Meta no contestó; un servidor de antes no la manda) */
+    abandoned_whatsapp?: StoreFormAbandonedWhatsapp | null;
 }
 
 /** Los códigos del mensaje de WhatsApp (los mismos de Releasit). */
@@ -397,6 +441,58 @@ export const abandonedDetail = (a: StoreFormAbandoned): string =>
     `Pidieron sin irse: ${a.ordered_first} · tocaron «Confirmar pedido» y no entraron: ${a.blocked}`
     + (a.blocked_ordered ? ` (${a.blocked_ordered} pidieron después)` : "") + " (no cuentan como abandono). "
     + "Nunca se guardan la dirección, la cédula ni un pago, y los datos se borran a los 7 días.";
+
+/** El formulario sin terminar (5B): la nota del número de WhatsApp en Meta, en palabras. */
+export const QUALITY_TEXT: Record<string, string> = { GREEN: "verde", YELLOW: "amarilla", RED: "roja" };
+
+/** Lo que cobra Meta por mensaje (USD, hasta 4 decimales: $0,0703). */
+export const usdPrice = (n: number) => `${n.toLocaleString("es-VE", { minimumFractionDigits: 2, maximumFractionDigits: 4 })}`;
+
+/**
+ * El formulario sin terminar (5B): la línea de estado, con su señal (siempre con palabras). Rojo si se apagó solo (el freno);
+ * ámbar si está prendido y una plantilla no está «Activa»; verde si escribe; gris si está apagado.
+ */
+export const abandonedWaStatus = (w: StoreFormAbandonedWhatsapp): { tone: "green" | "amber" | "red" | "gray"; text: string } => {
+    const inactive = w.templates.filter((x) => !x.active);
+    if (!w.on && w.brake) {
+        return { tone: "red", text: `Se apagó solo: ${w.brake.text} Revisa los números antes de volver a prenderlo.` };
+    }
+    if (!w.on) {
+        return { tone: "gray", text: inactive.length
+            ? "Apagado: no se le escribe a nadie. Para prenderlo, crea las 2 plantillas en Meta (abajo) y espera a que digan «Activa»."
+            : "Apagado: no se le escribe a nadie. Las 2 plantillas ya están «Activa»: importa el flujo de n8n, conéctalo en «Webhooks (n8n)» y prende." };
+    }
+    if (inactive.length) {
+        return { tone: "amber", text: `Prendido, pero ${inactive.map((x) => `«${x.name}»`).join(" y ")} no está «Activa» en Meta: ese mensaje no sale.` };
+    }
+    const quality = w.quality ? ` · tu número: ${QUALITY_TEXT[w.quality] ?? w.quality}` : "";
+    return { tone: "green", text: `Escribiéndole por WhatsApp · las 2 plantillas «Activa»${quality} · hoy ${w.today} de ${w.daily_max}` };
+};
+
+/** El veredicto (pregunta 3): midiendo, o cuántos recupera el mensaje de cada 100 que se van. */
+export const abandonedVerdictText = (w: StoreFormAbandonedWhatsapp): string => {
+    const v = w.verdict;
+    const pct = (r: number | null) => (r === null ? "—" : `${Math.round(r * 100)}`);
+    if (v.ready && v.better) {
+        return `Los mensajes recuperan ${v.per_100} de cada 100 que se van (con mensaje vuelven ${pct(v.messaged_rate)} de cada 100; sin mensaje, ${pct(v.control_rate)}). Desde ahora le llegan a todos.`;
+    }
+    if (v.ready) {
+        return `Los mensajes no recuperan más que sin ellos (con mensaje vuelven ${pct(v.messaged_rate)} de cada 100; sin mensaje, ${pct(v.control_rate)}). Puedes apagarlos o seguir midiendo.`;
+    }
+    if (!w.control_on) {
+        return "El grupo sin mensajes está apagado: no se puede saber si es el mensaje lo que los trae de vuelta.";
+    }
+    return `Midiendo: ${v.control} de ${v.control_target} sin mensaje con sus 7 días (${v.control_assigned} en el grupo) · ${v.messaged} con mensaje. `
+        + `Cuando junte ${v.control_target}, te dice si los mensajes traen pedidos.`;
+};
+
+/** Lo que el dueño escribe en Meta para crear cada plantilla (lo de las dos). */
+export const ABANDONED_META_STEPS = (w: StoreFormAbandonedWhatsapp) => [
+    "En WhatsApp Manager › «Plantillas de mensajes» › «Crear plantilla»: categoría «Marketing», idioma «Español (es)» y el nombre exacto.",
+    "El texto, tal cual (cópialo abajo). Ejemplos que pide Meta: {{1}} = María y {{2}} = Comprimax.",
+    `Botón 1, «Visitar sitio web», dinámico: texto «${w.buttons[0]}» y dirección ${w.back_url} (ejemplo: ${w.back_url.replace("{{1}}", "K7P2QX9MHA")}).`,
+    `Botón 2, «Respuesta rápida»: «${w.buttons[1]}». En ese orden: así el sistema reconoce cada botón.`,
+];
 
 /** El bloque que el dueño pega en su landing (con su Liquid de la tasa). */
 export const snippet = (base: string) => [
