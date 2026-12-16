@@ -21,6 +21,8 @@ type Reason = { code: string; label: string; n: number };
 type Topic = {
     id: number; kind: string; topic: string; product: string | null; answer: string; on: boolean; on_at: string | null;
     suggestions: Counts & { ready: boolean }; sent: number;
+    /** etapa E: además la IA lo atiende siempre (también en horario), en «Atiende a todos» */
+    always?: boolean;
 };
 type Recent = {
     id: number; at: string | null; status: "sent" | "person"; reason: string | null; text: string | null; example: boolean;
@@ -107,6 +109,7 @@ const TopicRow: React.FC<{ x: Topic; t: Tokens; goal: Board["goal"]; days: numbe
                 <Stack direction="row" spacing={0.75} alignItems="center" sx={{ fontSize: 13 }}>
                     <Dot color={x.on ? t.green : t.gray} size={8} />
                     <span>{x.on ? `La contesta sola${x.sent ? ` · ${plural(x.sent, "vez", "veces")} en ${days} días` : ""}` : "No la contesta sola"}</span>
+                    {x.always && <Box component="span" sx={{ color: t.muted }}>· la atiende siempre («Atiende a todos»)</Box>}
                 </Stack>
                 <Button variant="outlined" onClick={() => onToggle(x)} disabled={busy} aria-pressed={x.on}
                     sx={{ ...lineSx(t), ...tapSx, textTransform: "none", "&.Mui-focusVisible": { outline: `2px solid ${t.ink}`, outlineOffset: 2 } }}>

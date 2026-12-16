@@ -6,7 +6,8 @@
 // quita cada uno. Nada de esto le escribe a nadie ni toca un pedido. El juego: «Revisados N de M» hasta «¡Manual listo!».
 // La pestaña «Sugerencias» (etapa C, WhatsAppAiSuggestions.tsx): el interruptor de las sugerencias a las vendedoras y cuánto
 // las usan. La pestaña «Atiende sola» (etapa D, WhatsAppAiAlone.tsx): de noche y en lo simple, la IA contesta sola con los
-// temas que marca el dueño. Las pestañas van en ?tab= (manual | sugerencias | sola).
+// temas que marca el dueño. La pestaña «Atiende a todos» (etapa E, WhatsAppAiAlways.tsx): también en horario, la IA atiende los
+// temas que el dueño suelta, con su freno por tema. Las pestañas van en ?tab= (manual | sugerencias | sola | todos).
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { Box, Button, ButtonBase, Skeleton, Stack, TextField, Typography } from "@mui/material";
@@ -19,9 +20,14 @@ import { appear, cardSx, geist, inkSx, lineSx, plural, tapSx, Tokens, useTokens 
 import { Dot, Scoreboard, Section, TextAction } from "../../components/ui/designParts";
 import { SuggestionsPanel } from "./WhatsAppAiSuggestions";
 import { AlonePanel } from "./WhatsAppAiAlone";
+import { AlwaysPanel } from "./WhatsAppAiAlways";
 
-/** Las tres pestañas: el manual (etapa A), las sugerencias a las vendedoras (etapa C) y la IA que atiende sola de noche (etapa D). */
-const TABS = [{ key: "manual", name: "Manual de atención" }, { key: "sugerencias", name: "Sugerencias" }, { key: "sola", name: "Atiende sola" }] as const;
+/**
+ * Las cuatro pestañas: el manual (etapa A), las sugerencias a las vendedoras (etapa C), la IA que atiende sola de noche (etapa D)
+ * y la IA que atiende a todos los temas que el dueño suelta (etapa E).
+ */
+const TABS = [{ key: "manual", name: "Manual de atención" }, { key: "sugerencias", name: "Sugerencias" }, { key: "sola", name: "Atiende sola" },
+    { key: "todos", name: "Atiende a todos" }] as const;
 
 type Kind = "question" | "objection" | "closing" | "call";
 type ItemStatus = "pending" | "approved" | "corrected" | "removed";
@@ -304,8 +310,8 @@ export const WhatsAppAiPage: React.FC = () => {
                 <Typography sx={{ fontSize: 14, color: t.muted, mt: 0.5 }}>
                     La IA lee conversaciones de tus vendedoras, con los datos de los clientes tapados, y arma el manual de atención: lo que preguntan, lo que frena
                     la compra y cómo cierran las que venden. Tú apruebas, corriges o quitas cada tema. Cuando lo enciendes, con eso les sugiere la respuesta en
-                    el chat y, si tú lo enciendes en «Atiende sola», contesta sola de noche lo simple con los temas que marcas. Fuera de eso, la IA nunca le
-                    escribe sola a un cliente, y nunca toca ningún pedido.
+                    el chat; si tú lo enciendes en «Atiende sola», contesta sola de noche lo simple con los temas que marcas; y en «Atiende a todos», también
+                    en horario, atiende primero los temas que tú sueltas. Fuera de eso, la IA nunca le escribe sola a un cliente, y nunca toca ningún pedido.
                 </Typography>
 
                 <Stack direction="row" gap={1} sx={{ mt: 2, overflowX: "auto" }} role="tablist" aria-label="IA en WhatsApp">
@@ -323,6 +329,8 @@ export const WhatsAppAiPage: React.FC = () => {
                     <SuggestionsPanel />
                 ) : tab === "sola" && isValid ? (
                     <AlonePanel />
+                ) : tab === "todos" && isValid ? (
+                    <AlwaysPanel />
                 ) : error && !board ? (
                     <Box role="alert" sx={{ ...cardSx(t), p: 3, mt: 2.5 }}>
                         <Stack direction="row" spacing={1} alignItems="center"><ReportProblemRounded sx={{ color: t.red }} />
