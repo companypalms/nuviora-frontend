@@ -1,5 +1,5 @@
 // src/components/calendar/ForgottenTransfersDialog.tsx
-// Plan «.238» (inventario-12; dueño, 14/12/2026; secciones/inventario › regla 99): «Traslados olvidados», ahí mismo desde «Tu
+// .249 (inventario-12; dueño, 14/12/2026; secciones/inventario › regla 99): «Traslados olvidados», ahí mismo desde «Tu
 // día» («Resolver aquí»), con el diseño nuevo y pantalla completa en el celular. Cada traslado olvidado (más de 2 días «En
 // tránsito» o más de 3 «Pendiente», también los de una compra cancelada) con su botón:
 // - «Recibido»: el que va en tránsito entra al destino; el pendiente hacia otro almacén sale y llega de una vez.

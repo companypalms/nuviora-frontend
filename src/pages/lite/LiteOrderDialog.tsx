@@ -153,7 +153,7 @@ export const LiteOrderDialog: FC<LiteOrderDialogProps> = ({ id, open, setOpen, o
     const [showWhatsApp, setShowWhatsApp] = useState(false);
 
     const [stagedPayments, setStagedPayments] = useState<any[]>([]);
-    // Plan «.238»: «Cambio» abre la misma ventana del cambio que la vista completa (motivo, productos y tallas)
+    // .249: «Cambio» abre la misma ventana del cambio que la vista completa (motivo, productos y tallas)
     const [openExchange, setOpenExchange] = useState(false);
     // diseno-4: «Devolución» es el reembolso (secciones/dinero › regla 30), con la misma ventana que la vista completa
     const [openRefund, setOpenRefund] = useState(false);
@@ -351,7 +351,7 @@ export const LiteOrderDialog: FC<LiteOrderDialogProps> = ({ id, open, setOpen, o
                             {Boolean(order.is_exchange) ? 'ORDEN DE CAMBIO' : 'ORDEN DE DEVOLUCIÓN'}
                         </AlertTitle>
                         Esta es una orden de {Boolean(order.is_exchange) ? 'cambio' : 'devolución'}. El total es $0 y no requiere registro de pagos.
-                        {/* Plan «.238»: el motivo y la talla que retira la agencia */}
+                        {/* .249: el motivo y la talla que retira la agencia */}
                         {Boolean(order.is_exchange) && exchangeSummary(order) && (
                             <Typography variant="body2" fontWeight="bold" sx={{ mt: 0.5 }}>{exchangeSummary(order)}</Typography>
                         )}
@@ -714,7 +714,7 @@ export const LiteOrderDialog: FC<LiteOrderDialogProps> = ({ id, open, setOpen, o
                 onConfirm={(qty, price, variantId) => { addUpsell(upsellCandidate.id, qty, price, true, variantId); setShowUpsellConfirm(false); }}
             />
 
-            {/* Plan «.238»: el cambio, con la misma ventana que la vista completa (la devolución es un reembolso: RefundDialog) */}
+            {/* .249: el cambio, con la misma ventana que la vista completa (la devolución es un reembolso: RefundDialog) */}
             {canExchange && <ExchangeDialog open={openExchange} onClose={() => setOpenExchange(false)} order={order} onCreated={refreshOrder} />}
             {canRefund && (
                 <RefundDialog

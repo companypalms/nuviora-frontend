@@ -185,7 +185,7 @@ export const OrderDialog: FC<OrderDialogProps> = ({ id, open, setOpen }) => {
     const [showUpsellConfirm, setShowUpsellConfirm] = useState(false);
     const [upsellCandidate, setUpsellCandidate] = useState<any>(null);
     const [stagedPayments, setStagedPayments] = useState<any[]>([]);
-    // Plan «.238»: «Generar Cambio» abre la ventana del cambio (motivo, productos y tallas)
+    // .249: «Generar Cambio» abre la ventana del cambio (motivo, productos y tallas)
     const [openExchange, setOpenExchange] = useState(false);
     // Devolución = reembolso (tarea 3b): se registra en la orden, sin crear otra
     const [openRefund, setOpenRefund] = useState(false);
@@ -639,7 +639,7 @@ export const OrderDialog: FC<OrderDialogProps> = ({ id, open, setOpen }) => {
                                     {Boolean(order.is_exchange) ? 'ORDEN DE CAMBIO' : 'ORDEN DE DEVOLUCIÓN'}
                                 </AlertTitle>
                                 Esta es una orden de {Boolean(order.is_exchange) ? 'cambio' : 'devolución'}. El total es $0 y no requiere registro de pagos.
-                                {/* Plan «.238»: el motivo y la talla que retira la agencia («devuelve 2XL, se lleva L») */}
+                                {/* .249: el motivo y la talla que retira la agencia («devuelve 2XL, se lleva L») */}
                                 {Boolean(order.is_exchange) && exchangeSummary(order) && (
                                     <Typography variant="body2" fontWeight="bold" sx={{ mt: 0.5 }}>{exchangeSummary(order)}</Typography>
                                 )}
@@ -1097,7 +1097,7 @@ export const OrderDialog: FC<OrderDialogProps> = ({ id, open, setOpen }) => {
                     onGone={handleClose} />
                 <DailyRatesDialog open={openRates} onClose={() => setOpenRates(false)} />
 
-                {/* Plan «.238»: el cambio, con su motivo, sus productos y sus tallas (la devolución es un reembolso: RefundDialog) */}
+                {/* .249: el cambio, con su motivo, sus productos y sus tallas (la devolución es un reembolso: RefundDialog) */}
                 {canExchange && <ExchangeDialog open={openExchange} onClose={() => setOpenExchange(false)} order={order} onCreated={refreshOrder} />}
                 <RefundDialog
                     open={openRefund}

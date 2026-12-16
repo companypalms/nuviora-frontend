@@ -1,5 +1,5 @@
 // src/components/orders/ReturnReasonPicker.tsx
-// Plan «.238»: los 4 motivos (Talla, Defecto, No era lo que esperaba, Otro) como botones, uno elegido. Lo usan «Generar orden
+// .249: los 4 motivos (Talla, Defecto, No era lo que esperaba, Otro) como botones, uno elegido. Lo usan «Generar orden
 // de cambio» (ExchangeDialog) y «Registrar devolución» (RefundDialog). El elegido va en tinta; los demás, con borde. Con el
 // teclado se elige con las flechas, como un grupo de opciones (regla 40 de diseño).
 import React from "react";

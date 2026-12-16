@@ -1,5 +1,5 @@
 // src/common/returnReasons.ts
-// Plan «.238» (dueño, 14/12/2026): por qué cambia o devuelve el cliente. La misma lista que App\Constants\ReturnReasons en el
+// .249 (dueño, 14/12/2026): por qué cambia o devuelve el cliente. La misma lista que App\Constants\ReturnReasons en el
 // servidor: se elige al «Generar Cambio» (ExchangeDialog) y al «Registrar devolución» (RefundDialog), y «Pérdidas» la cuenta
 // en «¿Por qué cambian o devuelven?». Lo de antes no tiene motivo: «Sin motivo (de antes)».
 

@@ -31,7 +31,7 @@ export const TodayBox: FC = () => {
     const [tick, setTick] = useState(0);
     const [review, setReview] = useState(false); // .219: «Revisa los batches nuevos», ahí mismo
     const [security, setSecurity] = useState(false); // S8: «Seguridad del inventario», ahí mismo
-    const [transfers, setTransfers] = useState(false); // plan «.238»: «Traslados olvidados», ahí mismo
+    const [transfers, setTransfers] = useState(false); // .249: «Traslados olvidados», ahí mismo
     const refresh = useCallback(() => setTick((x) => x + 1), []);
     const { busy, actions, payDialog } = useCalendarActions(refresh);
 

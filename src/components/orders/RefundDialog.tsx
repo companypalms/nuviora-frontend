@@ -23,7 +23,7 @@ type Props = {
 /**
  * Devolución = reembolso (Fran §7): se le transfiere el dinero al cliente y el producto se queda con él.
  * No sale ninguna agencia, no se mueve stock y la vendedora conserva su comisión.
- * Plan «.238» (negocio-6): pide por qué devuelve el cliente (Talla, Defecto, No era lo que esperaba u Otro); con «Otro», la
+ * .249 (negocio-6): pide por qué devuelve el cliente (Talla, Defecto, No era lo que esperaba u Otro); con «Otro», la
  * nota es obligatoria. «Pérdidas» lo cuenta en «¿Por qué cambian o devuelven?».
  */
 export const RefundDialog: FC<Props> = ({ open, onClose, orderId, orderName, refundable, methods = REFUND_METHODS, onSaved }) => {

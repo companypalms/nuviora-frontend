@@ -43,7 +43,7 @@ export const AgencyCounts = () => {
             <Box sx={{ ...geist, color: t.ink, maxWidth: 760, mx: "auto", px: { xs: 0, sm: 1 }, py: 2, pb: 6 }}>
                 <Typography component="h1" sx={{ fontSize: 22, fontWeight: 600, letterSpacing: "-0.01em" }}>Conteos de las agencias</Typography>
                 {data?.weekly_on === false ? (
-                    // Plan «.238» (inventario-8): sin el punto cero el conteo del sábado no sale; se cuenta cuando el dueño lo pide
+                    // .249 (inventario-8): sin el punto cero el conteo del sábado no sale; se cuenta cuando el dueño lo pide
                     <Typography sx={{ fontSize: 14, color: t.muted, mt: 0.5 }}>
                         El conteo de cada sábado está apagado: esperaba el punto cero. Hoy se cuenta cuando tú lo pides («Pedir un conteo») o anotas
                         el que te pasó la agencia. El stock de cada producto es provisional hasta que es cierto: cuando aceptas un conteo o cuando tú
@@ -300,7 +300,7 @@ const ReviewCard = ({ count: c, onChanged }: { count: CountSummary; onChanged: (
     const t = useTokens();
     const [busy, setBusy] = useState(false);
 
-    // Plan «.238» (inventario-8): las líneas cuyo «debería haber» puede estar inflado por pedidos ya cerrados que siguen apartando
+    // .249 (inventario-8): las líneas cuyo «debería haber» puede estar inflado por pedidos ya cerrados que siguen apartando
     const inflated = (c.lines ?? []).filter((l) => l.inflated);
     const run = async (what: "accept" | "reopen") => {
         if (what === "reopen" && !window.confirm(`¿Pedirle a ${c.agency} que cuente otra vez?`)) return;

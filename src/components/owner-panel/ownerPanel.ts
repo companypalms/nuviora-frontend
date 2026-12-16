@@ -213,7 +213,7 @@ export type LossesResponse = SectionBase & {
     who: { rows: CountRow[]; help: string };
     novelties: { rows: CountRow[]; help: string };
     latest: { rows: LatestReason[]; help: string };
-    /** Plan «.238»: ¿por qué cambian o devuelven? (por motivo y por producto; cuenta pedidos, no dinero) */
+    /** .249: ¿por qué cambian o devuelven? (por motivo y por producto; cuenta pedidos, no dinero) */
     returns_why?: ReturnsWhy;
 };
 

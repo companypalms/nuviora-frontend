@@ -1,5 +1,5 @@
 // src/components/orders/ExchangeDialog.tsx
-// Plan «.238» (inventario-3 y negocio-6; dueño, 14/12/2026; secciones/pedidos-y-reparto › regla 66): «Generar orden de cambio»,
+// .249 (inventario-3 y negocio-6; dueño, 14/12/2026; secciones/pedidos-y-reparto › regla 66): «Generar orden de cambio»,
 // con el diseño nuevo (tinta y grises, Geist, pantalla completa en el celular). Se elige por qué cambia el cliente (Talla,
 // Defecto, No era lo que esperaba u Otro), qué productos se cambian y, de cada uno con tallas, la que devuelve y la que se
 // lleva (con lo que hay de cada una en su agencia). El servidor revisa el stock: si no alcanza, lo dice aquí adentro con lo que

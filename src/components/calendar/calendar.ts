@@ -36,7 +36,7 @@ export type CalendarZone = { key: string; label: string };
  * registra el pago de un gasto fijo de Finanzas ("pay": el gasto recurrente, con la ventana de pago de Finanzas) o abre la
  * decisión del ángulo que propuso la IA ("angle": .116). "review" (.219): abre «Revisa los batches nuevos» ahí mismo.
  */
-/** S8: security abre «Seguridad del inventario» (las alarmas de robo) ahí mismo. Plan «.238»: transfers, «Traslados olvidados». */
+/** S8: security abre «Seguridad del inventario» (las alarmas de robo) ahí mismo. .249: transfers, «Traslados olvidados». */
 /** .234: retry «receipts» es «Revisar otra vez todos» (los comprobantes «Sin revisar», cuando la IA falló), ahí mismo. */
 export type ItemAction = { label: string; link?: string; mark?: "done"; pay?: number; angle?: number; review?: boolean; security?: boolean; retry?: "receipts"; transfers?: boolean };
 

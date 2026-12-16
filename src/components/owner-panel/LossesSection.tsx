@@ -2,7 +2,7 @@
 // Panel del dueño › Pérdidas (diccionario de métricas, §4 y §8): las tarjetas, el análisis con IA de los motivos, la dona
 // de motivos de cancelación, en qué momento y quién cancela, los rechazos por su última novedad y los últimos motivos
 // escritos. Los números y sus explicaciones vienen del backend (Metrics\Rules\LossRules).
-// Plan «.238»: la caja «¿Por qué cambian o devuelven?» (con el diseño nuevo: tinta y grises, sin color), por motivo y por producto.
+// .249: la caja «¿Por qué cambian o devuelven?» (con el diseño nuevo: tinta y grises, sin color), por motivo y por producto.
 import React, { FC } from "react";
 import { Box, Chip, Stack, Table, TableBody, TableCell, TableHead, TableRow, Typography, useTheme } from "@mui/material";
 import { cardSx, geist, plural, useTokens } from "../ui/design";
@@ -99,7 +99,7 @@ const ReasonsDonut: FC<{ data: LossesResponse }> = ({ data }) => {
 };
 
 /**
- * Plan «.238» (secciones/panel-y-reportes › regla 80): los cambios creados y los reembolsos registrados en el período, por
+ * .249 (secciones/panel-y-reportes › regla 80): los cambios creados y los reembolsos registrados en el período, por
  * motivo (una fila por motivo, con su barra en tinta) y por producto (una tabla que se desplaza dentro de su tarjeta en el
  * celular). Cuenta pedidos, no dinero: el dinero devuelto sigue en su tarjeta.
  */

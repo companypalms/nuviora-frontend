@@ -13,7 +13,7 @@ type Refund = {
     method: string | null;
     refunded_at: string;
     notes: string | null;
-    reason_label?: string | null; // plan «.238»: el motivo (null en los de antes)
+    reason_label?: string | null; // .249: el motivo (null en los de antes)
     has_receipt: boolean;
     user_name: string | null;
 };
