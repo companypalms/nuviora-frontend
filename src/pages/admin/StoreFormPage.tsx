@@ -737,19 +737,21 @@ const DesignEditor: React.FC<{ p: StoreFormProduct; data: Data; t: Tokens; onSav
 
 /**
  * El formulario sin terminar (5A): «¿Cuántos se van sin terminar y cuántos vuelven?». El marcador de 3 números de verdad
- * (abandonaron, recuperados y el grupo sin mensajes), la línea con el «antes» y el detalle. Sin nombres ni teléfonos.
+ * (escribieron su WhatsApp, se fueron sin terminar y volvieron solos: el «antes»), la línea y el detalle. Sin nombres ni
+ * teléfonos. «Recuperados» y «Grupo sin mensajes» entran con los mensajes (la 5B): hoy uno sería siempre 0 y el otro, lo mismo
+ * que «Se fueron sin terminar».
  */
 const AbandonedCard: React.FC<{ a: StoreFormAbandoned; t: Tokens }> = ({ a, t }) => (
     <Box sx={{ ...cardSx(t), p: { xs: 1.5, sm: 2 } }}>
         {/* el marcador trae su espacio de arriba (va suelto en la página): dentro de la tarjeta, no hace falta */}
         <Box sx={{ mt: -2 }}>
             <Scoreboard tiles={[
-                { label: "Abandonaron", value: a.abandoned,
+                { label: "Escribieron su WhatsApp", value: a.drafts,
+                    help: "Escribieron su nombre y un WhatsApp válido en el formulario (con o sin pedido). Cada persona cuenta una vez por producto." },
+                { label: "Se fueron sin terminar", value: a.abandoned,
                     help: "Escribieron su nombre y su WhatsApp y se fueron sin tocar «Confirmar pedido» (15 minutos sin tocar el formulario y sin pedido). No cuenta a los que tocaron «Confirmar» y no entraron." },
-                { label: "Recuperados", value: a.recovered,
-                    help: "Volvieron por el mensaje de WhatsApp y pidieron. Todavía no se le escribe a nadie: sale en 0 hasta que se prendan los mensajes." },
-                { label: "Grupo sin mensajes", value: a.no_message,
-                    help: "Se fueron y no recibieron ningún mensaje. Hoy son todos: primero se mide cuántos vuelven solos (el «antes»)." },
+                { label: "Volvieron solos", value: a.came_back,
+                    help: "De los que se fueron sin recibir ningún mensaje, los que volvieron y pidieron (por la tienda, por WhatsApp o con una vendedora). Es el «antes»: lo que pasa sin mensajes." },
             ]} />
         </Box>
         <Stack direction="row" spacing={0.75} alignItems="flex-start" sx={{ fontSize: 13, mt: 1.25 }}>

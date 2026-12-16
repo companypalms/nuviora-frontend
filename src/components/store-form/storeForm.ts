@@ -382,20 +382,19 @@ const perHundred = (a: number, b: number) => (b > 0 ? Math.round((a / b) * 100) 
 
 /**
  * El formulario sin terminar (5A): la línea de la tarjeta. Apagado, cómo se prende; sin nadie que se haya ido, «Midiendo»; si
- * no, el «antes»: cuántos se fueron y cuántos volvieron solos, para comparar cuando se prendan los mensajes.
+ * no, el «antes» en palabras: de cada 100 que se fueron sin mensaje, cuántos volvieron solos (los números van en el marcador).
  */
 export const abandonedText = (a: StoreFormAbandoned): string => {
     const off = a.on ? "" : " Ahora está apagado: no se guarda nada nuevo.";
     if (!a.on && a.drafts === 0 && a.abandoned === 0) return "Apagado: no se guarda nada. Se prende en «Ajustes» › «Guardar el formulario sin terminar».";
     if (a.abandoned === 0) return `Midiendo: en ${a.days} días nadie dejó el formulario sin terminar.${off}`;
-    const back = a.came_back === 1 ? "1 volvió solo y pidió" : `${a.came_back} volvieron solos y pidieron`;
-    return `En ${a.days} días se fueron ${a.abandoned} sin terminar; ${back} (${perHundred(a.came_back, a.no_message)} de cada 100 sin mensaje). `
+    return `De cada 100 que se fueron sin terminar, ${perHundred(a.came_back, a.no_message)} volvieron solos y pidieron. `
         + `Es el «antes» para comparar cuando se prendan los mensajes de WhatsApp.${off}`;
 };
 
 /** El formulario sin terminar (5A): el detalle debajo de la línea. */
 export const abandonedDetail = (a: StoreFormAbandoned): string =>
-    `Escribieron su WhatsApp: ${a.drafts} · pidieron sin irse: ${a.ordered_first} · tocaron «Confirmar pedido» y no entraron: ${a.blocked}`
+    `Pidieron sin irse: ${a.ordered_first} · tocaron «Confirmar pedido» y no entraron: ${a.blocked}`
     + (a.blocked_ordered ? ` (${a.blocked_ordered} pidieron después)` : "") + " (no cuentan como abandono). "
     + "Nunca se guardan la dirección, la cédula ni un pago, y los datos se borran a los 7 días.";
 
