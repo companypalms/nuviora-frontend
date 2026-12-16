@@ -27,6 +27,7 @@ import { DeliveryFailure, DeliveryTicks } from "../../../components/whatsapp/Mes
 import { DeliveryInfo, undeliveredOutline, withDelivery } from "../../../common/whatsappDelivery";
 import { TemplateSendDialog } from "../../../components/whatsapp/TemplateSendDialog";
 import { NO_RESPONSE, readReply } from "../../../common/whatsappTemplates";
+import { AiSuggestion, Suggestion } from "../../../components/whatsapp/AiSuggestion";
 
 // ── Tipos ────────────────────────────────────────────────────────────────────
 interface Message {
@@ -100,9 +101,15 @@ export const CrmChatArea: FC<Props> = ({ selected, incomingMessage, deliveryUpda
     // no salió para A nunca aparece en el cuadro de B (y se manda a quien no era), y al volver a A sigue ahí
     const draftsRef = useRef<Record<number, string>>({});
     const currentIdRef = useRef<number | null>(null);
+    // La IA en WhatsApp, etapa C: si el texto del cuadro vino de «Editar» en la sugerencia, cuál era (por chat), para que el
+    // servidor sepa si salió tal cual o cambiada. Si se borra el cuadro, ya no es esa sugerencia
+    const suggestionRef = useRef<Record<number, number>>({});
     const setDraft = (text: string) => {
         setInputText(text);
-        if (currentIdRef.current !== null) draftsRef.current[currentIdRef.current] = text;
+        if (currentIdRef.current !== null) {
+            draftsRef.current[currentIdRef.current] = text;
+            if (!text.trim()) delete suggestionRef.current[currentIdRef.current];
+        }
     };
     const [sending, setSending] = useState(false);
     const [uploading, setUploading] = useState(false);
@@ -216,23 +223,30 @@ export const CrmChatArea: FC<Props> = ({ selected, incomingMessage, deliveryUpda
     // ── Enviar texto ─────────────────────────────────────────────────────────
     // .240 (whatsapp-10): el texto no se borra antes de mandar. Si no sale, se queda en el cuadro de ESE chat y la pantalla dice
     // por qué (si fue por la ventana, el chat pasa a «24h vencida»). Si Meta lo rechaza después, queda «fallido» con su motivo
-    const handleSend = async (e?: React.FormEvent) => {
-        e?.preventDefault();
-        if (!inputText.trim() || !selected) return;
+    // Etapa C: «Usar» manda la sugerencia por aquí mismo, como un mensaje de la vendedora (fromBox = false: el cuadro no se
+    // toca). Si no sale, el texto queda en el cuadro, como cualquier mensaje que no salió
+    const sendText = async (text: string, fromBox: boolean, suggestionId?: number): Promise<boolean> => {
+        if (!text.trim() || !selected) return false;
         const id = selected.client_id;
-        const text = inputText;
         setSending(true); setShowEmoji(false);
         try {
-            const { status, response } = await request(`/whatsapp-crm/conversations/${id}/messages`, "POST", { body: text });
+            const { status, response } = await request(`/whatsapp-crm/conversations/${id}/messages`, "POST", { body: text, ...(suggestionId ? { suggestion_id: suggestionId } : {}) });
             if (status === 201 || status === 200) {
                 const json = await response.json();
-                delete draftsRef.current[id];
+                if (fromBox) {
+                    delete draftsRef.current[id];
+                    delete suggestionRef.current[id];
+                }
                 if (currentIdRef.current === id) {
                     setMessages((prev) => [...prev, json]);
-                    setInputText("");
+                    if (fromBox) setInputText("");
                 }
                 onRefresh();
-                return;
+                return true;
+            }
+            if (!fromBox && currentIdRef.current === id) {
+                setDraft(text);
+                if (suggestionId) suggestionRef.current[id] = suggestionId;
             }
             const reply = await readReply(response);
             if (reply === null) {
@@ -243,7 +257,22 @@ export const CrmChatArea: FC<Props> = ({ selected, incomingMessage, deliveryUpda
             } else {
                 toast.error(`No salió: ${reply.message || "el servidor no dijo el motivo."}`);
             }
+            return false;
         } finally { setSending(false); }
+    };
+
+    const handleSend = async (e?: React.FormEvent) => {
+        e?.preventDefault();
+        if (!inputText.trim() || !selected) return;
+        await sendText(inputText, true, suggestionRef.current[selected.client_id]);
+    };
+
+    // La sugerencia: «Usar» la manda tal cual; «Editar» la pone en el cuadro (y se recuerda cuál era)
+    const sendSuggestion = (s: Suggestion) => sendText(s.text, false, s.id);
+    const editSuggestion = (s: Suggestion) => {
+        if (!selected) return;
+        setDraft(s.text);
+        suggestionRef.current[selected.client_id] = s.id;
     };
 
     // ── Subir archivo ────────────────────────────────────────────────────────
@@ -306,6 +335,9 @@ export const CrmChatArea: FC<Props> = ({ selected, incomingMessage, deliveryUpda
     const isWindowOpen = selected.is_window_open;
     const orderId = selected.order?.id;
     const avatarColor = stringToColor(selected.client_name || selected.client_phone);
+    // Etapa C: se pide la sugerencia solo si lo último es del cliente y la ventana está abierta (el servidor decide el resto)
+    const lastMessage = messages[messages.length - 1];
+    const suggestionTrigger = isWindowOpen && lastMessage?.is_from_client ? `${selected.client_id}:${lastMessage.id}` : null;
 
     // Dynamic background based on theme
     const bgPattern = theme.palette.mode === "dark" 
@@ -564,6 +596,10 @@ export const CrmChatArea: FC<Props> = ({ selected, incomingMessage, deliveryUpda
                 })}
                 <div ref={bottomRef} />
             </Box>
+
+            {/* ── LA RESPUESTA QUE SUGIERE LA IA (etapa C: la vendedora decide; la IA no envía nada) ── */}
+            <AiSuggestion url={`/whatsapp-crm/conversations/${selected.client_id}/suggestion`} trigger={suggestionTrigger}
+                onUse={sendSuggestion} onEdit={editSuggestion} sending={sending} sx={{ mx: { xs: 1.5, md: 3 }, mb: 1, flexShrink: 0 }} />
 
             {/* ── INPUT AREA ─────────────────────────────────────────────────── */}
             <Box component="form" onSubmit={handleSend} sx={{ p: 2, display: "flex", alignItems: "center", gap: 1.5, bgcolor: "background.paper", zIndex: 2, flexShrink: 0, borderTop: "1px solid", borderColor: "divider" }}>

@@ -12,6 +12,7 @@ import { DeliveryFailure, DeliveryTicks } from '../whatsapp/MessageDelivery';
 import { DeliveryInfo, undeliveredOutline, withDelivery } from '../../common/whatsappDelivery';
 import { TemplateSendDialog } from '../whatsapp/TemplateSendDialog';
 import { NO_RESPONSE, readReply } from '../../common/whatsappTemplates';
+import { AiSuggestion, Suggestion } from '../whatsapp/AiSuggestion';
 
 // ─── 24-hour window helpers ────────────────────────────────────────────────────
 const WINDOW_MS = 24 * 60 * 60 * 1000; // 86 400 000 ms
@@ -311,16 +312,18 @@ export const OrderWhatsApp = ({ orderId }: { orderId: number }) => {
         }
     };
     
-    const handleSend = async (e?: React.FormEvent) => {
-        if (e) e.preventDefault();
-        const bodyToSend = input.trim();
-        if (!bodyToSend) return;
+    // La IA en WhatsApp, etapa C: si el texto del cuadro vino de «Editar» en la sugerencia, cuál era (el servidor cuenta si salió
+    // tal cual o cambiada). «Usar» la manda por aquí mismo, como un mensaje de la vendedora, sin tocar el cuadro (fromBox = false)
+    const suggestionIdRef = useRef<number | null>(null);
+    const sendBody = async (bodyToSend: string, fromBox: boolean, suggestionId: number | null): Promise<boolean> => {
+        if (!bodyToSend) return false;
 
         setSending(true);
         try {
             const body = new URLSearchParams();
             body.append('body', bodyToSend);
             body.append('is_from_client', '0');
+            if (suggestionId) body.append('suggestion_id', String(suggestionId));
 
             const { status, response } = await request(`/orders/${orderId}/whatsapp-messages`, 'POST', body);
             if (status === 201) {
@@ -332,18 +335,38 @@ export const OrderWhatsApp = ({ orderId }: { orderId: number }) => {
                     return [...messagesArray, newMessage];
                 });
                 setTimeout(() => scrollToBottom(), 100);
-                setInput('');
-            } else {
-                // .240 (whatsapp-10): el motivo que dio el servidor (el texto sigue en el cuadro)
-                const reply = await readReply(response);
-                toast.error(reply === null ? NO_RESPONSE : `No salió: ${reply.message || 'el servidor no dijo el motivo.'}`);
+                if (fromBox) {
+                    setInput('');
+                    suggestionIdRef.current = null;
+                }
+                return true;
             }
+            // .240 (whatsapp-10): el motivo que dio el servidor (el texto sigue en el cuadro; el de «Usar» pasa al cuadro)
+            if (!fromBox) {
+                setInput(bodyToSend);
+                suggestionIdRef.current = suggestionId;
+            }
+            const reply = await readReply(response);
+            toast.error(reply === null ? NO_RESPONSE : `No salió: ${reply.message || 'el servidor no dijo el motivo.'}`);
+            return false;
         } catch (error) {
             console.error(error);
             toast.error('Error de conexión');
+            return false;
         } finally {
             setSending(false);
         }
+    };
+
+    const handleSend = async (e?: React.FormEvent) => {
+        if (e) e.preventDefault();
+        await sendBody(input.trim(), true, suggestionIdRef.current);
+    };
+
+    const sendSuggestion = (s: Suggestion) => sendBody(s.text, false, s.id);
+    const editSuggestion = (s: Suggestion) => {
+        setInput(s.text);
+        suggestionIdRef.current = s.id;
     };
 
     // ── Templates ─────────────────────────────────────────────────────────────
@@ -367,6 +390,10 @@ export const OrderWhatsApp = ({ orderId }: { orderId: number }) => {
     }
 
     const clientPhone = order?.client?.phone || '';
+
+    // Etapa C: se pide la sugerencia solo si lo último es del cliente (el servidor decide el resto)
+    const lastMessage = messages[messages.length - 1];
+    const suggestionTrigger = lastMessage?.is_from_client ? `${orderId}:${lastMessage.id}` : null;
 
     const windowUrgent = windowMsLeft > 0 && windowMsLeft < 2 * 60 * 60 * 1000; // < 2 h remaining
     const windowColor  = !windowOpen ? '#ff4444' : windowUrgent ? '#ff9800' : '#25d366';
@@ -651,6 +678,12 @@ export const OrderWhatsApp = ({ orderId }: { orderId: number }) => {
                 </Box>
             )}
 
+            {/* ── La respuesta que sugiere la IA (etapa C: la vendedora decide; la IA no envía nada) ── */}
+            {windowOpen && (
+                <AiSuggestion url={`/orders/${orderId}/whatsapp-suggestion`} trigger={suggestionTrigger}
+                    onUse={sendSuggestion} onEdit={editSuggestion} sending={sending} sx={{ mx: 1.5, mb: 1, mt: 0.5 }} />
+            )}
+
             {/* ── Input Area (only when window is open) ── */}
             {windowOpen && (
                 <Box component="form" onSubmit={handleSend} sx={{
@@ -675,7 +708,7 @@ export const OrderWhatsApp = ({ orderId }: { orderId: number }) => {
                         fullWidth size="small"
                         placeholder="Escribe un mensaje..."
                         value={input}
-                        onChange={(e) => setInput(e.target.value)}
+                        onChange={(e) => { setInput(e.target.value); if (!e.target.value.trim()) suggestionIdRef.current = null; }}
                         disabled={sending}
                         autoComplete="off"
                         sx={{
