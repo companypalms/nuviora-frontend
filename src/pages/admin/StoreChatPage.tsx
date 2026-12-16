@@ -201,6 +201,9 @@ const SettingsCard: React.FC<{ data: Data; t: Tokens; onSaved: (d: Settings) => 
         setModes(savedModes(s, idsKey ? idsKey.split(",").map(Number) : []));
     }, [saved, idsKey]);
     const changed = JSON.stringify(form) !== JSON.stringify(data.settings) || JSON.stringify(modes) !== JSON.stringify(savedModes(data.settings, ids));
+    // lo marcado desde antes del botón (sin «A quién» guardado) no sale hasta que toques «Guardar»: entonces empieza a medirse
+    const waiting = data.landings.waiting ?? [];
+    const pending = form.enabled && waiting.some((id) => form.product_ids.includes(id));
     const toggle = (id: number) => setForm((f) => ({ ...f, product_ids: f.product_ids.includes(id) ? f.product_ids.filter((x) => x !== id) : [...f.product_ids, id] }));
     // paso 2: lo que va midiendo cada producto en la mitad de las visitas («38 de 100 pedidos con chat · 41 de 100 sin chat»)
     const progress = (id: number) => {
@@ -247,6 +250,11 @@ const SettingsCard: React.FC<{ data: Data; t: Tokens; onSaved: (d: Settings) => 
                                         <ToggleButton value="all">Todas las visitas</ToggleButton>
                                     </ToggleButtonGroup>
                                     {(modes[p.id] ?? "half") === "half" && done && <Typography sx={{ fontSize: 12, color: t.muted }}>{done}</Typography>}
+                                    {waiting.includes(p.id) && (
+                                        <Box component="span" sx={{ display: "inline-flex", alignItems: "center", gap: 0.75, fontSize: 12, color: t.muted }}>
+                                            <Dot color={t.amber} size={8} />Todavía no sale: toca «Guardar» para que empiece
+                                        </Box>
+                                    )}
                                 </Stack>
                             )}
                         </Box>
@@ -289,7 +297,7 @@ const SettingsCard: React.FC<{ data: Data; t: Tokens; onSaved: (d: Settings) => 
             </Stack>
             <CostLine cost={data.cost} cap={form.daily_answers} t={t} />
             <Stack direction="row" spacing={1} sx={{ mt: 2 }}>
-                <Button variant="contained" disableElevation onClick={save} disabled={saving || !changed} sx={{ ...inkSx(t), ...tapSx }}>{saving ? "Guardando…" : "Guardar"}</Button>
+                <Button variant="contained" disableElevation onClick={save} disabled={saving || (!changed && !pending)} sx={{ ...inkSx(t), ...tapSx }}>{saving ? "Guardando…" : "Guardar"}</Button>
                 {changed && <Button variant="outlined" onClick={() => { setForm(data.settings); setModes(savedModes(data.settings, ids)); }} disabled={saving}
                     sx={{ ...lineSx(t), ...tapSx }}>Deshacer</Button>}
             </Stack>
@@ -371,13 +379,17 @@ const Callbacks: React.FC<{ list: Callback[]; t: Tokens; onChange: (list: Callba
 const LandingsLine: React.FC<{ data: Data; t: Tokens }> = ({ data, t }) => {
     const l = data.landings;
     const capped = data.today.answers >= data.today.cap;
+    // los marcados desde antes del botón: salen recién al tocar «Guardar»
+    const waiting = (l.waiting ?? []).length;
     const [color, text] = !data.settings.enabled ? [t.gray, "En tus landings: apagado. Ningún cliente ve el botón «¿Dudas?». Lo prendes en «Ajustes», abajo."]
-        : l.on === 0 ? [t.amber, "En tus landings: prendido, pero en ningún producto. Marca en «Ajustes» dónde sale."]
-            : data.mode === "unavailable" ? [t.red, "La IA no está disponible en el servidor: el botón no sale en ninguna landing."]
-                : capped ? [t.amber, `Hoy llegó a su tope (${data.today.cap.toLocaleString("es-VE")} respuestas): el botón vuelve mañana. El tope lo cambias en «Ajustes».`]
-                    : [t.green, `En tus landings: prendido en ${plural(l.on, "producto", "productos")}`
-                        + (l.half ? ` · ${l.half} en la mitad de las visitas` : "") + (l.all ? ` · ${l.all} en todas` : "")
-                        + ". Sale solo donde está prendido tu formulario."];
+        : l.on === 0 && waiting ? [t.amber, "En tus landings: todavía no sale. Toca «Guardar» en «Ajustes» para que empiece en los productos que marcaste."]
+            : l.on === 0 ? [t.amber, "En tus landings: prendido, pero en ningún producto. Marca en «Ajustes» dónde sale."]
+                : data.mode === "unavailable" ? [t.red, "La IA no está disponible en el servidor: el botón no sale en ninguna landing."]
+                    : capped ? [t.amber, `Hoy llegó a su tope (${data.today.cap.toLocaleString("es-VE")} respuestas): el botón vuelve mañana. El tope lo cambias en «Ajustes».`]
+                        : [t.green, `En tus landings: prendido en ${plural(l.on, "producto", "productos")}`
+                            + (l.half ? ` · ${l.half} en la mitad de las visitas` : "") + (l.all ? ` · ${l.all} en todas` : "")
+                            + ". Sale solo donde está prendido tu formulario."
+                            + (waiting ? ` ${plural(waiting, "producto marcado", "productos marcados")} todavía no: toca «Guardar» en «Ajustes».` : "")];
     return (
         <Box role="status" sx={{ ...cardSx(t), p: "12px 14px", mt: 2, display: "flex", gap: 1, alignItems: "flex-start" }}>
             <Box sx={{ pt: "6px" }}><Dot color={color} size={8} /></Box>

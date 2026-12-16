@@ -42,8 +42,11 @@ export type ChatCompare = {
     verdict: { key: "measuring" | "better" | "worse" | "no_sample"; text: string; drop: number | null }; decided: "better" | "worse" | "owner" | null;
 };
 
-/** El botón en tus landings: en cuántos productos y en qué modo, los pedidos de hoy tras el chat y la comparación de cada producto. */
-export type ChatLandings = { on: number; half: number; all: number; orders_today: number; compare: ChatCompare[] };
+/**
+ * El botón en tus landings: en cuántos productos sale y en qué modo, los pedidos de hoy tras el chat y la comparación de cada
+ * producto. waiting: los marcados que todavía no empiezan (quedaron marcados desde antes del botón): salen al tocar «Guardar».
+ */
+export type ChatLandings = { on: number; half: number; all: number; waiting?: number[]; orders_today: number; compare: ChatCompare[] };
 
 /** Los números de la comparación, como los escribe el dueño: "2,9" (o "—"). */
 export const per100 = (n: number | null) => (n === null ? "—" : n.toLocaleString("es-VE", { maximumFractionDigits: 1 }));
