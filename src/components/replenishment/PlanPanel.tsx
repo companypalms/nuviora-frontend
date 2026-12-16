@@ -27,7 +27,11 @@ export type Purchase = {
     pack_step?: number; days_after?: number | null; fixed?: boolean;   // .213
     // .214: cuánto acierta (4 semanas), el rango probable de ventas en 7 días y si el stock es cierto
     accuracy?: number | null; accuracy_days?: number; range7?: [number, number] | null; stock_note?: string | null;
+    // Lo agotado: cuánta gente la quiso en el formulario de la tienda y no pudo (30 días; solo informa)
+    wanted?: number; wanted_text?: string | null; wanted_product_text?: string | null;
 };
+/** Lo agotado: lo que la gente quiso en el formulario de la tienda y no tiene compra en este plan */
+export type Wanted = { product_id: number; variant_id: number | null; product: string; variant: string | null; total: number; text: string };
 /** .212: lo de cada proveedor y su mínimo */
 type SupplierSum = {
     supplier_id: number; supplier: string; units: number; usd: number; min_units: number | null; min_usd: number | null; reached: boolean;
@@ -60,6 +64,7 @@ export type Plan = {
     free?: Record<string, number>; editable?: boolean; parent_id?: number | null;
     supplier_recalc?: boolean; // .235 (revisión del 15/12/2026): si elegir otro proveedor rehace las cuentas (los de antes, no)
     to_get_transfers?: boolean; // ajuste del dueño 1 (15/12/2026): los traslados de una compra sin proveedor se crean solos al registrarla
+    wanted?: Wanted[]; // lo agotado: lo que la gente quiso y no tiene compra en el plan (un plan de antes no lo trae)
 };
 type Summary = { id: number; generated_at: string; generated_by: string | null; coverage_days: number; capital_required_usd: number; state_text?: string; parent_id?: number | null };
 

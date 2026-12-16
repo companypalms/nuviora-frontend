@@ -45,6 +45,8 @@ export interface StoreFormSettings {
     offers_by_city: boolean;
     /** El formulario sin terminar (5A): «Guardar el formulario sin terminar» (apagado de entrada; sin casilla de permiso) */
     abandoned_on: boolean;
+    /** Lo agotado: «Mostrar lo agotado y contar a quien lo quiso» (prendido de entrada; apagado, como antes) */
+    show_sold_out: boolean;
 }
 
 /** Lo que se guarda: la clave solo si se escribe una nueva. */
@@ -332,6 +334,9 @@ export const TEXT_LABELS: Record<string, string> = {
     size_label: "Talla", size_sold_out: "Talla sin stock (al lado de su nombre)",
     offer_not_here: "Oferta que no hay en su ciudad ({lugar})", offer_changed: "Aviso: le cambiamos la oferta ({lugar}, {oferta})",
     size_not_here: "Aviso: su talla no está en su ciudad ({talla}, {lugar})", place_courier: "Cómo se llama la encomienda en los avisos",
+    size_sold_out_msg: "Talla agotada: aviso al tocarla", where_sold_out: "Ciudad sin stock (al lado de su nombre)",
+    where_sold_out_msg: "Ciudad agotada: aviso ({ciudad})", where_sold_out_courier: "Ciudad agotada: ofrece la encomienda",
+    courier_sold_out: "Encomienda sin stock (opción)", courier_sold_out_msg: "Encomienda agotada: aviso",
     name_label: "Nombre (etiqueta)", name_placeholder: "Nombre (ejemplo)", phone_label: "WhatsApp (etiqueta)", phone_placeholder: "WhatsApp (ejemplo)",
     where_label: "Estado o ciudad (etiqueta)", where_placeholder: "Estado o ciudad (ejemplo)", where_group_cod: "Grupo: delivery a domicilio",
     where_group_courier: "Grupo: resto del país", delivery_wait: "Antes de elegir el estado", cod_notice: "Aviso a domicilio ({ciudad})",

@@ -27,6 +27,9 @@
 // siguiente»; se programa la (B)): con el interruptor de Reabastecimiento encendido (to_get_transfers), los traslados de una
 // compra sin proveedor dicen «Se crea solo cuando registres la compra» y sí cuentan en «Aprobar»: al registrar la compra nacen
 // «Pendiente», atados a ella, y salen cuando el dueño toca «Salió». Apagado, como antes («Lo arma el plan…»).
+// Lo agotado (dueño, 14/12/2026: inventario-18): cada compra dice cuánta gente la quiso en el formulario de la tienda y no pudo
+// (30 días), y lo que no tiene compra sale al final del paso 1, en «Lo quisieron y no pudieron». En tinta, sin color: no es una
+// alarma, y solo informa (ninguna cantidad cambia).
 import React, { useEffect, useMemo, useState } from "react";
 import { Alert, Box, Button, ButtonBase, InputBase, MenuItem, Stack, TextField, Typography } from "@mui/material";
 import { AddRounded, RemoveRounded } from "@mui/icons-material";
@@ -268,6 +271,8 @@ export const PlanDecide: React.FC<{ plan: Plan; config: ReplConfig; onDraft: (p:
                                                     <Typography sx={{ fontSize: 13, color: t.muted }}>
                                                         {[`acierta ${accuracyText(p)}`, p.range7 ? `en 7 días vende entre ${p.range7[0]} y ${p.range7[1]}` : "", p.stock_note ?? ""].filter(Boolean).join(" · ")}
                                                     </Typography>
+                                                    {p.wanted_text && <Typography sx={{ fontSize: 13, color: t.ink }}>{p.wanted_text}</Typography>}
+                                                    {first && p.wanted_product_text && <Typography sx={{ fontSize: 13, color: t.ink }}>{p.wanted_product_text}</Typography>}
                                                     {p.reason && <Typography sx={{ fontSize: 13, color: t.amber }}>{p.reason}</Typography>}
                                                     {!supplierOf(p) && (c.purchases?.[skuOf(p)] ?? p.recommended) > 0 && (
                                                         <Typography sx={{ fontSize: 13, color: t.amber }}>Sin proveedor: búscalo con el que elijas. No frena el plan: al aprobar queda en «Pedidos» › «Por conseguir».</Typography>
@@ -323,6 +328,18 @@ export const PlanDecide: React.FC<{ plan: Plan; config: ReplConfig; onDraft: (p:
                             </Box>
                         ))}
                     </Stack>
+                    {!!shown.wanted?.length && (
+                        <Section name="Lo quisieron y no pudieron" hint="en el formulario de la tienda, en 30 días; no tienen compra en este plan" mt={2.5}>
+                            <Box sx={{ ...cardSx(t), p: 2 }}>
+                                {shown.wanted.map((w, i) => (
+                                    <Box key={`${w.product_id}|${w.variant_id ?? 0}`} sx={{ ...(i ? { borderTop: `1px solid ${t.line}`, mt: 1, pt: 1 } : {}) }}>
+                                        <Typography sx={{ fontSize: 15, fontWeight: 600 }}>{w.variant ? `${w.product} ${w.variant}` : w.product}</Typography>
+                                        <Typography sx={{ fontSize: 13, color: t.ink, overflowWrap: "anywhere" }}>{w.text}</Typography>
+                                    </Box>
+                                ))}
+                            </Box>
+                        </Section>
+                    )}
                     <Button onClick={() => setStep(1)} disableElevation variant="contained" sx={{ ...inkSx(t), ...tapSx, textTransform: "none", mt: 2 }}>Siguiente: traslados</Button>
                 </Section>
             )}

@@ -110,6 +110,12 @@ const GeneralCard: React.FC<{ data: Data; form: Settings; set: (f: Settings) => 
                     control={<Switch checked={form.offers_by_city} onChange={(e) => set({ ...form, offers_by_city: e.target.checked })} />} />
                 <Typography sx={{ fontSize: 13, color: t.muted }}>Su ciudad sale si hay para la oferta más chica; al elegirla, solo quedan las ofertas y tallas que esa agencia despacha hoy (las otras, en gris). Apagado: la ciudad sale solo si alcanza para la oferta elegida, como antes.</Typography>
             </Box>
+            {/* Lo agotado: quien toca una talla o una ciudad agotada se cuenta para el plan de compras */}
+            <Box>
+                <FormControlLabel sx={{ m: 0, gap: 1 }} label={<Typography sx={{ fontSize: 15, fontWeight: 600 }}>Mostrar lo agotado y contar a quien lo quiso</Typography>}
+                    control={<Switch checked={form.show_sold_out !== false} onChange={(e) => set({ ...form, show_sold_out: e.target.checked })} />} />
+                <Typography sx={{ fontSize: 13, color: t.muted }}>Las tallas y las ciudades sin stock salen con «Agotada»; si alguien las toca, le decimos que se agotó y lo contamos para tu plan de compras. Apagado, no salen (como antes) y solo se cuenta a quien se le agotó al confirmar.</Typography>
+            </Box>
             {/* El formulario sin terminar (5A): sin casilla de permiso (decisión del dueño) */}
             <Box>
                 <FormControlLabel sx={{ m: 0, gap: 1 }} label={<Typography sx={{ fontSize: 15, fontWeight: 600 }}>Guardar el formulario sin terminar</Typography>}
