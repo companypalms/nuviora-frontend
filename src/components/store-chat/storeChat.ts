@@ -1,7 +1,8 @@
 // src/components/store-chat/storeChat.ts
 // .158 "Chat de la tienda": los datos que manda el servidor (StoreChatReport, StoreChat, StoreChatExam), compartidos por la
 // página y el examen. Chat en las landings (15/12/2026): las landings de cada producto, lo que leyó de cada una, cómo se pide
-// hoy y lo que cuesta (solo lo ve el dueño).
+// hoy y lo que cuesta (solo lo ve el dueño). Paso 2 (el botón en tus landings): «A quién» de cada producto, «¿Vende más con el
+// chat?» y si cada cliente del chat hizo su pedido.
 
 export type ChatStatus = "answered" | "unknown" | "blocked" | "failed" | "limit" | "callback";
 
@@ -16,11 +17,36 @@ export const atLeast = async <T>(ms: number, promise: Promise<T>): Promise<T> =>
     return result;
 };
 
-/** read_landing: lee lo que dice la landing (sin precios); unasked_phone: guarda el WhatsApp que el cliente escribe sin que se lo pidan. */
+/** «A quién» de un producto: la mitad de las visitas (se compara) o todas; desde cuándo se mide y cómo terminó la medición. */
+export type ChatMode = "half" | "all";
+export type ChatRollout = { mode: ChatMode; since: string | null; decided_at: string | null; verdict: "better" | "worse" | "owner" | null; warned_at: string | null };
+
+/**
+ * read_landing: lee lo que dice la landing (sin precios); unasked_phone: guarda el WhatsApp que el cliente escribe sin que se lo
+ * pidan; rollout: «A quién» de cada producto (lo arma el servidor; el panel manda modes).
+ */
 export type StoreChatSettings = {
     enabled: boolean; product_ids: number[]; daily_answers: number; per_visitor: number; support_phone: string; hours: string; policies: string;
-    read_landing: boolean; unasked_phone: boolean;
+    read_landing: boolean; unasked_phone: boolean; rollout: Record<string, ChatRollout> | [];
 };
+
+/** «A quién» de un producto como lo dejó el dueño o el veredicto (sin decidir: la mitad). */
+export const modeOf = (s: StoreChatSettings, id: number): ChatMode => (!Array.isArray(s.rollout) && s.rollout[String(id)]?.mode === "all" ? "all" : "half");
+
+/** Un lado de «¿Vende más con el chat?»: visitas, pedidos, pedidos por cada 100 visitas (lo que decide) y efectividad (solo para mirar). */
+export type ChatSide = { visits: number; orders: number; per100: number | null; delivered: number; closed: number; effectiveness: number | null };
+
+/** «¿Vende más con el chat?» de un producto: measuring, better, worse o no_sample, con su texto. */
+export type ChatCompare = {
+    product_id: number; name: string; enabled: boolean; mode: ChatMode; since: string; until: string; days: number; on: ChatSide; off: ChatSide;
+    verdict: { key: "measuring" | "better" | "worse" | "no_sample"; text: string; drop: number | null }; decided: "better" | "worse" | "owner" | null;
+};
+
+/** El botón en tus landings: en cuántos productos y en qué modo, los pedidos de hoy tras el chat y la comparación de cada producto. */
+export type ChatLandings = { on: number; half: number; all: number; orders_today: number; compare: ChatCompare[] };
+
+/** Los números de la comparación, como los escribe el dueño: "2,9" (o "—"). */
+export const per100 = (n: number | null) => (n === null ? "—" : n.toLocaleString("es-VE", { maximumFractionDigits: 1 }));
 
 /** .161 un cliente "Por contactar": lo que el chat no supo responder y el WhatsApp que dejó. */
 export type Callback = { id: number; product: string; question: string; phone: string; wa: string; test: boolean; at: string | null };
@@ -66,13 +92,15 @@ export type ExamResult = ChatMessage & { question_id: number; group: string; exp
 
 export type Unanswered = { id: number; product_id: number | null; product: string; question: string; status: ChatStatus; reason: string | null; test: boolean; at: string | null };
 
-export type Conversation = { id: number; product: string; test: boolean; questions: number; unanswered: boolean; at: string | null; cost: number | null; messages: ChatMessage[] };
+/** ordered: el cliente (en la tienda) hizo su pedido del formulario en ese producto después de hablar con el chat. */
+export type Conversation = { id: number; product: string; test: boolean; questions: number; unanswered: boolean; at: string | null; cost: number | null; ordered?: boolean; messages: ChatMessage[] };
 
 export type StoreChatData = {
     settings: StoreChatSettings; mode: "openai" | "example" | "unavailable";
     /** used: con qué tasa da los precios el chat (como el formulario): la última que mandó la landing (saved) o la del sistema. */
     rate: { binance: number | null; at: string | null; fresh: boolean; used: "page" | "saved" | "system" | null; used_rate: number | null; used_at: string | null; used_fresh: boolean };
     today: { answers: number; cap: number }; cost: ChatCost; products: StoreChatProduct[]; unanswered: Unanswered[]; conversations: Conversation[]; callbacks: Callback[];
+    landings: ChatLandings;
     note: string; button: string;
     exam: { questions: ExamQuestion[]; groups: Record<string, string>; expects: Record<string, string> };
 };

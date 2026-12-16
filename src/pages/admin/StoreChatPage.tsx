@@ -6,8 +6,11 @@
 // clientes que dejaron su WhatsApp porque el chat no supo responderles).
 // Chat en las landings, paso 1 (15/12/2026): «Pruébalo» en la landing que elijas, lo que cuesta (hoy, cada conversación y el
 // máximo de un día) y los textos al día (el botón en tus landings todavía no existe; lo que no sabe pide el WhatsApp).
-import React, { useCallback, useEffect, useRef, useState } from "react";
-import { Box, Button, ButtonBase, Checkbox, FormControlLabel, Link, MenuItem, Skeleton, Stack, Switch, TextField, Typography } from "@mui/material";
+// Paso 2, el botón «¿Dudas?» en tus landings (15/12/2026, «apruebo todo»): el marcador («Pedidos tras el chat», «Gasto de hoy»,
+// «No supo responder»), la línea «En tus landings», «¿Vende más con el chat?» (ChatVsNoChat), «Prendido en tus landings» y
+// «A quién» de cada producto en «Ajustes», y «pidió ✓» en las conversaciones.
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Box, Button, ButtonBase, Checkbox, FormControlLabel, Link, MenuItem, Skeleton, Stack, Switch, TextField, ToggleButton, ToggleButtonGroup, Typography } from "@mui/material";
 import { ReportProblemRounded } from "@mui/icons-material";
 import { Link as RouterLink } from "react-router-dom";
 import { toast } from "react-toastify";
@@ -19,7 +22,8 @@ import { Dot, Scoreboard, Section, TextAction } from "../../components/ui/design
 import { ExamSection } from "../../components/store-chat/ExamSection";
 import { ChatKnowledgeSection } from "../../components/store-chat/ChatKnowledge";
 import { TypingBubble } from "../../components/store-chat/TypingBubble";
-import { atLeast, Callback, ChatCost, ChatMessage as Message, Conversation, defaultLanding, StoreChatData as Data, StoreChatProduct, StoreChatSettings as Settings, usd }
+import { ChatVsNoChat } from "../../components/store-chat/ChatVsNoChat";
+import { atLeast, Callback, ChatCost, ChatMessage as Message, ChatMode, Conversation, defaultLanding, modeOf, StoreChatData as Data, StoreChatProduct, StoreChatSettings as Settings, usd }
     from "../../components/store-chat/storeChat";
 
 const bs = (n: number) => `${n.toLocaleString("es-VE", { maximumFractionDigits: 0 })} Bs`;
@@ -180,18 +184,33 @@ const SwitchLine: React.FC<{ checked: boolean; onChange: (v: boolean) => void; l
     </Box>
 );
 
+/** Paso 2: «A quién» de cada producto, como está guardado (la mitad, si nunca se eligió). */
+const savedModes = (s: Settings, ids: number[]): Record<number, ChatMode> => Object.fromEntries(ids.map((id) => [id, modeOf(s, id)]));
+
 const SettingsCard: React.FC<{ data: Data; t: Tokens; onSaved: (d: Settings) => void }> = ({ data, t, onSaved }) => {
     const [form, setForm] = useState<Settings>(data.settings);
+    const ids = useMemo(() => data.products.map((p) => p.id), [data.products]);
+    const [modes, setModes] = useState<Record<number, ChatMode>>(() => savedModes(data.settings, ids));
     const [saving, setSaving] = useState(false);
     // Al volver a cargar la página (después de cada prueba) no se pierde lo que estás cambiando: solo si lo guardado cambió
     const saved = JSON.stringify(data.settings);
-    useEffect(() => setForm(JSON.parse(saved) as Settings), [saved]);
-    const changed = JSON.stringify(form) !== JSON.stringify(data.settings);
+    const idsKey = ids.join(",");
+    useEffect(() => {
+        const s = JSON.parse(saved) as Settings;
+        setForm(s);
+        setModes(savedModes(s, idsKey ? idsKey.split(",").map(Number) : []));
+    }, [saved, idsKey]);
+    const changed = JSON.stringify(form) !== JSON.stringify(data.settings) || JSON.stringify(modes) !== JSON.stringify(savedModes(data.settings, ids));
     const toggle = (id: number) => setForm((f) => ({ ...f, product_ids: f.product_ids.includes(id) ? f.product_ids.filter((x) => x !== id) : [...f.product_ids, id] }));
+    // paso 2: lo que va midiendo cada producto en la mitad de las visitas («38 de 100 pedidos con chat · 41 de 100 sin chat»)
+    const progress = (id: number) => {
+        const c = data.landings.compare.find((x) => x.product_id === id && x.mode === "half" && x.decided === null);
+        return c ? `${c.on.orders} de 100 pedidos con chat · ${c.off.orders} de 100 sin chat` : null;
+    };
     const save = async () => {
         setSaving(true);
         try {
-            const res = await api<{ message: string; settings: Settings }>("/store-chat/settings", "PUT", form);
+            const res = await api<{ message: string; settings: Settings }>("/store-chat/settings", "PUT", { ...form, modes });
             toast.success(res.message);
             onSaved(res.settings);
         } catch (e) { toast.error((e as Error).message); } finally { setSaving(false); }
@@ -199,19 +218,40 @@ const SettingsCard: React.FC<{ data: Data; t: Tokens; onSaved: (d: Settings) => 
 
     return (
         <Box sx={{ ...cardSx(t), p: { xs: 1.5, sm: 2 } }}>
-            <FormControlLabel sx={{ m: 0, gap: 1 }} label={<Typography sx={{ fontSize: 15, fontWeight: 600 }}>Prendido en la tienda</Typography>}
+            <FormControlLabel sx={{ m: 0, gap: 1 }} label={<Typography sx={{ fontSize: 15, fontWeight: 600 }}>Prendido en tus landings</Typography>}
                 control={<Switch checked={form.enabled} onChange={(e) => setForm({ ...form, enabled: e.target.checked })} />} />
             <Typography sx={{ fontSize: 13, color: t.muted }}>
-                Apagado, ningún cliente lo ve. Todavía no hay botón en tus landings: por ahora solo lo usas tú, en «Pruébalo» y en el examen.
+                Prendido, sale el botón «¿Dudas?» en la landing de los productos marcados, donde está tu formulario. Apagado, ningún cliente lo ve:
+                en 30 segundos deja de salir, sin publicar nada.
             </Typography>
 
             <Typography sx={{ fontSize: 14, fontWeight: 600, mt: 2 }}>En qué productos</Typography>
-            <Typography sx={{ fontSize: 13, color: t.muted }}>Para la comparación con y sin botón, empieza con uno. Solo aparecen los que tienen ficha.</Typography>
+            <Typography sx={{ fontSize: 13, color: t.muted }}>
+                Solo aparecen los que tienen ficha. «La mitad»: lo ve la mitad de las visitas hasta juntar 100 pedidos de cada lado; si vende igual o más, pasa
+                solo a todas, y si vende 15 % menos, se apaga solo y te avisa.
+            </Typography>
             <Stack sx={{ mt: 0.5 }}>
-                {data.products.map((p) => (
-                    <FormControlLabel key={p.id} sx={{ m: 0, minHeight: 44 }} control={<Checkbox checked={form.product_ids.includes(p.id)} onChange={() => toggle(p.id)} />}
-                        label={<Box component="span" sx={{ fontSize: 14 }}>{p.name}<Box component="span" sx={{ color: t.muted }}>{priceText(p)}</Box></Box>} />
-                ))}
+                {data.products.map((p) => {
+                    const on = form.product_ids.includes(p.id);
+                    const done = progress(p.id);
+                    return (
+                        <Box key={p.id} sx={{ py: 0.25 }}>
+                            <FormControlLabel sx={{ m: 0, minHeight: 44 }} control={<Checkbox checked={on} onChange={() => toggle(p.id)} />}
+                                label={<Box component="span" sx={{ fontSize: 14 }}>{p.name}<Box component="span" sx={{ color: t.muted }}>{priceText(p)}</Box></Box>} />
+                            {on && (
+                                <Stack direction={{ xs: "column", sm: "row" }} spacing={1} alignItems={{ sm: "center" }} sx={{ pl: { xs: 0, sm: 5.25 }, pb: 0.75 }}>
+                                    <ToggleButtonGroup exclusive size="small" value={modes[p.id] ?? "half"} aria-label={`A quién le sale en ${p.name}`}
+                                        onChange={(_, v: ChatMode | null) => v && setModes((m) => ({ ...m, [p.id]: v }))}
+                                        sx={{ "& .MuiToggleButton-root": { textTransform: "none", px: 1.5, minHeight: { xs: 44, sm: 36 }, fontSize: 13 } }}>
+                                        <ToggleButton value="half">La mitad</ToggleButton>
+                                        <ToggleButton value="all">Todas las visitas</ToggleButton>
+                                    </ToggleButtonGroup>
+                                    {(modes[p.id] ?? "half") === "half" && done && <Typography sx={{ fontSize: 12, color: t.muted }}>{done}</Typography>}
+                                </Stack>
+                            )}
+                        </Box>
+                    );
+                })}
             </Stack>
 
             <Typography sx={{ fontSize: 14, fontWeight: 600, mt: 2 }}>Lo que hace el chat</Typography>
@@ -250,7 +290,8 @@ const SettingsCard: React.FC<{ data: Data; t: Tokens; onSaved: (d: Settings) => 
             <CostLine cost={data.cost} cap={form.daily_answers} t={t} />
             <Stack direction="row" spacing={1} sx={{ mt: 2 }}>
                 <Button variant="contained" disableElevation onClick={save} disabled={saving || !changed} sx={{ ...inkSx(t), ...tapSx }}>{saving ? "Guardando…" : "Guardar"}</Button>
-                {changed && <Button variant="outlined" onClick={() => setForm(data.settings)} disabled={saving} sx={{ ...lineSx(t), ...tapSx }}>Deshacer</Button>}
+                {changed && <Button variant="outlined" onClick={() => { setForm(data.settings); setModes(savedModes(data.settings, ids)); }} disabled={saving}
+                    sx={{ ...lineSx(t), ...tapSx }}>Deshacer</Button>}
             </Stack>
         </Box>
     );
@@ -326,6 +367,25 @@ const Callbacks: React.FC<{ list: Callback[]; t: Tokens; onChange: (list: Callba
     );
 };
 
+/** Paso 2: dónde está hoy el botón «¿Dudas?» (prendido, en cuántos productos y a quién; sin IA o con el tope del día, no sale). */
+const LandingsLine: React.FC<{ data: Data; t: Tokens }> = ({ data, t }) => {
+    const l = data.landings;
+    const capped = data.today.answers >= data.today.cap;
+    const [color, text] = !data.settings.enabled ? [t.gray, "En tus landings: apagado. Ningún cliente ve el botón «¿Dudas?». Lo prendes en «Ajustes», abajo."]
+        : l.on === 0 ? [t.amber, "En tus landings: prendido, pero en ningún producto. Marca en «Ajustes» dónde sale."]
+            : data.mode === "unavailable" ? [t.red, "La IA no está disponible en el servidor: el botón no sale en ninguna landing."]
+                : capped ? [t.amber, `Hoy llegó a su tope (${data.today.cap.toLocaleString("es-VE")} respuestas): el botón vuelve mañana. El tope lo cambias en «Ajustes».`]
+                    : [t.green, `En tus landings: prendido en ${plural(l.on, "producto", "productos")}`
+                        + (l.half ? ` · ${l.half} en la mitad de las visitas` : "") + (l.all ? ` · ${l.all} en todas` : "")
+                        + ". Sale solo donde está prendido tu formulario."];
+    return (
+        <Box role="status" sx={{ ...cardSx(t), p: "12px 14px", mt: 2, display: "flex", gap: 1, alignItems: "flex-start" }}>
+            <Box sx={{ pt: "6px" }}><Dot color={color} size={8} /></Box>
+            <Typography sx={{ fontSize: 14 }}>{text}</Typography>
+        </Box>
+    );
+};
+
 const ConversationRow: React.FC<{ c: Conversation; t: Tokens }> = ({ c, t }) => {
     const [open, setOpen] = useState(false);
     return (
@@ -339,6 +399,7 @@ const ConversationRow: React.FC<{ c: Conversation; t: Tokens }> = ({ c, t }) => 
                     <span>{plural(c.questions, "pregunta", "preguntas")}</span>
                     {c.cost !== null && <span>{usd(c.cost)}</span>}
                     {c.test && <span>Prueba tuya</span>}
+                    {c.ordered && <Box component="span" sx={{ display: "inline-flex", alignItems: "center", gap: 0.5, color: t.green }}><Dot color={t.green} size={8} />pidió ✓</Box>}
                     {c.unanswered && <Box component="span" sx={{ display: "inline-flex", alignItems: "center", gap: 0.5 }}><Dot color={t.amber} size={8} />algo no supo</Box>}
                     <Box component="span" sx={{ color: t.ink }}>{open ? "Ocultar" : "Leer"}</Box>
                 </Stack>
@@ -370,9 +431,9 @@ export const StoreChatPage: React.FC = () => {
             <Box sx={{ ...geist, color: t.ink, maxWidth: 640, mx: "auto", px: { xs: 0, sm: 1 }, py: 2, pb: 6 }}>
                 <Typography component="h1" sx={{ fontSize: 22, fontWeight: 600, letterSpacing: "-0.01em" }}>Chat de la tienda</Typography>
                 <Typography sx={{ fontSize: 14, color: t.muted, mt: 0.5 }}>
-                    La IA responde las dudas de los clientes en la página del producto con su ficha, lo que ofrece hoy tu formulario y lo que dice tu
-                    landing; da el precio solo en bolívares y los lleva a hacer su pedido. Nunca dice que es una IA. Lo que no sabe no lo inventa: le pide
-                    su WhatsApp y te avisa.
+                    El botón «¿Dudas?» de tus landings: la IA responde las dudas de los clientes con la ficha, lo que ofrece hoy tu formulario y lo que
+                    dice tu landing; da el precio solo en bolívares y los lleva a hacer su pedido. Nunca dice que es una IA. Lo que no sabe no lo inventa:
+                    le pide su WhatsApp y te avisa.
                 </Typography>
 
                 {error && !data ? (
@@ -390,13 +451,14 @@ export const StoreChatPage: React.FC = () => {
                 ) : (
                     <>
                         <Scoreboard tiles={[
-                            { label: "En la tienda", value: data.settings.enabled ? "Prendido" : "Apagado", color: data.settings.enabled ? t.green : undefined,
-                                help: "Apagado, ningún cliente ve el chat. Lo prendes en «Ajustes», abajo." },
-                            { label: "Por contactar", value: data.callbacks.length, color: data.callbacks.length ? t.amber : undefined,
-                                help: "Clientes que dejaron su WhatsApp porque el chat no supo responderles: escríbeles en el horario de atención." },
+                            { label: "Pedidos tras el chat", value: data.landings.orders_today, color: data.landings.orders_today ? t.green : undefined,
+                                help: "Pedidos de hoy del formulario de clientes que antes hablaron con el chat en ese producto. Tus pruebas no cuentan." },
+                            { label: "Gasto de hoy", value: !data.cost.price ? "Falta el precio" : data.cost.today_usd !== null ? usd(data.cost.today_usd) : "$0",
+                                help: "Lo que costó hoy la IA del chat, con tus pruebas y exámenes. Sin el precio del modelo en el servidor no se inventa: en «Ajustes» se ven los tokens." },
                             { label: "No supo responder", value: data.unanswered.length, color: data.unanswered.length ? t.amber : undefined,
                                 help: "Preguntas de los últimos 30 días que no estaban en la ficha o que la revisión paró. Agrégalas a la ficha y la próxima vez sí sabe." },
                         ]} />
+                        <LandingsLine data={data} t={t} />
 
                         <Box role="status" sx={{ ...cardSx(t), p: "12px 14px", mt: 2, display: "flex", gap: 1, alignItems: "flex-start" }}>
                             <Box sx={{ pt: "6px" }}><Dot color={rate.used_rate && rate.used_fresh ? t.green : t.amber} size={8} /></Box>
@@ -413,6 +475,12 @@ export const StoreChatPage: React.FC = () => {
                         <Section dot={data.callbacks.length ? t.amber : undefined} name="Por contactar" hint="Dejaron su WhatsApp">
                             <Callbacks list={data.callbacks} t={t} onChange={(callbacks) => setData({ ...data, callbacks })} />
                         </Section>
+
+                        {data.landings.compare.length > 0 && (
+                            <Section name="¿Vende más con el chat?" hint="Con chat y sin chat, lado a lado">
+                                <Box component="ul" sx={{ p: 0, m: 0 }}>{data.landings.compare.map((c) => <ChatVsNoChat key={c.product_id} c={c} t={t} />)}</Box>
+                            </Section>
+                        )}
 
                         <Section name="Pruébalo" hint="Como si fueras un cliente">
                             <TryChat data={data} t={t} onAsked={load} />

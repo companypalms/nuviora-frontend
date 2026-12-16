@@ -106,6 +106,22 @@ export const BroadcastMonitor = () => {
                     Icon = <WarningAmberRounded />;
                     bgColor = '#ed6c02';
                     break;
+                case 'store_chat_all':
+                    // el chat en las landings: vende igual o más con el chat y pasó solo a todas las visitas (a los Admin), en verde
+                    Icon = <CheckCircleRounded />;
+                    bgColor = '#2e7d32';
+                    break;
+                case 'store_chat_off':
+                    // el chat en las landings: con el chat vendía menos y se apagó solo en ese producto, en rojo
+                    Icon = <WarningAmberRounded />;
+                    bgColor = '#d32f2f';
+                    break;
+                case 'store_chat_wait':
+                case 'store_chat_cap':
+                    // el chat en las landings: 30 días sin muestra (decide el dueño) o llegó al tope del día, en ámbar
+                    Icon = <WarningAmberRounded />;
+                    bgColor = '#ed6c02';
+                    break;
             }
 
             // 3. Add to store (for the bell)
