@@ -107,8 +107,8 @@ const Mission: React.FC<{ data: AttentionState; t: Tokens; onToggle: (on: boolea
 const ABOUT_ON = [
     "Cuando el cliente toca «Sí, confirmar pedido» en la confirmación de WhatsApp, el sistema le pregunta cómo va a pagar («Pago móvil», «Efectivo» u «Otra forma de pago»).",
     "Anota el pago por el total, como lo haría la vendedora, le pide la ubicación si falta y lo pasa a «Asignar a agencia».",
-    "Solo pedidos a domicilio que pagan al recibir, en horario (nunca domingos ni feriados), con agencia y stock en su ciudad, y que la vendedora todavía no trabajó.",
-    "Si el cliente escribe cualquier cosa o no contesta en 1 hora de trabajo, el pedido vuelve a su vendedora, con el motivo.",
+    "Solo pedidos a domicilio que pagan al recibir, en horario (nunca domingos ni feriados), con agencia y stock en su ciudad, que la vendedora todavía no trabajó y sin otro pedido en marcha del mismo cliente (puede ser un repetido).",
+    "Si el cliente escribe cualquier cosa, cambia cómo paga o no contesta en 1 hora de trabajo, el pedido vuelve a su vendedora, con el motivo. También si después tiene una novedad, se cancela o lo rechaza.",
     "Esos pedidos quedan de la cuenta «Atención automática»: sin comisión. Nunca se le dice al cliente que es automático.",
 ];
 
