@@ -8,13 +8,15 @@
 //   que reparten una compra no pueden salir hasta que la compra se recibe (§58, §118).
 // - .204 (dueño, 05/12/2026): lo que va a una agencia lo recibe la agencia contando y firmando en su Kanban. Aquí sale
 //   «Esperando que la agencia cuente»; el Admin solo lo recibe por ella con un motivo («Recibir por la agencia»).
+// - Del proveedor (revisión, 16/12/2026): «Recibir por la agencia» trae puestos los costos de traerla que se escribieron al
+//   tocar «Recibir» (si se borran, no entran).
 import React, { useCallback, useEffect, useState } from "react";
 import {
     Alert, Box, Button, Chip, Dialog, DialogActions, DialogContent, DialogTitle, Paper, Stack, Table, TableBody, TableCell,
     TableContainer, TableHead, TableRow, TextField, Typography,
 } from "@mui/material";
 import { toast } from "react-toastify";
-import { api, errorMessage, money, todayCaracas } from "../finance/finance";
+import { Currency, api, errorMessage, money, todayCaracas } from "../finance/finance";
 import { PurchaseFields } from "../finance/PurchaseFields";
 import { PurchaseValue, emptyPurchase, purchasePayload, purchaseReady, uploadPurchaseReceipt } from "../finance/purchase";
 import { useUserStore } from "../../store/user/UserStore";
@@ -33,6 +35,8 @@ type Purchase = {
     currency: string; rate: number; expected_at: string | null; expected_variants: Record<string, number> | null; notes: string | null;
     product_variants: { id: number; title: string; is_active: boolean }[];
     count_status?: "awaiting" | "differs" | "counted" | null;
+    // los costos de traerla que se escribieron al tocar «Recibir» y esperan a que la agencia la cuente (null: ninguno)
+    receive_landed?: { amount: number; currency: Currency | null; rate: number | null; account_id: number | null; note: string | null } | null;
 };
 
 const fmt = (d: string | null) => (d ? d.slice(8, 10) + "/" + d.slice(5, 7) + (d.length > 10 ? " " + d.slice(11, 16) : "") : "—");
@@ -316,9 +320,15 @@ const ReceivePurchaseDialog: React.FC<{ purchase: Purchase | null; onBehalf: boo
         const v: Record<number, number> = {};
         Object.entries(purchase.expected_variants ?? {}).forEach(([id, q]) => { v[Number(id)] = Number(q); });
         setVariants(v);
+        // los costos de traerla que se escribieron al tocar «Recibir» vienen puestos: si los borras, no entran
+        const w = purchase.receive_landed;
         setFields({
             ...emptyPurchase(), supplierId: String(purchase.supplier_id),
             money: { amount: String(purchase.total_amount), currency: purchase.currency as PurchaseValue["money"]["currency"], rate: purchase.currency === "VES" ? String(purchase.rate) : "" },
+            ...(w ? {
+                landed: { amount: String(w.amount), currency: w.currency ?? "USD", rate: w.currency === "VES" && w.rate ? String(w.rate) : "" },
+                landedAccountId: w.account_id ? String(w.account_id) : "", landedNote: w.note ?? "",
+            } : {}),
         });
     }, [purchase]);
 
@@ -329,10 +339,13 @@ const ReceivePurchaseDialog: React.FC<{ purchase: Purchase | null; onBehalf: boo
     const submit = async () => {
         setSaving(true);
         try {
-            const { supplier_id: _s, ...pay } = purchasePayload(fields);
+            const pay: Record<string, unknown> = { ...purchasePayload(fields) };
+            delete pay.supplier_id; // la compra ya tiene su proveedor
             const cleanVariants = Object.fromEntries(Object.entries(variants).filter(([, q]) => Number(q) > 0));
+            // venían puestos y los borró: se manda 0 para quitarlos (sin el campo, el servidor usa los que esperaban en la factura)
+            const cleared = purchase.receive_landed && !("landed_amount" in pay) ? { landed_amount: 0 } : {};
             const r = await api<{ message: string; purchase: { id: number } }>(`/finance/purchases/${purchase.id}/receive`, "POST",
-                JSON.stringify({ ...pay, quantity, ...(Object.keys(cleanVariants).length ? { variants: cleanVariants } : {}), ...(onBehalf ? { on_behalf_reason: why.trim() } : {}) }));
+                JSON.stringify({ ...pay, ...cleared, quantity, ...(Object.keys(cleanVariants).length ? { variants: cleanVariants } : {}), ...(onBehalf ? { on_behalf_reason: why.trim() } : {}) }));
             if (fields.receipt) await uploadPurchaseReceipt(r.purchase.id, fields.receipt);
             toast.success(r.message);
             onDone();
