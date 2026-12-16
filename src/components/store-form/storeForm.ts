@@ -3,6 +3,7 @@
 // .168: el pago anticipado, la asesora, las encomiendas (MRW y Zoom) y las campañas "Purchase al entregar".
 // .223: «La tasa de hoy» y las dos tasas de cada pago por adelantado.
 // Ofertas por ciudad (dueño, 15/12/2026): el interruptor y en qué ciudades sale hoy cada oferta.
+// La venta extra (dueño, 15/12/2026): la de cada producto, dónde sale hoy y cuántos pedidos la sumaron.
 
 export interface StoreFormSettings {
     enabled: boolean;
@@ -79,6 +80,30 @@ export interface StoreFormProduct {
     /** .172: qué sale hoy en el formulario: cada ciudad y la de las encomiendas, con lo que puede entregar (ok = sale).
      * .242: testing = está «En testeo» con el ajuste prendido (donde no hay stock se pide igual, al recibir) */
     stock: { cities: StockPlace[]; courier: StockPlace | null; testing?: boolean };
+    /** La venta extra: la guardada (null = no tiene), dónde sale hoy y cuántos pedidos de los últimos 30 días la sumaron */
+    extra?: StoreFormExtra | null;
+    extra_today?: { cities: { name: string; ok: boolean }[]; courier: { name: string; ok: boolean } | null } | null;
+    extra_stats?: { with: number; total: number };
+}
+
+/** La venta extra de un producto (una, sin tallas): su producto, unidades, % y «Activa», con su precio y su costo. */
+export interface StoreFormExtra {
+    product_id: number;
+    name: string;
+    image: string | null;
+    price: number;
+    units: number;
+    discount_pct: number;
+    title: string | null;
+    is_active: boolean;
+    /** el precio de una unidad con el descuento */
+    unit_usd: number;
+    /** el costo de su última compra (null = sin compra registrada) */
+    cost_usd: number | null;
+    /** lo que se gana por unidad (negativo: se pierde y no sale) */
+    margin_usd: number | null;
+    /** por qué no sale hoy (null = puede salir) */
+    problem: string | null;
 }
 
 export interface StockPlace {
@@ -172,6 +197,8 @@ export interface StoreFormOrder {
     // mandando por la cola; lo calcula el servidor)
     placed_error: string | null;
     recent: boolean;
+    /** La venta extra: el cliente la sumó en el formulario */
+    extra?: boolean;
 }
 
 /** .223: «La tasa de hoy»: la última tasa que mandó tu landing al lado de la Binance del sistema. */
@@ -196,7 +223,8 @@ export interface StoreFormTemplate {
 export interface StoreFormData {
     settings: StoreFormSettings;
     shops: { id: number; name: string; shopify_domain: string | null }[];
-    products: { id: number; name: string; shopify_id: string; price: number; image: string | null }[];
+    /** La venta extra: sizes = tiene tallas (no se puede elegir); cost = el de su última compra (null = sin compra) */
+    products: { id: number; name: string; shopify_id: string; price: number; image: string | null; sizes?: boolean; cost?: number | null }[];
     selected: StoreFormProduct[];
     orders: StoreFormOrder[];
     kpis: { kpis: StoreFormKpi[]; verdict: { key: string; text: string }; window: { days: number; orders: number } };
@@ -255,6 +283,7 @@ export const TEXT_LABELS: Record<string, string> = {
     send_contact_message: "Pagó y no se envía: su mensaje ({nombre}, {telefono}, {oferta}, {talla}, {entrega}, {monto})",
     error_required: "Error: falta un dato", error_phone: "Error: el WhatsApp",
     error_where: "Error: el estado o ciudad", error_receipt: "Error: falta el comprobante", error_id: "Error: la cédula", error_office: "Error: la agencia", error_stock: "Error: se agotó en su ciudad ({ciudad})",
+    extra_box: "Venta extra: la casilla ({titulo}, {precio})", extra_sum: "Venta extra: su fila en el resumen", error_extra: "Error: se agotó la venta extra ({extra})",
 };
 
 export const COLOR_LABELS: Record<string, string> = {
@@ -298,6 +327,28 @@ export const offerToday = (stock: StoreFormProduct["stock"], units: number): { t
     const inTesting = testing && short.length > 0 ? " (en testeo: donde no alcanza se pide igual, solo al recibir, y entra a «Sin Stock»)" : "";
     return { tone: off.length || courier === false || inTesting ? "amber" : "green", text: yes + no + inTesting };
 };
+
+/**
+ * La venta extra (dueño, 15/12/2026): con quién sale hoy, con lo que ya trae el panel (una misma agencia con la oferta más chica
+ * y la venta extra, donde se vende). Verde si en todas (y por encomienda, si están prendidas), ámbar si falta alguna, rojo si en
+ * ninguna.
+ */
+export const extraToday = (today: NonNullable<StoreFormProduct["extra_today"]>): { tone: "green" | "amber" | "red"; text: string } => {
+    const on = today.cities.filter((c) => c.ok).map((c) => c.name);
+    const off = today.cities.filter((c) => !c.ok).map((c) => c.name);
+    const courier = today.courier ? today.courier.ok : null;
+    if (!on.length) {
+        return courier ? { tone: "amber", text: "Hoy sale solo por encomienda: en ninguna ciudad con delivery la misma agencia tiene los dos" }
+            : { tone: "red", text: "Hoy no sale en ninguna ciudad: ninguna agencia tiene los dos productos" };
+    }
+    const yes = `Hoy sale con: ${on.join(", ")}` + (courier === true ? " y por encomienda" : "");
+    const no = off.length ? ` · no en ${off.join(", ")}${courier === false ? " ni por encomienda" : ""}` : courier === false ? " · no por encomienda" : "";
+    return { tone: off.length || courier === false ? "amber" : "green", text: yes + no };
+};
+
+/** La venta extra: «En 30 días: 3 de 10 pedidos la sumaron (30 %)». */
+export const extraStatsText = (s: { with: number; total: number }) =>
+    s.total > 0 ? `En 30 días: ${s.with} de ${s.total} pedidos la sumaron (${Math.round((s.with / s.total) * 100)} %)` : "En 30 días: todavía no entró ningún pedido del formulario";
 
 /** El bloque que el dueño pega en su landing (con su Liquid de la tasa). */
 export const snippet = (base: string) => [

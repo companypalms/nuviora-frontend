@@ -21,6 +21,9 @@
 // todavía no salió a los 10 minutos, y el «pedido hecho» que Meta no recibió (con su motivo).
 // Ofertas por ciudad (dueño, 15/12/2026, «apruebo todo»: manda la ciudad del cliente): en «Ajustes», el interruptor «Las
 // ofertas siguen la ciudad del cliente» y, debajo de cada oferta, en qué ciudades sale hoy (verde, ámbar o rojo).
+// La venta extra (dueño, 15/12/2026, «apruebo todo»): en «Ofertas de X», la venta extra de cada producto (otro producto con
+// su descuento, sin tallas, que el cliente suma en una casilla antes del resumen), con lo que se gana por unidad, dónde sale hoy
+// y «En 30 días: N de M pedidos la sumaron»; nace apagada. En «Pedidos del formulario», «+ venta extra» en los que la sumaron.
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import { Autocomplete, Box, Button, Checkbox, FormControlLabel, MenuItem, Skeleton, Stack, Switch, TextField, ToggleButton, ToggleButtonGroup, Typography } from "@mui/material";
 import { ContentCopyRounded, ReportProblemRounded } from "@mui/icons-material";
@@ -31,7 +34,7 @@ import { api, dateTime } from "../../components/meta-ads/metaAds";
 import { appear, cardSx, geist, inkSx, lineSx, tapSx, Tokens, useTokens } from "../../components/ui/design";
 import { Dot, NumberedSteps, Scoreboard, Section, TextAction } from "../../components/ui/designParts";
 import {
-    bsText, COLOR_LABELS, CourierOffice, ExperimentArm, ExperimentNow, offerToday, offerUsd, pctText, rateText, snippet, StoreFormData as Data, StoreFormDesign, StoreFormKpi, StoreFormOffer,
+    bsText, COLOR_LABELS, CourierOffice, ExperimentArm, ExperimentNow, extraStatsText, extraToday, offerToday, offerUsd, pctText, rateText, snippet, StoreFormData as Data, StoreFormDesign, StoreFormKpi, StoreFormOffer,
     StoreFormOrder, StoreFormProduct, StoreFormRateCheck, StoreFormSettings as Settings, StoreFormSettingsInput, StoreFormTemplate, TEXT_LABELS, usdText, WA_CODES,
 } from "../../components/store-form/storeForm";
 
@@ -562,6 +565,97 @@ const OffersEditor: React.FC<{ p: StoreFormProduct; rate: number; t: Tokens; onS
     );
 };
 
+/** La venta extra: lo que se edita, sin guardar todavía. */
+type ExtraForm = { extra_product_id: number | null; units: number; discount_pct: number; title: string; is_active: boolean };
+
+/**
+ * La venta extra de un producto (dueño, 15/12/2026, «apruebo todo»): otro producto, sin tallas, que el cliente suma en una
+ * casilla antes del resumen, con su descuento. Al lado, su precio y cuánto ganas por unidad con el costo de su última compra
+ * (cambia al momento); debajo, lo guardado: con quién sale hoy y cuántos pedidos la sumaron en 30 días. Nace apagada. Aquí sí
+ * van dólares: es tu pantalla (al cliente, solo bolívares).
+ */
+const ExtraEditor: React.FC<{ p: StoreFormProduct; data: Data; t: Tokens; onSaved: (p: StoreFormProduct) => void }> = ({ p, data, t, onSaved }) => {
+    const x = p.extra ?? null;
+    const savedKey = JSON.stringify(x ? { extra_product_id: x.product_id, units: x.units, discount_pct: x.discount_pct, title: x.title ?? "", is_active: x.is_active }
+        : { extra_product_id: null, units: 1, discount_pct: 0, title: "", is_active: false });
+    const [f, setF] = useState<ExtraForm>(JSON.parse(savedKey) as ExtraForm);
+    useEffect(() => setF(JSON.parse(savedKey) as ExtraForm), [savedKey]);
+    const [saving, setSaving] = useState(false);
+    const changed = JSON.stringify(f) !== savedKey;
+    // otro producto, sin tallas; los que no tienen precio o una compra registrada salen, pero no se eligen (dicen por qué)
+    const options = data.products.filter((o) => o.id !== p.id && (!o.sizes || o.id === f.extra_product_id));
+    const why = (o: Data["products"][number]) => (o.sizes ? "tiene tallas" : o.price <= 0 ? "sin precio" : typeof o.cost !== "number" ? "sin costo: registra una compra" : null);
+    const chosen = options.find((o) => o.id === f.extra_product_id) ?? null;
+    const usd = chosen ? offerUsd(chosen.price, f.units, f.discount_pct) : null;
+    const cost = chosen && typeof chosen.cost === "number" ? chosen.cost : null;
+    const margin = chosen && cost !== null ? Math.round((offerUsd(chosen.price, 1, f.discount_pct) - cost) * 100) / 100 : null;
+    const pct = f.discount_pct.toLocaleString("es-VE", { maximumFractionDigits: 2 });
+    const save = async () => {
+        setSaving(true);
+        try {
+            const res = await api<{ message: string; product: StoreFormProduct }>(`/store-form/products/${p.id}/extra`, "PUT", f);
+            toast.success(res.message);
+            onSaved(res.product);
+        } catch (e) { toast.error((e as Error).message); } finally { setSaving(false); }
+    };
+    // lo guardado: si sale hoy, y con quién
+    const status = !x ? null : !x.is_active ? { color: t.gray, text: "Apagada: no sale en el formulario." }
+        : x.margin_usd !== null && x.margin_usd < 0 ? { color: t.red, text: `Hoy pierdes ${usdText(-x.margin_usd)} por unidad: no sale hasta que bajes el descuento.` }
+            : x.problem ? { color: t.red, text: `${x.problem} Mientras tanto, no sale.` }
+                : p.extra_today ? { color: t[extraToday(p.extra_today).tone], text: extraToday(p.extra_today).text } : null;
+    return (
+        <Box>
+            <Typography sx={{ fontSize: 13, color: t.muted }}>
+                Otro producto que el cliente suma en una casilla antes del resumen, con su descuento. Sale solo donde la misma agencia tiene los dos y nunca por
+                debajo de lo que te costó. La vendedora no cobra el $1 de upsell por ella.
+            </Typography>
+            <Autocomplete size="small" sx={{ mt: 1.5 }} options={options} value={chosen} getOptionLabel={(o) => o.name} isOptionEqualToValue={(a, b) => a.id === b.id}
+                getOptionDisabled={(o) => why(o) !== null} onChange={(_, v) => setF({ ...f, extra_product_id: v ? v.id : null })}
+                renderOption={(props, o) => {
+                    const { key, ...rest } = props as React.HTMLAttributes<HTMLLIElement> & { key: React.Key };
+                    return (
+                        <li key={key} {...rest}>
+                            <Box sx={{ minWidth: 0 }}>
+                                <Typography sx={{ fontSize: 14 }}>{o.name}</Typography>
+                                <Typography sx={{ fontSize: 12, color: t.muted }}>{why(o) ?? `${usdText(o.price)} · su última compra: ${usdText(o.cost as number)}`}</Typography>
+                            </Box>
+                        </li>
+                    );
+                }}
+                renderInput={(params) => <TextField {...params} label="Producto" helperText="Uno por producto, sin tallas, con su compra registrada." />} />
+            <Stack direction="row" spacing={1} alignItems="center" sx={{ mt: 1.5 }} flexWrap="wrap" useFlexGap>
+                <TextField size="small" type="number" label="Unidades" value={f.units} onChange={(e) => setF({ ...f, units: Number(e.target.value) })} sx={{ width: 110 }}
+                    slotProps={{ htmlInput: { min: 1, max: 3 } }} />
+                <TextField size="small" type="number" label="% descuento" value={f.discount_pct} onChange={(e) => setF({ ...f, discount_pct: Number(e.target.value) })} sx={{ width: 130 }}
+                    slotProps={{ htmlInput: { min: 0, max: 90 } }} />
+                {usd !== null && <Typography sx={{ fontSize: 14, fontVariantNumeric: "tabular-nums" }}>= {usdText(usd)} · hoy {bsText(usd * data.rate)}</Typography>}
+            </Stack>
+            {margin !== null && (
+                <Stack direction="row" spacing={0.75} alignItems="flex-start" sx={{ fontSize: 13, mt: 0.75 }}>
+                    {margin < 0 && <Box sx={{ pt: "5px" }}><Dot color={t.red} size={8} /></Box>}
+                    <span>{margin < 0 ? `Con ese descuento pierdes ${usdText(-margin)} por unidad: bájalo.` : `Ganas ${usdText(margin)} por unidad (su última compra: ${usdText(cost as number)}).`}</span>
+                </Stack>
+            )}
+            <TextField size="small" label="Título (opcional)" value={f.title} fullWidth sx={{ mt: 1.5 }} onChange={(e) => setF({ ...f, title: e.target.value })}
+                placeholder={chosen ? `AGREGA ${f.units} ${chosen.name.toUpperCase()}${f.discount_pct > 0 ? ` CON ${pct} % DE DESCUENTO` : ""}` : "AGREGA 1 …"}
+                helperText="El cliente lee «(OPCIONAL) {título} por solo Bs …». Vacío = el de ejemplo." slotProps={{ htmlInput: { maxLength: 120 } }} />
+            <Stack direction="row" spacing={1.5} alignItems="center" flexWrap="wrap" useFlexGap sx={{ mt: 1 }}>
+                <FormControlLabel sx={{ m: 0 }} control={<Checkbox checked={f.is_active} onChange={(e) => setF({ ...f, is_active: e.target.checked })} />}
+                    label={<Typography sx={{ fontSize: 14 }}>Activa</Typography>} />
+                <Button variant="contained" disableElevation onClick={save} disabled={saving || !changed || f.extra_product_id === null} sx={{ ...inkSx(t), ...tapSx }}>
+                    {saving ? "Guardando…" : "Guardar venta extra"}
+                </Button>
+            </Stack>
+            {status && (
+                <Stack direction="row" spacing={0.75} alignItems="flex-start" sx={{ fontSize: 13, mt: 1.25 }}>
+                    <Box sx={{ pt: "5px" }}><Dot color={status.color} size={8} /></Box><span>{status.text}</span>
+                </Stack>
+            )}
+            {x && p.extra_stats && <Typography sx={{ fontSize: 13, color: t.muted, mt: 0.5, fontVariantNumeric: "tabular-nums" }}>{extraStatsText(p.extra_stats)}</Typography>}
+        </Box>
+    );
+};
+
 /** El diseño del formulario en la landing de este producto, con su vista previa (lo guardado). */
 const DesignEditor: React.FC<{ p: StoreFormProduct; data: Data; t: Tokens; onSaved: (p: StoreFormProduct) => void }> = ({ p, data, t, onSaved }) => {
     const [d, setD] = useState<StoreFormDesign>(p.design);
@@ -795,6 +889,11 @@ export const StoreFormPage: React.FC = () => {
                                         Pagan al recibir en: {p.cities.length ? p.cities.map((c) => c.name).join(", ") : "ninguna ciudad (no tienes agencias activas para este producto): el formulario no sale"}.
                                     </Typography>
                                     <StockToday p={p} t={t} />
+                                    {/* La venta extra: otro producto que el cliente suma antes del resumen */}
+                                    <Typography sx={{ fontSize: 15, fontWeight: 600, mt: 2.5, mb: 1 }}>Venta extra</Typography>
+                                    <Box sx={{ ...cardSx(t), p: { xs: 1.5, sm: 2 } }}>
+                                        <ExtraEditor p={p} data={data} t={t} onSaved={replace} />
+                                    </Box>
                                 </Section>
                                 <Section name="Cuándo sale el Purchase" hint={p.name}>
                                     <Box sx={{ ...cardSx(t), p: { xs: 1.5, sm: 2 } }}>
@@ -859,6 +958,7 @@ export const StoreFormPage: React.FC = () => {
                                             </Stack>
                                             <Stack direction="row" columnGap={1.25} rowGap={0.25} flexWrap="wrap" sx={{ fontSize: 13, color: t.muted, mt: 0.25 }}>
                                                 <span>{o.units} {o.units === 1 ? "unidad" : "unidades"}</span>
+                                                {o.extra && <span>+ venta extra</span>}
                                                 <span>{bsText(o.total_bs)} ({usdText(o.total_usd)})</span>
                                                 <span>{o.courier ? `Encomienda ${o.courier}` : PAYMENT_TEXT[o.payment] ?? o.payment}</span>
                                                 <OrderRate o={o} t={t} onApproved={load} />

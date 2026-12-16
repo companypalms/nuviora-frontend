@@ -202,6 +202,12 @@ export const OrderProductItem: React.FC<OrderProductItemProps> = ({ product, cur
                         ✨ Upsell por: {product.upsell_user_name}
                     </Typography>
                 )}
+                {/* La venta extra (dueño, 15/12/2026): la sumó el cliente en el formulario (no da el $1 de upsell) */}
+                {product.is_upsell && product.added_by_client && (
+                    <Typography variant="caption" sx={{ color: 'primary.main', fontWeight: 'bold', display: 'block', mt: 0.5 }}>
+                        La sumó el cliente en el formulario
+                    </Typography>
+                )}
             </Box>
 
             <Menu anchorEl={variantMenu} open={!!variantMenu} onClose={() => setVariantMenu(null)}>
