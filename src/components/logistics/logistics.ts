@@ -119,7 +119,16 @@ export const clock = (seconds: number | null | undefined) => {
     return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
 };
 
-export const minutes = (m: number | null | undefined) => (m === null || m === undefined ? "—" : `${Math.floor(m)} min`);
+/** Revisión en pantalla (16/12/2026): pasada la hora, en horas y días («104514 min» no se leía de un vistazo). */
+export const minutes = (m: number | null | undefined) => {
+    if (m === null || m === undefined) return "—";
+    const v = Math.floor(m);
+    const a = Math.abs(v);
+    const sign = v < 0 ? "-" : "";
+    if (a < 60) return `${v} min`;
+    if (a < 1440) return `${sign}${Math.floor(a / 60)} h ${String(a % 60).padStart(2, "0")} min`;
+    return `${sign}${Math.floor(a / 1440)} d ${Math.floor((a % 1440) / 60)} h`;
+};
 
 export const hour = (iso: string | null | undefined) =>
     iso ? new Date(iso).toLocaleTimeString("es-VE", { hour: "2-digit", minute: "2-digit", timeZone: "America/Caracas" }) : "—";

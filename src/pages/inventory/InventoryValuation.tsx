@@ -99,8 +99,9 @@ interface ProfitRow {
 
 // ─── Helpers ─────────────────────────────────────────────────────────────────
 
+// Revisión en pantalla (16/12/2026): «$1.234,50», como Finanzas y el resto del panel (antes «$1,234.50»)
 const fmt = (n: number | null | undefined, decimals = 2) =>
-    n === null || n === undefined ? '—' : `$${Number(n).toLocaleString('en-US', { minimumFractionDigits: decimals, maximumFractionDigits: decimals })}`;
+    n === null || n === undefined ? '—' : `${Number(n) < 0 ? '−' : ''}$${Math.abs(Number(n)).toLocaleString('es-VE', { minimumFractionDigits: decimals, maximumFractionDigits: decimals })}`;
 
 const pct = (n: number | null | undefined) =>
     n === null || n === undefined ? '—' : `${Number(n).toFixed(1)}%`;

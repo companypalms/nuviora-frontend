@@ -333,8 +333,9 @@ export const TowerPanel: React.FC<{ centerId: number; isAdmin: boolean }> = ({ c
                 <DialogContent>
                     <Typography variant="body2" color="text.secondary" sx={{ mb: 1.5 }}>Según el sistema, la caja tiene {cashLine(board.cash)}. Al guardarlo, baja de la caja del centro.</Typography>
                     <Stack spacing={1.5}>
-                        <TextField label="Dólares" type="number" size="small" value={receive?.usd ?? ""} onChange={(e) => setReceive((r) => r && { ...r, usd: e.target.value })} />
-                        <TextField label="Bolívares" type="number" size="small" value={receive?.ves ?? ""} onChange={(e) => setReceive((r) => r && { ...r, ves: e.target.value })} />
+                        {/* Revisión en pantalla (16/12/2026): vienen con toda la caja; al tocarlos se seleccionan, así lo que se escribe la reemplaza */}
+                        <TextField label="Dólares" type="number" size="small" value={receive?.usd ?? ""} onFocus={(e) => e.target.select()} onChange={(e) => setReceive((r) => r && { ...r, usd: e.target.value })} />
+                        <TextField label="Bolívares" type="number" size="small" value={receive?.ves ?? ""} onFocus={(e) => e.target.select()} onChange={(e) => setReceive((r) => r && { ...r, ves: e.target.value })} />
                         <TextField label="Cómo (efectivo, depósito…)" size="small" value={receive?.method ?? ""} onChange={(e) => setReceive((r) => r && { ...r, method: e.target.value })} />
                     </Stack>
                 </DialogContent>
@@ -545,8 +546,9 @@ const ReorderDialog: React.FC<{ routeId: number | null; stops: TowerOrder[]; onC
     );
 };
 
+// Revisión en pantalla (16/12/2026): «$1.265,00», como Finanzas › Caja (antes «USD 1265.00»)
 const cashLine = (c: { usd: number; ves: number }) =>
-    [`USD ${c.usd.toFixed(2)}`, c.ves ? `Bs ${c.ves.toLocaleString("es-VE", { minimumFractionDigits: 2 })}` : null].filter(Boolean).join(" y ");
+    [`$${c.usd.toLocaleString("es-VE", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`, c.ves ? `Bs ${c.ves.toLocaleString("es-VE", { minimumFractionDigits: 2 })}` : null].filter(Boolean).join(" y ");
 
 /** El efectivo del cambio de turno: confirmar con un toque o escribir lo que hay (informe del 27/10, sección 06 punto 4). */
 const CashCheck: React.FC<{

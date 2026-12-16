@@ -171,7 +171,7 @@ export const StockAdjustment: React.FC<Props> = ({ isEmbedded }) => {
                     <Grid size={{ xs: 12, md: 6 }}>
                         <Autocomplete
                             options={products}
-                            getOptionLabel={(option) => `${option.title} (${option.sku})`}
+                            getOptionLabel={(option) => `${option.title}${option.sku ? ` (${option.sku})` : ""}`}
                             value={selectedProduct}
                             onChange={(_, newValue) => setSelectedProduct(newValue)}
                             renderInput={(params) => <TextField {...params} label="Producto" placeholder="Buscar producto..." />}

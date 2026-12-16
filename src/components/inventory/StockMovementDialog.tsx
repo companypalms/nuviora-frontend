@@ -229,7 +229,7 @@ export const StockMovementDialog: React.FC<StockMovementDialogProps> = ({
             <DialogContent>
                 <Box sx={{ mt: 2, display: 'flex', flexDirection: 'column', gap: 2 }}>
                     <Typography variant="subtitle1" fontWeight="bold">
-                        {product?.title} <Typography component="span" variant="body2" color="text.secondary">({product?.sku})</Typography>
+                        {product?.title}{product?.sku ? <> <Typography component="span" variant="body2" color="text.secondary">({product.sku})</Typography></> : null}
                     </Typography>
 
                     <TextField
