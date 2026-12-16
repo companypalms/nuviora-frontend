@@ -606,7 +606,7 @@ const ExtraEditor: React.FC<{ p: StoreFormProduct; data: Data; t: Tokens; onSave
     return (
         <Box>
             <Typography sx={{ fontSize: 13, color: t.muted }}>
-                Otro producto que el cliente suma en una casilla antes del resumen, con su descuento. Sale solo donde la misma agencia tiene los dos y nunca por
+                Otro producto que el cliente suma en una casilla antes de elegir cómo paga, con su descuento. Sale solo donde la misma agencia tiene los dos y nunca por
                 debajo de lo que te costó. La vendedora no cobra el $1 de upsell por ella.
             </Typography>
             <Autocomplete size="small" sx={{ mt: 1.5 }} options={options} value={chosen} getOptionLabel={(o) => o.name} isOptionEqualToValue={(a, b) => a.id === b.id}
