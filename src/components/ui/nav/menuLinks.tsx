@@ -86,7 +86,7 @@ export const MENU_LINKS: NavLink[] = [
     // .158: la IA que responde a los clientes en la página del producto
     { section: "ventas", text: "Chat de la tienda", icon: <SmartToyRounded />, link: "/chat-tienda", roles: ["Admin"], keywords: "ia chat tienda shopify clientes preguntas dudas boton formulario releasit asesora virtual bolivares" },
     // Proyecto 4, etapa A: el «Manual de atención» (la IA aprende de las conversaciones de las vendedoras; nada le escribe a nadie)
-    { section: "ventas", text: "IA en WhatsApp", icon: <MenuBookRounded />, link: "/ia-whatsapp", roles: ["Admin"], keywords: "ia whatsapp manual de atencion conversaciones vendedoras temas aprobar corregir quitar primera linea respuestas" },
+    { section: "ventas", text: "IA en WhatsApp", icon: <MenuBookRounded />, link: "/ia-whatsapp", roles: ["Admin"], keywords: "ia whatsapp manual de atencion conversaciones vendedoras temas aprobar corregir quitar primera linea respuestas sugerencias sugerir respuesta" },
     // La IA como primera línea, etapa B: el «Sí, confirmar pedido» de WhatsApp confirma solo (sin IA); nace apagado
     { section: "ventas", text: "Atención automática", icon: <TouchAppRounded />, link: "/atencion-automatica", roles: ["Admin"], keywords: "confirmar con el boton si confirmar pedido whatsapp automatico pago movil efectivo ubicacion asignar a agencia ia primera linea vendedoras plantilla meta" },
     // .164: nuestro formulario de pedido en la landing (Releasit de respaldo)

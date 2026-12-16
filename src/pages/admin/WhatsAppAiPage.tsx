@@ -4,7 +4,10 @@
 // La pregunta de la pantalla: «¿Cómo atienden mis vendedoras, y qué apruebo para que lo use la IA?»
 // La IA lee conversaciones de las vendedoras con los datos de los clientes tapados y arma temas; el dueño aprueba, corrige o
 // quita cada uno. Nada de esto le escribe a nadie ni toca un pedido. El juego: «Revisados N de M» hasta «¡Manual listo!».
+// La pestaña «Sugerencias» (etapa C, WhatsAppAiSuggestions.tsx): el interruptor de las sugerencias a las vendedoras y cuánto
+// las usan. Las pestañas van en ?tab= (manual | sugerencias).
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useSearchParams } from "react-router-dom";
 import { Box, Button, ButtonBase, Skeleton, Stack, TextField, Typography } from "@mui/material";
 import { CheckRounded, ReportProblemRounded } from "@mui/icons-material";
 import { toast } from "react-toastify";
@@ -13,6 +16,10 @@ import { useValidateSession } from "../../hooks/useValidateSession";
 import { api, dateTime } from "../../components/meta-ads/metaAds";
 import { appear, cardSx, geist, inkSx, lineSx, plural, tapSx, Tokens, useTokens } from "../../components/ui/design";
 import { Dot, Scoreboard, Section, TextAction } from "../../components/ui/designParts";
+import { SuggestionsPanel } from "./WhatsAppAiSuggestions";
+
+/** Las dos pestañas: el manual (etapa A) y las sugerencias a las vendedoras (etapa C). */
+const TABS = [{ key: "manual", name: "Manual de atención" }, { key: "sugerencias", name: "Sugerencias" }] as const;
 
 type Kind = "question" | "objection" | "closing" | "call";
 type ItemStatus = "pending" | "approved" | "corrected" | "removed";
@@ -221,6 +228,8 @@ export const WhatsAppAiPage: React.FC = () => {
     const [product, setProduct] = useState<number | "all">("all");
     const [showRemoved, setShowRemoved] = useState(false);
     const wasReading = useRef(false);
+    const [params, setParams] = useSearchParams();
+    const tab = params.get("tab") === "sugerencias" ? "sugerencias" : "manual";
 
     const load = useCallback(() => {
         setError(null);
@@ -292,10 +301,24 @@ export const WhatsAppAiPage: React.FC = () => {
                 <Typography component="h1" sx={{ fontSize: 22, fontWeight: 600, letterSpacing: "-0.01em" }}>IA en WhatsApp</Typography>
                 <Typography sx={{ fontSize: 14, color: t.muted, mt: 0.5 }}>
                     La IA lee conversaciones de tus vendedoras, con los datos de los clientes tapados, y arma el manual de atención: lo que preguntan, lo que frena
-                    la compra y cómo cierran las que venden. Tú apruebas, corriges o quitas cada tema. No le escribe a nadie ni toca ningún pedido.
+                    la compra y cómo cierran las que venden. Tú apruebas, corriges o quitas cada tema. Cuando lo enciendes, con eso les sugiere la respuesta en
+                    el chat. La IA nunca le escribe sola a un cliente ni toca ningún pedido.
                 </Typography>
 
-                {error && !board ? (
+                <Stack direction="row" gap={1} sx={{ mt: 2, overflowX: "auto" }} role="tablist" aria-label="IA en WhatsApp">
+                    {TABS.map((x) => (
+                        <Button key={x.key} role="tab" aria-selected={tab === x.key} disableElevation variant={tab === x.key ? "contained" : "outlined"}
+                            onClick={() => setParams((p) => { p.set("tab", x.key); return p; })}
+                            sx={{ ...(tab === x.key ? inkSx(t) : lineSx(t)), ...tapSx, textTransform: "none", whiteSpace: "nowrap",
+                                "&.Mui-focusVisible": { outline: `2px solid ${t.ink}`, outlineOffset: 2 } }}>
+                            {x.name}
+                        </Button>
+                    ))}
+                </Stack>
+
+                {tab === "sugerencias" && isValid ? (
+                    <SuggestionsPanel />
+                ) : error && !board ? (
                     <Box role="alert" sx={{ ...cardSx(t), p: 3, mt: 2.5 }}>
                         <Stack direction="row" spacing={1} alignItems="center"><ReportProblemRounded sx={{ color: t.red }} />
                             <Typography sx={{ fontSize: 16, fontWeight: 600 }}>No se pudo abrir el manual de atención</Typography></Stack>
