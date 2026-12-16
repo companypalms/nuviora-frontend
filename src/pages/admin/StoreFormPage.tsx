@@ -24,6 +24,9 @@
 // La venta extra (dueño, 15/12/2026, «apruebo todo»): en «Ofertas de X», la venta extra de cada producto (otro producto con
 // su descuento, sin tallas, que el cliente suma en una casilla antes del resumen), con lo que se gana por unidad, dónde sale hoy
 // y «En 30 días: N de M pedidos la sumaron»; nace apagada. En «Pedidos del formulario», «+ venta extra» en los que la sumaron.
+// El formulario sin terminar (5A, dueño 15/12/2026, sin casilla de permiso): en «Ajustes», «Guardar el formulario sin terminar»
+// (apagado de entrada); debajo de «¿Funciona?», «Formularios sin terminar» (¿cuántos se van y cuántos vuelven?), y «↩ Recuperado»
+// en los pedidos que volvieron por un mensaje.
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import { Autocomplete, Box, Button, Checkbox, FormControlLabel, MenuItem, Skeleton, Stack, Switch, TextField, ToggleButton, ToggleButtonGroup, Typography } from "@mui/material";
 import { ContentCopyRounded, ReportProblemRounded } from "@mui/icons-material";
@@ -34,8 +37,9 @@ import { api, dateTime } from "../../components/meta-ads/metaAds";
 import { appear, cardSx, geist, inkSx, lineSx, tapSx, Tokens, useTokens } from "../../components/ui/design";
 import { Dot, NumberedSteps, Scoreboard, Section, TextAction } from "../../components/ui/designParts";
 import {
-    bsText, COLOR_LABELS, CourierOffice, ExperimentArm, ExperimentNow, extraStatsText, extraToday, offerToday, offerUsd, pctText, rateText, snippet, StoreFormData as Data, StoreFormDesign, StoreFormKpi, StoreFormOffer,
+    abandonedDetail, abandonedText, bsText, COLOR_LABELS, CourierOffice, ExperimentArm, ExperimentNow, extraStatsText, extraToday, offerToday, offerUsd, pctText, rateText, snippet, StoreFormData as Data, StoreFormDesign, StoreFormKpi, StoreFormOffer,
     StoreFormOrder, StoreFormProduct, StoreFormRateCheck, StoreFormSettings as Settings, StoreFormSettingsInput, StoreFormTemplate, TEXT_LABELS, usdText, WA_CODES,
+    StoreFormAbandoned,
 } from "../../components/store-form/storeForm";
 
 const stateColor = (t: Tokens, s: StoreFormKpi["state"]) => ({ ok: t.green, bad: t.red, wait: t.gray, info: t.faint }[s]);
@@ -102,6 +106,12 @@ const GeneralCard: React.FC<{ data: Data; form: Settings; set: (f: Settings) => 
                 <FormControlLabel sx={{ m: 0, gap: 1 }} label={<Typography sx={{ fontSize: 15, fontWeight: 600 }}>Las ofertas siguen la ciudad del cliente</Typography>}
                     control={<Switch checked={form.offers_by_city} onChange={(e) => set({ ...form, offers_by_city: e.target.checked })} />} />
                 <Typography sx={{ fontSize: 13, color: t.muted }}>Su ciudad sale si hay para la oferta más chica; al elegirla, solo quedan las ofertas y tallas que esa agencia despacha hoy (las otras, en gris). Apagado: la ciudad sale solo si alcanza para la oferta elegida, como antes.</Typography>
+            </Box>
+            {/* El formulario sin terminar (5A): sin casilla de permiso (decisión del dueño) */}
+            <Box>
+                <FormControlLabel sx={{ m: 0, gap: 1 }} label={<Typography sx={{ fontSize: 15, fontWeight: 600 }}>Guardar el formulario sin terminar</Typography>}
+                    control={<Switch checked={!!form.abandoned_on} onChange={(e) => set({ ...form, abandoned_on: e.target.checked })} />} />
+                <Typography sx={{ fontSize: 13, color: t.muted }}>Si alguien escribe su nombre y su WhatsApp y se va sin tocar «Confirmar pedido», se guardan su nombre, su WhatsApp, su oferta, su talla y su ciudad (nunca la dirección, la cédula ni un pago) para contar cuántos se van y cuántos vuelven. Se borran a los 7 días. Todavía no se le escribe a nadie.</Typography>
             </Box>
             <TextField size="small" label="Direcciones de tu tienda" value={form.allowed_origins.join("\n")} multiline minRows={2}
                 onChange={(e) => set({ ...form, allowed_origins: e.target.value.split(/[\n,]+/).map((x) => x.trim()).filter(Boolean) })}
@@ -725,6 +735,32 @@ const DesignEditor: React.FC<{ p: StoreFormProduct; data: Data; t: Tokens; onSav
     );
 };
 
+/**
+ * El formulario sin terminar (5A): «¿Cuántos se van sin terminar y cuántos vuelven?». El marcador de 3 números de verdad
+ * (abandonaron, recuperados y el grupo sin mensajes), la línea con el «antes» y el detalle. Sin nombres ni teléfonos.
+ */
+const AbandonedCard: React.FC<{ a: StoreFormAbandoned; t: Tokens }> = ({ a, t }) => (
+    <Box sx={{ ...cardSx(t), p: { xs: 1.5, sm: 2 } }}>
+        {/* el marcador trae su espacio de arriba (va suelto en la página): dentro de la tarjeta, no hace falta */}
+        <Box sx={{ mt: -2 }}>
+            <Scoreboard tiles={[
+                { label: "Abandonaron", value: a.abandoned,
+                    help: "Escribieron su nombre y su WhatsApp y se fueron sin tocar «Confirmar pedido» (15 minutos sin tocar el formulario y sin pedido). No cuenta a los que tocaron «Confirmar» y no entraron." },
+                { label: "Recuperados", value: a.recovered,
+                    help: "Volvieron por el mensaje de WhatsApp y pidieron. Todavía no se le escribe a nadie: sale en 0 hasta que se prendan los mensajes." },
+                { label: "Grupo sin mensajes", value: a.no_message,
+                    help: "Se fueron y no recibieron ningún mensaje. Hoy son todos: primero se mide cuántos vuelven solos (el «antes»)." },
+            ]} />
+        </Box>
+        <Stack direction="row" spacing={0.75} alignItems="flex-start" sx={{ fontSize: 13, mt: 1.25 }}>
+            <Box sx={{ pt: "5px" }}><Dot color={t.gray} size={8} /></Box><span>{abandonedText(a)}</span>
+        </Stack>
+        {(a.on || a.drafts > 0) && (
+            <Typography sx={{ fontSize: 13, color: t.muted, mt: 0.5, fontVariantNumeric: "tabular-nums" }}>{abandonedDetail(a)}</Typography>
+        )}
+    </Box>
+);
+
 /** El bloque para pegar en la landing, con los pasos. */
 const SnippetCard: React.FC<{ data: Data; t: Tokens }> = ({ data, t }) => {
     const code = snippet(data.base_url);
@@ -867,6 +903,13 @@ export const StoreFormPage: React.FC = () => {
                             <Box component="ul" sx={{ p: 0, m: 0 }}>{data.kpis.kpis.map((k) => <KpiRow key={k.key} k={k} t={t} />)}</Box>
                         </Section>
 
+                        {/* El formulario sin terminar (5A): ¿cuántos se van y cuántos vuelven? */}
+                        {data.abandoned && (
+                            <Section name="Formularios sin terminar" hint={`Últimos ${data.abandoned.days} días`}>
+                                <AbandonedCard a={data.abandoned} t={t} />
+                            </Section>
+                        )}
+
                         <Section name="Ajustes">
                             <Box sx={{ ...cardSx(t), p: { xs: 1.5, sm: 2 } }}>
                                 <GeneralCard data={data} form={form} set={(f) => setForm({ ...form, ...f })} t={t} />
@@ -959,6 +1002,7 @@ export const StoreFormPage: React.FC = () => {
                                             <Stack direction="row" columnGap={1.25} rowGap={0.25} flexWrap="wrap" sx={{ fontSize: 13, color: t.muted, mt: 0.25 }}>
                                                 <span>{o.units} {o.units === 1 ? "unidad" : "unidades"}</span>
                                                 {o.extra && <span>+ venta extra</span>}
+                                                {o.recovered && <span>↩ Recuperado</span>}
                                                 <span>{bsText(o.total_bs)} ({usdText(o.total_usd)})</span>
                                                 <span>{o.courier ? `Encomienda ${o.courier}` : PAYMENT_TEXT[o.payment] ?? o.payment}</span>
                                                 <OrderRate o={o} t={t} onApproved={load} />

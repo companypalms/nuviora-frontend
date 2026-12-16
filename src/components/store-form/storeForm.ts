@@ -4,6 +4,7 @@
 // .223: «La tasa de hoy» y las dos tasas de cada pago por adelantado.
 // Ofertas por ciudad (dueño, 15/12/2026): el interruptor y en qué ciudades sale hoy cada oferta.
 // La venta extra (dueño, 15/12/2026): la de cada producto, dónde sale hoy y cuántos pedidos la sumaron.
+// El formulario sin terminar (5A, dueño 15/12/2026): el interruptor, la tarjeta «Formularios sin terminar» y «↩ Recuperado».
 
 export interface StoreFormSettings {
     enabled: boolean;
@@ -41,6 +42,8 @@ export interface StoreFormSettings {
     ip_hour_max: number;
     /** Ofertas por ciudad: «Las ofertas siguen la ciudad del cliente» (prendido de entrada; apagado, como antes) */
     offers_by_city: boolean;
+    /** El formulario sin terminar (5A): «Guardar el formulario sin terminar» (apagado de entrada; sin casilla de permiso) */
+    abandoned_on: boolean;
 }
 
 /** Lo que se guarda: la clave solo si se escribe una nueva. */
@@ -199,6 +202,28 @@ export interface StoreFormOrder {
     recent: boolean;
     /** La venta extra: el cliente la sumó en el formulario */
     extra?: boolean;
+    /** El formulario sin terminar: volvió por el mensaje de WhatsApp y pidió («↩ Recuperado») */
+    recovered?: boolean;
+}
+
+/**
+ * El formulario sin terminar (5A): la tarjeta «Formularios sin terminar», de los últimos 7 días, sin datos personales. drafts =
+ * escribieron su nombre y su WhatsApp; abandoned = se fueron (15 minutos sin tocarlo y sin pedido); recovered = volvieron por un
+ * mensaje (0 hasta que se prendan los mensajes); no_message = se fueron sin recibir ningún mensaje (hoy, todos); came_back = de
+ * esos, volvieron solos y pidieron; ordered_first = pidieron sin irse; blocked = tocaron «Confirmar» y no entraron (no son un
+ * abandono) y blocked_ordered = de esos, pidieron después.
+ */
+export interface StoreFormAbandoned {
+    on: boolean;
+    days: number;
+    drafts: number;
+    abandoned: number;
+    recovered: number;
+    no_message: number;
+    came_back: number;
+    ordered_first: number;
+    blocked: number;
+    blocked_ordered: number;
 }
 
 /** .223: «La tasa de hoy»: la última tasa que mandó tu landing al lado de la Binance del sistema. */
@@ -243,6 +268,8 @@ export interface StoreFormData {
     /** .181: lo que le escribe el sistema al cliente de los casos nuevos, siempre con estas plantillas de Meta */
     templates: StoreFormTemplate[];
     experiment: StoreFormExperiment;
+    /** El formulario sin terminar (5A): la tarjeta (un servidor de antes no la manda) */
+    abandoned?: StoreFormAbandoned;
 }
 
 /** Los códigos del mensaje de WhatsApp (los mismos de Releasit). */
@@ -349,6 +376,28 @@ export const extraToday = (today: NonNullable<StoreFormProduct["extra_today"]>):
 /** La venta extra: «En 30 días: 3 de 10 pedidos la sumaron (30 %)». */
 export const extraStatsText = (s: { with: number; total: number }) =>
     s.total > 0 ? `En 30 días: ${s.with} de ${s.total} pedidos la sumaron (${Math.round((s.with / s.total) * 100)} %)` : "En 30 días: todavía no entró ningún pedido del formulario";
+
+/** «6 de cada 100». */
+const perHundred = (a: number, b: number) => (b > 0 ? Math.round((a / b) * 100) : 0);
+
+/**
+ * El formulario sin terminar (5A): la línea de la tarjeta. Apagado, cómo se prende; sin nadie que se haya ido, «Midiendo»; si
+ * no, el «antes»: cuántos se fueron y cuántos volvieron solos, para comparar cuando se prendan los mensajes.
+ */
+export const abandonedText = (a: StoreFormAbandoned): string => {
+    const off = a.on ? "" : " Ahora está apagado: no se guarda nada nuevo.";
+    if (!a.on && a.drafts === 0 && a.abandoned === 0) return "Apagado: no se guarda nada. Se prende en «Ajustes» › «Guardar el formulario sin terminar».";
+    if (a.abandoned === 0) return `Midiendo: en ${a.days} días nadie dejó el formulario sin terminar.${off}`;
+    const back = a.came_back === 1 ? "1 volvió solo y pidió" : `${a.came_back} volvieron solos y pidieron`;
+    return `En ${a.days} días se fueron ${a.abandoned} sin terminar; ${back} (${perHundred(a.came_back, a.no_message)} de cada 100 sin mensaje). `
+        + `Es el «antes» para comparar cuando se prendan los mensajes de WhatsApp.${off}`;
+};
+
+/** El formulario sin terminar (5A): el detalle debajo de la línea. */
+export const abandonedDetail = (a: StoreFormAbandoned): string =>
+    `Escribieron su WhatsApp: ${a.drafts} · pidieron sin irse: ${a.ordered_first} · tocaron «Confirmar pedido» y no entraron: ${a.blocked}`
+    + (a.blocked_ordered ? ` (${a.blocked_ordered} pidieron después)` : "") + " (no cuentan como abandono). "
+    + "Nunca se guardan la dirección, la cédula ni un pago, y los datos se borran a los 7 días.";
 
 /** El bloque que el dueño pega en su landing (con su Liquid de la tasa). */
 export const snippet = (base: string) => [
