@@ -3,7 +3,7 @@
 // vehículo en los viajes de traslado (§15, R8), el margen objetivo de cada producto (§66, R13: 20 % sobre ventas para
 // empezar) y cómo cobra cada repartidor propio (R11). Cada cambio queda en la auditoría (§82).
 import React, { useCallback, useEffect, useState } from "react";
-import { Button, InputAdornment, MenuItem, Stack, Table, TableBody, TableCell, TableContainer, TableHead, TableRow, TextField, Typography } from "@mui/material";
+import { Button, FormControlLabel, InputAdornment, MenuItem, Stack, Switch, Table, TableBody, TableCell, TableContainer, TableHead, TableRow, TextField, Typography } from "@mui/material";
 import { toast } from "react-toastify";
 import { Panel, PanelHeader } from "../ui/surface/Panel";
 import { DeliverersCostPanel } from "./DeliverersCostPanel";
@@ -43,6 +43,8 @@ const MarginRow: React.FC<{ p: Product; types: FinanceSettings["target_types"] }
 export const SettingsTab: React.FC = () => {
     const [data, setData] = useState<FinanceSettings | null>(null);
     const [form, setForm] = useState({ lag: "", window: "", longWindow: "", fixedMin: "", cityMin: "", sinStockHours: "", order: "", upsell: "", deliverer: "", editorReserve: "", editorPct: "", wearMode: "percent", wearValue: "", reason: "" });
+    // panel-y-reportes-3: el interruptor «Repartir los gastos de una ciudad o de un producto en el C y el BE»
+    const [spread, setSpread] = useState(false);
     const [saving, setSaving] = useState(false);
     const load = useCallback(() => {
         api<FinanceSettings>("/finance/settings").then((d) => {
@@ -52,6 +54,7 @@ export const SettingsTab: React.FC = () => {
                 upsell: String(d.commissions.upsell_unit), deliverer: String(d.commissions.deliverer), editorReserve: String(d.editor_leader_commission.reserve_pct),
                 editorPct: String(d.editor_leader_commission.pct), wearMode: d.vehicle_wear.mode,
                 wearValue: String(d.vehicle_wear.value), reason: "" });
+            setSpread(!!d.cpa_spread_expenses);
         }).catch((e) => toast.error(errorMessage(e)));
     }, []);
     useEffect(() => { load(); }, [load]);
@@ -65,6 +68,7 @@ export const SettingsTab: React.FC = () => {
                 commission_upsell_unit: num(form.upsell), commission_deliverer: num(form.deliverer),
                 editor_reserve_pct: num(form.editorReserve), editor_pct: num(form.editorPct),
                 vehicle_wear_mode: form.wearMode, vehicle_wear_value: num(form.wearValue), reason: form.reason || null,
+                cpa_spread_expenses: spread,
             });
             toast.success(res.message);
             load();
@@ -91,6 +95,13 @@ export const SettingsTab: React.FC = () => {
                         {field("fixedMin", "Gastos fijos, como mínimo", "%", "De cada venta; si lo real es más, vale lo real")}
                         {field("cityMin", "Pedidos terminados para confiar", "pedidos", "Entregados o cancelados. Con menos, la ciudad usa sus días largos o su producto; un producto nuevo, tu referencia")}
                         {field("sinStockHours", "En Sin Stock más de", "horas", "Un pedido que esperó stock más que esto no cuenta para el CPA (ni su parte de Meta), aunque después se entregara")}
+                    </Stack>
+                    <Stack spacing={0.25}>
+                        <FormControlLabel control={<Switch checked={spread} onChange={(e) => setSpread(e.target.checked)} />}
+                            label="Repartir los gastos de una ciudad o de un producto en el C y el BE" />
+                        <Typography variant="caption" color="text.secondary" sx={{ maxWidth: 720 }}>
+                            Un gasto cargado solo a una ciudad se reparte entre sus productos, y uno cargado solo a un producto entre sus ciudades, según sus pedidos. Apagado, esos gastos no entran en el C y el BE de cada ciudad. Cambia el C y el BE desde el próximo cálculo (toca «Recalcular ahora» en «CPA»): con ellos se juzgan las campañas en Meta Ads y los creativos.
+                        </Typography>
                     </Stack>
                     <Stack direction={{ xs: "column", sm: "row" }} gap={2}>
                         {field("order", "Comisión por pedido entregado", "$")}

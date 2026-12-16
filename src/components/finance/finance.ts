@@ -337,6 +337,8 @@ export const usd4 = (v: number) => `$${new Intl.NumberFormat("es-VE", { minimumF
 export type FinanceSettings = {
     maturity_lag_days: number; analysis_window_days: number; analysis_long_window_days: number;
     fixed_cost_min_pct: number; cpa_city_min_purchases: number; cpa_sin_stock_hours: number;
+    /** panel-y-reportes-3: repartir los gastos de una sola ciudad o de un solo producto en el C y el BE */
+    cpa_spread_expenses?: boolean;
     commissions: { order: number; upsell_unit: number; deliverer: number };
     /** .153: la comisión del líder de editores (el descuento antes de la comisión y el %) */
     editor_leader_commission: { reserve_pct: number; pct: number; since: string };
