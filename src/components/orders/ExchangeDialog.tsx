@@ -35,8 +35,11 @@ type Props = {
     onCreated: () => void;
 };
 
-/** Cómo empieza cada producto: se cambia, con su misma talla y todas las piezas de la orden. */
-const startLine = (p: ExchangeProduct): Line => ({ on: true, returned: p.variant_id ?? "", takes: p.variant_id ?? "", qty: Math.max(1, Number(p.quantity) || 1) });
+/**
+ * Cómo empieza cada producto: con su misma talla y todas las piezas de la orden. Si la orden tiene un solo producto, ya marcado;
+ * con varios, sin marcar: se marca solo lo que el cliente devuelve (si no, la agencia lleva de más).
+ */
+const startLine = (p: ExchangeProduct, many: boolean): Line => ({ on: !many, returned: p.variant_id ?? "", takes: p.variant_id ?? "", qty: Math.max(1, Number(p.quantity) || 1) });
 
 const NOTE = {
     talla: "La pieza que devuelve vuelve a la venta en su talla.",
@@ -47,7 +50,9 @@ export const ExchangeDialog: React.FC<Props> = ({ open, onClose, order, onCreate
     const t = useTokens();
     const phone = useMediaQuery(useTheme().breakpoints.down("sm"));
     const titleId = useId();
-    const products = order.products ?? [];
+    // Una línea en 0 se quitó de la orden: el cliente no se la llevó y no se puede cambiar (el servidor tampoco la acepta)
+    const products = (order.products ?? []).filter((p) => Number(p.quantity) > 0);
+    const many = products.length > 1;
     const [reason, setReason] = useState<ReturnReason | "">("");
     const [note, setNote] = useState("");
     const [lines, setLines] = useState<Record<number, Line>>({});
@@ -64,23 +69,26 @@ export const ExchangeDialog: React.FC<Props> = ({ open, onClose, order, onCreate
         setTried(false);
         setLines({});
     }, [open]);
-    const lineOf = (p: ExchangeProduct): Line => lines[p.id] ?? startLine(p);
+    const lineOf = (p: ExchangeProduct): Line => lines[p.id] ?? startLine(p, many);
 
     const sizesOf = (p: ExchangeProduct) => (p.variants ?? []).filter((v) => v.is_active !== false || v.id === p.variant_id);
     const hasSizes = (p: ExchangeProduct) => (p.variants ?? []).some((v) => v.is_active !== false);
     const chosen = products.filter((p) => lineOf(p).on);
+    // Por talla, cada producto marcado cambia de talla: la que devuelve vuelve a la venta sin revisarse (como el servidor)
+    const changesSize = (p: ExchangeProduct) => lineOf(p).returned !== "" && lineOf(p).takes !== "" && lineOf(p).returned !== lineOf(p).takes;
 
     // Lo que falta, en palabras (el servidor dice lo mismo; aquí se ve antes de mandar)
     const missing: string | null = !reason ? "Elige por qué cambia el cliente."
         : reason === "otro" && note.trim() === "" ? "Escribe el motivo del cambio."
             : chosen.length === 0 ? "Elige al menos un producto que se cambia."
                 : chosen.some((p) => hasSizes(p) && (lineOf(p).returned === "" || lineOf(p).takes === "")) ? "Elige la talla que devuelve y la que se lleva."
-                    : reason === "talla" && !chosen.some((p) => lineOf(p).returned !== lineOf(p).takes) ? "Si el cambio es por talla, elige la talla nueva que se lleva."
-                        : null;
+                    : reason === "talla" && !chosen.some(changesSize) ? "Si el cambio es por talla, elige la talla nueva que se lleva."
+                        : reason === "talla" && !chosen.every(changesSize) ? "En un cambio por talla, cada producto que se cambia tiene que cambiar de talla: desmarca los demás."
+                            : null;
 
     const set = (p: ExchangeProduct, patch: Partial<Line>) => {
         setProblem(null);
-        setLines((s) => ({ ...s, [p.id]: { ...(s[p.id] ?? startLine(p)), ...patch } }));
+        setLines((s) => ({ ...s, [p.id]: { ...(s[p.id] ?? startLine(p, many)), ...patch } }));
     };
 
     const create = async (force = false) => {
@@ -127,7 +135,8 @@ export const ExchangeDialog: React.FC<Props> = ({ open, onClose, order, onCreate
                         inputProps={{ maxLength: 300 }} sx={{ mt: 1.5 }} error={Boolean(showMissing && note.trim() === "")} disabled={saving} />
                 )}
 
-                <Typography component="h3" sx={{ fontSize: 15, fontWeight: 600, mt: 3, mb: 1 }}>¿Qué se cambia?</Typography>
+                <Typography component="h3" sx={{ fontSize: 15, fontWeight: 600, mt: 3, mb: many ? 0.25 : 1 }}>¿Qué se cambia?</Typography>
+                {many && <Typography sx={{ fontSize: 13, color: t.muted, mb: 1 }}>Marca solo lo que el cliente devuelve.</Typography>}
                 <Box component="ul" sx={{ m: 0, p: 0 }}>
                     {products.map((p) => {
                         const line = lineOf(p);
@@ -152,7 +161,7 @@ export const ExchangeDialog: React.FC<Props> = ({ open, onClose, order, onCreate
                                         )}
                                         {sizes.length > 0 && (
                                             <TextField select size="small" label="Se lleva" value={line.takes} onChange={(e) => set(p, { takes: Number(e.target.value) })}
-                                                sx={{ flex: 1 }} disabled={saving} error={Boolean(showMissing && (line.takes === "" || (reason === "talla" && line.takes === line.returned)))}>
+                                                sx={{ flex: 1 }} disabled={saving} error={Boolean(showMissing && (line.takes === "" || (reason === "talla" && !changesSize(p))))}>
                                                 {sizes.map((v) => <MenuItem key={v.id} value={v.id}>{v.title}{v.available != null ? ` · hay ${v.available}` : ""}</MenuItem>)}
                                             </TextField>
                                         )}

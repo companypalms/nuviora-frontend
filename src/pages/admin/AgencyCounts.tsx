@@ -304,7 +304,7 @@ const ReviewCard = ({ count: c, onChanged }: { count: CountSummary; onChanged: (
     const inflated = (c.lines ?? []).filter((l) => l.inflated);
     const run = async (what: "accept" | "reopen") => {
         if (what === "reopen" && !window.confirm(`¿Pedirle a ${c.agency} que cuente otra vez?`)) return;
-        if (what === "accept" && inflated.length > 0 && !window.confirm(`Ojo: en ${plural(inflated.length, "producto", "productos")} el «debería haber» puede estar inflado por piezas apartadas de pedidos ya cerrados. Si la pieza no está, no es un faltante de la agencia. ¿Aceptar igual?`)) return;
+        if (what === "accept" && inflated.length > 0 && !window.confirm(`Ojo: en ${plural(inflated.length, "línea", "líneas")} del conteo el «debería haber» puede estar inflado por piezas apartadas de pedidos ya cerrados. Si la pieza no está, no es un faltante de la agencia. ¿Aceptar igual?`)) return;
         setBusy(true);
         const res = what === "accept" ? await countsApi.accept(c.id) : await countsApi.reopen(c.id);
         setBusy(false);
