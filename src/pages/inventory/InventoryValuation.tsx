@@ -17,24 +17,36 @@ import dayjs from 'dayjs';
 // Un solo valor del inventario (dueño, 14/12/2026: diseno-11): «Valoración» muestra el mismo valor por lotes que Finanzas ›
 // «Inventario» (lo que queda de cada lote, a su costo más su transporte y los costos de traer su compra). La columna «Costo»
 // dice de dónde sale: «Lotes» o, en un producto sin stock, «Última compra». Ya no usa las viejas «Órdenes de compra».
+// Revisión (16/12/2026): el costo y el margen promedian solo las unidades con costo; las de lotes sin costo se avisan en la
+// marca («Lotes · 10 sin costo») y, si ninguna tiene costo, sale el de la última compra o «—» (sin margen).
 
-/** De dónde sale el costo: los lotes (con stock) o la última compra (sin stock). */
+/** De dónde sale el costo: los lotes con costo, la última compra (sin stock, o sin costo en sus lotes) o ninguno. */
 type CostSource = 'lots' | 'last_purchase' | null;
 const COST_LABEL: Record<string, string> = { lots: 'Lotes', last_purchase: 'Última compra' };
 const COST_HELP: Record<string, string> = {
-    lots: 'El promedio de lo que queda en los lotes (compra + transporte)',
-    last_purchase: 'Sin stock: el costo de la última compra',
+    lots: 'El promedio de lo que tiene costo en los lotes (compra + transporte)',
+    last_purchase: 'Sin stock, o sin costo en sus lotes: el costo de la última compra',
 };
 const costLabel = (s: CostSource) => (s ? COST_LABEL[s] ?? '—' : '—');
 
-/** La marca del costo: sin colores de alarma (no es una señal), con su porqué al pasar el mouse. */
-const CostChip: React.FC<{ source: CostSource }> = ({ source }) => (
-    source ? (
-        <Tooltip title={COST_HELP[source] ?? ''}>
-            <Chip size="small" label={costLabel(source)} variant="outlined" />
+/**
+ * La marca del costo, con su porqué al pasar el mouse. Las unidades sin costo son una señal (el costo puede estar incompleto):
+ * esas sí van en color.
+ */
+const CostChip: React.FC<{ source: CostSource; missing?: number }> = ({ source, missing = 0 }) => {
+    const note = missing > 0 ? `${missing} sin costo` : null;
+    const why = note ? `${missing} unidades de lotes sin costo: no entran en el costo ni en el margen (en el valor cuentan $0).` : '';
+    if (!source) {
+        return note
+            ? <Tooltip title={why}><Chip size="small" label={`— · ${note}`} variant="outlined" color="warning" /></Tooltip>
+            : <Typography variant="caption" color="text.secondary">—</Typography>;
+    }
+    return (
+        <Tooltip title={[COST_HELP[source] ?? '', why].filter(Boolean).join('. ')}>
+            <Chip size="small" label={note ? `${costLabel(source)} · ${note}` : costLabel(source)} variant="outlined" color={note ? 'warning' : 'default'} />
         </Tooltip>
-    ) : <Typography variant="caption" color="text.secondary">—</Typography>
-);
+    );
+};
 
 // ─── Types ───────────────────────────────────────────────────────────────────
 
@@ -47,6 +59,7 @@ interface ValuationRow {
     sale_price_usd: number;
     effective_cost_usd: number;
     cost_source: CostSource;
+    without_cost_units?: number;
     total_value_usd: number;
     margin_usd: number | null;
     margin_pct: number | null;
@@ -78,6 +91,7 @@ interface ProfitRow {
     sale_price_usd: number;
     effective_cost_usd: number;
     cost_source: CostSource;
+    without_cost_units?: number;
     total_value_usd: number;
     margin_usd: number | null;
     margin_pct: number | null;
@@ -185,8 +199,9 @@ export const InventoryValuation: React.FC = () => {
                 'Almacén':            r.warehouse_name,
                 'Stock':              r.quantity,
                 'Precio Venta (USD)': r.sale_price_usd,
-                'Costo Efectivo (USD)': r.effective_cost_usd,
+                'Costo Efectivo (USD)': r.cost_source ? r.effective_cost_usd : '—',
                 'Fuente Costo':       costLabel(r.cost_source),
+                'Unidades sin costo': r.without_cost_units ?? 0,
                 'Valor Total (USD)':  r.total_value_usd,
                 'Margen USD':         r.margin_usd ?? '—',
                 'Margen %':           r.margin_pct ?? '—',
@@ -196,8 +211,9 @@ export const InventoryValuation: React.FC = () => {
                 'SKU':                r.sku ?? '—',
                 'Stock Total':        r.total_stock,
                 'Precio Venta (USD)': r.sale_price_usd,
-                'Costo Efectivo (USD)': r.effective_cost_usd,
+                'Costo Efectivo (USD)': r.cost_source ? r.effective_cost_usd : '—',
                 'Fuente Costo':       costLabel(r.cost_source),
+                'Unidades sin costo': r.without_cost_units ?? 0,
                 'Valor Inventario':   r.total_value_usd,
                 'Margen USD':         r.margin_usd ?? '—',
                 'Margen %':           r.margin_pct ?? '—',
@@ -379,10 +395,10 @@ export const InventoryValuation: React.FC = () => {
                                         <Typography variant="body2">{fmt(row.sale_price_usd)}</Typography>
                                     </TableCell>
                                     <TableCell align="right">
-                                        <Typography variant="body2" fontWeight="bold">{fmt(row.effective_cost_usd)}</Typography>
+                                        <Typography variant="body2" fontWeight="bold">{row.cost_source ? fmt(row.effective_cost_usd) : '—'}</Typography>
                                     </TableCell>
                                     <TableCell align="center">
-                                        <CostChip source={row.cost_source} />
+                                        <CostChip source={row.cost_source} missing={row.without_cost_units} />
                                     </TableCell>
                                     <TableCell align="right">
                                         <Typography variant="body2" fontWeight="bold" color="primary.main">
@@ -447,10 +463,10 @@ export const InventoryValuation: React.FC = () => {
                                     </TableCell>
                                     <TableCell align="right">{fmt(row.sale_price_usd)}</TableCell>
                                     <TableCell align="right">
-                                        <Typography variant="body2" fontWeight="bold">{fmt(row.effective_cost_usd)}</Typography>
+                                        <Typography variant="body2" fontWeight="bold">{row.cost_source ? fmt(row.effective_cost_usd) : '—'}</Typography>
                                     </TableCell>
                                     <TableCell align="center">
-                                        <CostChip source={row.cost_source} />
+                                        <CostChip source={row.cost_source} missing={row.without_cost_units} />
                                     </TableCell>
                                     <TableCell align="right">
                                         <Typography variant="body2" fontWeight="bold" color="primary.main">
