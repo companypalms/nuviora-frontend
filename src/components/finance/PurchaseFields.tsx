@@ -5,14 +5,17 @@
 // opcional y se sube después del ingreso. Solo el Admin (§81); la Agencia ingresa como siempre.
 // Módulo 5 (§16, R3): con `pending`, es una compra por recibir: solo proveedor y costo esperado (la forma de pago se decide
 // al recibirla). Con `lockSupplier`, el proveedor no se cambia (al recibir una compra que ya tiene proveedor).
+// inventario-19: «Costos de traerla (opcional)», al registrarla o recibirla (no en una por recibir): el flete, la aduana o el
+// agente, con la cuenta de donde se pagaron. Se reparten entre las unidades y van a su logística (el C y el BE los cuentan); no
+// son deuda con el proveedor. Así llega a «Entrada», al ajuste con compra y a «Recibir» de «En camino» sin tocarlos.
 import React, { useEffect, useState } from "react";
 import {
     Alert, Box, Button, FormControlLabel, MenuItem, Stack, Switch, TextField, ToggleButton, ToggleButtonGroup, Typography,
 } from "@mui/material";
 import { toast } from "react-toastify";
-import { MoneyFields } from "./MoneyFields";
+import { MoneyFields, MoneyValue } from "./MoneyFields";
 import { FinanceOptions, accountsFor, api, errorMessage, money, toUsd, todayCaracas } from "./finance";
-import { PurchaseValue } from "./purchase";
+import { PurchaseValue, emptyLanded } from "./purchase";
 
 export const PurchaseFields: React.FC<{
     value: PurchaseValue; onChange: (v: PurchaseValue) => void; quantity: number; pending?: boolean; lockSupplier?: boolean; hideToggle?: boolean;
@@ -28,6 +31,9 @@ export const PurchaseFields: React.FC<{
     const usd = toUsd(value.money.amount, value.money.currency, value.money.rate);
     const unit = usd !== null && quantity > 0 ? usd / quantity : null;
     const suppliers = (options?.suppliers ?? []).filter((s) => s.is_active || String(s.id) === value.supplierId);
+    const landed = value.landed ?? emptyLanded();
+    const landedUsd = toUsd(landed.amount, landed.currency, landed.rate);
+    const landedUnit = landedUsd !== null && landedUsd > 0 && quantity > 0 ? landedUsd / quantity : null;
 
     const createSupplier = async () => {
         if (!newSupplier?.trim()) return;
@@ -113,6 +119,9 @@ export const PurchaseFields: React.FC<{
                         </Typography>
                     )}
 
+                    <LandedFields value={landed} onChange={(l) => set({ landed: l })} accountId={value.landedAccountId ?? ""} onAccount={(a) => set({ landedAccountId: a })}
+                        note={value.landedNote ?? ""} onNote={(n) => set({ landedNote: n })} options={options} unit={unit} landedUnit={landedUnit} />
+
                     <div>
                         <Button component="label" variant="outlined" size="small">
                             {value.receipt ? "Cambiar comprobante" : "Adjuntar comprobante (opcional)"}
@@ -123,6 +132,48 @@ export const PurchaseFields: React.FC<{
                     </>}
                 </Stack>
             )}
+        </Box>
+    );
+};
+
+/**
+ * inventario-19: «Costos de traerla (opcional)», en la compra y en «Corregir costo». El monto con su moneda y tasa, la cuenta de
+ * donde se pagaron (obligatoria con monto), qué incluye, y el costo por unidad que va a contar el C y el BE.
+ */
+export const LandedFields: React.FC<{
+    value: MoneyValue; onChange: (v: MoneyValue) => void; accountId: string; onAccount: (v: string) => void;
+    note: string; onNote: (v: string) => void; options: FinanceOptions; unit: number | null; landedUnit: number | null; correcting?: boolean;
+}> = ({ value, onChange, accountId, onAccount, note, onNote, options, unit, landedUnit, correcting = false }) => {
+    const has = value.amount.trim() !== "" && Number(value.amount.replace(",", ".")) > 0;
+    const round = (n: number) => money(Math.round(n * 10000) / 10000);
+    return (
+        <Box sx={{ borderTop: 1, borderColor: "divider", pt: 1.5 }}>
+            <Typography variant="subtitle2">Costos de traerla (opcional)</Typography>
+            <Typography variant="caption" color="text.secondary" display="block" sx={{ mb: 1 }}>
+                El flete, la aduana o el agente de esta compra. Se reparten entre sus unidades y cuentan en el costo de lo que vendes.
+            </Typography>
+            <Stack spacing={1.5}>
+                <MoneyFields value={value} onChange={onChange} currencies={options.currencies} label="Flete, aduana, agente…" noun="costo" required={false} />
+                {has && (
+                    <TextField select label="Cuenta de donde los pagaste" value={accountId} onChange={(e) => onAccount(e.target.value)} size="small" required
+                        helperText="Sale de la caja en esa cuenta. No es deuda con el proveedor." InputLabelProps={{ shrink: true }}>
+                        {accountsFor(options.financial_accounts, value.currency).map((a) => <MenuItem key={a.id} value={String(a.id)}>{a.name} ({a.currency})</MenuItem>)}
+                    </TextField>
+                )}
+                {has && (
+                    <TextField label="¿Qué incluye? (opcional)" value={note} onChange={(e) => onNote(e.target.value)} size="small" fullWidth
+                        placeholder="Flete Valencia–Caracas, aduana…" inputProps={{ maxLength: 255 }} />
+                )}
+                {has && landedUnit !== null && unit !== null && (
+                    <Typography variant="body2">
+                        {correcting ? "Nuevo costo por unidad" : "Costo por unidad"}: {round(unit)} + {round(landedUnit)} de traerla = <b>{round(unit + landedUnit)}</b>
+                        <Typography component="span" variant="body2" color="text.secondary"> (el C y el BE lo cuentan)</Typography>
+                    </Typography>
+                )}
+                <Typography variant="caption" color="text.secondary">
+                    {correcting ? "En 0, su gasto se anula y la caja lo devuelve." : "Si antes lo anotabas como gasto, ahora va aquí: no lo anotes dos veces."}
+                </Typography>
+            </Stack>
         </Box>
     );
 };

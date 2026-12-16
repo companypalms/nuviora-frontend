@@ -60,7 +60,7 @@ export const InventoryTab: React.FC = () => {
                 <PanelHeader title="Valor del inventario" subtitle="Lo que queda de cada lote, a su costo más su transporte (FIFO). Lo que está en revisión va aparte." />
                 <Stack direction="row" gap={2} flexWrap="wrap">
                     <Stat label="Valor (FIFO)" value={money(t.value)} hint={`${t.units} unidades para vender`} />
-                    <Stat label="Transporte incluido" value={money(t.logistics)} hint="parte de los viajes de lo que queda" />
+                    <Stat label="Transporte incluido" value={money(t.logistics)} hint="viajes y costos de traer las compras, de lo que queda" />
                     <Stat label="En revisión" value={money(t.review_value)} hint={`${t.review_units} unidades que no se venden`} />
                     <Stat label="Sin costo" value={t.without_cost_units} hint="unidades sin costo: valen $0 aquí" warn={t.without_cost_units > 0} />
                     <Stat label="Lotes por completar" value={data.pending.length} hint="esperan su costo" warn={data.pending.length > 0} />

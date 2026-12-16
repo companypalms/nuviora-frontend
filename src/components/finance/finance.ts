@@ -50,6 +50,8 @@ export type Expense = {
     has_receipt: boolean; product_id: number | null; product: string | null; city_id: number | null; city: string | null;
     warehouse_id: number | null; warehouse: string | null; agency_id: number | null; agency: string | null;
     supplier_id: number | null; supplier: string | null; scope: "general" | "assigned"; inventory_trip_id: number | null;
+    /** inventario-19: el gasto de los costos de traer esa compra (se corrige en la compra; no suma en el período) */
+    inventory_purchase_id?: number | null;
     cash_movement_id: number | null; financial_account_id: number | null; account: string | null;
     payable: { id: number; payee_type: string; payee: string | null; due_date: string | null; balance: number; status: PayableStatus } | null;
     voided_at: string | null; voided_by: string | null; void_reason: string | null; created_by: string | null; created_at: string | null;
@@ -57,7 +59,11 @@ export type Expense = {
 
 export type ExpensesResponse = {
     from: string; to: string; expenses: Expense[];
-    summary: { total: number; manual: number; recurring: number; general: number; assigned: number; trips: number; by_category: { category: string; amount_usd: number }[] };
+    summary: {
+        total: number; manual: number; recurring: number; general: number; assigned: number; trips: number;
+        purchase_costs?: number; // inventario-19: los costos de traer compras del período (no suman en el total)
+        by_category: { category: string; amount_usd: number }[];
+    };
 };
 
 export type RecurringVersion = {
@@ -233,11 +239,22 @@ export type Purchase = {
     quantity: number; total_amount: number; currency: Currency; rate: number; total_usd: number; unit_cost_usd: number;
     payment_type: PaymentType; payment_type_label: string; purchased_at: string; due_date: string | null; terms: string | null;
     notes: string | null; has_receipt: boolean; created_by: string | null;
+    status?: string; // pending, received, cancelled
+    // inventario-19: los costos de traerla (flete, aduana, agente), que van a la logística de cada unidad
+    landed_amount?: number; landed_currency?: Currency | null; landed_rate?: number | null; landed_usd?: number; landed_unit_usd?: number;
+    landed_note?: string | null; landed_account_id?: number | null; landed_account?: string | null; unit_cost_with_landed_usd?: number;
+};
+
+/** inventario-19: «Cómo cumple» un proveedor (SupplierScore en el servidor). */
+export type SupplierScore = {
+    measured: number; complete_pct: number | null; short: number; late: number; late_avg_days: number | null; price_usd: number | null;
+    price_pct: number | null; overdue: { product: string; expected_at: string; days: number }[]; unmeasured: number; line: string | null;
 };
 
 export type SupplierRow = {
     id: number; name: string; contact_name: string | null; phone: string | null; notes: string | null; is_active: boolean;
     purchases: number; purchased_usd: number; last_purchase: string | null; debt_usd: number; overdue_usd: number; open_debts: number; next_due: string | null;
+    score?: { line: string | null; measured: number }; // inventario-19: «Cómo cumple», en una línea
 };
 
 export type SuppliersResponse = {
@@ -245,7 +262,7 @@ export type SuppliersResponse = {
     totals: { debt_usd: number; overdue_usd: number; due_soon_usd: number; open_debts: number };
 };
 
-export type SupplierDetail = { supplier: { id: number; name: string; is_active: boolean }; payables: Payable[]; purchases: Purchase[] };
+export type SupplierDetail = { supplier: { id: number; name: string; is_active: boolean }; payables: Payable[]; purchases: Purchase[]; score?: SupplierScore };
 
 /** Un monto en la moneda de una deuda: "Bs 5.000,00", "150,00 USDT" o "$150,00" (sin la tasa). */
 export const inCurrency = (amount: number, currency: Currency) => {

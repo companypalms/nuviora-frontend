@@ -7,14 +7,14 @@ import { CURRENCY_LABEL, Currency, money, toUsd } from "./finance";
 
 export type MoneyValue = { amount: string; currency: Currency; rate: string };
 
-export const MoneyFields: React.FC<{ value: MoneyValue; onChange: (v: MoneyValue) => void; currencies: Currency[]; label?: string; noun?: string }> = ({
-    value, onChange, currencies, label = "Monto", noun = "gasto",
+export const MoneyFields: React.FC<{ value: MoneyValue; onChange: (v: MoneyValue) => void; currencies: Currency[]; label?: string; noun?: string; required?: boolean }> = ({
+    value, onChange, currencies, label = "Monto", noun = "gasto", required = true,
 }) => {
     const usd = toUsd(value.amount, value.currency, value.rate);
     return (
         <div>
             <Stack direction={{ xs: "column", sm: "row" }} gap={1.5}>
-                <TextField label={label} value={value.amount} onChange={(e) => onChange({ ...value, amount: e.target.value })} required fullWidth
+                <TextField label={label} value={value.amount} onChange={(e) => onChange({ ...value, amount: e.target.value })} required={required} fullWidth
                     inputProps={{ inputMode: "decimal" }} />
                 <TextField select label="Moneda" value={value.currency} onChange={(e) => onChange({ ...value, currency: e.target.value as Currency })} sx={{ minWidth: 170 }}>
                     {currencies.map((c) => <MenuItem key={c} value={c}>{CURRENCY_LABEL[c]}</MenuItem>)}

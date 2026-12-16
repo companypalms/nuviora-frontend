@@ -2,6 +2,8 @@
 // Finanzas › Proveedores (Módulo 4 de Fran, §10, §16, §17, §44): cuánto se le debe a cada proveedor, lo vencido y lo que
 // vence pronto; las deudas con sus pagos; y las compras de cada proveedor. Las compras nacen en el ingreso de inventario
 // (R6). Un pago no se borra: se anula con motivo (§83), y todo queda en el historial (§82).
+// inventario-19: «Cómo cumple» cada proveedor (completo, a tiempo y al precio), arriba al abrirlo y en una línea en la lista; y
+// en sus compras, los costos de traerla (flete, aduana, agente) aparte del costo, que no son deuda con el proveedor.
 import React, { useCallback, useEffect, useState } from "react";
 import {
     Box, Button, Chip, Dialog, DialogActions, DialogContent, DialogContentText, DialogTitle, IconButton, Menu, MenuItem, Stack, Table,
@@ -15,6 +17,7 @@ import { PayablesTable } from "./PayablesTable";
 import { PayDialog } from "./PayDialog";
 import { PurchaseCorrectDialog } from "./PurchaseCorrectDialog";
 import { SupplierDialog } from "./SupplierDialog";
+import { SupplierScoreCard } from "./SupplierScoreCard";
 import {
     FinanceOptions, Payable, PayablePayment, PayableStatus, Purchase, SupplierDetail, SupplierRow, SuppliersResponse, api, day, download, errorMessage,
     inCurrency, money, original,
@@ -142,6 +145,7 @@ export const SuppliersTab: React.FC<{ options: FinanceOptions }> = ({ options })
                                             {(s.contact_name || s.phone) && (
                                                 <Typography variant="caption" color="text.secondary">{[s.contact_name, s.phone].filter(Boolean).join(" · ")}</Typography>
                                             )}
+                                            {s.score?.line && <Typography variant="caption" color="text.secondary" display="block">{s.score.line}</Typography>}
                                         </TableCell>
                                         <TableCell align="right" sx={{ whiteSpace: "nowrap" }}>
                                             {money(s.purchased_usd)}
@@ -176,6 +180,7 @@ export const SuppliersTab: React.FC<{ options: FinanceOptions }> = ({ options })
                 <DialogContent>
                     {detail && (
                         <Stack spacing={3}>
+                            <SupplierScoreCard name={detail.supplier.name} score={detail.score} />
                             <div>
                                 <Typography variant="subtitle2" sx={{ mb: 1 }}>Deudas</Typography>
                                 {detail.payables.length === 0 ? <Typography color="text.secondary">Sin deudas.</Typography>
@@ -190,6 +195,7 @@ export const SuppliersTab: React.FC<{ options: FinanceOptions }> = ({ options })
                                                 <TableRow>
                                                     <TableCell>Fecha</TableCell><TableCell>Producto</TableCell><TableCell>Almacén</TableCell>
                                                     <TableCell align="right">Unidades</TableCell><TableCell align="right">Costo total</TableCell>
+                                                    <TableCell align="right">Costos de traerla</TableCell>
                                                     <TableCell align="right">Costo unitario</TableCell><TableCell>Pago</TableCell><TableCell />
                                                 </TableRow>
                                             </TableHead>
@@ -201,7 +207,17 @@ export const SuppliersTab: React.FC<{ options: FinanceOptions }> = ({ options })
                                                         <TableCell>{p.warehouse}</TableCell>
                                                         <TableCell align="right">{p.quantity}</TableCell>
                                                         <TableCell align="right" sx={{ whiteSpace: "nowrap" }}>{original(p.total_amount, p.currency, p.rate)}</TableCell>
-                                                        <TableCell align="right" sx={{ whiteSpace: "nowrap", fontWeight: 600 }}>{money(p.unit_cost_usd)}</TableCell>
+                                                        <TableCell align="right" sx={{ whiteSpace: "nowrap" }}>
+                                                            {p.landed_amount && p.landed_currency ? original(p.landed_amount, p.landed_currency, p.landed_rate ?? 1) : "—"}
+                                                        </TableCell>
+                                                        <TableCell align="right" sx={{ whiteSpace: "nowrap", fontWeight: 600 }}>
+                                                            {money(p.unit_cost_usd)}
+                                                            {!!p.landed_unit_usd && (
+                                                                <Typography variant="caption" color="text.secondary" display="block" sx={{ fontWeight: 400 }}>
+                                                                    + {money(p.landed_unit_usd)} de traerla
+                                                                </Typography>
+                                                            )}
+                                                        </TableCell>
                                                         <TableCell>{p.payment_type_label}</TableCell>
                                                         <TableCell align="right" sx={{ whiteSpace: "nowrap" }}>
                                                             {p.has_receipt && <Button size="small" onClick={() => download(`/finance/purchases/${p.id}/receipt`, `compra-${p.id}`)}>Comprobante</Button>}
