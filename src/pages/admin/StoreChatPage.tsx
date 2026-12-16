@@ -340,7 +340,7 @@ const waLine = (c: Callback, t: Tokens): [string, string] | null => {
         case "failed": return [t.amber, `No salió por WhatsApp: ${w.error ?? "Meta no dio el motivo."}`];
         case "sent": return w.replied ? [t.green, "Contestó: lo atiende la vendedora del turno en «WhatsApp CRM»."]
             : [t.green, "Se le escribió ✓ Cuando conteste, lo atiende la vendedora del turno."];
-        case "order": return [t.gray, "Tenía un pedido abierto: no se le escribió y la duda quedó en el historial de su pedido, para su vendedora."];
+        case "order": return [t.gray, "Tenía un pedido abierto: no se le escribió. A su vendedora le llegó el aviso y la duda quedó en el «Historial» del pedido."];
         case "joined": return [t.gray, "Ese día ya se le había escrito por otra duda: esta quedó en su chat de WhatsApp."];
         default: return null;
     }

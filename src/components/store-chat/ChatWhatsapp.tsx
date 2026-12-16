@@ -49,9 +49,12 @@ export const ChatWhatsappCard: React.FC<{ w: ChatWhatsappState; t: Tokens; onSav
         }
     };
 
-    // la línea de cómo está: lo único que importa ahora
+    // la línea de cómo está: lo único que importa ahora. Si Meta no contesta, los clientes esperan (se vuelve a preguntar al
+    // minuto); solo con la plantilla de verdad no «Activa» te salen a ti
     const tpl = w.template;
-    const [color, text] = w.on && !tpl.active
+    const [color, text] = w.on && tpl.unreachable
+        ? [t.amber, `Prendido, pero Meta no contesta ahora: los clientes esperan y se vuelve a intentar al minuto. Si en 3 días no sale, te llegan a ti en «Por contactar». ${tpl.status}`]
+        : w.on && !tpl.active
         ? [t.red, `Prendido, pero la plantilla no está «Activa» en Meta: no se le escribe a nadie y te salen a ti en «Por contactar». ${tpl.status}`]
         : w.on ? [t.green, `Prendido. Hoy van ${plural(w.today, "mensaje", "mensajes")} de ${w.daily}.`
             + (w.waiting > 0 ? ` ${plural(w.waiting, "cliente espera", "clientes esperan")} a que abra la tienda.` : "")]
@@ -66,7 +69,7 @@ export const ChatWhatsappCard: React.FC<{ w: ChatWhatsappState; t: Tokens; onSav
                 Prendido, al cliente que deja su WhatsApp porque el chat no supo responderle le escribe el sistema, una sola vez, con la plantilla
                 «{tpl.name}» (solo dice el producto, nunca lo que escribió), de lunes a sábado de 8:00 a. m. a 7:00 p. m. (hora de Venezuela) y nunca un
                 feriado. Cuando contesta, lo atiende la vendedora del turno en «WhatsApp CRM», con su duda a la vista. Si tiene un pedido abierto, la duda
-                va a su pedido. A ti te salen solo los que no se pudieron escribir. Apagado, te avisa a ti, como antes.
+                le llega a la vendedora de ese pedido (sin vendedora, a ti). A ti te salen solo los que no se pudieron escribir. Apagado, te avisa a ti, como antes.
             </Typography>
             <Stack direction="row" spacing={0.75} alignItems="flex-start" sx={{ mt: 1.25, fontSize: 14 }} role="status">
                 <Box sx={{ pt: "6px" }}><Dot color={color} size={8} /></Box>

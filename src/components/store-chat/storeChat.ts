@@ -55,8 +55,8 @@ export const per100 = (n: number | null) => (n === null ? "—" : n.toLocaleStri
 
 /**
  * Paso 3: cómo va el mensaje del sistema a un cliente del chat. waiting: por escribirle (en horario); sent: se le escribió; order:
- * tenía un pedido abierto (la duda quedó en su pedido); joined: ese día ya se le había escrito (la duda quedó en su chat); failed:
- * no salió (vuelve al dueño). null: lo atiende el dueño, como antes.
+ * tenía un pedido abierto (le llegó a su vendedora, con la duda en el «Historial» del pedido); joined: ese día ya se le había
+ * escrito (la duda quedó en su chat); failed: no salió (vuelve al dueño). null: lo atiende el dueño, como antes.
  */
 export type WaStatus = "waiting" | "sent" | "order" | "joined" | "failed";
 export type CallbackWhatsapp = { status: WaStatus | null; error: string | null; at: string | null; replied: boolean };
