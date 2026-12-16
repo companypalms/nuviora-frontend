@@ -531,6 +531,12 @@ export const OrderWhatsApp = ({ orderId }: { orderId: number }) => {
                                         borderBottom: '10px solid transparent', borderRight: '10px solid #202c33',
                                     } : {}
                                 }}>
+                                    {/* La IA en WhatsApp, etapa D: lo contestó la IA sola, fuera de horario (la vendedora lo ve al abrir) */}
+                                    {m.auto_reply && (
+                                        <Typography variant="caption" sx={{ display: 'flex', alignItems: 'center', gap: 0.5, color: 'rgba(255,255,255,0.75)', fontWeight: 600, mb: 0.25 }}>
+                                            <AutoAwesomeRounded sx={{ fontSize: 13 }} aria-hidden /> Respondida sola (fuera de horario)
+                                        </Typography>
+                                    )}
                                     {/* 1. EXTRACT MEDIA URL & TEXT BODY */}
                                     {(() => {
                                         // 1. Normalizar multimedia (Soportar string antiguo o objeto nuevo)

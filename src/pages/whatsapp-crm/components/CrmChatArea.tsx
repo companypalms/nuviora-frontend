@@ -9,7 +9,7 @@ import {
     SendRounded, AttachFileRounded, ArrowBackRounded,
     VerifiedRounded, MicRounded, DeleteRounded, MessageRounded,
     MoreVertRounded, CheckCircleOutlineRounded, AccessTimeRounded, ErrorOutlineRounded,
-    PersonAddRounded
+    PersonAddRounded, AutoAwesomeRounded
 } from "@mui/icons-material";
 import EmojiEmotionsRoundedIcon from "@mui/icons-material/EmojiEmotionsRounded";
 import OpenInNewRoundedIcon from "@mui/icons-material/OpenInNewRounded";
@@ -40,6 +40,8 @@ interface Message {
     media: any | null;
     sent_at: string;
     message_type: string;
+    /** La IA en WhatsApp, etapa D: lo contestó la IA sola, fuera de horario («Respondida sola») */
+    auto_reply?: boolean;
 }
 
 // ── Helpers ──────────────────────────────────────────────────────────────────
@@ -593,6 +595,11 @@ export const CrmChatArea: FC<Props> = ({ selected, incomingMessage, deliveryUpda
                     return (
                         <Box key={msg.id} sx={{ alignSelf: isClient ? "flex-start" : "flex-end", maxWidth: { xs: "90%", md: "75%" }, minWidth: 100 }}>
                             <Box sx={{ p: 1.2, px: 1.5, bgcolor: bubbleBg, borderRadius: "12px", borderTopLeftRadius: isClient ? 0 : "12px", borderTopRightRadius: isClient ? "12px" : 0, boxShadow: (!isClient && undeliveredOutline(msg)) || "0 1px 2px rgba(0,0,0,0.1)" }}>
+                                {msg.auto_reply && (
+                                    <Typography variant="caption" sx={{ display: "flex", alignItems: "center", gap: 0.5, color: metaColor, fontWeight: 700, mb: 0.25 }}>
+                                        <AutoAwesomeRounded sx={{ fontSize: 13 }} aria-hidden /> Respondida sola (fuera de horario)
+                                    </Typography>
+                                )}
                                 {msg.media && <Box sx={{ mb: 1 }}>{renderMedia(msg.media)}</Box>}
                                 <Typography variant="body2" sx={{ whiteSpace: "pre-wrap", wordBreak: "break-word", color: textColor, fontSize: "0.9rem", lineHeight: 1.4 }}>
                                     {(msg.body || "").split(/(https?:\/\/[^\s]+)/g).map((part, i) =>
