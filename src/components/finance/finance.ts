@@ -402,10 +402,12 @@ export type ChangeWithoutAccount = { order_id: number; order: string | null; amo
 export type RiderPayoutWithoutAccount = { id: number; rider: string; center: string | null; amount_usd: number; method_label: string; pay_date: string };
 /**
  * Plan «.237», bloque 5: lo que la caja del centro le entregó al Admin («Me lo entregaron») y todavía no dice a qué cuenta
- * entró. usd_missing / ves_missing: esa parte trae dinero y todavía no tiene su cuenta.
+ * entró. usd_missing / ves_missing: esa parte trae dinero y todavía no tiene su cuenta. received_by: quien marcó «Me lo
+ * entregaron» (quien tiene el efectivo; también lo marca el Master), null si ya no existe; note: la nota de ese momento.
  */
 export type CenterCashWithoutAccount = {
     id: number; center: string | null; usd: number; ves: number; usd_missing: boolean; ves_missing: boolean; method: string | null; delivered_on: string;
+    received_by: string | null; note: string | null;
 };
 /** "20/11" (el día y el mes, sin ceros delante). */
 export const dayMonth = (ymd: string) => `${Number(ymd.slice(8, 10))}/${Number(ymd.slice(5, 7))}`;

@@ -2,8 +2,9 @@
 // .250 (dinero-13, logística propia; dueño 14/12/2026): «Pagos a repartidores sin cuenta» en Finanzas › «Caja». Lo que
 // la operadora les pagó a los repartidores propios («Logística propia» › «Pagos») no sale de la caja hasta que el Admin dice
 // de qué cuenta salió (nunca euros; en bolívares, los Bs que salieron, o a la tasa Binance de ahora). Una vez con cuenta no se
-// quita: si fue un error, se compensa con un «Ajuste de saldo». La operadora paga igual que antes. Con el diseño nuevo, igual
-// que «Vueltos sin cuenta».
+// quita: si fue un error, se compensa con una «Transferencia entre cuentas» (o un «Cambio de moneda») de la cuenta de donde
+// salió de verdad a la elegida, que es interna (un «Ajuste de saldo» saldría como entrada y salida del negocio). La operadora
+// paga igual que antes. Con el diseño nuevo, igual que «Vueltos sin cuenta».
 import React, { FC, useState } from "react";
 import { AccountPickDialog, MissingList, MissingRow } from "./ChangesWithoutAccount";
 import { FinanceOptions, RiderPayoutWithoutAccount, dayMonth, money } from "./finance";
@@ -24,7 +25,7 @@ export const RiderPayoutsWithoutAccount: FC<{ payouts: RiderPayoutWithoutAccount
                     title="¿De qué cuenta salió el pago?"
                     intro={`${text(editing)}.`}
                     bsHelp="Si lo dejas vacío, se usa la tasa Binance de hoy y queda fija."
-                    footnote="Si te equivocas de cuenta, se corrige con un «Ajuste de saldo»."
+                    footnote="Si te equivocas de cuenta, se corrige con una «Transferencia entre cuentas» de la cuenta de donde salió de verdad a la que elegiste (o un «Cambio de moneda», si son monedas distintas)."
                     url={`/finance/rider-payouts/${editing.id}/account`}
                     options={options}
                     onClose={() => setEditing(null)}

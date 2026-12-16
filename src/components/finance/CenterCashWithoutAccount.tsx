@@ -4,7 +4,9 @@
 // entregaron») no entra a la caja hasta que el Admin dice a qué cuenta entró: los dólares a una en dólares o USDT y los
 // bolívares a una en bolívares (pasados a dólares con la tasa Binance de hoy, que queda fija). Se puede decir una parte ahora y
 // la otra después. Al decirlo, pasa de «Efectivo pendiente — repartidores propios» a esa cuenta: no es entrada ni salida del
-// negocio. Una vez con cuenta no se quita: si fue un error, se compensa con un «Ajuste de saldo». «Me lo entregaron» no cambia.
+// negocio. Una vez con cuenta no se quita: si fue un error, se corrige con una «Transferencia entre cuentas» de la cuenta
+// elegida a la correcta, que es interna (un «Ajuste de saldo» saldría como entrada y salida del negocio). Cada entrega dice
+// quién marcó «Me lo entregaron» (quien tiene el efectivo: también lo marca el Master). «Me lo entregaron» no cambia.
 // Con el diseño nuevo, igual que «Vueltos sin cuenta» (usa su MissingList y su MissingRow): la ventana a pantalla completa
 // por debajo de 600 px, botones de 48 px y el error dentro de la ventana.
 import React, { FC, useState } from "react";
@@ -23,7 +25,8 @@ const partial = (e: Entry) =>
     e.usd_missing && e.ves > 0 && !e.ves_missing ? "falta la cuenta de los dólares"
         : e.ves_missing && e.usd > 0 && !e.usd_missing ? "falta la cuenta de los bolívares" : undefined;
 
-const text = (e: Entry) => `Entregado por ${e.center ?? "la caja del centro"} · ${amounts(e)}${e.method ? ` · ${e.method}` : ""} · el ${dayMonth(e.delivered_on)}`;
+const text = (e: Entry) => `Entregado por ${e.center ?? "la caja del centro"} · ${amounts(e)}${e.method ? ` · ${e.method}` : ""} · el ${dayMonth(e.delivered_on)}`
+    + (e.received_by ? ` · lo recibió ${e.received_by}` : "");
 
 /** «¿A qué cuenta entró?»: una cuenta para los dólares y otra para los bolívares (solo las partes que faltan). */
 const WhereDialog: FC<{ entry: Entry; options: FinanceOptions; onClose: () => void; onSaved: () => void }> = ({ entry, options, onClose, onSaved }) => {
@@ -56,6 +59,7 @@ const WhereDialog: FC<{ entry: Entry; options: FinanceOptions; onClose: () => vo
                     <Typography sx={{ fontSize: 14, color: t.muted }}>
                         {text(entry)}. Sale de «Efectivo pendiente — repartidores propios» y entra a la cuenta que elijas: es el mismo dinero del negocio, no una entrada nueva.
                     </Typography>
+                    {entry.note && <Typography sx={{ fontSize: 14, color: t.muted, overflowWrap: "anywhere" }}>Nota: {entry.note}</Typography>}
                     {entry.usd_missing && (
                         <TextField select label={`Cuenta para los dólares (${money(entry.usd)})`} value={usd} onChange={(e) => setUsd(e.target.value)} fullWidth
                             helperText={dollars.length === 0 ? "No hay cuentas de la caja en dólares o USDT." : " "}>
@@ -71,7 +75,7 @@ const WhereDialog: FC<{ entry: Entry; options: FinanceOptions; onClose: () => vo
                     {entry.usd_missing && entry.ves_missing && (
                         <Typography sx={{ fontSize: 13, color: t.muted }}>Puedes elegir una ahora y la otra después.</Typography>
                     )}
-                    <Typography sx={{ fontSize: 13, color: t.muted }}>Si te equivocas de cuenta, se corrige con un «Ajuste de saldo».</Typography>
+                    <Typography sx={{ fontSize: 13, color: t.muted }}>Si te equivocas de cuenta, se corrige con una «Transferencia entre cuentas» de esa cuenta a la correcta.</Typography>
                     {error && <Alert severity="error" role="alert">{error}</Alert>}
                 </Stack>
             </DialogContent>
