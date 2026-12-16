@@ -29,7 +29,15 @@ export const VIEWS: { key: ViewKey; label: string; soon?: boolean }[] = [
 export type Option = { id: number; name: string };
 export type PanelOptions = { shops: Option[]; cities: Option[]; products: Option[] };
 
-export type Filters = { preset: Preset; from: string; to: string; shop: string; city: string; product: string };
+// panel-y-reportes-11: «origin» ('' | 'form' | 'shopify') y «payment» ('' | 'prepaid' | 'cod'), además de tienda, ciudad y producto
+export type Filters = { preset: Preset; from: string; to: string; shop: string; city: string; product: string; origin: string; payment: string };
+
+/** Los filtros vacíos (todo el negocio), para arrancar y para «Quitar filtros». */
+export const NO_FILTERS = { shop: "", city: "", product: "", origin: "", payment: "" } as const;
+
+/** panel-y-reportes-11: «Origen» y «Pago», los mismos de Metrics\Filters en el servidor. */
+export const ORIGINS = [{ id: "form", name: "Formulario propio" }, { id: "shopify", name: "Shopify" }];
+export const PAYMENTS = [{ id: "prepaid", name: "Pago adelantado" }, { id: "cod", name: "Pago al recibir" }];
 
 export type PeriodInfo = { preset: string; label: string; from: string; to: string; until: string; days: number; compare_label?: string };
 
@@ -184,6 +192,8 @@ const query = (f: Filters) => {
     if (f.shop) qs.set("shop_id", f.shop);
     if (f.city) qs.set("city_id", f.city);
     if (f.product) qs.set("product_id", f.product);
+    if (f.origin) qs.set("origin", f.origin);
+    if (f.payment) qs.set("payment", f.payment);
     return qs.toString();
 };
 

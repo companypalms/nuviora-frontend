@@ -1,15 +1,16 @@
 // src/components/owner-panel/OwnerFilters.tsx
 // Los filtros del panel del dueño (diccionario de métricas, §8): período, tienda, ciudad y producto, y los botones
 // "Ver" que prenden y apagan secciones, y el botón de "Metas y límites". Todo en una sola barra, sin pestañas.
+// panel-y-reportes-11 (dueño, 14/12/2026): también «Origen» (formulario propio o Shopify) y «Pago» (adelantado o al recibir).
 import React, { FC } from "react";
 import { Box, Button, Chip, Divider, MenuItem, Stack, TextField, Tooltip, Typography } from "@mui/material";
 import CheckRoundedIcon from "@mui/icons-material/CheckRounded";
 import RefreshRoundedIcon from "@mui/icons-material/RefreshRounded";
 import FlagRoundedIcon from "@mui/icons-material/FlagRounded";
 import { Panel } from "../ui/surface/Panel";
-import { Filters, PRESETS, PanelOptions, VIEWS, ViewKey } from "./ownerPanel";
+import { Filters, NO_FILTERS, ORIGINS, PAYMENTS, PRESETS, PanelOptions, VIEWS, ViewKey } from "./ownerPanel";
 
-const Select: FC<{ label: string; all: string; value: string; options: { id: number; name: string }[]; onChange: (v: string) => void }> = ({ label, all, value, options, onChange }) => (
+const Select: FC<{ label: string; all: string; value: string; options: { id: number | string; name: string }[]; onChange: (v: string) => void }> = ({ label, all, value, options, onChange }) => (
     <TextField select size="small" label={label} value={value} onChange={(e) => onChange(e.target.value)} sx={{ minWidth: { sm: 170 }, flex: { xs: 1, sm: "0 0 auto" } }}
         SelectProps={{ displayEmpty: true }} InputLabelProps={{ shrink: true }}>
         <MenuItem value="">{all}</MenuItem>
@@ -29,7 +30,7 @@ export const OwnerFilters: FC<{
     dateError: string | null;
 }> = ({ filters, onChange, options, views, onViews, updatedAt, onRefresh, onGoals, dateError }) => {
     const set = (patch: Partial<Filters>) => onChange({ ...filters, ...patch });
-    const hasFilters = Boolean(filters.shop || filters.city || filters.product);
+    const hasFilters = Boolean(filters.shop || filters.city || filters.product || filters.origin || filters.payment);
 
     return (
         <Panel sx={{ p: { xs: 1.5, sm: 2 } }}>
@@ -64,8 +65,10 @@ export const OwnerFilters: FC<{
                     <Select label="Tienda" all="Todas las tiendas" value={filters.shop} options={options?.shops ?? []} onChange={(v) => set({ shop: v })} />
                     <Select label="Ciudad" all="Todas las ciudades" value={filters.city} options={options?.cities ?? []} onChange={(v) => set({ city: v })} />
                     <Select label="Producto" all="Todos los productos" value={filters.product} options={options?.products ?? []} onChange={(v) => set({ product: v })} />
+                    <Select label="Origen" all="Todos los orígenes" value={filters.origin} options={ORIGINS} onChange={(v) => set({ origin: v })} />
+                    <Select label="Pago" all="Todas las formas de pago" value={filters.payment} options={PAYMENTS} onChange={(v) => set({ payment: v })} />
                     {hasFilters && (
-                        <Button size="small" onClick={() => set({ shop: "", city: "", product: "" })} sx={{ textTransform: "none", alignSelf: { xs: "flex-start", sm: "center" } }}>
+                        <Button size="small" onClick={() => set({ ...NO_FILTERS })} sx={{ textTransform: "none", alignSelf: { xs: "flex-start", sm: "center" } }}>
                             Quitar filtros
                         </Button>
                     )}
@@ -73,6 +76,11 @@ export const OwnerFilters: FC<{
                 {filters.product && (
                     <Typography variant="caption" color="text.secondary">
                         Con producto: cuenta los pedidos cuyo producto principal es ese (el de mayor valor sin contar upsells), igual que Finanzas › Cohortes.
+                    </Typography>
+                )}
+                {(filters.origin || filters.payment) && (
+                    <Typography variant="caption" color="text.secondary">
+                        Con origen o pago: la publicidad se reparte según los pedidos de cada anuncio y no se restan gastos. «Pago adelantado» son los pedidos con «✅ Ya pagó».
                     </Typography>
                 )}
 

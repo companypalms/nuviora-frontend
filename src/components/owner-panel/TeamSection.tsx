@@ -97,7 +97,7 @@ export const TeamSection: FC<{
             ?? { id: focus.id, name: focus.name, group: null, values: {}, previous: null, low_data: false, flags: [] });
         onFocused?.();
     }, [focus, loading, r, onFocused]);
-    const filtered = Boolean(filters.shop || filters.city || filters.product);
+    const filtered = Boolean(filters.shop || filters.city || filters.product || filters.origin || filters.payment);
     const { missing, unmeasured } = data.coverage;
 
     return (

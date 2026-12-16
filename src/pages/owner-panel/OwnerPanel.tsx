@@ -20,7 +20,7 @@ import { GoalsDialog } from "../../components/owner-panel/GoalsDialog";
 import { PeriodSummary } from "../../components/owner-panel/parts";
 import {
     AlertItem, AlertsResponse, Filters, PanelAlert, PanelOptions, ViewKey, fetchAlerts, fetchFunnel, fetchLosses, fetchMoney, fetchOptions, fetchSales,
-    fetchTeam, fetchWhatsapp, loadPrefs, savePrefs,
+    fetchTeam, fetchWhatsapp, loadPrefs, NO_FILTERS, savePrefs,
 } from "../../components/owner-panel/ownerPanel";
 import { todayCaracas } from "../../components/finance/finance";
 
@@ -86,8 +86,8 @@ export const OwnerPanel: React.FC = () => {
     const [filters, setFilters] = useState<Filters>(() => {
         const linked = linkedDates(params);
         return linked
-            ? { preset: "custom", from: linked.from, to: linked.to, shop: "", city: "", product: "" }
-            : { preset: prefs.preset, from: daysBefore(today, 6), to: today, shop: "", city: "", product: "" };
+            ? { preset: "custom", from: linked.from, to: linked.to, ...NO_FILTERS }
+            : { preset: prefs.preset, from: daysBefore(today, 6), to: today, ...NO_FILTERS };
     });
     // .67: "?equipo=editors" (desde "Revisar el trabajo de los editores" del calendario) abre Equipo en ese rol
     const linkedTeam = /^[a-z_]{1,30}$/.test(params.get("equipo") ?? "") ? params.get("equipo") : null;
@@ -153,7 +153,7 @@ export const OwnerPanel: React.FC = () => {
         if (a.role) setTeamRole(a.role);
         const period = a.period;
         if (period) {
-            setFilters((f) => ({ ...f, preset: period.preset, from: period.from ?? f.from, to: period.to ?? f.to, shop: "", city: "", product: "" }));
+            setFilters((f) => ({ ...f, preset: period.preset, from: period.from ?? f.from, to: period.to ?? f.to, ...NO_FILTERS }));
         }
         if (item?.id && a.role) setFocus({ role: a.role, id: item.id, name: item.name ?? "" });
         window.setTimeout(() => document.getElementById(`seccion-${a.section}`)?.scrollIntoView({ behavior: "smooth", block: "start" }), 300);
