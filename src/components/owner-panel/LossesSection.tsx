@@ -11,7 +11,7 @@ import { Panel } from "../ui/surface/Panel";
 import { MetricCard } from "./MetricCard";
 import { AiInsights } from "./AiInsights";
 import { BoxTitle, ChartTip, Empty, SectionTitle } from "./parts";
-import { CountRow, Filters, LossesResponse, ReturnsWhy, count, pct } from "./ownerPanel";
+import { CountRow, DoorRow, Filters, LossesResponse, ReturnsWhy, count, pct } from "./ownerPanel";
 
 const share = (n: number, total: number) => (total > 0 ? pct(Math.round((n / total) * 1000) / 10) : "—");
 
@@ -159,6 +159,46 @@ const ReturnsWhyBox: FC<{ data: ReturnsWhy }> = ({ data }) => {
     );
 };
 
+/**
+ * panel-y-reportes-12 = negocio-5 (dueño, 14/12/2026): ¿por qué no lo recibieron? El motivo que se eligió al marcar «Rechazado»
+ * o al cancelar un pedido después de salir con el motorizado (una sola lista para los dos). Una fila por motivo, con su barra
+ * en tinta y cuántos rechazados y cuántos cancelados. Los rechazos de antes salen «Sin motivo elegido». Pieza nueva: el diseño
+ * nuevo, como «¿Por qué cambian o devuelven?».
+ */
+const DoorBox: FC<{ rows: DoorRow[]; help: string }> = ({ rows, help }) => {
+    const t = useTokens();
+    const max = Math.max(...rows.map((r) => r.total), 1);
+    const titleId = React.useId();
+
+    return (
+        <Box component="section" aria-labelledby={titleId} sx={{ ...cardSx(t), ...geist, color: t.ink, p: 2, minWidth: 0 }}>
+            <Typography id={titleId} component="h2" sx={{ fontSize: 15, fontWeight: 600 }} title={help}>¿Por qué no lo recibieron?</Typography>
+            <Typography sx={{ fontSize: 13, color: t.muted, mb: 1.5 }}>
+                El motivo que se eligió al marcarlo «Rechazado» o al cancelarlo después de salir con el motorizado.
+            </Typography>
+            {rows.length === 0 ? (
+                <Typography sx={{ fontSize: 14, color: t.muted, py: 2, textAlign: "center" }}>Nadie dejó de recibir un pedido en este período.</Typography>
+            ) : (
+                <Stack spacing={1.25} component="ul" sx={{ m: 0, p: 0 }}>
+                    {rows.map((r) => (
+                        <Box key={r.key} component="li" sx={{ listStyle: "none" }}>
+                            <Stack direction="row" justifyContent="space-between" gap={1} flexWrap="wrap">
+                                <Typography sx={{ fontSize: 14, fontWeight: 600, color: r.key === "none" ? t.muted : t.ink }}>{r.label}</Typography>
+                                <Typography sx={{ fontSize: 13, color: t.muted }}>
+                                    {[r.rejected ? plural(r.rejected, "rechazado", "rechazados") : "", r.cancelled ? plural(r.cancelled, "cancelado al salir", "cancelados al salir") : ""].filter(Boolean).join(" · ")}
+                                </Typography>
+                            </Stack>
+                            <Box aria-hidden sx={{ height: 6, borderRadius: 3, bgcolor: t.soft, overflow: "hidden", mt: 0.5 }}>
+                                <Box sx={{ height: "100%", width: `${(r.total / max) * 100}%`, bgcolor: r.key === "none" ? t.gray : t.ink, borderRadius: 3, transition: "width 200ms" }} />
+                            </Box>
+                        </Box>
+                    ))}
+                </Stack>
+            )}
+        </Box>
+    );
+};
+
 const Latest: FC<{ data: LossesResponse }> = ({ data }) => (
     <Panel>
         <BoxTitle title="Últimos motivos escritos" subtitle="Lo que escribió quien canceló, tal cual, del más nuevo al más viejo." help={data.latest.help} />
@@ -205,10 +245,12 @@ export const LossesSection: FC<{ data: LossesResponse; loading: boolean; filters
                     <CountBars rows={data.who.rows} color={t.palette.info.main} empty="No hay pedidos cancelados en este período." />
                 </Panel>
                 <Panel sx={{ minWidth: 0 }}>
-                    <BoxTitle title="Rechazos en puerta" subtitle="Según la última novedad que tuvo el pedido antes de rechazarse." help={data.novelties.help} />
+                    <BoxTitle title="Rechazos, según la última novedad" subtitle="La última novedad que tuvo el pedido, con los nombres de las tres ventanas juntos." help={data.novelties.help} />
                     <CountBars rows={data.novelties.rows} empty="No hubo rechazos en puerta en este período." />
                 </Panel>
             </Box>
+
+            {data.door && <DoorBox rows={data.door.rows} help={data.door.help} />}
 
             {data.returns_why && <ReturnsWhyBox data={data.returns_why} />}
 

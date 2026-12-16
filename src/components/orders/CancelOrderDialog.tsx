@@ -6,7 +6,7 @@ import {
     IconButton,
 } from "@mui/material";
 import CloseRoundedIcon from "@mui/icons-material/CloseRounded";
-import { FC, useState } from "react";
+import { FC, useEffect, useState } from "react";
 import { ButtonCustom } from "../custom";
 import { request } from "../../common/request";
 import { IResponse } from "../../interfaces/response-type";
@@ -14,6 +14,7 @@ import { toast } from "react-toastify";
 import { useOrdersStore } from "../../store/orders/OrdersStore";
 import { CancelReasonField } from "./CancelReasonField";
 import { isValidCancel, MIN_CANCEL_REASON } from "./cancelReason";
+import { loadDoorInfo } from "../../common/doorReasons";
 
 interface CancelOrderDialogProps {
     open: boolean;
@@ -32,10 +33,20 @@ export const CancelOrderDialog: FC<CancelOrderDialogProps> = ({
     const [reason, setReason] = useState("");
     const [category, setCategory] = useState("");
     const [loading, setLoading] = useState(false);
+    // panel-y-reportes-12 (la pregunta 59): si el pedido ya salió con el motorizado, la lista es la de la puerta
+    const [door, setDoor] = useState(false);
     const { updateOrderInColumns } = useOrdersStore();
 
+    useEffect(() => {
+        if (!open || !orderId) return;
+        let alive = true;
+        setCategory("");
+        loadDoorInfo(orderId).then((info) => { if (alive) setDoor(info.wentOut); });
+        return () => { alive = false; };
+    }, [open, orderId]);
+
     const handleCancelOrder = async () => {
-        if (!isValidCancel(reason, category) || !orderId) {
+        if (!isValidCancel(reason, category, door) || !orderId) {
             toast.error(`Elige el motivo de la lista y escríbelo (mínimo ${MIN_CANCEL_REASON} caracteres) ❌`);
             return;
         }
@@ -66,7 +77,13 @@ export const CancelOrderDialog: FC<CancelOrderDialogProps> = ({
                 setCategory("");
                 onClose();
             } else {
-                toast.error((await response.json().catch(() => ({})))?.message || "No se pudo cancelar la orden ❌");
+                const data = await response.json().catch(() => ({}));
+                // panel-y-reportes-12: el servidor dice qué lista vale (por ejemplo, el pedido salió mientras tanto)
+                if (typeof data?.door_reasons === "boolean" && data.door_reasons !== door) {
+                    setDoor(data.door_reasons);
+                    setCategory("");
+                }
+                toast.error(data?.message || "No se pudo cancelar la orden ❌");
             }
         } catch (e) {
             console.error("Error al cancelar orden", e);
@@ -86,7 +103,7 @@ export const CancelOrderDialog: FC<CancelOrderDialogProps> = ({
             </DialogTitle>
 
             <DialogContent>
-                <CancelReasonField value={reason} onChange={setReason} category={category} onCategory={setCategory} disabled={loading} />
+                <CancelReasonField value={reason} onChange={setReason} category={category} onCategory={setCategory} disabled={loading} door={door} />
             </DialogContent>
 
             <DialogActions sx={{ p: 2 }}>
@@ -97,7 +114,7 @@ export const CancelOrderDialog: FC<CancelOrderDialogProps> = ({
                     variant="contained"
                     color="error"
                     onClick={handleCancelOrder}
-                    disabled={loading || !isValidCancel(reason, category)}
+                    disabled={loading || !isValidCancel(reason, category, door)}
                 >
                     {loading ? "Cancelando..." : "Confirmar cancelación"}
                 </ButtonCustom>

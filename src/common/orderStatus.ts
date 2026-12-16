@@ -1,5 +1,7 @@
 import { request } from "./request";
 import { askCancelReason } from "../components/orders/cancelReason";
+import { askRejectReason } from "../components/orders/rejectReason";
+import { isDoorReason, loadDoorInfo } from "./doorReasons";
 import { RIDER_STATUSES, askRiderName, putRiderChoice } from "../components/orders/riderName";
 import { askStreetHold, type StreetHoldPiece } from "../components/orders/streetHold";
 import { useUserStore } from "../store/user/UserStore";
@@ -43,17 +45,42 @@ const holdAsked = async (res: Awaited<ReturnType<typeof request>>): Promise<{ me
         : null;
 };
 
+/**
+ * panel-y-reportes-12: el servidor no aceptó el motivo (422 con cancel_reason_required o reject_reason_required): qué volver a
+ * pedir, con su mensaje y, al cancelar, con qué lista (door_reasons). null si fue otro error.
+ */
+const reasonRefused = async (res: Awaited<ReturnType<typeof request>>) => {
+    if (res.status !== 422) return null;
+    const data = await res.response.clone().json().catch(() => null);
+    if (data?.reject_reason_required) {
+        return { kind: "reject" as const, message: String(data.message ?? ""), suggested: isDoorReason(data.suggested) ? data.suggested : null };
+    }
+    return data?.cancel_reason_required ? { kind: "cancel" as const, message: String(data.message ?? ""), door: !!data.door_reasons } : null;
+};
+
 export const sendOrderStatus = async (orderId: number | string, body: URLSearchParams) => {
     const key = String(orderId);
     if (inFlight.has(key)) return null;
 
     // Dueño (2026-10-29): para cancelar, desde cualquier pantalla, hay que escribir el motivo. Si se cierra sin
-    // escribirlo, no cambia nada (null, como el doble toque).
-    if (body.get("status") === "Cancelado" && (!body.get("cancel_reason") || !body.get("cancel_category"))) {
-        const answer = await askCancelReason();
-        if (!answer) return null;
-        body.set("cancel_reason", answer.reason);
-        body.set("cancel_category", answer.category);
+    // escribirlo, no cambia nada (null, como el doble toque). panel-y-reportes-12 (dueño, 14/12/2026): «Rechazado» también
+    // pide por qué no lo recibió; y si el pedido ya salió con el motorizado, al cancelarlo la lista es la de la puerta (la
+    // misma). Primero se pregunta al servidor si salió y si el Master ya eligió un motivo (GET /orders/{id}/door-reasons).
+    const cancelling = body.get("status") === "Cancelado" && (!body.get("cancel_reason") || !body.get("cancel_category"));
+    const rejecting = body.get("status") === "Rechazado" && !body.get("reject_reason");
+    if (cancelling || rejecting) {
+        const info = await loadDoorInfo(orderId);
+        if (cancelling) {
+            const answer = await askCancelReason({ door: info.wentOut });
+            if (!answer) return null;
+            body.set("cancel_reason", answer.reason);
+            body.set("cancel_category", answer.category);
+        } else {
+            const answer = await askRejectReason({ suggested: info.suggested, suggestedNote: info.suggestedNote });
+            if (!answer) return null;
+            body.set("reject_reason", answer.reason);
+            body.set("reject_note", answer.note);
+        }
         if (inFlight.has(key)) return null;
     }
 
@@ -73,11 +100,23 @@ export const sendOrderStatus = async (orderId: number | string, body: URLSearchP
         // S1: y si el pedido volvió de la calle sin que nadie confirmara su pieza, antes de salir otra vez se pregunta si está
         for (let tries = 0; tries < 4; tries++) {
             const refused = await riderRefused(res);
+            const reason = refused ? null : await reasonRefused(res);
             if (refused) {
                 const choice = await askRiderName({ orderId, status: body.get("status") ?? "", current: body.get("rider_name"),
                     currentId: Number(body.get("rider_id")) || null, error: refused.message });
                 if (!choice) return null;
                 putRiderChoice(body, choice);
+            } else if (reason?.kind === "cancel") {
+                // panel-y-reportes-12: el servidor pidió la otra lista (el pedido salió o no) o el motivo no le sirvió
+                const answer = await askCancelReason({ door: reason.door, error: reason.message });
+                if (!answer) return null;
+                body.set("cancel_reason", answer.reason);
+                body.set("cancel_category", answer.category);
+            } else if (reason?.kind === "reject") {
+                const answer = await askRejectReason({ suggested: reason.suggested, error: reason.message });
+                if (!answer) return null;
+                body.set("reject_reason", answer.reason);
+                body.set("reject_note", answer.note);
             } else {
                 const hold = await holdAsked(res);
                 if (!hold || body.get("street_hold_answer")) break;

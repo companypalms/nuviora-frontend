@@ -226,7 +226,12 @@ export type LossesResponse = SectionBase & {
     latest: { rows: LatestReason[]; help: string };
     /** .249: ¿por qué cambian o devuelven? (por motivo y por producto; cuenta pedidos, no dinero) */
     returns_why?: ReturnsWhy;
+    /** panel-y-reportes-12: ¿por qué no lo recibieron? (los rechazados y los cancelados después de salir, la misma lista) */
+    door?: { rows: DoorRow[]; help: string };
 };
+
+/** Un motivo de la lista de la puerta («none»: «Sin motivo elegido», los rechazos de antes), con cuántos de cada tipo. */
+export type DoorRow = { key: string; label: string; rejected: number; cancelled: number; total: number };
 
 /** Las claves de los motivos: talla, defecto, no_esperado, otro y none («Sin motivo (de antes)»). */
 export type ReturnsWhy = {
