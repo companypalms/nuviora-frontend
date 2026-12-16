@@ -46,6 +46,7 @@ import { ProductsPage } from './pages/editor/ProductsPage';
 import { ProductStatesPage } from './pages/admin/ProductStatesPage';
 import { ProductQueuePage } from './pages/admin/ProductQueuePage';
 import { StoreChatPage } from './pages/admin/StoreChatPage';
+import { AutoAttentionPage } from './pages/admin/AutoAttentionPage';
 import { StoreFormPage } from './pages/admin/StoreFormPage';
 import { WhatsAppAiPage } from './pages/admin/WhatsAppAiPage';
 import { EditorResultsPage } from './pages/editor/EditorResultsPage';
@@ -189,6 +190,8 @@ function App() {
           <Route path="/meta-ads/productos" element={<RequireRole allowedRoles={['Admin']}><ProductStatesPage /></RequireRole>} />
           <Route path="/meta-ads/por-montar" element={<RequireRole allowedRoles={['Admin']}><ProductQueuePage /></RequireRole>} />
           <Route path="/chat-tienda" element={<RequireRole allowedRoles={['Admin']}><StoreChatPage /></RequireRole>} />
+          {/* La IA como primera línea, etapa B: «Confirmar con el botón» (solo el dueño) */}
+          <Route path="/atencion-automatica" element={<RequireRole allowedRoles={['Admin']}><AutoAttentionPage /></RequireRole>} />
           <Route path="/formulario-tienda" element={<RequireRole allowedRoles={['Admin']}><StoreFormPage /></RequireRole>} />
           {/* Proyecto 4, etapa A: el «Manual de atención» (la IA lee conversaciones de las vendedoras; el dueño aprueba cada tema) */}
           <Route path="/ia-whatsapp" element={<RequireRole allowedRoles={['Admin']}><WhatsAppAiPage /></RequireRole>} />
