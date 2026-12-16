@@ -3,6 +3,8 @@
 // mensual (el mes pasado), en los días de las revisiones del calendario. Los números son los del Panel del dueño, ya
 // revisados ("números comprobados"); la IA solo los explica. "Volver a generar" crea otra versión.
 // .48b-2: las revisiones del calendario abren /reportes-negocio?tipo=…&desde=…&hasta=… (el reporte de esas fechas).
+// panel-y-reportes-6 (dueño, 14/12/2026): el DIARIO pone en gris la tabla de productos y los «Bajó» (sus días todavía se están
+// entregando) y trae «Ya cerrados», los días que ya terminaron de entregarse, con color. El semanal y el mensual, como antes.
 import React, { useCallback, useEffect, useState } from "react";
 import {
     Alert, Box, Button, Chip, CircularProgress, MenuItem, Paper, Stack, Table, TableBody, TableCell, TableHead, TableRow, Tab, Tabs, TextField, Typography,
@@ -18,6 +20,7 @@ import { useValidateSession } from "../../hooks/useValidateSession";
 import { api, dateTime } from "../../components/meta-ads/metaAds";
 import { MetricCard } from "../../components/owner-panel/MetricCard";
 import { MetricCardData, MetricFormat, formatValue, money, pct } from "../../components/owner-panel/ownerPanel";
+import { cardSx, geist, useTokens } from "../../components/ui/design";
 
 type ReportType = "daily" | "weekly" | "monthly";
 type Product = { name: string; revenue: number; ads: number; profit: number; delivered: number; margin_pct: number | null };
@@ -34,6 +37,9 @@ type Facts = {
     goals: { label: string; status: string | null; progress: number | null; text: string }[];
     alerts: { level: "red" | "yellow" | "pending"; title: string; items: string[] }[];
     check: { ok: boolean; text: string; problems: Problem[] };
+    // panel-y-reportes-6: no están en los reportes guardados antes (sin "gray" = con color, como siempre)
+    gray?: boolean;
+    settled?: { period: { from: string; to: string; label: string }; compare_label: string; note: string; cards: MetricCardData[] };
 };
 type AiText = { resumen: string; ventas: string; dinero: string; perdidas: string; equipo: string; que_mirar: string[] };
 type Report = {
@@ -64,10 +70,15 @@ const Section: React.FC<{ title: string; text?: string; children?: React.ReactNo
 );
 
 // .62: cada producto activo del período, uno por uno, del que más dejó al que más perdió — para ver rápido cuál da
-// dinero y cuál no (verde/rojo según la ganancia).
-const ProductsTable: React.FC<{ rows: Product[] }> = ({ rows }) => (
+// dinero y cuál no (verde/rojo según la ganancia). panel-y-reportes-6: en el diario (gray), sin verde ni rojo y con su aviso.
+const ProductsTable: React.FC<{ rows: Product[]; gray?: boolean; settled?: boolean }> = ({ rows, gray = false, settled = false }) => (
     <Box sx={{ mt: 1.5, overflowX: "auto" }}>
         <Typography variant="subtitle2" sx={{ mb: 0.5 }}>Producto por producto (después de su publicidad)</Typography>
+        {gray && (
+            <Typography variant="body2" color="text.secondary" sx={{ mb: 0.5 }}>
+                Estos días todavía se están entregando: la ganancia de cada producto puede subir.{settled ? " Para decidir, mira «Ya cerrados»." : ""}
+            </Typography>
+        )}
         <Table size="small" sx={{ "& td, & th": { px: 1 } }}>
             <TableHead>
                 <TableRow>
@@ -81,9 +92,9 @@ const ProductsTable: React.FC<{ rows: Product[] }> = ({ rows }) => (
             </TableHead>
             <TableBody>
                 {rows.map((p, i) => (
-                    <TableRow key={i} sx={{ bgcolor: (t) => alpha(p.profit < 0 ? t.palette.error.main : t.palette.success.main, 0.06) }}>
+                    <TableRow key={i} sx={gray ? undefined : { bgcolor: (t) => alpha(p.profit < 0 ? t.palette.error.main : t.palette.success.main, 0.06) }}>
                         <TableCell sx={{ fontWeight: 600 }}>{p.name}</TableCell>
-                        <TableCell align="right" sx={{ fontWeight: 700, color: p.profit < 0 ? "error.main" : "success.main" }}>{money(p.profit)}</TableCell>
+                        <TableCell align="right" sx={{ fontWeight: 700, color: gray ? "text.primary" : p.profit < 0 ? "error.main" : "success.main" }}>{money(p.profit)}</TableCell>
                         <TableCell align="right">{money(p.revenue)}</TableCell>
                         <TableCell align="right">{money(p.ads)}</TableCell>
                         <TableCell align="right">{p.delivered}</TableCell>
@@ -95,14 +106,33 @@ const ProductsTable: React.FC<{ rows: Product[] }> = ({ rows }) => (
     </Box>
 );
 
-const TeamList: React.FC<{ block: TeamBlock }> = ({ block }) => {
+const TeamList: React.FC<{ block: TeamBlock; gray?: boolean }> = ({ block, gray = false }) => {
     if (!block || (block.best.length === 0 && block.dropped.length === 0)) return null;
     const line = (p: Person) => `${p.name}: ${formatValue(p.value, block.format)}${p.previous !== null ? ` (antes ${formatValue(p.previous, block.format)})` : ""}`;
     return (
         <Box sx={{ minWidth: 0 }}>
             <Typography variant="subtitle2">{block.label} · por {block.metric}</Typography>
             {block.best.map((p, i) => <Typography key={`b${i}`} variant="body2">🏆 {line(p)}</Typography>)}
-            {block.dropped.map((p, i) => <Typography key={`d${i}`} variant="body2" color="error.main">↓ {line(p)}</Typography>)}
+            {/* panel-y-reportes-6: en el diario, los «Bajó» en gris: sus días todavía se están entregando */}
+            {block.dropped.map((p, i) => (
+                <Typography key={`d${i}`} variant="body2" color={gray ? "text.secondary" : "error.main"}>↓ {line(p)}{gray ? " · puede subir" : ""}</Typography>
+            ))}
+        </Box>
+    );
+};
+
+/**
+ * panel-y-reportes-6: «Ya cerrados», los pedidos creados hace 5 a 11 días (con los ajustes de fábrica), que ya terminaron de
+ * entregarse: sus números ya no cambian y van con color. Responde «¿Mi negocio va mejor o peor?». Pieza nueva dentro de una
+ * pantalla de antes: va con el diseño nuevo (tarjeta con borde de 1 px, título en tinta, Geist).
+ */
+const SettledBlock: React.FC<{ s: NonNullable<Facts["settled"]> }> = ({ s }) => {
+    const t = useTokens();
+    return (
+        <Box component="section" aria-label={`Ya cerrados, ${s.period.label}`} sx={{ ...cardSx(t), ...geist, p: 2 }}>
+            <Typography component="h3" sx={{ fontSize: 15, fontWeight: 600, color: t.ink }}>Ya cerrados · {s.period.label}</Typography>
+            <Typography sx={{ fontSize: 14, color: t.muted, mt: 0.5, mb: 1.5 }}>{s.note}</Typography>
+            <Box sx={grid}>{s.cards.map((c) => <MetricCard key={c.key} card={c} compareLabel={`Antes (${s.compare_label})`} />)}</Box>
         </Box>
     );
 };
@@ -154,6 +184,8 @@ const ReportView: React.FC<{ r: Report }> = ({ r }) => {
                 </Section>
             )}
 
+            {f.settled && <SettledBlock s={f.settled} />}
+
             <Section title="Ventas" text={t?.ventas}>
                 <Box sx={grid}>{(f.cards.sales ?? []).map((c) => <MetricCard key={c.key} card={c} compareLabel={compare} />)}</Box>
             </Section>
@@ -166,7 +198,7 @@ const ReportView: React.FC<{ r: Report }> = ({ r }) => {
                     </Typography>
                 )}
                 {/* Reportes guardados antes de esto no tienen "all" (su versión vieja de los datos): no se les añade */}
-                {f.products.all && f.products.all.length > 0 && <ProductsTable rows={f.products.all} />}
+                {f.products.all && f.products.all.length > 0 && <ProductsTable rows={f.products.all} gray={!!f.gray} settled={!!f.settled} />}
             </Section>
 
             <Section title="Dónde se pierden pedidos" text={t?.perdidas}>
@@ -181,8 +213,8 @@ const ReportView: React.FC<{ r: Report }> = ({ r }) => {
             {(f.team.sellers || f.team.agencies) && (
                 <Section title="Equipo" text={t?.equipo || undefined}>
                     <Stack direction={{ xs: "column", md: "row" }} spacing={2}>
-                        <TeamList block={f.team.sellers} />
-                        <TeamList block={f.team.agencies} />
+                        <TeamList block={f.team.sellers} gray={!!f.gray} />
+                        <TeamList block={f.team.agencies} gray={!!f.gray} />
                     </Stack>
                 </Section>
             )}
