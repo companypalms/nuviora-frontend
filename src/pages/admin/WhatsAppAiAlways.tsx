@@ -75,6 +75,23 @@ const SOURCE: Record<string, string> = {
 };
 /** La misión «se frenó solo» se muestra arriba solo el primer día (después queda en «Se frenaron solos»). */
 const BRAKE_MISSION_HOURS = 24;
+/**
+ * Los frenos que el dueño ya vio («Entendido»), en este navegador: «id@cuándo se frenó». Es solo para no volver a mostrar la misión;
+ * no es una decisión (el tema ya quedó apagado y el freno quedó en la auditoría). Sin almacenamiento, la misión vuelve al recargar.
+ */
+const SEEN_KEY = "nuviora.ia-todos.frenos-vistos";
+const brakeKey = (id: number, at: string) => `${id}@${at}`;
+const readSeen = (): string[] => {
+    try {
+        const saved = JSON.parse(localStorage.getItem(SEEN_KEY) ?? "[]");
+        return Array.isArray(saved) ? saved.filter((x): x is string => typeof x === "string") : [];
+    } catch {
+        return [];
+    }
+};
+const writeSeen = (keys: string[]) => {
+    try { localStorage.setItem(SEEN_KEY, JSON.stringify(keys.slice(-50))); } catch { /* sin almacenamiento */ }
+};
 
 /** Los grupos de la lista de temas, en su orden (cada estado con su color y su palabra: el color nunca va solo). */
 const GROUPS: { state: State; name: string; hint: string }[] = [
@@ -237,7 +254,7 @@ export const AlwaysPanel: React.FC = () => {
     const [dailyText, setDailyText] = useState("");
     const [asking, setAsking] = useState<number | null>(null);
     const [showRules, setShowRules] = useState(false);
-    const [seenBrake, setSeenBrake] = useState<number | null>(null);
+    const [seenBrakes, setSeenBrakes] = useState<string[]>(readSeen);
     const [, setParams] = useSearchParams();
 
     const show = useCallback((b: Board) => { setBoard(b); setDailyText(String(b.settings.daily)); }, []);
@@ -306,10 +323,16 @@ export const AlwaysPanel: React.FC = () => {
     const dailyChanged = dailyText.trim() !== String(board.settings.daily);
     const blocked = missing(board);
     const r = board.brake_rules;
-    // la misión de ahora: lo que se frenó solo en las últimas 24 horas primero (hasta «Dejarlo apagado»); si no, el primer tema
-    // listo para soltar
-    const braked = board.topics.find((x) => x.state === "braked" && x.id !== seenBrake && !!x.brake?.at
+    // la misión de ahora: lo que se frenó solo en las últimas 24 horas primero (hasta «Entendido», que se recuerda en este
+    // navegador); si no, el primer tema listo para soltar
+    const braked = board.topics.find((x) => x.state === "braked" && !!x.brake?.at && !seenBrakes.includes(brakeKey(x.id, x.brake.at))
         && Date.now() - new Date(x.brake.at).getTime() < BRAKE_MISSION_HOURS * 3600 * 1000);
+    const seeBrake = (x: Topic) => {
+        if (!x.brake?.at) return;
+        const keys = [...seenBrakes, brakeKey(x.id, x.brake.at)];
+        setSeenBrakes(keys);
+        writeSeen(keys);
+    };
     const next = board.topics.find((x) => x.state === "ready");
     const focus = { "&.Mui-focusVisible": { outline: `2px solid ${t.ink}`, outlineOffset: 2 } };
 
@@ -351,7 +374,7 @@ export const AlwaysPanel: React.FC = () => {
                 </Typography>
                 <Signal color={t.gray}>
                     El freno: si un tema empeora contra lo que se midió antes de soltarlo (se caen más pedidos, hay más quejas o más clientes piden una persona),
-                    se apaga solo ese tema y te lo dice en «Tu día».
+                    se apaga solo ese tema (también de noche, en «Atiende sola») y te lo dice en «Tu día».
                 </Signal>
                 {!board.secret && (
                     <Box role="alert">
@@ -398,9 +421,9 @@ export const AlwaysPanel: React.FC = () => {
 
             <Scoreboard tiles={[
                 { label: "Atendidas por la IA", value: s.sent, color: s.sent ? t.green : undefined,
-                    help: `En los últimos ${board.days} días: los mensajes que la IA contestó sola con un tema que atiende siempre (en el chat dicen «Respondida sola»). No cuenta lo de «Atiende sola» de noche con sus temas.` },
+                    help: `En los últimos ${board.days} días: los mensajes que la IA contestó sola con un tema que atiende siempre (en el chat dicen «Respondida sola»). No cuenta lo que contestó «Atiende sola» de noche, aunque sea con un tema de aquí: eso cuenta allá.` },
                 { label: "Pasaron a una vendedora", value: s.person, color: s.person ? t.amber : undefined,
-                    help: `En los últimos ${board.days} días: los mensajes que le tocaban a la IA (un pedido simple de un producto con ficha) y no contestó; los atendió la vendedora, cada uno con su porqué.` },
+                    help: `En los últimos ${board.days} días: los mensajes que le tocaban a la IA (un pedido simple de un producto con un tema soltado, sin una vendedora conversando con él) y no contestó; los atendió la vendedora, cada uno con su porqué.` },
                 { label: "Entregados de lo que atendió", value: `${s.after.sent.delivered} de ${s.after.sent.orders}`,
                     help: "De los pedidos cuyo cliente recibió una respuesta de la IA, cuántos ya se entregaron (cada pedido cuenta una vez)." },
             ]} />
@@ -409,8 +432,8 @@ export const AlwaysPanel: React.FC = () => {
                 <AfterLine label="Qué pasó con los que le tocaban y pasaron a una vendedora" a={s.after.person} t={t} />
                 {s.not_theirs > 0 && (
                     <Typography sx={{ fontSize: 12, color: t.muted, mt: 0.5 }}>
-                        Además, {plural(s.not_theirs, "mensaje no le tocaba", "mensajes no le tocaban")} (un pedido ya trabajado o en ruta, sin pedido, lo privado o lo
-                        del botón): los atendió la vendedora y no se comparan.
+                        Además, {plural(s.not_theirs, "mensaje no le tocaba", "mensajes no le tocaban")} (un pedido ya trabajado o en ruta, una vendedora conversando con
+                        él, lo privado o lo del botón): los atendió la vendedora y no se comparan.
                     </Typography>
                 )}
                 {s.follow.seller > 0 && (
@@ -442,8 +465,8 @@ export const AlwaysPanel: React.FC = () => {
                             sx={{ ...inkSx(t), ...tapSx, textTransform: "none", ...focus }}>
                             Corregir en el manual
                         </Button>
-                        <Button variant="outlined" onClick={() => setSeenBrake(braked.id)} sx={{ ...lineSx(t), ...tapSx, textTransform: "none", ...focus }}>
-                            Dejarlo apagado
+                        <Button variant="outlined" onClick={() => seeBrake(braked)} sx={{ ...lineSx(t), ...tapSx, textTransform: "none", ...focus }}>
+                            Entendido
                         </Button>
                     </Stack>
                 </Box>
@@ -545,15 +568,17 @@ export const AlwaysPanel: React.FC = () => {
                 {showRules && (
                     <Box sx={{ fontSize: 12, color: t.muted, mt: 1 }}>
                         <div>
-                            Cuando sueltas un tema, el sistema guarda cómo iba antes: de las respuestas a ese tema (las de las vendedoras con la sugerencia y las de la IA de
-                            noche, de los últimos {board.days} días), cuántos pedidos se cayeron, cuántos clientes se quejaron y cuántos pidieron una persona después. Con
-                            poco de ese tema usa lo de todos los temas (o los pedidos de todas las vendedoras); sin nada medido, 5 % de quejas y 40 % de pedir una persona.
+                            Cuando sueltas un tema, el sistema guarda cómo iba antes: de las respuestas a ese tema (las de las vendedoras con la sugerencia, solo en pedidos
+                            todavía sin trabajar como los que contesta la IA, y las de la IA de noche, de los últimos {board.days} días), cuántos pedidos se cayeron, cuántos
+                            clientes se quejaron y cuántos pidieron una persona después. Con poco de ese tema usa lo de todos los temas (o los pedidos de todas las
+                            vendedoras); sin nada medido, 5 % de quejas y 40 % de pedir una persona.
                         </div>
                         <div style={{ marginTop: 6 }}>
-                            Cada 10 minutos lo compara con lo de los últimos {r.days} días. Se apaga solo si: se cayeron {r.lost_points} puntos más de pedidos (con al menos
-                            {" "}{r.min_closed} pedidos cerrados, de respuestas de {r.settle_days} días o más); hubo {r.complaint_points} puntos más de quejas (con al menos
-                            {" "}{r.min_answers} respuestas y {r.complaint_min} quejas); o {r.handoff_points} puntos más de clientes pidieron una persona (con al menos
-                            {" "}{r.min_answers} respuestas). Nunca lo vuelve a soltar solo: eso lo decides tú.
+                            Cada 10 minutos lo compara con todas las respuestas de la IA con ese tema (de día y de noche) de los últimos {r.days} días. Se apaga solo si: se
+                            cayeron {r.lost_points} puntos más de pedidos (con al menos {r.min_closed} pedidos cerrados, de respuestas de {r.settle_days} días o más); hubo
+                            {" "}{r.complaint_points} puntos más de quejas (con al menos {r.min_answers} respuestas y quejas de {r.complaint_min} clientes distintos); o
+                            {" "}{r.handoff_points} puntos más de clientes pidieron una persona (con al menos {r.min_answers} respuestas). Cada mensaje del cliente cuenta una
+                            sola vez. Al apagarse, también deja de contestarlo sola de noche. Nunca lo vuelve a soltar solo: eso lo decides tú.
                         </div>
                     </Box>
                 )}
