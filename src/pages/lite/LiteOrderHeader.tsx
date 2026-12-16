@@ -19,6 +19,8 @@ interface LiteOrderHeaderProps {
     handleChangeNewLocation: (e: ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => void;
     onEditLogistics?: () => void;
     onOrderSaved?: (order: unknown) => void;
+    /** .265: orden entregada y no es el Admin: el enlace del mapa y la encomienda se ven, sin cambiarlos (como el servidor) */
+    locked?: boolean;
 }
 
 const InfoRow = ({ label, children, action }: { label: string, children: React.ReactNode, action?: React.ReactNode }) => (
@@ -43,6 +45,7 @@ export const LiteOrderHeader: React.FC<LiteOrderHeaderProps> = ({
     handleChangeNewLocation,
     onEditLogistics,
     onOrderSaved,
+    locked = false,
 }) => {
     const isNovedad = order.status?.description === 'Novedades';
 
@@ -173,6 +176,12 @@ export const LiteOrderHeader: React.FC<LiteOrderHeaderProps> = ({
             {/* INPUT UPDATE LOCATION */}
             {!(user.role?.description === 'Repartidor' || user.role?.description === 'Agencia') && (
                 <Grid size={{ xs: 12 }}>
+                    {/* .265: en una orden entregada, el enlace se ve arriba («Abrir en Google Maps ↗») y la encomienda en su recuadro */}
+                    {locked ? (
+                        <Typography variant="caption" color="text.secondary">
+                            Orden entregada: el enlace del mapa y la encomienda ya no se cambian. Si hay un error, avísale al Admin.
+                        </Typography>
+                    ) : (
                     <Box sx={{ mt: 1 }}>
                         <TextFieldCustom
                             onBlur={sendLocation}
@@ -186,9 +195,10 @@ export const LiteOrderHeader: React.FC<LiteOrderHeaderProps> = ({
                             sx={{ '& .MuiInputBase-root': { fontSize: '0.9rem' } }}
                         />
                     </Box>
+                    )}
                 </Grid>
             )}
-            {onOrderSaved && (
+            {onOrderSaved && !locked && (
                 <Grid size={{ xs: 12 }}>
                     <CourierShipmentSection order={order} user={user} onSaved={onOrderSaved} dense />
                 </Grid>

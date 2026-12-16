@@ -12,13 +12,15 @@ import {
     Stack,
     TextField,
     Typography,
+    useMediaQuery,
+    useTheme,
 } from "@mui/material";
 import LockRoundedIcon from "@mui/icons-material/LockRounded";
 import SendRoundedIcon from "@mui/icons-material/SendRounded";
 import { request } from "../../common/request";
 import { readJson } from "../../common/loadError";
 import { useUserStore } from "../../store/user/UserStore";
-import { notifyGateUnlocked } from "./gateEvents";
+import { notifyChatRead, notifyGateUnlocked } from "./gateEvents";
 
 type GateConversation = {
     conversation_id: number;
@@ -59,6 +61,9 @@ export const AgencyChatGateModal = () => {
     const location = useLocation();
 
     const isAgency = user?.role?.description === "Agencia";
+    // Revisión en pantalla (16/12/2026): en el teléfono ocupa toda la pantalla
+    const theme = useTheme();
+    const phone = useMediaQuery(theme.breakpoints.down("sm"));
 
     const [status, setStatus] = useState<GateStatus | null>(null);
     const [replies, setReplies] = useState<Record<number, string>>({});
@@ -127,6 +132,7 @@ export const AgencyChatGateModal = () => {
             delete next[conversationId];
             return next;
         });
+        notifyChatRead(); // el servidor la marcó leída al contestar: la campanita vuelve a contar
         await fetchStatus();
     };
 
@@ -144,6 +150,7 @@ export const AgencyChatGateModal = () => {
         <Dialog
             open
             fullWidth
+            fullScreen={phone}
             maxWidth="sm"
             disableEscapeKeyDown
             onClose={() => { /* no se puede cerrar manualmente */ }}
@@ -236,7 +243,9 @@ export const AgencyChatGateModal = () => {
                                         sendingId === c.conversation_id ||
                                         !(replies[c.conversation_id] ?? "").trim()
                                     }
-                                    sx={{ minWidth: 44, px: 1.5, mt: 0.25 }}
+                                    aria-label="Enviar respuesta"
+                                    // .265: 48 px en el teléfono y 40 en la computadora, como la casilla de al lado (diseno, regla 37)
+                                    sx={{ minWidth: { xs: 48, sm: 44 }, minHeight: { xs: 48, sm: 40 }, px: 1.5 }}
                                 >
                                     {sendingId === c.conversation_id ? (
                                         <CircularProgress size={18} color="inherit" />

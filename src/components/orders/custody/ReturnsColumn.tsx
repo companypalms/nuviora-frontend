@@ -432,8 +432,11 @@ const ReturnCard = ({ card, onDone, now, sinceByCase, highlight }: {
                                 <Box sx={{ minWidth: 0 }}>
                                     <Typography sx={{ fontSize: 14 }}>{pieceLabel(p)}</Typography>
                                     {mark === "damaged" && <Typography sx={{ fontSize: 12, color: t.muted }}>Llegó dañada: tómale una foto. Lo decide el dueño.</Typography>}
-                                    {p.kind === "exchange" && mark === "ok" && <Typography sx={{ fontSize: 12, color: t.muted }}>La del cambio: tómale una foto. Queda en revisión para el dueño.</Typography>}
-                                    {p.kind === "exchange" && !mark && <Typography sx={{ fontSize: 12, color: t.muted }}>La defectuosa del cambio</Typography>}
+                                    {/* Revisión en pantalla (16/12/2026): la de un cambio por talla está buena y vuelve a la venta */}
+                                    {p.kind === "exchange" && mark === "ok" && <Typography sx={{ fontSize: 12, color: t.muted }}>{p.restocks ? "La del cambio por talla: tómale una foto. Está buena: vuelve a la venta." : "La del cambio: tómale una foto. Queda en revisión para el dueño."}</Typography>}
+                                    {/* .265: el motivo del cambio no llega a esta pantalla: si no vuelve a la venta, el texto neutro (puede
+                                        ser «No era lo que esperaba», «Otro» o de antes, sin motivo; no siempre un defecto) */}
+                                    {p.kind === "exchange" && !mark && <Typography sx={{ fontSize: 12, color: t.muted }}>{p.restocks ? "La que devolvió por talla (está buena)" : "La del cambio"}</Typography>}
                                 </Box>
                             </ButtonBase>
                             {/* P1S2 (S2): la foto, con la cámara del celular */}

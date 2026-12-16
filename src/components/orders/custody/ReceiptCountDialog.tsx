@@ -56,7 +56,8 @@ export const ReceiptCountDialog = ({ receipt, onClose, onDone }: { receipt: Rece
                 <Box>
                     <Typography id="receipt-count-title" component="h2" sx={{ fontSize: 20, fontWeight: 600 }}>Contar {receipt.label}</Typography>
                     <Typography sx={{ fontSize: 13, color: t.muted, mt: 0.5 }}>
-                        {receipt.type === "purchase" ? "Viene del proveedor" : `Viene de ${receipt.from}`} · salió {receipt.since}. Cuenta pieza por pieza y escribe cuántas hay de cada talla. Entra a la venta cuando firmes.
+                        {/* Revisión en pantalla (16/12/2026): «1:37 p. m.» ya trae su punto */}
+                        {receipt.type === "purchase" ? "Viene del proveedor" : `Viene de ${receipt.from}`} · salió {receipt.since}{String(receipt.since ?? "").endsWith(".") ? "" : "."} Cuenta pieza por pieza y escribe cuántas hay de cada talla. Entra a la venta cuando firmes.
                     </Typography>
                 </Box>
 
@@ -89,7 +90,7 @@ export const ReceiptCountDialog = ({ receipt, onClose, onDone }: { receipt: Rece
                         label={<Typography sx={{ fontSize: 14 }}>Conté yo estas piezas, una por una</Typography>}
                     />
                     <Typography sx={{ fontSize: 12, color: t.muted }}>
-                        Queda firmado con tu nombre, la fecha y la hora. {missing > 0 ? `Faltan ${missing} ${missing === 1 ? "casilla" : "casillas"} (0 si no llegó ninguna).` : `Contaste ${total} ${total === 1 ? "pieza" : "piezas"}.`}
+                        Queda firmado con tu nombre, la fecha y la hora. {missing > 0 ? `${missing === 1 ? "Falta 1 casilla" : `Faltan ${missing} casillas`} (0 si no llegó ninguna).` : `Contaste ${total} ${total === 1 ? "pieza" : "piezas"}.`}
                     </Typography>
                 </Box>
 

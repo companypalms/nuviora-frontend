@@ -222,15 +222,16 @@ export const OrderList: FC<OrderListProps> = ({ title }) => {
                         {title}
                     </Typography>
                 </Tooltip>
+                {/* Revisión en pantalla (16/12/2026): si la columna no cargó, no se sabe cuántas hay: «—», no «0» */}
                 <Box
                     component="span"
-                    aria-label={`${column?.total || 0} órdenes`}
+                    aria-label={error && items.length === 0 ? "No se sabe cuántas órdenes hay" : `${column?.total || 0} órdenes`}
                     sx={{
                         flexShrink: 0, px: 1, minWidth: 28, height: 22, borderRadius: 11, display: "inline-flex",
                         alignItems: "center", justifyContent: "center", fontSize: 12, fontWeight: 700, color: "#fff", bgcolor: color,
                     }}
                 >
-                    {(column?.total || 0) > 999 ? "999+" : column?.total || 0}
+                    {error && items.length === 0 ? "—" : (column?.total || 0) > 999 ? "999+" : column?.total || 0}
                 </Box>
                 <Tooltip title="Actualizar la lista">
                     <IconButton size="small" onClick={handleManualRefresh} aria-label={`Actualizar ${title}`} sx={{ flexShrink: 0 }}>

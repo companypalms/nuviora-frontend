@@ -43,11 +43,14 @@ interface OrderItemProps {
  * .215: el día (dd/mm, hora de Venezuela) en que salió un pedido que sigue en la calle desde un día anterior, o null. El
  * día libre de su agencia según su horario por día no avisa (vuelve su siguiente día de trabajo; apagada sí avisa).
  */
-type StreetOrder = { status?: { description?: string }; shipped_at?: string | null; agency?: { agency_schedule?: Record<string, unknown> | null } | null };
+type StreetOrder = { status?: { description?: string }; shipped_at?: string | null; rider_at?: string | null; agency?: { agency_schedule?: Record<string, unknown> | null } | null };
 const streetSince = (order: StreetOrder): string | null => {
-    if (![ORDER_STATUS.EN_RUTA, ORDER_STATUS.ASIGNADO_REPARTIDOR].includes(order.status?.description ?? "") || !order.shipped_at) return null;
+    // Revisión en pantalla (16/12/2026): «Asignado a repartidor» todavía no tiene shipped_at (se llena en «En ruta»): sale desde que
+    // se anotó su motorizado (rider_at), como lo cuenta la barra de arriba
+    const since = order.shipped_at ?? (order.status?.description === ORDER_STATUS.ASIGNADO_REPARTIDOR ? order.rider_at : null);
+    if (![ORDER_STATUS.EN_RUTA, ORDER_STATUS.ASIGNADO_REPARTIDOR].includes(order.status?.description ?? "") || !since) return null;
     const caracas = (d: Date) => d.toLocaleDateString("en-CA", { timeZone: "America/Caracas" });
-    const raw = String(order.shipped_at);
+    const raw = String(since);
     const day = /Z$|[+-]\d{2}:\d{2}$/.test(raw) ? caracas(new Date(raw)) : raw.slice(0, 10);
     const today = caracas(new Date());
     if (day >= today) return null;

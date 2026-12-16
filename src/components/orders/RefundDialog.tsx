@@ -91,7 +91,8 @@ export const RefundDialog: FC<Props> = ({ open, onClose, orderId, orderName, ref
 
     return (
         <Dialog open={open} onClose={saving ? undefined : onClose} fullWidth maxWidth="xs">
-            <DialogTitle>Registrar devolución de #{orderName}</DialogTitle>
+            {/* Revisión en pantalla (16/12/2026): el nombre ya trae su «#» («##DEMO-20279») */}
+            <DialogTitle>Registrar devolución de {String(orderName ?? "").startsWith("#") ? orderName : `#${orderName}`}</DialogTitle>
             <DialogContent>
                 <Stack spacing={2} sx={{ mt: 1 }}>
                     <Alert severity="info" sx={{ borderRadius: 2 }}>

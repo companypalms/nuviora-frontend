@@ -1,4 +1,4 @@
-import { Box, Button, Fab, IconButton, Stack, Tooltip } from "@mui/material";
+import { Box, Button, CircularProgress, Fab, IconButton, Stack, Tooltip } from "@mui/material";
 import React, { useEffect, useState, useCallback, useRef } from "react";
 import { DescripcionDeVista } from "../components/ui/content/DescripcionDeVista";
 import { Loading } from "../components/ui/content/Loading";
@@ -50,6 +50,8 @@ export const Orders = () => {
     const [sellers, setSellers] = useState<any[]>([]);
 
     const [visibleColumns, setVisibleColumns] = useState<string[] | null>(null);
+    // Revisión en pantalla (16/12/2026): mientras no llegan sus columnas, no se dibujan las de respaldo (eran otras y saltaban)
+    const [columnsReady, setColumnsReady] = useState(false);
     const [openBankDialog, setOpenBankDialog] = useState(false);
     const [openRatesDialog, setOpenRatesDialog] = useState(false);
     const [openCreateDialog, setOpenCreateDialog] = useState(false);
@@ -116,7 +118,7 @@ export const Orders = () => {
                     console.error("Error parsing flow config", e);
                 }
             }
-        });
+        }).catch(() => undefined).finally(() => setColumnsReady(true));
     }, []);
 
     useEffect(() => {
@@ -269,7 +271,11 @@ export const Orders = () => {
                     {isAgency && <ReturnsColumn />}
                     {/* CLIENTE (S4): la líder de vendedoras ve primero, en rojo, las alarmas «el cliente dice que sí lo recibió» */}
                     <LeaderAlarmColumn />
-                    {visibleColumns && visibleColumns.length > 0 ? (
+                    {!isSupervisor && !columnsReady ? (
+                        <Box sx={{ flex: 1, display: "flex", justifyContent: "center", pt: 6 }} role="status" aria-label="Cargando tus columnas">
+                            <CircularProgress size={28} />
+                        </Box>
+                    ) : visibleColumns && visibleColumns.length > 0 ? (
                         // 🌟 Renderizado Dinámico basado en Configuración
                         visibleColumns.map((col) => (
                             <OrderList key={col} title={col} />

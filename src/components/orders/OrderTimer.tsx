@@ -61,10 +61,13 @@ export const OrderTimer: FC<OrderTimerProps> = ({ receivedAt, deliveredAt, statu
 
     if (!receivedAt) return null;
 
+    // Revisión en pantalla (16/12/2026): pasada la hora, en horas y días («-2084:26» eran minutos:segundos y no se entendía)
     const formatTime = (seconds: number) => {
         const absSeconds = Math.abs(seconds);
         const mins = Math.floor(absSeconds / 60);
         const secs = absSeconds % 60;
+        if (mins >= 24 * 60) return `${Math.floor(mins / 1440)} d ${Math.floor((mins % 1440) / 60)} h`;
+        if (mins >= 60) return `${Math.floor(mins / 60)} h ${(mins % 60).toString().padStart(2, '0')} min`;
         return `${mins}:${secs.toString().padStart(2, '0')}`;
     };
 

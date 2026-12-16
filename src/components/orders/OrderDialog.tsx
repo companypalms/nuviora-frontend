@@ -541,13 +541,13 @@ export const OrderDialog: FC<OrderDialogProps> = ({ id, open, setOpen }) => {
                                     textTransform: 'none',
                                     transition: 'all 0.2s',
                                     opacity: 0.7,
-                                    '&.Mui-selected': { opacity: 1, color: 'secondary.main' }
+                                    // Revisión en pantalla (16/12/2026): la pestaña activa en blanco (el morado sobre azul casi no se leía)
+                                    '&.Mui-selected': { opacity: 1, color: '#fff', fontWeight: 700 }
                                 },
                                 '& .MuiTabs-indicator': {
                                     height: 3,
                                     borderRadius: '3px 3px 0 0',
-                                    bgcolor: 'secondary.main',
-                                    boxShadow: '0 -4px 12px rgba(255, 64, 129, 0.5)'
+                                    bgcolor: '#fff'
                                 }
                             }}
                         >
@@ -588,7 +588,7 @@ export const OrderDialog: FC<OrderDialogProps> = ({ id, open, setOpen }) => {
                                         Stock Insuficiente
                                     </Typography>
                                     <Typography variant="body2">
-                                        Uno o más productos no tienen existencias suficientes en el almacén de la agencia asignada ({user.role?.description === 'Vendedor' ? 'asignada' : (order.agency?.names || 'Principal')}). No se puede marcar como Entregado ni En ruta hasta corregir el stock.
+                                        Uno o más productos no tienen existencias suficientes en el almacén de la agencia asignada{user.role?.description === 'Vendedor' ? '' : ` (${order.agency?.names || 'Principal'})`}. No se puede marcar como Entregado ni En ruta hasta corregir el stock.
                                     </Typography>
                                 </Box>
                             </Paper>
@@ -786,7 +786,7 @@ export const OrderDialog: FC<OrderDialogProps> = ({ id, open, setOpen }) => {
                                                             key={p.id}
                                                             product={p}
                                                             currency={order.currency}
-                                                            onDelete={() => { if (confirm(`¿Eliminar este producto del ${order.is_exchange ? 'cambio' : 'devolución'}?`)) removeUpsell(p.id); }}
+                                                            onDelete={isAgencia ? undefined : () => { if (confirm(`¿Eliminar este producto del ${order.is_exchange ? 'cambio' : 'devolución'}?`)) removeUpsell(p.id); }}
                                                             onChangeVariant={canChangeVariant ? (variantId) => changeProductVariant(p.id, variantId) : undefined}
                                                         />
                                                     ))}
@@ -843,7 +843,7 @@ export const OrderDialog: FC<OrderDialogProps> = ({ id, open, setOpen }) => {
                                         )}
 
                                         {/* 🔥 CLIENT REQUEST: Advertencia si se modificaron productos originales */}
-                                        {order.has_modified_original_products && user.role?.description === 'Vendedor' && (
+                                        {!!order.has_modified_original_products && user.role?.description === 'Vendedor' && (
                                             <Alert severity="warning" sx={{ mt: 2, borderRadius: 2 }}>
                                                 <AlertTitle fontWeight="bold">⚠️ Upsells Bloqueados</AlertTitle>
                                                 Has modificado productos originales. No puedes agregar upsells. Contacta al administrador.

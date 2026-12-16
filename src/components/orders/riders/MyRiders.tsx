@@ -131,9 +131,10 @@ const RiderRow = ({ rider, first, onChanged }: { rider: ListedRider; first: bool
                             </Button>
                         </Stack>
                     ) : rider.id !== null && (
-                        <Stack direction="row" spacing={2} sx={{ mt: 0.75, fontSize: 13 }}>
-                            <TextAction onClick={() => setMode("edit")}>Corregir</TextAction>
-                            <TextAction onClick={() => setMode("remove")}>Quitar</TextAction>
+                        <Stack direction="row" spacing={{ xs: 3, sm: 2 }} sx={{ mt: 0.75, fontSize: 13 }}>
+                            {/* Revisión en pantalla (16/12/2026): en el teléfono, 48 px de alto para tocarlos sin errar */}
+                            <TextAction onClick={() => setMode("edit")} sx={{ minHeight: { xs: 48, sm: "auto" }, minWidth: { xs: 48, sm: "auto" } }}>Corregir</TextAction>
+                            <TextAction onClick={() => setMode("remove")} sx={{ minHeight: { xs: 48, sm: "auto" }, minWidth: { xs: 48, sm: "auto" } }}>Quitar</TextAction>
                         </Stack>
                     )}
                 </>

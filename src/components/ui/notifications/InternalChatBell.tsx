@@ -5,6 +5,7 @@ import { request } from "../../../common/request";
 import { useSocketStore } from "../../../store/sockets/SocketStore";
 import { useUserStore } from "../../../store/user/UserStore";
 import { playNotificationSound } from "../../../lib/sound";
+import { onChatRead } from "../../internal-chat/gateEvents";
 
 /**
  * Campanita del chat interno (vendedora <-> agencia).
@@ -32,6 +33,12 @@ export const InternalChatBell = () => {
         if (!isParticipant) return;
         fetchUnread();
         if (!echo) setSocket();
+    }, [isParticipant]);
+
+    // Revisión en pantalla (16/12/2026): al contestar desde la ventana del candado, el número baja (el servidor ya la marcó leída)
+    useEffect(() => {
+        if (!isParticipant) return;
+        return onChatRead(() => { fetchUnread(); });
     }, [isParticipant]);
 
     useEffect(() => {

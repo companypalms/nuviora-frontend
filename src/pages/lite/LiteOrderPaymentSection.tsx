@@ -64,6 +64,8 @@ const PAYMENT_OPTIONS = [
 export const LiteOrderPaymentSection: React.FC<OrderPaymentSectionProps> = ({ order, onPaymentsChange, onUpdate }) => {
     const user = useUserStore((state) => state.user);
     const isAdmin = user.role?.description === 'Admin'; // .234: el candado de lo que solo borra el Admin
+    // Revisión en pantalla (16/12/2026): una orden entregada solo la cambia el Admin (como el servidor y la ventana completa)
+    const canEdit = order.status?.description !== 'Entregado' || isAdmin;
     const canApprove = useCanApprove(); // revisión de la .234: el texto del candado
     const [rows, setRows] = useState<{ method: string, amount: string }[]>([]);
     const [uploading, setUploading] = useState(false);
@@ -246,6 +248,7 @@ export const LiteOrderPaymentSection: React.FC<OrderPaymentSectionProps> = ({ or
                                     <SelectCustom
                                         fullWidth
                                         size="small"
+                                        disabled={!canEdit}
                                         value={row.method}
                                         onChange={(e) => handleRowChange(index, "method", e.target.value as string)}
                                         displayEmpty
@@ -263,6 +266,7 @@ export const LiteOrderPaymentSection: React.FC<OrderPaymentSectionProps> = ({ or
                                         fullWidth
                                         size="small"
                                         placeholder="0.00"
+                                        disabled={!canEdit}
                                         value={row.amount}
                                         onChange={(e) => handleRowChange(index, "amount", e.target.value)}
                                         type="number"
@@ -274,9 +278,11 @@ export const LiteOrderPaymentSection: React.FC<OrderPaymentSectionProps> = ({ or
                                     />
                                 </Grid>
                                 <Grid size={{ xs: 1 }}>
-                                    <IconButton size="small" onClick={() => handleRemoveRow(index)} sx={{ p: 0.5, color: 'text.disabled' }}>
-                                        <DeleteOutlineIcon fontSize="small" />
-                                    </IconButton>
+                                    {canEdit && (
+                                        <IconButton size="small" onClick={() => handleRemoveRow(index)} sx={{ p: 0.5, color: 'text.disabled' }}>
+                                            <DeleteOutlineIcon fontSize="small" />
+                                        </IconButton>
+                                    )}
                                 </Grid>
                             </Grid>
                             {isVes && rate > 0 && !isNaN(amountBs) && amountBs > 0 && (
@@ -303,7 +309,7 @@ export const LiteOrderPaymentSection: React.FC<OrderPaymentSectionProps> = ({ or
                                     onClick={() => window.open(r.url, '_blank')}
                                 />
                                 {/* .234 (datos-3): un «No cuadra» o una copia de otro pago solo lo borra el Admin; los demás ven un candado */}
-                                {!isAdmin && receiptChecks.byReceipt(r.id)?.admin_only_delete ? (
+                                {!canEdit ? null : !isAdmin && receiptChecks.byReceipt(r.id)?.admin_only_delete ? (
                                     <IconButton
                                         size="small"
                                         aria-label="Solo el Admin puede borrar este comprobante"
@@ -340,6 +346,11 @@ export const LiteOrderPaymentSection: React.FC<OrderPaymentSectionProps> = ({ or
                     onChanged={() => { receiptChecks.reload(); onUpdate?.(); }}
                 />
 
+                {!canEdit ? (
+                    <Typography variant="caption" color="text.secondary">
+                        Orden entregada: los pagos ya no se cambian. Si hay un error, avísale al Admin.
+                    </Typography>
+                ) : (
                 <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                     <Typography
                         variant="caption"
@@ -374,6 +385,7 @@ export const LiteOrderPaymentSection: React.FC<OrderPaymentSectionProps> = ({ or
                         </ButtonCustom>
                     </Box>
                 </Box>
+                )}
             </Box>
         </Paper>
     );

@@ -10,6 +10,8 @@ export type CustodyPiece = {
     id: number;
     /** S1: street_hold = «Por confirmar» (volvió de la calle como novedad o reprogramado; la pieza sigue apartada para su pedido) */
     kind: "return" | "exchange" | "street_hold" | "transfer_short" | "transfer_over" | "purchase_short" | "purchase_diff" | "count_short";
+    /** Revisión en pantalla (16/12/2026): la pieza de un cambio por talla está buena y vuelve a la venta (un servidor de antes no la manda) */
+    restocks?: boolean;
     order_id: number;
     order: string;
     client: string;

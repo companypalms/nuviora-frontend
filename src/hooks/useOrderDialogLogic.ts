@@ -323,9 +323,10 @@ export const useOrderDialogLogic = (
             if (status >= 200 && status < 300) {
                 const data = await response.json();
                 updateOrderInColumns(data.order);
-                toast.success("Upsell eliminado correctamente ✅");
+                // Revisión en pantalla (16/12/2026): lo que dice el servidor (en un cambio no es un upsell)
+                toast.success(data.message || "Producto eliminado ✅");
             } else {
-                toast.error(await serverMessage(response, "Error al eliminar upsell ❌"));
+                toast.error(await serverMessage(response, "No se pudo eliminar el producto ❌"));
             }
         } catch {
             toast.error("Error de servidor 🚨");

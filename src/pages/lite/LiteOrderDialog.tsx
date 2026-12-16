@@ -192,6 +192,12 @@ export const LiteOrderDialog: FC<LiteOrderDialogProps> = ({ id, open, setOpen, o
     const canRefund = deliveredOriginal && ['Admin', 'Gerente', 'Master', 'Vendedor'].includes(viewerRole);
     const canExchange = deliveredOriginal && ['Admin', 'Gerente', 'Vendedor'].includes(viewerRole);
     const chatLabel = viewerRole === 'Agencia' ? 'Chat con la vendedora' : 'Chat con la agencia';
+    // .265: una orden entregada solo la cambia el Admin, como el servidor (updateProductQuantity, removeUpsell, updateChange,
+    // addLocation, updateCourier: «No se puede modificar una orden entregada.»). Los demás la ven, sin poder editarla.
+    const deliveredLocked = order.status?.description === 'Entregado' && viewerRole !== 'Admin';
+    // .265: los productos de un cambio o una devolución no los quita la agencia ni el repartidor (pedidos-y-reparto › regla 66;
+    // el servidor, removeUpsell). Como la ventana completa.
+    const canEditReturnProducts = !deliveredLocked && !['Agencia', 'Repartidor'].includes(viewerRole);
 
     return (
         <Dialog
@@ -460,6 +466,7 @@ export const LiteOrderDialog: FC<LiteOrderDialogProps> = ({ id, open, setOpen, o
                                 handleChangeNewLocation={handleChangeNewLocation}
                                 onEditLogistics={() => setOpenLogistics(true)}
                                 onOrderSaved={updateOrder}
+                                locked={deliveredLocked}
                             />
                         </Paper>
 
@@ -483,7 +490,7 @@ export const LiteOrderDialog: FC<LiteOrderDialogProps> = ({ id, open, setOpen, o
                                                 key={p.id}
                                                 product={p}
                                                 currency={order.currency}
-                                                onDelete={() => { if (confirm(`¿Eliminar este producto del ${order.is_exchange ? 'cambio' : 'devolución'}?`)) removeUpsell(p.id); }}
+                                                onDelete={canEditReturnProducts ? () => { if (confirm(`¿Eliminar este producto del ${order.is_exchange ? 'cambio' : 'devolución'}?`)) removeUpsell(p.id); } : undefined}
                                                 onChangeVariant={canChangeVariant ? (variantId) => changeProductVariant(p.id, variantId) : undefined}
                                             />
                                         ))}
@@ -494,7 +501,7 @@ export const LiteOrderDialog: FC<LiteOrderDialogProps> = ({ id, open, setOpen, o
                                         currency={order.currency}
                                         onChangeVariant={canChangeVariant ? changeProductVariant : undefined}
                                         onEditQuantity={
-                                            user.role?.description === 'Vendedor'
+                                            user.role?.description === 'Vendedor' && !deliveredLocked // .265: entregada, no
                                                 ? (id, qty, currentPrice) => {
                                                     // 🔥 CLIENT REQUEST: Vendedoras pueden editar cantidad y precio en Lite
                                                     const newQty = prompt("Nueva cantidad:", String(qty));
@@ -516,7 +523,7 @@ export const LiteOrderDialog: FC<LiteOrderDialogProps> = ({ id, open, setOpen, o
                                 )}
 
                                 {/* 🔥 CLIENT REQUEST: Advertencia si se bloquearon upsells */}
-                                {order.has_modified_original_products && user.role?.description === 'Vendedor' && (
+                                {!!order.has_modified_original_products && user.role?.description === 'Vendedor' && (
                                     <Alert severity="warning" sx={{ mt: 2, borderRadius: 2 }}>
                                         <AlertTitle fontWeight="bold">⚠️ Upsells Bloqueados</AlertTitle>
                                         Has modificado productos originales. No puedes agregar upsells. Contacta al administrador.
@@ -524,13 +531,20 @@ export const LiteOrderDialog: FC<LiteOrderDialogProps> = ({ id, open, setOpen, o
                                 )}
 
                                 <Box sx={{ mt: 2, display: 'flex', justifyContent: 'center' }}>
-                                    {user.role?.description !== 'Agencia' && (
+                                    {/* Revisión en pantalla (16/12/2026): una orden entregada solo la cambia el Admin (como el servidor) */}
+                                    {user.role?.description !== 'Agencia' && !deliveredLocked && (
                                         <Button
                                             size="small"
                                             onClick={() => setOpenSearch(true)}
                                         >
                                             {(Boolean(order.is_return) || Boolean(order.is_exchange)) ? 'Agregar Producto' : 'Agregar Producto (Upsell)'}
                                         </Button>
+                                    )}
+                                    {/* .265: por qué no hay lápiz, basurero ni «Agregar Producto» (como en los pagos) */}
+                                    {deliveredLocked && (
+                                        <Typography variant="caption" color="text.secondary">
+                                            Orden entregada: los productos ya no se cambian. Si hay un error, avísale al Admin.
+                                        </Typography>
                                     )}
                                 </Box>
 
@@ -543,7 +557,7 @@ export const LiteOrderDialog: FC<LiteOrderDialogProps> = ({ id, open, setOpen, o
                                                 key={p.id}
                                                 product={p}
                                                 currency={order.currency}
-                                                onDelete={() => { if (confirm("¿Eliminar este upsell?")) removeUpsell(p.id); }}
+                                                onDelete={deliveredLocked ? undefined : () => { if (confirm("¿Eliminar este upsell?")) removeUpsell(p.id); }}
                                                 onChangeVariant={canChangeVariant ? (variantId) => changeProductVariant(p.id, variantId) : undefined}
                                             />
                                         ))}
@@ -595,6 +609,7 @@ export const LiteOrderDialog: FC<LiteOrderDialogProps> = ({ id, open, setOpen, o
                                     order={order}
                                     onUpdate={refreshOrder}
                                     payments={stagedPayments}
+                                    locked={deliveredLocked}
                                 />
 
                                 {/* Cuentas Bancarias */}

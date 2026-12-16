@@ -203,7 +203,9 @@ export const OrderProductItem: React.FC<OrderProductItemProps> = ({ product, cur
                     </Typography>
                 )}
                 {/* La venta extra (dueño, 15/12/2026): la sumó el cliente en el formulario (no da el $1 de upsell) */}
-                {product.is_upsell && product.added_by_client && (
+                {/* Revisión en pantalla (16/12/2026): al quitar un producto de un cambio, el servidor manda is_upsell como 0 y
+                    React lo escribía («0» suelto debajo de la línea) */}
+                {!!product.is_upsell && !!product.added_by_client && (
                     <Typography variant="caption" sx={{ color: 'primary.main', fontWeight: 'bold', display: 'block', mt: 0.5 }}>
                         La sumó el cliente en el formulario
                     </Typography>

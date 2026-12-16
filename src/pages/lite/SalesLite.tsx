@@ -86,6 +86,8 @@ type LiteTabOrder = {
     scheduled_for?: string | null;
     updated_at?: string | null;
     change_extra?: { change_receipt?: string | null } | null;
+    /** Revisión en pantalla (16/12/2026): en una búsqueda, la entregada o cancelada vieja que ya no sale en su pestaña */
+    outside_board?: boolean;
 };
 
 /**
@@ -95,6 +97,9 @@ type LiteTabOrder = {
  */
 const liteTabLabels = (order: LiteTabOrder): string[] => {
     const labels: string[] = [];
+    // Revisión en pantalla (16/12/2026): las pestañas «Entregadas» y «Canceladas» muestran solo los últimos días
+    // (kanban_visible_days): la de antes no sale en ninguna («No sale en ninguna pestaña»)
+    if (order.outside_board) return labels;
     const status = order.status?.description;
     const tab = LITE_TABS.find((t) => t.status === status && t.status !== 'Con Comprobante');
     if (tab) {
@@ -388,9 +393,12 @@ const LiteOrderTable = ({ statusTitle, searchTerm, onRefresh, onDataUpdate, lead
                                     <Typography variant="body2" fontWeight="medium">
                                         {order.current_total_price} {order.currency}
                                     </Typography>
-                                    <Typography variant="caption" color="text.secondary">
-                                        {order.item_count || order.products?.length || '?'} items
-                                    </Typography>
+                                    {/* Revisión en pantalla (16/12/2026): la lista no manda cuántos productos tiene: sin número, no se dice nada */}
+                                    {(order.item_count || order.products?.length) ? (
+                                        <Typography variant="caption" color="text.secondary">
+                                            {order.item_count || order.products?.length} items
+                                        </Typography>
+                                    ) : null}
                                 </TableCell>
                                 <TableCell>
                                     <StatusChip status={order.status?.description} />

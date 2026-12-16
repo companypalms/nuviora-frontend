@@ -29,6 +29,8 @@ interface OrderChangeSectionProps {
     order: any;
     onUpdate?: () => void;
     payments?: any[];
+    /** .265: orden entregada y no es el Admin: el vuelto se ve, sin cambiarlo (el servidor, updateChange, lo rechaza) */
+    locked?: boolean;
 }
 
 const CHANGE_METHOD_OPTIONS = [
@@ -48,7 +50,7 @@ const AGENCY_CHANGE_METHOD_OPTIONS = [
 
 const PHONE_PREFIXES = ["0414", "0424", "0412", "0422", "0416", "0426"];
 
-export const LiteOrderChangeSection: React.FC<OrderChangeSectionProps> = ({ order, onUpdate, payments }) => {
+export const LiteOrderChangeSection: React.FC<OrderChangeSectionProps> = ({ order, onUpdate, payments, locked = false }) => {
     const user = useUserStore((state) => state.user);
     const theme = useTheme();
     const [loading, setLoading] = useState(false);
@@ -285,6 +287,7 @@ export const LiteOrderChangeSection: React.FC<OrderChangeSectionProps> = ({ orde
                         onChange={handleChange}
                         variant="outlined"
                         size="small"
+                        disabled={locked}
                     >
                         <MenuItem value="">Seleccione Responsable</MenuItem>
                         <MenuItem value="company">Empresa (Transferencia/Caja)</MenuItem>
@@ -309,6 +312,7 @@ export const LiteOrderChangeSection: React.FC<OrderChangeSectionProps> = ({ orde
                                 name="change_method_company"
                                 value={form.change_method_company}
                                 onChange={handleChange}
+                                disabled={locked}
                             >
                                 <MenuItem value="">Seleccione método...</MenuItem>
                                 {CHANGE_METHOD_OPTIONS.map(opt => <MenuItem key={opt.value} value={opt.value}>{opt.label}</MenuItem>)}
@@ -320,6 +324,7 @@ export const LiteOrderChangeSection: React.FC<OrderChangeSectionProps> = ({ orde
                                     details={form.change_payment_details}
                                     onChange={handleDetailChange}
                                     banks={banks}
+                                    disabled={locked}
                                 />
                             )}
                         </Box>
@@ -334,6 +339,7 @@ export const LiteOrderChangeSection: React.FC<OrderChangeSectionProps> = ({ orde
                                 name="change_method_agency"
                                 value={form.change_method_agency}
                                 onChange={handleChange}
+                                disabled={locked}
                             >
                                 {AGENCY_CHANGE_METHOD_OPTIONS.map(opt => <MenuItem key={opt.value} value={opt.value}>{opt.label}</MenuItem>)}
                             </SelectCustom>
@@ -344,16 +350,16 @@ export const LiteOrderChangeSection: React.FC<OrderChangeSectionProps> = ({ orde
                     {form.change_covered_by === 'partial' && (
                         <Grid container spacing={2} sx={{ mt: 0 }}>
                             <Grid size={{ xs: 6 }}>
-                                <TextField size="small" label="Monto Empresa" name="change_amount_company" value={form.change_amount_company} onChange={handleChange} fullWidth
+                                <TextField size="small" label="Monto Empresa" name="change_amount_company" value={form.change_amount_company} onChange={handleChange} fullWidth disabled={locked}
                                     InputProps={{ startAdornment: <Typography variant="caption" sx={{ mr: 0.5 }}>$</Typography> }} />
-                                <SelectCustom fullWidth size="small" label="Método" name="change_method_company" value={form.change_method_company} onChange={handleChange} sx={{ mt: 1 }}>
+                                <SelectCustom fullWidth size="small" label="Método" name="change_method_company" value={form.change_method_company} onChange={handleChange} sx={{ mt: 1 }} disabled={locked}>
                                     {CHANGE_METHOD_OPTIONS.map(opt => <MenuItem key={opt.value} value={opt.value}>{opt.label}</MenuItem>)}
                                 </SelectCustom>
                             </Grid>
                             <Grid size={{ xs: 6 }}>
-                                <TextField size="small" label="Monto Agencia" name="change_amount_agency" value={form.change_amount_agency} onChange={handleChange} fullWidth
+                                <TextField size="small" label="Monto Agencia" name="change_amount_agency" value={form.change_amount_agency} onChange={handleChange} fullWidth disabled={locked}
                                     InputProps={{ startAdornment: <Typography variant="caption" sx={{ mr: 0.5 }}>$</Typography> }} />
-                                <SelectCustom fullWidth size="small" label="Método" name="change_method_agency" value={form.change_method_agency} onChange={handleChange} sx={{ mt: 1 }}>
+                                <SelectCustom fullWidth size="small" label="Método" name="change_method_agency" value={form.change_method_agency} onChange={handleChange} sx={{ mt: 1 }} disabled={locked}>
                                     {AGENCY_CHANGE_METHOD_OPTIONS.map(opt => <MenuItem key={opt.value} value={opt.value}>{opt.label}</MenuItem>)}
                                 </SelectCustom>
                             </Grid>
@@ -365,6 +371,7 @@ export const LiteOrderChangeSection: React.FC<OrderChangeSectionProps> = ({ orde
                                         details={form.change_payment_details}
                                         onChange={handleDetailChange}
                                         banks={banks}
+                                        disabled={locked}
                                     />
                                 </Grid>
                             )}
@@ -417,6 +424,12 @@ export const LiteOrderChangeSection: React.FC<OrderChangeSectionProps> = ({ orde
 
                 {/* SAVE BUTTON */}
                 <Grid size={{ xs: 12 }}>
+                    {/* .265: en una orden entregada, en vez de «Guardar Vuelto» (como en los pagos) */}
+                    {locked ? (
+                        <Typography variant="caption" color="text.secondary">
+                            Orden entregada: el vuelto ya no se cambia. Si hay un error, avísale al Admin.
+                        </Typography>
+                    ) : (
                     <ButtonCustom
                         fullWidth
                         size="medium"
@@ -426,6 +439,7 @@ export const LiteOrderChangeSection: React.FC<OrderChangeSectionProps> = ({ orde
                     >
                         {loading ? "Guardando..." : "Guardar Vuelto"}
                     </ButtonCustom>
+                    )}
                 </Grid>
             </Grid>
         </Paper>
@@ -433,25 +447,25 @@ export const LiteOrderChangeSection: React.FC<OrderChangeSectionProps> = ({ orde
 };
 
 // Componente ultra-simplificado para detalles bancarios
-const SimpleDetailForm = ({ method, details, onChange, banks }: any) => {
+const SimpleDetailForm = ({ method, details, onChange, banks, disabled = false }: any) => { // .265: disabled, orden entregada
     if (method === 'BOLIVARES_PAGOMOVIL') {
         return (
             <Grid container spacing={1} sx={{ mt: 1 }}>
                 <Grid size={{ xs: 12, sm: 4 }}>
-                    <TextField fullWidth size="small" label="Cédula" value={details.cedula || ""} onChange={(e) => onChange('cedula', e.target.value)} />
+                    <TextField fullWidth size="small" label="Cédula" value={details.cedula || ""} onChange={(e) => onChange('cedula', e.target.value)} disabled={disabled} />
                 </Grid>
                 <Grid size={{ xs: 12, sm: 8 }}>
-                    <SelectCustom fullWidth size="small" label="Banco" value={details.bank_id || ""} onChange={(e) => onChange('bank_id', e.target.value)}>
+                    <SelectCustom fullWidth size="small" label="Banco" value={details.bank_id || ""} onChange={(e) => onChange('bank_id', e.target.value)} disabled={disabled}>
                         {banks.map((b: any) => <MenuItem key={b.id} value={b.id}>{b.name}</MenuItem>)}
                     </SelectCustom>
                 </Grid>
                 <Grid size={{ xs: 5, sm: 4 }}>
-                    <SelectCustom fullWidth size="small" label="Prefijo" value={details.phone_prefix || ""} onChange={(e) => onChange('phone_prefix', e.target.value)}>
+                    <SelectCustom fullWidth size="small" label="Prefijo" value={details.phone_prefix || ""} onChange={(e) => onChange('phone_prefix', e.target.value)} disabled={disabled}>
                         {PHONE_PREFIXES.map(p => <MenuItem key={p} value={p}>{p}</MenuItem>)}
                     </SelectCustom>
                 </Grid>
                 <Grid size={{ xs: 7, sm: 8 }}>
-                    <TextField fullWidth size="small" label="Teléfono" value={details.phone_number || ""} onChange={(e) => onChange('phone_number', e.target.value.replace(/\D/g, ""))} />
+                    <TextField fullWidth size="small" label="Teléfono" value={details.phone_number || ""} onChange={(e) => onChange('phone_number', e.target.value.replace(/\D/g, ""))} disabled={disabled} />
                 </Grid>
             </Grid>
         );
@@ -459,7 +473,7 @@ const SimpleDetailForm = ({ method, details, onChange, banks }: any) => {
     if (['ZELLE_DOLARES', 'BINANCE_DOLARES', 'PAYPAL_DOLARES'].includes(method)) {
         return (
             <Box sx={{ mt: 1 }}>
-                <TextField fullWidth size="small" label="Email / Usuario" value={details.email || ""} onChange={(e) => onChange('email', e.target.value)} />
+                <TextField fullWidth size="small" label="Email / Usuario" value={details.email || ""} onChange={(e) => onChange('email', e.target.value)} disabled={disabled} />
             </Box>
         );
     }
