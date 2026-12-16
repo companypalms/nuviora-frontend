@@ -21,6 +21,7 @@ import { PayablesPanel, ReceivablesPanel } from "./CashDebtsPanels";
 import { RefundsWithoutAccount } from "./RefundsWithoutAccount";
 import { ChangesWithoutAccount } from "./ChangesWithoutAccount";
 import { RiderPayoutsWithoutAccount } from "./RiderPayoutsWithoutAccount";
+import { CenterCashWithoutAccount } from "./CenterCashWithoutAccount";
 import { OpeningBalancesDialog } from "./OpeningBalancesDialog";
 import { OrderEconomicsDialog } from "./OrderEconomicsDialog";
 import { PeriodPicker } from "./PeriodPicker";
@@ -182,6 +183,8 @@ export const CashTab: React.FC<{ options: FinanceOptions }> = ({ options }) => {
             {/* .250: los vueltos de la empresa y los pagos a los repartidores que no dicen de qué cuenta salieron */}
             <ChangesWithoutAccount changes={data.warnings.changes_without_account ?? []} options={options} onSaved={refresh} />
             <RiderPayoutsWithoutAccount payouts={data.warnings.rider_payouts_without_account ?? []} options={options} onSaved={refresh} />
+            {/* Bloque 5: el efectivo que entregó la caja del centro («Me lo entregaron») y no dice a qué cuenta entró */}
+            <CenterCashWithoutAccount entries={data.warnings.center_cash_without_account ?? []} options={options} onSaved={refresh} />
             {data.warnings.items_without_account > 0 && (
                 <Alert severity="warning">{data.warnings.items_without_account} pago(s) de la conciliación no dicen a qué cuenta llegaron (hay varias cuentas activas con ese método): no entran a la caja.</Alert>
             )}
