@@ -416,7 +416,9 @@ export const WhatsAppCrmPage = () => {
                 ) : (
                     <>
                         {/* Sidebar — visible en desktop, ocupa pantalla completa en mobile sin chat activo */}
-                        <Box sx={{ display: { xs: selected ? "none" : "flex", md: "flex" }, flexDirection: "column", height: "100%" }}>
+                        {/* Revisión en pantalla (16/12/2026): en el teléfono, la lista y el chat miden lo que queda al lado del menú (no más) */}
+                        {/* .265: el minWidth 0 solo en el teléfono: en la computadora la lista no baja de sus 340 px con un mensaje largo */}
+                        <Box sx={{ display: { xs: selected ? "none" : "flex", md: "flex" }, flexDirection: "column", height: "100%", width: { xs: "100%", md: "auto" }, minWidth: { xs: 0, md: "auto" } }}>
                                 <CrmSidebar
                                     conversations={conversations}
                                     selected={selected}
@@ -444,7 +446,7 @@ export const WhatsAppCrmPage = () => {
                         </Box>
 
                         {/* Área de chat */}
-                        <Box sx={{ display: { xs: selected ? "flex" : "none", md: "flex" }, flexGrow: 1, flexDirection: "column", height: "100%", overflow: "hidden" }}>
+                        <Box sx={{ display: { xs: selected ? "flex" : "none", md: "flex" }, flexGrow: 1, flexDirection: "column", height: "100%", overflow: "hidden", minWidth: 0 }}>
                                 <CrmChatArea
                                     selected={selected}
                                     incomingMessage={incomingMessage}

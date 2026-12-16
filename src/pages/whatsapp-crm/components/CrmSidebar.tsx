@@ -110,17 +110,30 @@ export const CrmSidebar: FC<Props> = ({
             {/* ── HEADER ───────────────────────────────────────────────── */}
             <Box
                 sx={{
-                    px: 2.5,
+                    px: { xs: 1.5, md: 2.5 },
                     py: 2,
                     display: "flex",
                     alignItems: "center",
                     justifyContent: "space-between",
+                    gap: 1,
                     borderBottom: "1px solid",
                     borderColor: "divider",
                 }}
             >
-                <Box sx={{ display: "flex", alignItems: "center", gap: 1.5 }}>
-                    <Typography variant="h6" fontWeight={800} sx={{ letterSpacing: "-0.5px" }}>
+                {/* Revisión en pantalla (16/12/2026): en el teléfono todo cabe en el ancho que queda al lado del menú. En la
+                    computadora el título baja a dos líneas como antes (con el globito de no leídos no cabe en una) */}
+                <Box sx={{ display: "flex", alignItems: "center", gap: 1.5, minWidth: 0 }}>
+                    <Typography
+                        variant="h6"
+                        fontWeight={800}
+                        sx={{
+                            letterSpacing: "-0.5px",
+                            fontSize: { xs: "1.05rem", md: "1.25rem" },
+                            whiteSpace: { xs: "nowrap", md: "normal" },
+                            overflow: { xs: "hidden", md: "visible" },
+                            textOverflow: { xs: "ellipsis", md: "clip" },
+                        }}
+                    >
                         WhatsApp CRM
                     </Typography>
                     {totalUnread > 0 && (
@@ -138,7 +151,7 @@ export const CrmSidebar: FC<Props> = ({
                         />
                     )}
                 </Box>
-                <Box sx={{ display: "flex", alignItems: "center", gap: 0.5 }}>
+                <Box sx={{ display: "flex", alignItems: "center", gap: 0.5, flexShrink: 0 }}>
                     {isOffline && (
                         <Tooltip title="Sin conexión — Reconectando...">
                             <WifiOffRounded fontSize="small" color="warning" />
@@ -346,6 +359,7 @@ export const CrmSidebar: FC<Props> = ({
                             onClick={() => onBucketChange(tab.key)}
                             sx={{
                                 flex: 1,
+                                minWidth: 0,
                                 display: "flex",
                                 flexDirection: "column",
                                 alignItems: "center",

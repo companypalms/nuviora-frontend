@@ -12,7 +12,7 @@ import { useSearchParams } from "react-router-dom";
 import { Box, Button, Skeleton, Stack, TextField, Typography } from "@mui/material";
 import { ReportProblemRounded } from "@mui/icons-material";
 import { toast } from "react-toastify";
-import { api, dateTime } from "../../components/meta-ads/metaAds";
+import { api, atWhen, dateTime } from "../../components/meta-ads/metaAds";
 import { appear, cardSx, inkSx, lineSx, plural, tapSx, Tokens, useTokens } from "../../components/ui/design";
 import { Dot, Scoreboard, Section, TextAction } from "../../components/ui/designParts";
 
@@ -347,7 +347,7 @@ export const AlwaysPanel: React.FC = () => {
                             <span>{on ? (blocked ? "Encendida, pero todavía no atiende (mira abajo)" : "Encendida") : "Apagada"}</span>
                             {board.switched?.at && (
                                 <Box component="span" sx={{ color: t.muted }}>
-                                    · {board.switched.on ? "la encendió" : "la apagó"} {board.switched.by ?? "alguien"} el {dateTime(board.switched.at)} (hora de Venezuela)
+                                    · {board.switched.on ? "la encendió" : "la apagó"} {board.switched.by ?? "alguien"} {atWhen(board.switched.at)} (hora de Venezuela)
                                 </Box>
                             )}
                         </Stack>

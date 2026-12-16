@@ -5,7 +5,8 @@
 // salía al tocarla, con el nombre y el apellido en TODAS las casillas y sin vista previa.
 // - En el CRM (sin onQuickReply) se ve y funciona exactamente como antes: una respuesta rápida se elige y se manda como texto.
 // - En el chat del pedido (con onQuickReply) una respuesta rápida llena el cuadro de texto; con la ventana cerrada sale
-//   desactivada con «No disponible», como antes ahí. Lo demás de whatsapp-9 (una casilla vacía) queda para después.
+//   desactivada con «No disponible», como antes ahí.
+// - .265 (whatsapp-9): con una casilla vacía no se manda: la casilla sale en rojo y «Enviar Plantilla» queda apagado.
 import { FC, useEffect, useState } from "react";
 import {
     Box, Typography, TextField, CircularProgress, Button, Dialog, DialogTitle,
@@ -90,6 +91,9 @@ export const TemplateSendDialog: FC<Props> = ({ open, onClose, clientFirstName, 
         } finally { setSending(false); }
     };
 
+    // Revisión en pantalla (16/12/2026): con una casilla vacía no se manda (Meta rechaza la plantilla con datos vacíos y quedaba «fallido»)
+    const emptyVars = selectedTpl ? extractVars(selectedTpl).filter((n) => !(tplVars[n] ?? "").trim()) : [];
+
     return (
         <Dialog open={open} onClose={onClose} maxWidth="sm" fullWidth PaperProps={{ sx: { borderRadius: "16px", backgroundImage: "none" } }}>
             <DialogTitle sx={{ fontWeight: 800, display: "flex", alignItems: "center", gap: 1.5, borderBottom: "1px solid", borderColor: "divider" }}>
@@ -133,7 +137,9 @@ export const TemplateSendDialog: FC<Props> = ({ open, onClose, clientFirstName, 
                         {extractVars(selectedTpl).length > 0 && (
                             <Stack spacing={2} sx={{ mb: 3 }}>
                                 {extractVars(selectedTpl).map((num) => (
-                                    <TextField key={num} label={`Variable {{${num}}}`} variant="outlined" fullWidth value={tplVars[num] ?? ""} onChange={(e) => setTplVars((p) => ({ ...p, [num]: e.target.value }))} sx={{ "& .MuiOutlinedInput-root": { borderRadius: "10px" } }} />
+                                    <TextField key={num} label={`Variable {{${num}}}`} variant="outlined" fullWidth value={tplVars[num] ?? ""} onChange={(e) => setTplVars((p) => ({ ...p, [num]: e.target.value }))}
+                                        error={emptyVars.includes(num)} helperText={emptyVars.includes(num) ? "Llénala para poder enviar la plantilla." : undefined}
+                                        sx={{ "& .MuiOutlinedInput-root": { borderRadius: "10px" } }} />
                                 ))}
                             </Stack>
                         )}
@@ -147,7 +153,7 @@ export const TemplateSendDialog: FC<Props> = ({ open, onClose, clientFirstName, 
             <DialogActions sx={{ p: 2.5, borderTop: "1px solid", borderColor: "divider" }}>
                 <Button onClick={onClose} color="inherit" sx={{ fontWeight: 700, textTransform: "none" }}>Cancelar</Button>
                 {selectedTpl && (
-                    <Button variant="contained" onClick={handleSendTemplate} disabled={sending} startIcon={sending ? <CircularProgress size={16} color="inherit" /> : <SendRounded />} sx={{ borderRadius: "8px", textTransform: "none", fontWeight: 700, px: 3 }}>
+                    <Button variant="contained" onClick={handleSendTemplate} disabled={sending || emptyVars.length > 0} startIcon={sending ? <CircularProgress size={16} color="inherit" /> : <SendRounded />} sx={{ borderRadius: "8px", textTransform: "none", fontWeight: 700, px: 3 }}>
                         Enviar Plantilla
                     </Button>
                 )}

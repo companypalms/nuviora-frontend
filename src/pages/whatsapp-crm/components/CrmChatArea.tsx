@@ -365,19 +365,20 @@ export const CrmChatArea: FC<Props> = ({ selected, incomingMessage, deliveryUpda
         <Box sx={{ flexGrow: 1, display: "flex", flexDirection: "column", background: bgPattern, overflow: "hidden" }}>
 
             {/* ── HEADER DEL CHAT ────────────────────────────────────────────── */}
-            <Box sx={{ p: 1.5, px: 2.5, display: "flex", alignItems: "center", gap: 2, zIndex: 2, flexShrink: 0, bgcolor: "background.paper", borderBottom: "1px solid", borderColor: "divider" }}>
-                <IconButton onClick={onBack} sx={{ display: { xs: "flex", md: "none" } }}>
+            {/* Revisión en pantalla (16/12/2026): en el teléfono cabe todo: sin la foto, «Ver Orden» como ícono y el nombre arriba */}
+            <Box sx={{ p: 1.5, px: { xs: 1, md: 2.5 }, display: "flex", alignItems: "center", gap: { xs: 0.5, md: 2 }, zIndex: 2, flexShrink: 0, bgcolor: "background.paper", borderBottom: "1px solid", borderColor: "divider" }}>
+                <IconButton onClick={onBack} aria-label="Volver a la lista de chats" sx={{ display: { xs: "flex", md: "none" } }}>
                     <ArrowBackRounded />
                 </IconButton>
 
-                <Avatar sx={{ bgcolor: avatarColor, fontWeight: 800, width: 42, height: 42, fontSize: "1rem" }}>
+                <Avatar sx={{ bgcolor: avatarColor, fontWeight: 800, width: 42, height: 42, fontSize: "1rem", display: { xs: "none", sm: "flex" } }}>
                     {selected.client_name.charAt(0).toUpperCase()}
                 </Avatar>
 
                 <Box sx={{ flexGrow: 1, minWidth: 0 }}>
-                    <Box sx={{ display: "flex", alignItems: "center", gap: 1 }}>
-                        <Typography variant="subtitle1" fontWeight={800} sx={{ letterSpacing: "-0.2px" }} noWrap>{selected.client_name}</Typography>
-                        <Chip label={isWindowOpen ? "Sesión activa" : "24h vencida"} size="small" sx={{ height: 20, fontSize: "0.65rem", fontWeight: 700, bgcolor: isWindowOpen ? alpha("#10b981", 0.15) : alpha(theme.palette.text.primary, 0.1), color: isWindowOpen ? "#10b981" : "text.secondary" }} />
+                    <Box sx={{ display: "flex", alignItems: "center", gap: 1, flexWrap: { xs: "wrap", md: "nowrap" }, rowGap: 0.25 }}>
+                        <Typography variant="subtitle1" fontWeight={800} sx={{ letterSpacing: "-0.2px", minWidth: 0, maxWidth: "100%" }} noWrap>{selected.client_name}</Typography>
+                        <Chip label={isWindowOpen ? "Sesión activa" : "24h vencida"} size="small" sx={{ flexShrink: 0, height: 20, fontSize: "0.65rem", fontWeight: 700, bgcolor: isWindowOpen ? alpha("#10b981", 0.15) : alpha(theme.palette.text.primary, 0.1), color: isWindowOpen ? "#10b981" : "text.secondary" }} />
                     </Box>
                     <Box sx={{ display: "flex", alignItems: "center", gap: 1 }}>
                         <Typography variant="caption" color="text.secondary" fontWeight={500}>{selected.client_phone}</Typography>
@@ -404,7 +405,7 @@ export const CrmChatArea: FC<Props> = ({ selected, incomingMessage, deliveryUpda
                 </Box>
 
                 {/* Acciones del header */}
-                <Box sx={{ display: "flex", alignItems: "center", gap: 1, flexShrink: 0 }}>
+                <Box sx={{ display: "flex", alignItems: "center", gap: { xs: 0.25, md: 1 }, flexShrink: 0 }}>
                     {/* BOTÓN VER ORDEN E INFO */}
                     {orderId && (
                         <>
@@ -414,19 +415,25 @@ export const CrmChatArea: FC<Props> = ({ selected, incomingMessage, deliveryUpda
                                 </IconButton>
                             </Tooltip>
                             {/* .240 (whatsapp-1): solo si el pedido es de quien mira (la nueva dueña de un chat cuyo pedido cerrado es de otra no lo abre) */}
-                            {selected.order?.can_open !== false && (
+                            {selected.order?.can_open !== false && (<>
                             <Tooltip title={`Ver Orden #${selected.order?.order_number}`}>
                                 <Button
                                     size="small"
                                     variant="contained"
                                     startIcon={<OpenInNewRoundedIcon fontSize="small" />}
                                     onClick={() => setOrderOpen(true)}
-                                    sx={{ borderRadius: "8px", fontSize: "0.75rem", textTransform: "none", py: 0.6, px: 2, fontWeight: 700, boxShadow: "none" }}
+                                    sx={{ borderRadius: "8px", fontSize: "0.75rem", textTransform: "none", py: 0.6, px: 2, fontWeight: 700, boxShadow: "none", display: { xs: "none", sm: "inline-flex" } }}
                                 >
                                     Ver Orden
                                 </Button>
                             </Tooltip>
-                            )}
+                            <Tooltip title={`Ver Orden #${selected.order?.order_number}`}>
+                                <IconButton size="small" color="primary" onClick={() => setOrderOpen(true)} aria-label={`Ver Orden #${selected.order?.order_number}`}
+                                    sx={{ display: { xs: "inline-flex", sm: "none" }, bgcolor: alpha(theme.palette.primary.main, 0.1) }}>
+                                    <OpenInNewRoundedIcon fontSize="small" />
+                                </IconButton>
+                            </Tooltip>
+                            </>)}
                         </>
                     )}
                     <Tooltip title="Mover a...">
@@ -631,11 +638,12 @@ export const CrmChatArea: FC<Props> = ({ selected, incomingMessage, deliveryUpda
             {/* ── INPUT AREA ─────────────────────────────────────────────────── */}
             <Box component="form" onSubmit={handleSend} sx={{ p: 2, display: "flex", alignItems: "center", gap: 1.5, bgcolor: "background.paper", zIndex: 2, flexShrink: 0, borderTop: "1px solid", borderColor: "divider" }}>
                 {!isWindowOpen ? (
-                    <Box sx={{ flexGrow: 1, display: "flex", alignItems: "center", gap: 1.5 }}>
+                    <Box sx={{ flexGrow: 1, minWidth: 0, display: "flex", flexDirection: { xs: "column", sm: "row" }, alignItems: { xs: "stretch", sm: "center" }, gap: 1.5 }}>
                         <Box sx={{ flexGrow: 1, p: 1.5, bgcolor: alpha(theme.palette.warning.main, 0.1), border: "1px dashed", borderColor: alpha(theme.palette.warning.main, 0.3), borderRadius: "10px", textAlign: "center" }}>
                             <Typography variant="body2" color="warning.main" fontWeight={700}>⚠️ Ventana de 24h cerrada. Para hablar con el cliente debes usar una plantilla oficial.</Typography>
                         </Box>
-                        <Button variant="contained" color="primary" onClick={() => setTplOpen(true)} startIcon={<VerifiedRounded />} sx={{ borderRadius: "10px", textTransform: "none", fontWeight: 700, py: 1 }}>
+                        {/* .265: 48 px en el teléfono y 40 en la computadora (diseno, regla 37) */}
+                        <Button variant="contained" color="primary" onClick={() => setTplOpen(true)} startIcon={<VerifiedRounded />} sx={{ borderRadius: "10px", textTransform: "none", fontWeight: 700, py: 1, flexShrink: 0, whiteSpace: "nowrap", minHeight: { xs: 48, md: 40 } }}>
                             Enviar Plantilla
                         </Button>
                     </Box>

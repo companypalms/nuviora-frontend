@@ -10,7 +10,7 @@ import React, { useCallback, useEffect, useState } from "react";
 import { Box, Button, Skeleton, Stack, TextField, Typography } from "@mui/material";
 import { ReportProblemRounded } from "@mui/icons-material";
 import { toast } from "react-toastify";
-import { api, dateTime } from "../../components/meta-ads/metaAds";
+import { api, atWhen, dateTime } from "../../components/meta-ads/metaAds";
 import { appear, cardSx, inkSx, lineSx, plural, tapSx, Tokens, useTokens } from "../../components/ui/design";
 import { Dot, Scoreboard, Section } from "../../components/ui/designParts";
 
@@ -141,12 +141,14 @@ export const SuggestionsPanel: React.FC = () => {
                 <Stack direction={{ xs: "column", sm: "row" }} spacing={1.5} alignItems={{ sm: "center" }} justifyContent="space-between">
                     <Box sx={{ minWidth: 0 }}>
                         <Typography component="h2" sx={{ fontSize: 20, fontWeight: 600 }}>Sugerencias a las vendedoras</Typography>
-                        <Stack direction="row" spacing={0.75} alignItems="center" sx={{ fontSize: 13, mt: 0.25 }}>
+                        {/* .265: la frase con fecha es más larga: baja de línea entera, como en las otras dos pestañas */}
+                        <Stack direction="row" spacing={0.75} alignItems="center" sx={{ fontSize: 13, mt: 0.25, flexWrap: "wrap" }}>
                             <Dot color={on ? t.green : t.gray} size={8} />
                             <span>{on ? "Encendidas" : "Apagadas"}</span>
                             {board.switched?.at && (
                                 <Box component="span" sx={{ color: t.muted }}>
-                                    · {board.switched.on ? "las encendió" : "las apagó"} {board.switched.by ?? "alguien"} el {dateTime(board.switched.at)}
+                                    {/* .265: con fecha y «a las», como «Atiende sola» y «Atiende a todos» */}
+                                    · {board.switched.on ? "las encendió" : "las apagó"} {board.switched.by ?? "alguien"} {atWhen(board.switched.at)} (hora de Venezuela)
                                 </Box>
                             )}
                         </Stack>

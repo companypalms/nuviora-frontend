@@ -4,6 +4,7 @@ import dayjs from "dayjs";
 import relativeTime from "dayjs/plugin/relativeTime";
 import "dayjs/locale/es";
 import type { ClientHistory } from "../../../components/orders/clientHistory";
+import { useUserStore } from "../../../store/user/UserStore";
 
 dayjs.extend(relativeTime);
 dayjs.locale("es");
@@ -85,6 +86,11 @@ export const CrmContactCard: FC<Props> = ({ conv, isSelected, onClick }) => {
 
     const timeAgo = conv.last_message_at ? dayjs(conv.last_message_at).fromNow(true) : "";
     const isIncoming = conv.last_message_type === "incoming_message";
+    // Revisión en pantalla (16/12/2026): «Tú:» solo en lo que escribió una persona y en un chat de quien mira; lo de otra persona
+    // del equipo dice «Equipo:» y lo automático o el aviso del sistema, «Automático:» (antes todo decía «Tú:» y parecía contestado)
+    const me = useUserStore((s) => s.user?.id);
+    const fromPerson = conv.last_message_type === "outgoing_agent_message";
+    const prefix = isIncoming ? null : !fromPerson ? "Automático:" : (conv.chat_agent_id ?? conv.agent_id) === me ? "Tú:" : "Equipo:";
     const accent = BUCKET_ACCENT[conv.conversation_bucket] ?? "#64748b";
     const hasUnread = conv.unread_count > 0;
     const avatarColor = stringToColor(conv.client_name || conv.client_phone);
@@ -206,8 +212,8 @@ export const CrmContactCard: FC<Props> = ({ conv, isSelected, onClick }) => {
                         opacity: hasUnread ? 1 : 0.8,
                     }}
                 >
-                    {!isIncoming && (
-                        <Box component="span" sx={{ color: "text.disabled", fontSize: "0.75rem", flexShrink: 0, fontWeight: 500 }}>Tú:</Box>
+                    {prefix && (
+                        <Box component="span" sx={{ color: "text.disabled", fontSize: "0.75rem", flexShrink: 0, fontWeight: 500 }}>{prefix}</Box>
                     )}
                     <Box component="span" sx={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
                         {conv.last_message || "Sin mensajes"}
