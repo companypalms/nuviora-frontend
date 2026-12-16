@@ -3,7 +3,7 @@
 // cuánto toma ("5 min": se cambia con un toque). "Cómo y por qué" abre lo demás: el detalle, cada vendedora o agencia con
 // su monto, los botones de siempre ("Ir a conciliación", "Registrar pago") y por qué importa. En el menú ⋮: hacerla
 // ahora, subir o bajar (lo mismo que arrastrar, para quien no puede o no quiere arrastrar), descartarla hoy y editar la nota.
-// Plan «.237»: en los pagos al equipo, cada vendedora (o líder) trae «Registrar pago» o, ya pagada, «Pagado…» con «Anular»;
+// .250: en los pagos al equipo, cada vendedora (o líder) trae «Registrar pago» o, ya pagada, «Pagado…» con «Anular»;
 // la tarea se tilda sola (la casilla abre «Registrar pago» y, sin nada que pagar todavía, queda apagada: «Se tilda sola»).
 import React, { FC, useState } from "react";
 import { Box, Button, Checkbox, Collapse, IconButton, ListItemIcon, Menu, MenuItem, Stack, Typography } from "@mui/material";
@@ -45,7 +45,7 @@ export type RowHandlers = {
     onDismiss: (item: CalendarItem) => void;
     onEdit: (item: CalendarItem) => void;
     onPay: (item: CalendarItem, recurringId: number) => void;
-    /** Plan «.237»: «Registrar pago» a una vendedora o al líder de editores, y «Anular» su pago. */
+    /** .250: «Registrar pago» a una vendedora o al líder de editores, y «Anular» su pago. */
     onTeamPay: (item: CalendarItem, target: TeamPayTarget) => void;
     onTeamVoid: (item: CalendarItem, paid: TeamPaid, name: string) => void;
     onPlan: (item: CalendarItem, patch: PlanPatch) => void;
@@ -74,7 +74,7 @@ type Props = RowHandlers & {
 const LINES_VISIBLE = 4;
 
 /**
- * Lo que se abre: el detalle, las líneas, los botones y por qué importa (lo mismo en la tarjeta grande). Plan «.237»: en las
+ * Lo que se abre: el detalle, las líneas, los botones y por qué importa (lo mismo en la tarjeta grande). .250: en las
  * líneas de los pagos al equipo, «Registrar pago» (solo con la tarea abierta) o «Pagado…» con «Anular».
  */
 export const ItemDetails: FC<{
@@ -106,7 +106,7 @@ export const ItemDetails: FC<{
     };
     const lines = all ? item.lines : item.lines.slice(0, LINES_VISIBLE);
     const moved = item.date !== item.due_date;
-    // Plan «.237»: «Registrar pago» al equipo va en la línea de cada persona (aquí no se repite)
+    // .250: «Registrar pago» al equipo va en la línea de cada persona (aquí no se repite)
     const actions = item.actions.filter((a) => (a.link || !closed) && !a.team);
     return (
         <Box sx={{ mt: 1 }}>
@@ -119,7 +119,7 @@ export const ItemDetails: FC<{
                                 {l.label}{l.note && <Box component="span" sx={{ color: t.muted, fontWeight: 400 }}> · {l.note}</Box>}
                             </Typography>
                             <Typography sx={{ fontSize: 13, fontWeight: 600, flex: "none" }}>{l.value}</Typography>
-                            {/* Plan «.237»: el pago de cada persona del equipo */}
+                            {/* .250: el pago de cada persona del equipo */}
                             {l.pay && !closed && onTeamPay && (
                                 <Box sx={{ flexBasis: "100%", mt: 0.5, mb: 0.5 }}>
                                     <Button variant="outlined" size="small" disabled={busy} onClick={() => onTeamPay(item, l.pay!)} sx={{ ...lineSx(t), ...tapSx, fontSize: 13 }}
@@ -182,7 +182,7 @@ export const TaskRow: FC<Props> = ({ item, reason, busy, handle, onMove, canUp, 
     const closed = isClosed(item);
     const auto = isAutoDone(item);
     const pay = payTarget(item);
-    // Plan «.237»: los pagos al equipo se tildan solos con los pagos; sin nada que pagar todavía, la casilla queda apagada
+    // .250: los pagos al equipo se tildan solos con los pagos; sin nada que pagar todavía, la casilla queda apagada
     const team = teamTarget(item);
     const lock = locked(item) && !done;
     // Con pagos ya registrados, una tarea cerrada igual deja ver quién cobró (y anular un pago)
@@ -254,7 +254,7 @@ export const TaskRow: FC<Props> = ({ item, reason, busy, handle, onMove, canUp, 
 };
 
 /**
- * El botón principal de una cosa: "Registrar pago" si es un gasto fijo o un pago al equipo (plan «.237»); si no, "Hecho". Un pago
+ * El botón principal de una cosa: "Registrar pago" si es un gasto fijo o un pago al equipo (.250); si no, "Hecho". Un pago
  * al equipo sin nada que pagar todavía no se tilda a mano: "Se tilda sola", apagado.
  */
 export const DoneButton: FC<{

@@ -338,7 +338,7 @@ export const CalendarPage: React.FC = () => {
         onUndo: undo,
         onEdit: (i: CalendarItem) => { if (i.note_id && i.note_fields) setDialog({ id: i.note_id, fields: i.note_fields, plan: { priority: i.priority, minutes: i.minutes } }); },
         onPay: payActions.onPay,
-        // Plan «.237»: «Registrar pago» a una vendedora o al líder de editores, y «Anular» su pago
+        // .250: «Registrar pago» a una vendedora o al líder de editores, y «Anular» su pago
         onTeamPay: payActions.onTeamPay,
         onTeamVoid: payActions.onTeamVoid,
         onPlan: savePlan,

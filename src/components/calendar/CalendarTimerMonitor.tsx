@@ -107,7 +107,7 @@ export const CalendarTimerMonitor: FC = () => {
                 const fire = () => {
                     const pay = payTarget(item);
                     const k = `fin.${key}.${t.ends_at}`;
-                    // Plan «.237»: un pago al equipo se registra en «Tu día»; sin nada que pagar todavía no hay «Hecho» (se tilda sola)
+                    // .250: un pago al equipo se registra en «Tu día»; sin nada que pagar todavía no hay «Hecho» (se tilda sola)
                     const main = pay !== null || teamTarget(item)
                         ? [{ label: "Registrar pago", main: true, run: act(k, async () => navigate("/calendario")) }]
                         : locked(item) ? [] : [{ label: "Hecho", main: true, run: act(k, () => markItem(item, "done")) }];

@@ -57,7 +57,7 @@ export const TodayBox: FC = () => {
         try { toast.success((await saveItemPlan([{ item_key: item.item_key, ...patch }])).message, { autoClose: 2000 }); refresh(); notifyCalendarChanged(); } catch (e) { toast.error((e as Error).message); }
     };
     const handlers = { onDone: actions.onToggle, onUndo: actions.onUndo, onDismiss: actions.onDismiss, onEdit: goDay, onPay: actions.onPay, onPlan,
-        onTeamPay: actions.onTeamPay, onTeamVoid: actions.onTeamVoid }; // plan «.237»
+        onTeamPay: actions.onTeamPay, onTeamVoid: actions.onTeamVoid }; // .250
 
     if (order.length === 0) {
         return (

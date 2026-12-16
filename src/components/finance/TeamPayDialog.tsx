@@ -1,5 +1,5 @@
 // src/components/finance/TeamPayDialog.tsx
-// Plan «.237» (dinero-13 = calendario-6, dueño 14/12/2026): «Registrar pago a {nombre}» desde «Tu día» («Pagar a las
+// .250 (dinero-13 = calendario-6, dueño 14/12/2026): «Registrar pago a {nombre}» desde «Tu día» («Pagar a las
 // vendedoras» y «Pagar la comisión del líder de editores»): cuánto le pagaste, cuándo y de qué cuenta. Sale de la caja ese día
 // como «Pago al equipo (comisiones)» y la ganancia no cambia. Cada persona tiene un solo pago por semana (o quincena): si fue un
 // error, «Anular» (TeamVoidDialog, abajo) y se registra otra vez. Con el diseño nuevo: a pantalla completa en el celular.

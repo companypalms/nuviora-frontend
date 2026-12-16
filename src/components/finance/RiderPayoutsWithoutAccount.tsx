@@ -1,5 +1,5 @@
 // src/components/finance/RiderPayoutsWithoutAccount.tsx
-// Plan «.237» (dinero-13, logística propia; dueño 14/12/2026): «Pagos a repartidores sin cuenta» en Finanzas › «Caja». Lo que
+// .250 (dinero-13, logística propia; dueño 14/12/2026): «Pagos a repartidores sin cuenta» en Finanzas › «Caja». Lo que
 // la operadora les pagó a los repartidores propios («Logística propia» › «Pagos») no sale de la caja hasta que el Admin dice
 // de qué cuenta salió (nunca euros; en bolívares, los Bs que salieron, o a la tasa Binance de ahora). Una vez con cuenta no se
 // quita: si fue un error, se compensa con un «Ajuste de saldo». La operadora paga igual que antes. Con el diseño nuevo, igual

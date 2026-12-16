@@ -1,7 +1,7 @@
 // src/components/calendar/useCalendarActions.tsx
 // Lo que se puede hacer con una cosa del calendario, igual en el Calendario y en el cuadro "Hoy" del Dashboard: tildar,
 // descartar, deshacer y "Registrar pago" de un gasto fijo (la misma ventana de Finanzas, con el vencimiento de ese día).
-// Plan «.237»: también «Registrar pago» a una vendedora o al líder de editores, y «Anular» ese pago.
+// .250: también «Registrar pago» a una vendedora o al líder de editores, y «Anular» ese pago.
 // Después de cada cambio avisa (notifyCalendarChanged) para que el número de arriba se actualice.
 import React, { useCallback, useState } from "react";
 import { toast } from "react-toastify";
@@ -47,14 +47,14 @@ export function useCalendarActions(onChanged: () => void) {
                 setPaying({ recurring, options, due: i.due_date });
             } catch (e) { toast.error((e as Error).message); } finally { setBusy(null); }
         },
-        /** Plan «.237»: «Registrar pago a {nombre}», con lo que ganó ya puesto (las cuentas de la caja salen de Finanzas). */
+        /** .250: «Registrar pago a {nombre}», con lo que ganó ya puesto (las cuentas de la caja salen de Finanzas). */
         onTeamPay: async (i: CalendarItem, target: TeamPayTarget) => {
             setBusy(itemKey(i));
             try {
                 setTeam({ target, options: await api<FinanceOptions>("/finance/options") });
             } catch (e) { toast.error((e as Error).message); } finally { setBusy(null); }
         },
-        /** Plan «.237»: «Anular el pago a {nombre}», con el motivo. */
+        /** .250: «Anular el pago a {nombre}», con el motivo. */
         onTeamVoid: (_i: CalendarItem, paid: TeamPaid, name: string) => setVoiding({ paid, name }),
     };
 

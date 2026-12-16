@@ -1,5 +1,5 @@
 // src/components/finance/ChangesWithoutAccount.tsx
-// Plan «.237» (dinero-9, dueño 14/12/2026): «Vueltos sin cuenta» en Finanzas › «Caja». Los vueltos de la empresa que no salen
+// .250 (dinero-9, dueño 14/12/2026): «Vueltos sin cuenta» en Finanzas › «Caja». Los vueltos de la empresa que no salen
 // de ninguna cuenta: los de «Dólares efectivo», los de pago móvil cuando sus cuentas van a cuentas de la caja distintas y los
 // que no dicen por dónde se dieron (como los de la app del repartidor). Cada uno dice si ya se le devolvió al cliente. Con
 // «Poner cuenta» el Admin dice de qué cuenta salió (nunca euros; en bolívares, los Bs que salieron, o el vuelto a su tasa BCV

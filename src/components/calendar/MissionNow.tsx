@@ -51,7 +51,7 @@ export const MissionNow: FC<Props> = ({ item, reason, stage, n, total, busy, pic
     const ink = { ...inkSx(t), minHeight: { xs: 48, sm: 40 } };
     const line = { ...lineSx(t), minHeight: { xs: 48, sm: 40 } };
     const pay = payTarget(item);
-    // Plan «.237»: un pago al equipo se hace con «Registrar pago»; sin nada que pagar todavía, no hay «Ya está hecha»
+    // .250: un pago al equipo se hace con «Registrar pago»; sin nada que pagar todavía, no hay «Ya está hecha»
     const team = teamTarget(item);
     const lock = locked(item);
     const total_ = timer ? timer.minutes + timer.extra_minutes : item.minutes;

@@ -38,13 +38,13 @@ export type CalendarZone = { key: string; label: string };
  */
 /** S8: security abre «Seguridad del inventario» (las alarmas de robo) ahí mismo. .249: transfers, «Traslados olvidados». */
 /** .234: retry «receipts» es «Revisar otra vez todos» (los comprobantes «Sin revisar», cuando la IA falló), ahí mismo. */
-/** Plan «.237»: team es «Registrar pago» al equipo (la primera vendedora o el primer líder que falta), ahí mismo. */
+/** .250: team es «Registrar pago» al equipo (la primera vendedora o el primer líder que falta), ahí mismo. */
 export type ItemAction = {
     label: string; link?: string; mark?: "done"; pay?: number; angle?: number; review?: boolean; security?: boolean; retry?: "receipts"; transfers?: boolean; team?: TeamPayTarget;
 };
 
 /**
- * Plan «.237» (dinero-13 = calendario-6): a quién se le registra un pago al equipo desde «Tu día»: una vendedora por su semana
+ * .250 (dinero-13 = calendario-6): a quién se le registra un pago al equipo desde «Tu día»: una vendedora por su semana
  * (de lunes a domingo, cuando terminó) o el líder de editores por su quincena (cuando se congeló), con lo que ganó.
  */
 export type TeamPayTarget = {
@@ -52,7 +52,7 @@ export type TeamPayTarget = {
     /** "Del lunes 7/12 al domingo 13/12" o "Del 1/12 al 15/12". */
     period: string;
 };
-/** Plan «.237»: un pago al equipo ya registrado ("Pagado $20,50 el 14/12 desde Caja USD"), que se puede anular. */
+/** .250: un pago al equipo ya registrado ("Pagado $20,50 el 14/12 desde Caja USD"), que se puede anular. */
 export type TeamPaid = { id: number; text: string };
 
 /** .116: el ángulo que propuso la IA y los de la ficha ("note": "Descansa hasta el 23/11", "Perdió en el testeo"). */
@@ -74,7 +74,7 @@ export const onAngleDecided = (fn: () => void) => {
 
 /**
  * El detalle de un pago de la semana: cada vendedora o agencia, su monto y una nota (de qué sale, en qué estado está). Plan
- * «.237»: en los pagos al equipo, pay («Registrar pago» a esa persona) o paid (su pago ya registrado, con «Anular»).
+ * .250: en los pagos al equipo, pay («Registrar pago» a esa persona) o paid (su pago ya registrado, con «Anular»).
  */
 export type ItemLine = { label: string; value: string; note: string | null; pay?: TeamPayTarget; paid?: TeamPaid };
 
@@ -223,15 +223,15 @@ export const isAutoDone = (i: CalendarItem) => i.mark?.source === "auto";
 /** El gasto fijo que se paga con "Registrar pago", si lo tiene. */
 export const payTarget = (i: CalendarItem) => i.actions.find((a) => a.pay)?.pay ?? null;
 /**
- * Plan «.237»: las tareas que se tildan solas cuando cada persona tiene su pago registrado. La misma lista del servidor
+ * .250: las tareas que se tildan solas cuando cada persona tiene su pago registrado. La misma lista del servidor
  * (Calendar::PAID_BY_PAYMENT), que tampoco deja tildarlas a mano: la casilla y «Ya está hecha» abren «Registrar pago».
  */
 export const PAID_BY_PAYMENT = ["rule:sellers_pay", "rule:editor_leader_pay"];
-/** Plan «.237»: «Registrar pago» de la primera persona del equipo que falta, si hay alguna. */
+/** .250: «Registrar pago» de la primera persona del equipo que falta, si hay alguna. */
 export const teamTarget = (i: CalendarItem) => i.actions.find((a) => a.team)?.team ?? null;
-/** Plan «.237»: una tarea de pago al equipo sin nada que pagar todavía (la semana no terminó): no se tilda a mano. */
+/** .250: una tarea de pago al equipo sin nada que pagar todavía (la semana no terminó): no se tilda a mano. */
 export const locked = (i: CalendarItem) => PAID_BY_PAYMENT.includes(i.item_key) && teamTarget(i) === null;
-/** Plan «.237»: «Registrar pago» (sale de la caja ese día) y «Anular» con el motivo (vuelve a quedar por pagar). */
+/** .250: «Registrar pago» (sale de la caja ese día) y «Anular» con el motivo (vuelve a quedar por pagar). */
 export const registerTeamPayment = (body: {
     kind: TeamPayTarget["kind"]; user_id: number; period_start: string; period_end: string; amount: string; currency: string; rate?: string; paid_at: string;
     financial_account_id: number | null;
