@@ -401,7 +401,7 @@ export type ChangeWithoutAccount = { order_id: number; order: string | null; amo
 /** .250 (dinero-13): lo que la operadora le pagó a un repartidor propio y todavía no dice de qué cuenta salió. */
 export type RiderPayoutWithoutAccount = { id: number; rider: string; center: string | null; amount_usd: number; method_label: string; pay_date: string };
 /**
- * Plan «.237», bloque 5: lo que la caja del centro le entregó al Admin («Me lo entregaron») y todavía no dice a qué cuenta
+ * .251: lo que la caja del centro le entregó al Admin («Me lo entregaron») y todavía no dice a qué cuenta
  * entró. usd_missing / ves_missing: esa parte trae dinero y todavía no tiene su cuenta. received_by: quien marcó «Me lo
  * entregaron» (quien tiene el efectivo; también lo marca el Master), null si ya no existe; note: la nota de ese momento.
  */
@@ -420,7 +420,7 @@ export type CashResponse = {
         unlinked: string[]; items_without_account: number; refunds_without_account: RefundWithoutAccount[];
         /** .250: los vueltos y los pagos a repartidores que no salen de ninguna cuenta. */
         changes_without_account: ChangeWithoutAccount[]; rider_payouts_without_account: RiderPayoutWithoutAccount[];
-        /** Bloque 5: el efectivo que entregó la caja del centro y no dice a qué cuenta entró. */
+        /** .251: el efectivo que entregó la caja del centro y no dice a qué cuenta entró. */
         center_cash_without_account: CenterCashWithoutAccount[];
     };
     kinds: Record<string, string>; currencies: CashCurrency[]; transaction_kinds: Record<string, string>; statuses: Record<string, string>;

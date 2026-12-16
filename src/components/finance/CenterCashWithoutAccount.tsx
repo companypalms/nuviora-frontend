@@ -1,5 +1,5 @@
 // src/components/finance/CenterCashWithoutAccount.tsx
-// Plan «.237», bloque 5 (dinero-13, la caja del centro; el dueño eligió «sí, en una versión chica aparte»): «Efectivo del
+// .251 (dinero-13, la caja del centro; el dueño eligió «sí, en una versión chica aparte»): «Efectivo del
 // centro sin cuenta» en Finanzas › «Caja». Lo que la caja del centro le entregó al Admin («Torre de control» › «Me lo
 // entregaron») no entra a la caja hasta que el Admin dice a qué cuenta entró: los dólares a una en dólares o USDT y los
 // bolívares a una en bolívares (pasados a dólares con la tasa Binance de hoy, que queda fija). Se puede decir una parte ahora y
