@@ -182,15 +182,17 @@ export const CalendarPage: React.FC = () => {
     // La semana del día elegido (de lunes a sábado), y el día que sigue a hoy para "Mañana"
     const monday = mondayOf(selected);
     const weekDays = useMemo(() => Array.from({ length: 6 }, (_, i) => addDays(monday, i)), [monday]);
-    const saturday = weekDays[5];
+    // Revisión en pantalla (16/12/2026): se pide hasta el domingo (la semana de arriba sigue de lunes a sábado): antes, al abrir un
+    // domingo, su día nunca llegaba y el recuadro gris de «cargando» no se quitaba
+    const sunday = addDays(monday, 6);
     const tomorrow = nextWorkday(today, data?.holidays);
     const tomorrowInWeek = weekDays.includes(tomorrow);
     const [nextDay, setNextDay] = useState<RangeResponse | null>(null);
     useEffect(() => {
         let alive = true;
-        fetchRange(monday, saturday).then((r) => { if (alive) setWeek(r); }).catch(() => undefined);
+        fetchRange(monday, sunday).then((r) => { if (alive) setWeek(r); }).catch(() => undefined);
         return () => { alive = false; };
-    }, [monday, saturday, tick]);
+    }, [monday, sunday, tick]);
     useEffect(() => {
         if (tomorrowInWeek) return;
         let alive = true;
@@ -218,6 +220,8 @@ export const CalendarPage: React.FC = () => {
     const blocks = (k: string) => !byKey[k]?.optional && byKey[k]?.streak !== false;
     const onlyAlerts = !!data && data.items.length > 0 && data.items.every((i) => i.streak === false);
     const allDone = !!data && !onlyAlerts && order.every((o) => !blocks(planKey(o)));
+    // .265: sin nada o con solo avisos ya resueltos, la tarjeta «Nada para hoy» o «Nada más por hacer» dice si no se trabaja (arriba no se repite)
+    const nothingLeft = dayTotal === 0 || (onlyAlerts && order.length === 0);
     // con el día completo, lo que no cuenta y sigue pendiente queda a la vista
     const alertLeft = allDone && order.some((o) => byKey[planKey(o)]?.streak === false);
 
@@ -352,6 +356,7 @@ export const CalendarPage: React.FC = () => {
 
     const otherDay = selected !== today;
     const dayItems = otherDay ? week?.days[selected] : undefined;
+    const restDay = weekdayOf(selected) === 7 ? "Domingo: no se trabaja." : week?.holidays?.includes(selected) ? "Feriado: no se trabaja." : null;
     const dayPlan = otherDay ? week?.plans?.[selected] ?? [] : [];
     const dayByKey = Object.fromEntries((dayItems ?? []).map((i) => [planKey(i), i]));
     const nextSource = tomorrowInWeek ? week : nextDay;
@@ -408,9 +413,10 @@ export const CalendarPage: React.FC = () => {
                     /* Otro día: lo que viene (para planearlo) o lo que pasó */
                     <Box sx={{ mt: 2, ...appear }} key={selected}>
                         <Typography component="h2" sx={{ fontSize: 18, fontWeight: 600 }}>{cap(longDate(selected))}</Typography>
+                        {/* Revisión en pantalla (16/12/2026): el domingo y el feriado lo dicen siempre, también con algo anotado */}
+                        {dayItems && restDay && <Typography sx={{ fontSize: 14, color: t.muted, mt: 1 }}>{restDay}</Typography>}
                         {!dayItems ? <Skeleton variant="rounded" height={120} sx={{ mt: 1.5, borderRadius: "10px" }} />
-                            : weekdayOf(selected) === 7 ? <Typography sx={{ fontSize: 14, color: t.muted, mt: 1 }}>Domingo: no se trabaja.</Typography>
-                            : dayItems.length === 0 ? <Typography sx={{ fontSize: 14, color: t.muted, mt: 1 }}>{week?.holidays?.includes(selected) ? "Feriado: no se trabaja." : "No hay nada anotado para este día."}</Typography>
+                            : dayItems.length === 0 ? (restDay ? null : <Typography sx={{ fontSize: 14, color: t.muted, mt: 1 }}>No hay nada anotado para este día.</Typography>)
                             : selected > today ? (
                                 <>
                                     <Typography sx={{ fontSize: 14, color: t.muted, mt: 0.5 }}>
@@ -429,12 +435,19 @@ export const CalendarPage: React.FC = () => {
                     </Box>
                 ) : (
                     <>
+                        {/* Revisión en pantalla (16/12/2026): un feriado o un domingo con algo anotado también dice que no se trabaja */}
+                        {!nothingLeft && (data.holiday || weekdayOf(today) === 7) && (
+                            <Typography sx={{ fontSize: 14, color: t.muted, mt: 2 }}>
+                                {data.holiday ? "Es feriado: no se trabaja." : "Es domingo: no se trabaja."} Abajo queda lo anotado para hoy.
+                            </Typography>
+                        )}
                         {/* 3. El marcador y su barra */}
                         {dayTotal > 0 && (
                             <>
                                 <Scoreboard tiles={[
                                     { label: "Por hacer", help: "Lo que te falta hoy (con lo atrasado) y la suma de sus minutos. Cambia los minutos de cada tarea con un toque en su botón de tiempo.",
-                                        value: <>{order.length}<Box component="span" sx={{ fontSize: { xs: 12, sm: 13 }, fontWeight: 400, color: t.muted, ml: 0.75, whiteSpace: "nowrap" }}>
+                                        // Revisión en pantalla (16/12/2026): en el teléfono los minutos van debajo (se salían del cuadro)
+                                        value: <>{order.length}<Box component="span" sx={{ fontSize: { xs: 12, sm: 13 }, fontWeight: 400, color: t.muted, ml: { xs: 0, sm: 0.75 }, display: { xs: "block", sm: "inline" }, whiteSpace: "nowrap" }}>
                                             {data.minutes_left > 0 ? `~${minutesText(data.minutes_left)}` : ""}</Box></> },
                                     { label: "A tiempo hoy", help: "Las tareas que hiciste con el reloj dentro de sus minutos. Toca «Empezar» en la misión para medir tu tiempo.",
                                         value: data.score.timed > 0 ? `${data.score.on_time} de ${data.score.timed}` : "—",
@@ -473,7 +486,7 @@ export const CalendarPage: React.FC = () => {
                                 <CheckCircleRounded sx={{ fontSize: 20 }} /><Typography sx={{ fontSize: 14, color: "inherit" }}>{cheer}</Typography>
                             </Box>
                         )}
-                        {dayTotal === 0 || (onlyAlerts && order.length === 0) ? (
+                        {nothingLeft ? (
                             <Box sx={{ ...cardSx(t), p: 3, mt: 2, textAlign: "center" }}>
                                 <EventAvailableRounded sx={{ fontSize: 36, color: t.faint }} />
                                 <Typography sx={{ fontSize: 16, fontWeight: 600, mt: 1 }}>{dayTotal === 0 ? "Nada para hoy" : "Nada más por hacer"}</Typography>

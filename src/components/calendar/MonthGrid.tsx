@@ -14,12 +14,14 @@ type Props = {
     today: string;
     selected: string;
     onSelect: (ymd: string) => void;
+    /** Revisión en pantalla (16/12/2026): los feriados del mes, en gris como el domingo */
+    holidays?: string[];
 };
 
 /** Cuántas notas y pagos se ven escritos en cada día (en la computadora); el resto, "+N". */
 const VISIBLE = 2;
 
-export const MonthGrid: FC<Props> = ({ month, days, today, selected, onSelect }) => {
+export const MonthGrid: FC<Props> = ({ month, days, today, selected, onSelect, holidays = [] }) => {
     const t = useTokens();
     const weeks = monthWeeks(month);
     const inMonth = (ymd: string) => ymd.slice(0, 7) === month.slice(0, 7);
@@ -34,13 +36,13 @@ export const MonthGrid: FC<Props> = ({ month, days, today, selected, onSelect })
                 const closed = all.filter(isClosed).length;
                 const own = all.filter(isOwn);
                 const overdue = all.filter((x) => x.status === "overdue").length;
-                const sunday = i % 7 === 6;
+                const sunday = i % 7 === 6 || holidays.includes(ymd); // no se trabaja: el domingo y el feriado
                 const isToday = ymd === today;
                 const on = ymd === selected;
                 const complete = all.length > 0 && closed === all.length && ymd <= today;
                 return (
                     <ButtonBase key={ymd} onClick={() => onSelect(ymd)} aria-pressed={on}
-                        aria-label={`${longDate(ymd)}: ${all.length === 0 ? "nada" : `${closed} de ${all.length} hechas`}${overdue ? `, ${overdue} atrasadas` : ""}`}
+                        aria-label={`${longDate(ymd)}${holidays.includes(ymd) ? " (feriado)" : ""}: ${all.length === 0 ? "nada" : `${closed} de ${all.length} hechas`}${overdue ? `, ${overdue} atrasadas` : ""}`}
                         sx={{ display: "flex", flexDirection: "column", alignItems: "stretch", justifyContent: "flex-start", minHeight: { xs: 56, sm: 92 }, p: { xs: 0.5, sm: 0.75 },
                             borderRadius: "8px", textAlign: "left", border: `1px solid ${on ? t.ink : t.line}`, bgcolor: sunday ? t.soft : t.card,
                             opacity: inMonth(ymd) ? 1 : 0.45, "&:hover": { borderColor: t.ink }, "&.Mui-focusVisible": { outline: `2px solid ${t.ink}`, outlineOffset: 1 } }}>
