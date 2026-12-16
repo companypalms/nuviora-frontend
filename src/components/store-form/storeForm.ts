@@ -242,7 +242,9 @@ export interface StoreFormAbandonedMessage {
  * El formulario sin terminar (5B): los mensajes de WhatsApp (n8n le escribe; el sistema decide si sale). on = «Escribirle por
  * WhatsApp (n8n)» (apagado de entrada); brake = el freno que lo apagó solo; templates = las 2 plantillas de Meta, con su texto
  * exacto y si están «Activa»; by_message = cada mensaje; cost = lo que costaron con el precio por mensaje que pone el dueño
- * (USD, de su factura de Meta); verdict = el grupo sin mensajes contra el que recibe (pregunta 3). Sin nombres ni teléfonos.
+ * (USD, de su factura de Meta); verdict = el grupo sin mensajes contra el que recibe (pregunta 3); n8n = si el flujo está
+ * conectado en «Webhooks (n8n)» y cuántos avisados en horario hace más de 1 hora no recibieron el mensaje 1 (n8n no manda).
+ * Sin nombres ni teléfonos.
  */
 export interface StoreFormAbandonedWhatsapp {
     on: boolean;
@@ -263,9 +265,10 @@ export interface StoreFormAbandonedWhatsapp {
     by_message: StoreFormAbandonedMessage[];
     cost: { sent: number; total_usd: number | null; per_recovered_usd: number | null };
     verdict: {
-        ready: boolean; control: number; control_target: number; control_assigned: number; control_back: number; messaged: number; messaged_back: number;
-        control_rate: number | null; messaged_rate: number | null; per_100: number | null; better: boolean | null;
+        ready: boolean; control: number; control_target: number; control_assigned: number; control_back: number; messaged: number; messaged_sent: number;
+        messaged_back: number; control_rate: number | null; messaged_rate: number | null; per_100: number | null; better: boolean | null;
     };
+    n8n: { connected: boolean; stuck: number };
 }
 
 /** .223: «La tasa de hoy»: la última tasa que mandó tu landing al lado de la Binance del sistema. */
@@ -450,7 +453,8 @@ export const usdPrice = (n: number) => `${n.toLocaleString("es-VE", { minimumFra
 
 /**
  * El formulario sin terminar (5B): la línea de estado, con su señal (siempre con palabras). Rojo si se apagó solo (el freno);
- * ámbar si está prendido y una plantilla no está «Activa»; verde si escribe; gris si está apagado.
+ * ámbar si está prendido y el flujo no está conectado en «Webhooks (n8n)», n8n no está mandando o una plantilla no está
+ * «Activa»; verde si escribe; gris si está apagado.
  */
 export const abandonedWaStatus = (w: StoreFormAbandonedWhatsapp): { tone: "green" | "amber" | "red" | "gray"; text: string } => {
     const inactive = w.templates.filter((x) => !x.active);
@@ -460,7 +464,18 @@ export const abandonedWaStatus = (w: StoreFormAbandonedWhatsapp): { tone: "green
     if (!w.on) {
         return { tone: "gray", text: inactive.length
             ? "Apagado: no se le escribe a nadie. Para prenderlo, crea las 2 plantillas en Meta (abajo) y espera a que digan «Activa»."
-            : "Apagado: no se le escribe a nadie. Las 2 plantillas ya están «Activa»: importa el flujo de n8n, conéctalo en «Webhooks (n8n)» y prende." };
+            : w.n8n.connected
+                ? "Apagado: no se le escribe a nadie. Las 2 plantillas ya están «Activa» y el flujo está conectado en «Webhooks (n8n)»: ya lo puedes prender."
+                : "Apagado: no se le escribe a nadie. Las 2 plantillas ya están «Activa»: importa el flujo de n8n, conéctalo en «Webhooks (n8n)» y prende." };
+    }
+    if (!w.n8n.connected) {
+        return { tone: "amber", text: "Prendido, pero en «Webhooks (n8n)» no hay ninguna integración activa con el evento «Formulario sin terminar»: n8n no se entera y no le sale nada a nadie." };
+    }
+    if (w.n8n.stuck > 0) {
+        const who = w.n8n.stuck === 1
+            ? "1 formulario avisado en horario hace más de 1 hora no recibió"
+            : `${w.n8n.stuck} formularios avisados en horario hace más de 1 hora no recibieron`;
+        return { tone: "amber", text: `n8n no está mandando: ${who} el mensaje 1. Mira en n8n que el flujo «formulario sin terminar» esté activo y con la clave («Executions» dice por qué).` };
     }
     if (inactive.length) {
         return { tone: "amber", text: `Prendido, pero ${inactive.map((x) => `«${x.name}»`).join(" y ")} no está «Activa» en Meta: ese mensaje no sale.` };
@@ -481,6 +496,9 @@ export const abandonedVerdictText = (w: StoreFormAbandonedWhatsapp): string => {
     }
     if (!w.control_on) {
         return "El grupo sin mensajes está apagado: no se puede saber si es el mensaje lo que los trae de vuelta.";
+    }
+    if (v.control >= v.control_target && v.messaged > 0 && v.messaged_sent === 0) {
+        return `Ya hay ${v.control} sin mensaje con sus 7 días, pero al grupo con mensaje todavía no le salió ninguno: no hay nada que comparar. Revisa que n8n esté mandando.`;
     }
     return `Midiendo: ${v.control} de ${v.control_target} sin mensaje con sus 7 días (${v.control_assigned} en el grupo) · ${v.messaged} con mensaje. `
         + `Cuando junte ${v.control_target}, te dice si los mensajes traen pedidos.`;
