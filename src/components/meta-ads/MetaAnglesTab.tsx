@@ -148,7 +148,7 @@ export const MetaAnglesTab: React.FC = () => {
             {data.products.length === 0 ? <Alert severity="info">Todavía no hay campañas clasificadas por producto.</Alert> : (
                 <Stack direction={{ xs: "column", sm: "row" }} spacing={1} alignItems={{ sm: "center" }}>
                     <TextField select size="small" label="Producto" value={productId ?? ""} onChange={(e) => { setProductId(Number(e.target.value)); setExample(false); }} sx={{ minWidth: 260 }}>
-                        {data.products.map((p) => <MenuItem key={p.id} value={p.id}>{p.name}{p.active_campaigns ? ` · ${p.active_campaigns} campañas activas` : ""}</MenuItem>)}
+                        {data.products.map((p) => <MenuItem key={p.id} value={p.id}>{p.name}{p.active_campaigns ? ` · ${p.active_campaigns} ${p.active_campaigns === 1 ? "campaña activa" : "campañas activas"}` : ""}</MenuItem>)}
                     </TextField>
                     <Button variant="outlined" startIcon={proposing ? <CircularProgress size={16} /> : <AutoAwesomeRounded />} disabled={proposing || pending === 0} onClick={propose}>
                         {proposing ? "Pensando…" : `Proponer con IA${pending ? ` (${pending})` : ""}`}
@@ -192,7 +192,7 @@ const ModeRow: React.FC<{ p: ModeProduct; modes: string[]; onSaved: () => void }
         <TableRow>
             <TableCell sx={{ minWidth: 180 }}>
                 <Typography variant="body2" fontWeight="bold">{p.name}</Typography>
-                <Typography variant="caption" color="text.secondary">{p.active_campaigns} campañas activas{p.updated_by ? ` · cambiado por ${p.updated_by} ${dateTime(p.updated_at)}` : ""}</Typography>
+                <Typography variant="caption" color="text.secondary">{p.active_campaigns} {p.active_campaigns === 1 ? "campaña activa" : "campañas activas"}{p.updated_by ? ` · cambiado por ${p.updated_by} ${dateTime(p.updated_at)}` : ""}</Typography>
             </TableCell>
             <TableCell sx={{ minWidth: 170 }}>
                 <TextField select size="small" value={p.mode} onChange={(e) => save(e.target.value, note)} fullWidth>

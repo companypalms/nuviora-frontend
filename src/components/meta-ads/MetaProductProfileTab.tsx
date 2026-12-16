@@ -237,7 +237,7 @@ export const MetaProductProfileTab: React.FC = () => {
                 <TextField select size="small" label="Producto" value={productId ?? ""} onChange={(e) => choose(Number(e.target.value))} sx={{ maxWidth: 420 }}>
                     {data.products.map((p) => (
                         <MenuItem key={p.id} value={p.id}>
-                            {p.name}{p.active_campaigns ? ` · ${p.active_campaigns} campañas activas` : ""}{p.complete ? " · ✓ ficha completa" : " · falta la ficha"}
+                            {p.name}{p.active_campaigns ? ` · ${p.active_campaigns} ${p.active_campaigns === 1 ? "campaña activa" : "campañas activas"}` : ""}{p.complete ? " · ✓ ficha completa" : " · falta la ficha"}
                         </MenuItem>
                     ))}
                 </TextField>

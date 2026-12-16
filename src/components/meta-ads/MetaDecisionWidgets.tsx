@@ -171,7 +171,7 @@ export const PlanBox: React.FC<{ plan?: ProductPlan | null }> = ({ plan }) => {
 // ---------------------------------------------------------------- los números (Meta Ads › Reglas)
 
 type Settings = Record<string, number | boolean>;
-type SettingsData = { values: Settings; defaults: Settings };
+type SettingsData = { values: Settings; defaults: Settings; limits?: Record<string, [number, number, number]> };
 
 const GROUPS: { title: string; help?: string; fields: [string, string, string?][] }[] = [
     {
@@ -304,21 +304,31 @@ const GROUPS: { title: string; help?: string; fields: [string, string, string?][
     },
 ];
 
-const NumberField: React.FC<{ k: string; label: string; unit?: string; value: number; initial: number; onSave: (k: string, v: number) => void }> = ({ k, label, unit, value, initial, onSave }) => {
+// Revisión en pantalla (16/12/2026): un número fuera de rango se dice en español con su rango y el campo vuelve a lo guardado (antes
+// salía el aviso del servidor en inglés y el campo se quedaba con el número que no se guardó). La unidad larga va debajo: al lado
+// dejaba el número sin espacio («días cerrados (0 = nunca)»)
+const numText = (n: number) => String(n).replace(".", ",");
+const NumberField: React.FC<{ k: string; label: string; unit?: string; value: number; initial: number; limits?: [number, number, number]; onSave: (k: string, v: number) => Promise<boolean> }> = ({ k, label, unit, value, initial, limits, onSave }) => {
     const [text, setText] = useState(String(value));
     useEffect(() => { setText(String(value)); }, [value]);
-    const commit = () => {
+    const commit = async () => {
         const n = Number(text.replace(",", "."));
         if (text.trim() === "" || Number.isNaN(n)) { setText(String(value)); return; }
-        if (n !== value) onSave(k, n);
+        if (limits && (n < limits[1] || n > limits[2])) {
+            toast.error(`Aquí va un número entre ${numText(limits[1])} y ${numText(limits[2])}. Sigue en ${numText(value)}.`);
+            setText(String(value));
+            return;
+        }
+        if (n !== value && !(await onSave(k, n))) setText(String(value));
     };
+    const longUnit = !!unit && unit.length > 12;
     return (
         <Box sx={{ width: { xs: "100%", sm: 250 } }}>
             <Typography variant="body2" sx={{ mb: 0.5, minHeight: { sm: 40 } }}>{label}</Typography>
             <TextField size="small" value={text} onChange={(e) => setText(e.target.value)} onBlur={commit} fullWidth
                 onKeyDown={(e) => { if (e.key === "Enter") (e.target as HTMLInputElement).blur(); }}
-                helperText={`inicial ${initial}`} inputProps={{ inputMode: "decimal", "aria-label": label }}
-                InputProps={{ endAdornment: unit ? <InputAdornment position="end">{unit}</InputAdornment> : undefined }} />
+                helperText={longUnit ? `${unit} · inicial ${initial}` : `inicial ${initial}`} inputProps={{ inputMode: "decimal", "aria-label": label }}
+                InputProps={{ endAdornment: unit && !longUnit ? <InputAdornment position="end">{unit}</InputAdornment> : undefined }} />
         </Box>
     );
 };
@@ -327,12 +337,13 @@ export const MetaDecisionSettings: React.FC = () => {
     const [data, setData] = useState<SettingsData | null>(null);
     const load = useCallback(() => { api<SettingsData>("/meta/decisions/settings").then(setData).catch((e) => toast.error(e.message)); }, []);
     useEffect(() => { load(); }, [load]);
-    const save = async (k: string, v: number | boolean) => {
+    const save = async (k: string, v: number | boolean): Promise<boolean> => {
         try {
             const r = await api<{ values: Settings }>("/meta/decisions/settings", "PUT", { [k]: v });
             setData((d) => d ? { ...d, values: r.values } : d);
             toast.success("Guardado");
-        } catch (e) { toast.error((e as Error).message); load(); }
+            return true;
+        } catch (e) { toast.error((e as Error).message); load(); return false; }
     };
     if (!data) return <Typography sx={{ p: 2 }}>Cargando…</Typography>;
     const box = { borderRadius: 3, border: "1px solid", borderColor: "divider", p: 2 } as const;
@@ -358,7 +369,7 @@ export const MetaDecisionSettings: React.FC = () => {
                     )}
                     <Stack direction="row" flexWrap="wrap" useFlexGap gap={1.5} sx={{ mt: 1.5 }}>
                         {g.fields.map(([k, label, unit]) => (
-                            <NumberField key={k} k={k} label={label} unit={unit} value={Number(data.values[k])} initial={Number(data.defaults[k])} onSave={save} />
+                            <NumberField key={k} k={k} label={label} unit={unit} value={Number(data.values[k])} initial={Number(data.defaults[k])} limits={data.limits?.[k]} onSave={save} />
                         ))}
                     </Stack>
                 </Paper>

@@ -77,6 +77,17 @@ export const SYNC_STATUS: Record<MetaSyncLog["status"], { label: string; color: 
     error: { label: "Error", color: "error" },
 };
 
+/** Revisión en pantalla (16/12/2026): «hoy a las 00:07» o «el 15 dic a las 00:07», hora de Caracas (dateTime de hoy da solo la hora). */
+export const atWhen = (iso: string | null | undefined): string => {
+    if (!iso) return "—";
+    const d = new Date(iso);
+    const tz = "America/Caracas";
+    const day = d.toLocaleDateString("es-VE", { timeZone: tz, day: "numeric", month: "short" });
+    const today = new Date().toLocaleDateString("es-VE", { timeZone: tz, day: "numeric", month: "short" });
+    const time = d.toLocaleTimeString("es-VE", { timeZone: tz, hour: "2-digit", minute: "2-digit", hour12: false });
+    return day === today ? `hoy a las ${time}` : `el ${day} a las ${time}`;
+};
+
 /** Fecha y hora de Caracas, corta: "8 oct 14:30" (o solo la hora si es de hoy). */
 export const dateTime = (iso: string | null | undefined): string => {
     if (!iso) return "—";

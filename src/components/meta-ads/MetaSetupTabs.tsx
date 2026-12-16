@@ -197,14 +197,19 @@ const METRIC_LABEL: Record<string, string> = {
 };
 
 /** Un número de la regla que se guarda al salir del campo. */
-const useNumberField = (value: number | null, save: (v: number | null) => void) => {
+// .265: si el servidor no lo guarda (fuera de rango), la casilla vuelve al número guardado (load() trae el mismo valor y el efecto no
+// volvía a correr: se quedaba mostrando el número rechazado), como los números de arriba
+const useNumberField = (value: number | null, save: (v: number | null) => Promise<boolean>) => {
     const [text, setText] = useState(value?.toString() ?? "");
     useEffect(() => setText(value?.toString() ?? ""), [value]);
-    const commit = () => { if (text !== (value?.toString() ?? "")) save(text === "" ? null : Number(text)); };
+    const commit = async () => {
+        if (text === (value?.toString() ?? "")) return;
+        if (!(await save(text === "" ? null : Number(text)))) setText(value?.toString() ?? "");
+    };
     return { text, setText, commit };
 };
 
-const RuleRow: React.FC<{ r: Rule; metrics: string[]; onChange: (patch: Partial<Rule>) => void; onDelete?: () => void }> = ({ r, metrics, onChange, onDelete }) => {
+const RuleRow: React.FC<{ r: Rule; metrics: string[]; onChange: (patch: Partial<Rule>) => Promise<boolean>; onDelete?: () => void }> = ({ r, metrics, onChange, onDelete }) => {
     const { text: threshold, setText: setThreshold, commit } = useNumberField(r.threshold, (v) => onChange({ threshold: v }));
     const minSpend = useNumberField(r.min_spend, (v) => onChange({ min_spend: v }));
     return (
@@ -244,7 +249,10 @@ export const MetaRulesTab: React.FC = () => {
     const [data, setData] = useState<RulesData | null>(null);
     const load = useCallback(() => { api<RulesData>("/meta/rules").then(setData).catch((e) => toast.error(e.message)); }, []);
     useEffect(() => { load(); }, [load]);
-    const call = async (fn: () => Promise<RulesData>) => { try { setData(await fn()); } catch (e) { toast.error((e as Error).message); load(); } };
+    // .265: dice si guardó, para que la casilla vuelva al número guardado si no
+    const call = async (fn: () => Promise<RulesData>): Promise<boolean> => {
+        try { setData(await fn()); return true; } catch (e) { toast.error((e as Error).message); load(); return false; }
+    };
 
     if (!data) return <Typography sx={{ p: 2 }}>Cargando…</Typography>;
     const box = { borderRadius: 3, border: "1px solid", borderColor: "divider", p: 2 } as const;
