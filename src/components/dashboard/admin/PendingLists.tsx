@@ -1,12 +1,12 @@
 // src/components/dashboard/admin/PendingLists.tsx
 // El contenido de cada pestaña del panel de pendientes. Antes eran tarjetas con una fila por producto, una debajo de la
 // otra, y con el inventario acumulado la página llegaba a más de 9.000 px; ahora son tablas compactas con alto máximo,
-// lo más urgente primero, y se filtran por agencia, almacén o ciudad.
-import React, { FC, useMemo, useState } from "react";
+// lo más urgente primero. panel-y-reportes-4: sin «Déficit de inventario» ni «Stock bajo» (el stock bajo es «Alertas de inventario»).
+import React, { FC } from "react";
 import { Box, Button, Chip, Stack, Typography } from "@mui/material";
 import { orderNo } from "../../../lib/functions";
-import { DashboardStats, OrderRef, PendingVuelto } from "./types";
-import { GroupChips, PendingTable } from "./PendingTable";
+import { OrderRef, PendingVuelto } from "./types";
+import { PendingTable } from "./PendingTable";
 
 const money = (v: number | string | undefined) => `$${Number(v || 0).toFixed(2)}`;
 
@@ -39,55 +39,6 @@ export const VueltosList: FC<{ vueltos: PendingVuelto[]; onOpen: (id: number) =>
         ]}
     />
 );
-
-type DeficitRow = { agency: string; name: string; stock: number; missing: number };
-
-export const DeficitList: FC<{ deficit: NonNullable<DashboardStats["inventory_deficit"]> }> = ({ deficit }) => {
-    const [agency, setAgency] = useState("");
-    const rows = useMemo(() => deficit
-        .flatMap((a) => a.products.map((p): DeficitRow => ({ agency: a.agency_name, name: p.name, stock: p.current_stock, missing: p.total_required - p.current_stock })))
-        .filter((r) => !agency || r.agency === agency)
-        .sort((a, b) => b.missing - a.missing), [deficit, agency]);
-    return (
-        <>
-            <GroupChips value={agency} onChange={setAgency} groups={deficit.map((a) => ({ key: a.agency_name, label: a.agency_name, count: a.products.length }))} />
-            <PendingTable
-                rows={rows}
-                rowKey={(r, i) => `${r.agency}-${r.name}-${i}`}
-                columns={[
-                    { key: "producto", label: "Producto", render: (r) => strong(r.name) },
-                    ...(agency ? [] : [{ key: "agencia", label: "Agencia", hideOnMobile: true, render: (r: DeficitRow) => r.agency }]),
-                    { key: "stock", label: "Stock", align: "right", width: 80, render: (r) => <Typography variant="body2" color={r.stock === 0 ? "error.main" : "warning.main"}>{r.stock}</Typography> },
-                    { key: "faltan", label: "Faltan", align: "right", width: 90, render: (r) => <Chip size="small" color="error" label={`${r.missing} un.`} /> },
-                ]}
-            />
-        </>
-    );
-};
-
-type LowStockRow = { warehouse: string; name: string; quantity: number };
-
-export const LowStockList: FC<{ alerts: NonNullable<DashboardStats["low_stock_alerts"]> }> = ({ alerts }) => {
-    const [warehouse, setWarehouse] = useState("");
-    const rows = useMemo(() => alerts
-        .flatMap((g) => g.products.map((p): LowStockRow => ({ warehouse: g.warehouse_name, name: p.name, quantity: p.quantity })))
-        .filter((r) => !warehouse || r.warehouse === warehouse)
-        .sort((a, b) => a.quantity - b.quantity), [alerts, warehouse]);
-    return (
-        <>
-            <GroupChips value={warehouse} onChange={setWarehouse} allLabel="Todos" groups={alerts.map((g) => ({ key: g.warehouse_name, label: g.warehouse_name, count: g.products.length }))} />
-            <PendingTable
-                rows={rows}
-                rowKey={(r, i) => `${r.warehouse}-${r.name}-${i}`}
-                columns={[
-                    { key: "producto", label: "Producto", render: (r) => strong(r.name) },
-                    ...(warehouse ? [] : [{ key: "almacen", label: "Almacén", hideOnMobile: true, render: (r: LowStockRow) => r.warehouse }]),
-                    { key: "unidades", label: "Unidades", align: "right", width: 100, render: (r) => <Chip size="small" variant="outlined" color="warning" label={`${r.quantity} u.`} /> },
-                ]}
-            />
-        </>
-    );
-};
 
 /** Una acción del sistema arriba de la tabla (Auto-asignar, Asignar automáticamente). */
 const ActionBar: FC<{ text: string; action: string; onAction: () => void; busy: boolean; color: "warning" | "error" }> = ({ text, action, onAction, busy, color }) => (

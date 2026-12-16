@@ -87,9 +87,10 @@ export const DaySummary: FC<{
                 </Grid>
                 <Grid size={{ xs: 12, lg: 4 }}>
                     <Stack spacing={2}>
-                        {/* Conciliaciones (documento de Fran del 2026-10-06, §15 y §29) e inventario: solo el Admin */}
+                        {/* Conciliaciones (documento de Fran del 2026-10-06, §15 y §29): solo el Admin. «Alertas de inventario»: los
+                            tres (panel-y-reportes-4); el Gerente y el Master van a «Inventario por ciudad» (/inventory es solo del Admin) */}
                         {isAdmin && <ConciliationWidget />}
-                        {isAdmin && <StockAlertWidget />}
+                        <StockAlertWidget openTo={isAdmin ? "/inventory" : "/inventario-ciudades"} />
                         <TeamPanel stats={stats} />
                     </Stack>
                 </Grid>

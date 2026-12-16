@@ -9,15 +9,6 @@ export interface DashboardStats {
     orders_sin_stock?: OrderRef[];
     unassigned_agency_count?: number;
     unassigned_agency_orders?: OrderRef[];
-    inventory_deficit?: Array<{
-        agency_id: number;
-        agency_name: string;
-        products: Array<{ name: string; current_stock: number; total_required: number }>;
-    }>;
-    low_stock_alerts?: Array<{
-        warehouse_name: string;
-        products: Array<{ name: string; quantity: number }>;
-    }>;
     unassigned_city_count?: number;
     unassigned_city_orders?: OrderRef[];
     missing_cities_summary?: Record<string, number>;

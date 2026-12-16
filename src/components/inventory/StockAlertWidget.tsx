@@ -22,7 +22,12 @@ interface AlertMeta {
     green_count: number;
 }
 
-export const StockAlertWidget: React.FC = () => {
+/**
+ * «Alertas de inventario» (los días de stock de la regla 42 de inventario). Lo ven el Admin en «Resumen del día» y el Gerente y
+ * el Master en su Dashboard (panel-y-reportes-4): openTo es a dónde lleva su botón (el Admin a «Inventario», los otros dos a
+ * «Inventario por ciudad», porque /inventory es solo del Admin y la Agencia).
+ */
+export const StockAlertWidget: React.FC<{ openTo?: string }> = ({ openTo = '/inventory' }) => {
     const [meta, setMeta] = useState<AlertMeta | null>(null);
     const [loading, setLoading] = useState(true);
     const navigate = useNavigate();
@@ -66,8 +71,8 @@ export const StockAlertWidget: React.FC = () => {
                             <RefreshRounded fontSize="small" />
                         </IconButton>
                     </Tooltip>
-                    <Tooltip title="Ver SCM completo">
-                        <IconButton size="small" onClick={() => navigate('/inventory')}>
+                    <Tooltip title="Ver inventario">
+                        <IconButton size="small" aria-label="Ver inventario" onClick={() => navigate(openTo)}>
                             <OpenInNewRounded fontSize="small" />
                         </IconButton>
                     </Tooltip>

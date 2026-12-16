@@ -1,13 +1,14 @@
 // src/components/dashboard/admin/ActionCenter.tsx
 // "Pendientes": todo lo que pide una acción del Admin, en un solo panel con una pestaña por tipo y su cantidad. Se abre
-// en la primera pestaña que tiene algo; las que están en cero quedan apagadas.
+// en la primera pestaña que tiene algo; las que están en cero quedan apagadas. panel-y-reportes-4 (dueño, 14/12/2026): sin
+// «Déficit de inventario» ni «Stock bajo», que contaban distinto: el stock bajo es «Alertas de inventario» (StockAlertWidget).
 import React, { FC, ReactNode, useState } from "react";
 import { Box, Tab, Tabs, Typography } from "@mui/material";
 import { alpha } from "@mui/material/styles";
 import { AssignmentLateRounded, CheckCircleRounded } from "@mui/icons-material";
 import { Panel, PanelHeader } from "../../ui/surface/Panel";
 import { DashboardStats, PendingVuelto } from "./types";
-import { DeficitList, LowStockList, NoAgencyList, NoCityList, ReviewsList, VueltosList } from "./PendingLists";
+import { NoAgencyList, NoCityList, ReviewsList, VueltosList } from "./PendingLists";
 
 type Tone = "primary" | "error" | "warning" | "info";
 type Section = { key: string; label: string; count: number; tone: Tone; content: () => ReactNode };
@@ -35,14 +36,10 @@ export const ActionCenter: FC<{
     onAutoAssignCities: () => void;
     assigningCities: boolean;
 }> = ({ stats, vueltos, onOpenOrder, onAutoAssignAgency, assigningAgency, onAutoAssignCities, assigningCities }) => {
-    const deficit = stats.inventory_deficit ?? [];
-    const lowStock = stats.low_stock_alerts ?? [];
     const reviews = stats.pending_reviews ?? { rejections: 0, locations: 0 };
 
     const sections: Section[] = [
         { key: "vueltos", label: "Vueltos", count: vueltos.length, tone: "primary", content: () => <VueltosList vueltos={vueltos} onOpen={onOpenOrder} /> },
-        { key: "deficit", label: "Déficit de inventario", count: deficit.reduce((s, a) => s + a.products.length, 0), tone: "error", content: () => <DeficitList deficit={deficit} /> },
-        { key: "stock", label: "Stock bajo", count: lowStock.reduce((s, g) => s + g.products.length, 0), tone: "warning", content: () => <LowStockList alerts={lowStock} /> },
         {
             key: "agencia", label: "Sin agencia", count: Number(stats.unassigned_agency_count || 0), tone: "warning",
             content: () => <NoAgencyList count={Number(stats.unassigned_agency_count || 0)} orders={stats.unassigned_agency_orders ?? []} onOpen={onOpenOrder} onAutoAssign={onAutoAssignAgency} busy={assigningAgency} />,
