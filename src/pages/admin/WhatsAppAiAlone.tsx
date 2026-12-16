@@ -3,8 +3,10 @@
 // (fuera del horario del equipo), la IA le contesta sola al cliente que escribió, pero solo en lo simple y solo con los temas
 // del manual que el dueño marcó aquí. Todo lo demás queda para la vendedora al abrir, sin respuesta inventada.
 // La pregunta de la pestaña: «¿Qué contestó sola la IA mientras no había nadie, y qué pasó después con esos pedidos?»
-// Nace apagada (el interruptor y cada tema quedan en la auditoría). El marcador: respondidas solas, pasaron a una persona y
-// entregados de lo que contestó. Como guía para marcar un tema, cuánto usaron las vendedoras su sugerencia tal cual (etapa C).
+// Nace apagada (el interruptor y cada tema quedan en la auditoría). Lo que le sale al cliente es la respuesta aprobada del tema
+// tal cual (con su nombre y el precio de hoy): la IA solo elige cuál. El marcador: respondidas solas, las que le tocaban y
+// pasaron a una persona (lo que no le tocaba va aparte y no se compara) y entregados de lo que contestó. Como guía para marcar
+// un tema, cuánto usaron las vendedoras su sugerencia tal cual (etapa C).
 import React, { useCallback, useEffect, useState } from "react";
 import { Box, Button, Skeleton, Stack, TextField, Typography } from "@mui/material";
 import { ReportProblemRounded } from "@mui/icons-material";
@@ -15,6 +17,7 @@ import { Dot, Scoreboard, Section } from "../../components/ui/designParts";
 
 type Counts = { used: number; edited: number; ignored: number };
 type After = { orders: number; delivered: number; lost: number; open: number };
+type Reason = { code: string; label: string; n: number };
 type Topic = {
     id: number; kind: string; topic: string; product: string | null; answer: string; on: boolean; on_at: string | null;
     suggestions: Counts & { ready: boolean }; sent: number;
@@ -35,8 +38,9 @@ type Board = {
     days: number;
     goal: { uses: number; rate: number };
     score: {
-        sent: number; person: number;
-        reasons: { code: string; label: string; n: number }[];
+        /** person: le tocaban (un pedido simple de un producto con ficha) y pasaron a una persona; not_theirs: no le tocaban */
+        sent: number; person: number; not_theirs: number;
+        reasons: Reason[]; not_theirs_reasons: Reason[];
         after: { sent: After; person: After };
         follow: { seller: number; replied: number; attended: number };
     };
@@ -66,6 +70,20 @@ const AfterLine: React.FC<{ label: string; a: After; t: Tokens }> = ({ label, a,
             </>
         )}
     </Typography>
+);
+
+/** Los porqués, cada uno con cuántas veces pasó. */
+const ReasonList: React.FC<{ reasons: Reason[]; t: Tokens }> = ({ reasons, t }) => (
+    <Box component="ul" sx={{ p: 0, m: 0 }}>
+        {reasons.map((r) => (
+            <Box component="li" key={r.code} sx={{ listStyle: "none", py: 0.75, borderTop: `1px solid ${t.line}`, fontSize: 13 }}>
+                <Stack direction="row" justifyContent="space-between" spacing={1}>
+                    <span>{r.label}</span>
+                    <Box component="span" sx={{ fontWeight: 600, whiteSpace: "nowrap" }}>{r.n}</Box>
+                </Stack>
+            </Box>
+        ))}
+    </Box>
 );
 
 /** Un tema del manual: su respuesta aprobada, la guía de la etapa C y «La IA puede contestar sola». */
@@ -203,9 +221,10 @@ export const AlonePanel: React.FC = () => {
                 <Typography sx={{ fontSize: 14, color: t.muted, mt: 1 }}>
                     Encendida, cuando no hay nadie (de lunes a sábado antes de las {hourText(from)} y después de las {hourText(to)}, los domingos y los feriados) la IA le
                     contesta sola al cliente que escribió, solo con los temas que marcas abajo y solo si su pedido es simple: a domicilio, paga al recibir y todavía sin
-                    trabajar. Si pregunta si es un robot, se queja, habla de un pago o pide una persona, no le contesta: lo atiende la vendedora al abrir. Cada respuesta
-                    queda en el chat como «Respondida sola» y, si el cliente no vuelve a escribir, a la hora de abrir pasa a su vendedora para que lo llame. Nunca dice
-                    dólares ni la tasa, nunca dice que es una IA ni una persona, y nunca confirma ni mueve un pedido.
+                    trabajar. Lo que le sale al cliente es tu respuesta aprobada del tema, tal cual (con su nombre y el precio de hoy): la IA solo elige cuál, y si lo
+                    que pregunta no es exactamente eso, no le contesta. Si pregunta si es un robot, se queja, habla de un pago o pide una persona, tampoco: lo atiende la
+                    vendedora al abrir. Cada respuesta queda en el chat como «Respondida sola» y, si el cliente no vuelve a escribir, a la hora de abrir pasa a su
+                    vendedora para que lo llame. Nunca dice dólares ni la tasa, nunca dice que es una IA ni una persona, y nunca confirma ni mueve un pedido.
                 </Typography>
                 <Signal color={board.hours.off_now ? t.green : t.gray}>
                     {board.hours.off_now ? "Ahora es fuera de horario (hora de Venezuela): si está encendida, contesta." : "Ahora es horario del equipo (hora de Venezuela): no contesta, atienden las vendedoras."}
@@ -251,13 +270,19 @@ export const AlonePanel: React.FC = () => {
                 { label: "Respondidas solas", value: s.sent, color: s.sent ? t.green : undefined,
                     help: `En los últimos ${board.days} días: los mensajes que la IA contestó sola fuera de horario (en el chat dicen «Respondida sola»).` },
                 { label: "Pasaron a una persona", value: s.person, color: s.person ? t.amber : undefined,
-                    help: `En los últimos ${board.days} días: los mensajes de fuera de horario que la IA no contestó y quedaron para la vendedora al abrir, cada uno con su porqué.` },
+                    help: `En los últimos ${board.days} días: los mensajes de fuera de horario que le tocaban a la IA (un pedido simple de un producto con ficha) y no contestó; quedaron para la vendedora al abrir, cada uno con su porqué.` },
                 { label: "Entregados de lo que contestó", value: `${s.after.sent.delivered} de ${s.after.sent.orders}`,
                     help: "De los pedidos cuyo cliente recibió una respuesta de la IA sola, cuántos ya se entregaron (cada pedido cuenta una vez)." },
             ]} />
             <Box sx={{ mt: 1.5 }} aria-live="polite">
                 <AfterLine label="Qué pasó con los que contestó sola" a={s.after.sent} t={t} />
-                <AfterLine label="Qué pasó con los que pasaron a una persona" a={s.after.person} t={t} />
+                <AfterLine label="Qué pasó con los que le tocaban y pasaron a una persona" a={s.after.person} t={t} />
+                {s.not_theirs > 0 && (
+                    <Typography sx={{ fontSize: 12, color: t.muted, mt: 0.5 }}>
+                        Además, {plural(s.not_theirs, "mensaje no le tocaba", "mensajes no le tocaban")} (un pedido ya trabajado o en ruta, sin pedido, lo privado o lo
+                        del botón): los atendió la vendedora y no se comparan.
+                    </Typography>
+                )}
                 {s.follow.seller > 0 && (
                     <Typography sx={{ fontSize: 12, color: t.muted, mt: 0.5 }}>
                         {plural(s.follow.seller, "cliente no volvió a escribir y pasó a su vendedora", "clientes no volvieron a escribir y pasaron a su vendedora")} para que lo llame.
@@ -281,16 +306,12 @@ export const AlonePanel: React.FC = () => {
 
             {s.reasons.length > 0 && (
                 <Section name="Por qué pasaron a una persona" hint={`últimos ${board.days} días`} mt={3}>
-                    <Box component="ul" sx={{ p: 0, m: 0 }}>
-                        {s.reasons.map((r) => (
-                            <Box component="li" key={r.code} sx={{ listStyle: "none", py: 0.75, borderTop: `1px solid ${t.line}`, fontSize: 13 }}>
-                                <Stack direction="row" justifyContent="space-between" spacing={1}>
-                                    <span>{r.label}</span>
-                                    <Box component="span" sx={{ fontWeight: 600, whiteSpace: "nowrap" }}>{r.n}</Box>
-                                </Stack>
-                            </Box>
-                        ))}
-                    </Box>
+                    <ReasonList reasons={s.reasons} t={t} />
+                </Section>
+            )}
+            {s.not_theirs_reasons.length > 0 && (
+                <Section name="Lo que no le tocaba" hint="no se compara" mt={3}>
+                    <ReasonList reasons={s.not_theirs_reasons} t={t} />
                 </Section>
             )}
 

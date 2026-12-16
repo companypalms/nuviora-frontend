@@ -597,7 +597,9 @@ export const CrmChatArea: FC<Props> = ({ selected, incomingMessage, deliveryUpda
                             <Box sx={{ p: 1.2, px: 1.5, bgcolor: bubbleBg, borderRadius: "12px", borderTopLeftRadius: isClient ? 0 : "12px", borderTopRightRadius: isClient ? "12px" : 0, boxShadow: (!isClient && undeliveredOutline(msg)) || "0 1px 2px rgba(0,0,0,0.1)" }}>
                                 {msg.auto_reply && (
                                     <Typography variant="caption" sx={{ display: "flex", alignItems: "center", gap: 0.5, color: metaColor, fontWeight: 700, mb: 0.25 }}>
-                                        <AutoAwesomeRounded sx={{ fontSize: 13 }} aria-hidden /> Respondida sola (fuera de horario)
+                                        <AutoAwesomeRounded sx={{ fontSize: 13 }} aria-hidden />
+                                        {/* si Meta no lo dejó salir, no fue una respondida sola: el cliente no lo recibió */}
+                                        {isUndelivered(msg) ? "La IA intentó contestar sola (fuera de horario): no salió" : "Respondida sola (fuera de horario)"}
                                     </Typography>
                                 )}
                                 {msg.media && <Box sx={{ mb: 1 }}>{renderMedia(msg.media)}</Box>}
