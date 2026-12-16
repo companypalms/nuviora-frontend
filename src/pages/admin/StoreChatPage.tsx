@@ -9,6 +9,8 @@
 // Paso 2, el botón «¿Dudas?» en tus landings (15/12/2026, «apruebo todo»): el marcador («Pedidos tras el chat», «Gasto de hoy»,
 // «No supo responder»), la línea «En tus landings», «¿Vende más con el chat?» (ChatVsNoChat), «Prendido en tus landings» y
 // «A quién» de cada producto en «Ajustes», y «pidió ✓» en las conversaciones.
+// Paso 3, lo que no sabe, por WhatsApp (pregunta 2, la A): «Escribirle solo por WhatsApp» en «Ajustes» (ChatWhatsappCard) y,
+// en «Por contactar», cómo va el mensaje de cada cliente y, aparte, «Por WhatsApp» (los que el sistema resolvió solo, 7 días).
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Box, Button, ButtonBase, Checkbox, FormControlLabel, Link, MenuItem, Skeleton, Stack, Switch, TextField, ToggleButton, ToggleButtonGroup, Typography } from "@mui/material";
 import { ReportProblemRounded } from "@mui/icons-material";
@@ -23,6 +25,7 @@ import { ExamSection } from "../../components/store-chat/ExamSection";
 import { ChatKnowledgeSection } from "../../components/store-chat/ChatKnowledge";
 import { TypingBubble } from "../../components/store-chat/TypingBubble";
 import { ChatVsNoChat } from "../../components/store-chat/ChatVsNoChat";
+import { ChatWhatsappCard } from "../../components/store-chat/ChatWhatsapp";
 import { atLeast, Callback, ChatCost, ChatMessage as Message, ChatMode, Conversation, defaultLanding, modeOf, StoreChatData as Data, StoreChatProduct, StoreChatSettings as Settings, usd }
     from "../../components/store-chat/storeChat";
 
@@ -329,8 +332,54 @@ const CostLine: React.FC<{ cost: ChatCost; cap: number; t: Tokens }> = ({ cost, 
     );
 };
 
+/** Paso 3: lo que pasó con el mensaje del sistema a un cliente del chat, en palabras y con su color (null: lo atiende el dueño). */
+const waLine = (c: Callback, t: Tokens): [string, string] | null => {
+    const w = c.whatsapp;
+    switch (w?.status) {
+        case "waiting": return [t.gray, "El sistema le escribe por WhatsApp en horario (de lunes a sábado, de 8:00 a. m. a 7:00 p. m.): no tienes que hacer nada."];
+        case "failed": return [t.amber, `No salió por WhatsApp: ${w.error ?? "Meta no dio el motivo."}`];
+        case "sent": return w.replied ? [t.green, "Contestó: lo atiende la vendedora del turno en «WhatsApp CRM»."]
+            : [t.green, "Se le escribió ✓ Cuando conteste, lo atiende la vendedora del turno."];
+        case "order": return [t.gray, "Tenía un pedido abierto: no se le escribió y la duda quedó en el historial de su pedido, para su vendedora."];
+        case "joined": return [t.gray, "Ese día ya se le había escrito por otra duda: esta quedó en su chat de WhatsApp."];
+        default: return null;
+    }
+};
+
+const WaLine: React.FC<{ c: Callback; t: Tokens }> = ({ c, t }) => {
+    const line = waLine(c, t);
+    if (!line) return null;
+    return (
+        <Stack direction="row" spacing={0.75} alignItems="flex-start" sx={{ mt: 0.5, fontSize: 13 }}>
+            <Box sx={{ pt: "5px" }}><Dot color={line[0]} size={8} /></Box>
+            <span>{line[1]}</span>
+        </Stack>
+    );
+};
+
+/** Paso 3, «Por WhatsApp»: los que el sistema resolvió solo en los últimos 7 días (sin botones: no hay nada que hacer). */
+const Handled: React.FC<{ list: Callback[]; t: Tokens }> = ({ list, t }) => (
+    <Box sx={{ mt: 2 }}>
+        <Typography component="h3" sx={{ fontSize: 14, fontWeight: 600 }}>Por WhatsApp</Typography>
+        <Typography sx={{ fontSize: 13, color: t.muted }}>Los que el sistema atendió solo en los últimos 7 días.</Typography>
+        <Box component="ul" sx={{ p: 0, m: 0, mt: 1 }}>
+            {list.map((c) => (
+                <Box component="li" key={c.id} sx={{ ...cardSx(t), ...appear, p: "12px 14px", mb: 1, listStyle: "none" }}>
+                    <Typography sx={{ fontSize: 14, overflowWrap: "anywhere" }}>«{c.question}»</Typography>
+                    <Stack direction="row" columnGap={1.25} rowGap={0.25} flexWrap="wrap" sx={{ fontSize: 13, color: t.muted, mt: 0.25 }}>
+                        <span>{c.product}</span>
+                        <span>{dateTime(c.whatsapp?.at ?? c.at)}</span>
+                        <span>WhatsApp {c.phone}</span>
+                    </Stack>
+                    <WaLine c={c} t={t} />
+                </Box>
+            ))}
+        </Box>
+    </Box>
+);
+
 /** .161 "Por contactar": cada cliente con lo que preguntó, su WhatsApp y "Ya lo contacté". */
-const Callbacks: React.FC<{ list: Callback[]; t: Tokens; onChange: (list: Callback[]) => void }> = ({ list, t, onChange }) => {
+const Callbacks: React.FC<{ list: Callback[]; byWhatsapp: boolean; t: Tokens; onChange: (list: Callback[]) => void }> = ({ list, byWhatsapp, t, onChange }) => {
     const [busy, setBusy] = useState<number | null>(null);
     const done = async (c: Callback) => {
         setBusy(c.id);
@@ -345,7 +394,9 @@ const Callbacks: React.FC<{ list: Callback[]; t: Tokens; onChange: (list: Callba
             <Box sx={{ ...cardSx(t), p: 2 }}>
                 <Typography sx={{ fontSize: 14, fontWeight: 600 }}>Nadie está esperando respuesta</Typography>
                 <Typography sx={{ fontSize: 13, color: t.muted, mt: 0.25 }}>
-                    Cuando el chat no sabe algo, le pide el WhatsApp al cliente y aquí te sale (también en tu calendario y en la campanita).
+                    {byWhatsapp
+                        ? "Cuando el chat no sabe algo, le pide el WhatsApp al cliente y el sistema le escribe. Aquí te salen solo los que no se pudieron escribir (también en tu calendario)."
+                        : "Cuando el chat no sabe algo, le pide el WhatsApp al cliente y aquí te sale (también en tu calendario y en la campanita)."}
                 </Typography>
             </Box>
         );
@@ -361,8 +412,11 @@ const Callbacks: React.FC<{ list: Callback[]; t: Tokens; onChange: (list: Callba
                         {c.test && <span>Prueba tuya</span>}
                     </Stack>
                     <Typography sx={{ fontSize: 14, mt: 0.5 }}>WhatsApp: <Box component="span" sx={{ fontWeight: 600 }}>{c.phone}</Box></Typography>
+                    <WaLine c={c} t={t} />
                     <Stack direction={{ xs: "column", sm: "row" }} spacing={1} sx={{ mt: 1 }}>
-                        <Button component="a" href={c.wa} target="_blank" rel="noopener noreferrer" variant="contained" disableElevation sx={{ ...inkSx(t), ...tapSx }}>
+                        {/* paso 3: si se lo va a escribir el sistema, escribirle a mano no es lo principal (y le llegarían dos) */}
+                        <Button component="a" href={c.wa} target="_blank" rel="noopener noreferrer" variant={c.whatsapp?.status === "waiting" ? "outlined" : "contained"}
+                            disableElevation sx={{ ...(c.whatsapp?.status === "waiting" ? lineSx(t) : inkSx(t)), ...tapSx }}>
                             Escribirle por WhatsApp
                         </Button>
                         <Button variant="outlined" onClick={() => done(c)} disabled={busy === c.id} sx={{ ...lineSx(t), ...tapSx }}>
@@ -445,7 +499,7 @@ export const StoreChatPage: React.FC = () => {
                 <Typography sx={{ fontSize: 14, color: t.muted, mt: 0.5 }}>
                     El botón «¿Dudas?» de tus landings: la IA responde las dudas de los clientes con la ficha, lo que ofrece hoy tu formulario y lo que
                     dice tu landing; da el precio solo en bolívares y los lleva a hacer su pedido. Nunca dice que es una IA. Lo que no sabe no lo inventa:
-                    le pide su WhatsApp y te avisa.
+                    le pide su WhatsApp y te avisa o, con «Escribirle solo por WhatsApp», le escribe el sistema y lo atiende la vendedora del turno.
                 </Typography>
 
                 {error && !data ? (
@@ -484,8 +538,9 @@ export const StoreChatPage: React.FC = () => {
                             </Typography>
                         </Box>
 
-                        <Section dot={data.callbacks.length ? t.amber : undefined} name="Por contactar" hint="Dejaron su WhatsApp">
-                            <Callbacks list={data.callbacks} t={t} onChange={(callbacks) => setData({ ...data, callbacks })} />
+                        <Section dot={data.callbacks.some((c) => c.whatsapp?.status !== "waiting") ? t.amber : undefined} name="Por contactar" hint="Dejaron su WhatsApp">
+                            <Callbacks list={data.callbacks} byWhatsapp={!!data.whatsapp?.on} t={t} onChange={(callbacks) => setData({ ...data, callbacks })} />
+                            {(data.handled ?? []).length > 0 && <Handled list={data.handled ?? []} t={t} />}
                         </Section>
 
                         {data.landings.compare.length > 0 && (
@@ -508,6 +563,9 @@ export const StoreChatPage: React.FC = () => {
 
                         <Section name="Ajustes">
                             <SettingsCard data={data} t={t} onSaved={(s) => setData({ ...data, settings: s })} />
+                            {data.whatsapp && (
+                                <ChatWhatsappCard w={data.whatsapp} t={t} onSaved={(whatsapp, callbacks) => setData({ ...data, whatsapp, callbacks })} />
+                            )}
                         </Section>
 
                         <Section dot={data.unanswered.length ? t.amber : undefined} name="Lo que no supo responder" hint="Últimos 30 días">
