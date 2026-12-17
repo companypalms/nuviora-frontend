@@ -57,7 +57,8 @@ export const ReceiptCountDialog = ({ receipt, onClose, onDone }: { receipt: Rece
                     <Typography id="receipt-count-title" component="h2" sx={{ fontSize: 20, fontWeight: 600 }}>Contar {receipt.label}</Typography>
                     <Typography sx={{ fontSize: 13, color: t.muted, mt: 0.5 }}>
                         {/* Revisión en pantalla (16/12/2026): «1:37 p. m.» ya trae su punto */}
-                        {receipt.type === "purchase" ? "Viene del proveedor" : `Viene de ${receipt.from}`} · salió {receipt.since}{String(receipt.since ?? "").endsWith(".") ? "" : "."} Cuenta pieza por pieza y escribe cuántas hay de cada talla. Entra a la venta cuando firmes.
+                        {/* .266: sin de dónde sale (ni la otra agencia ni el proveedor), igual para traslados y compras */}
+                        Te lo mandamos nosotros · salió {receipt.since}{String(receipt.since ?? "").endsWith(".") ? "" : "."} Cuenta pieza por pieza y escribe cuántas hay de cada talla. Entra a la venta cuando firmes.
                     </Typography>
                 </Box>
 

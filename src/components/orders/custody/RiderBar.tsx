@@ -323,7 +323,8 @@ export const RiderBar = ({ onHeight, onOpenReturns, onOpenOrder }: Props) => {
                                             <RowButton onClick={goToReceipts} hint="Ir a contarla en «Por recibir»" t={t}>
                                                 <Box component="span" sx={{ display: "block", fontSize: 14, fontWeight: 600 }}>{r.label}</Box>
                                                 <Box component="span" sx={{ display: "block", fontSize: 12, color: t.muted, overflowWrap: "anywhere" }}>
-                                                    {r.type === "purchase" ? "Del proveedor" : `De ${r.from}`}{r.since ? ` · salió ${r.since}` : ""}
+                                                    {/* .266: sin de dónde sale, igual para traslados y compras */}
+                                                    Te lo mandamos nosotros{r.since ? ` · salió ${r.since}` : ""}
                                                 </Box>
                                             </RowButton>
                                         </Box>

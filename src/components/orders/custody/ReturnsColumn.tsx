@@ -267,7 +267,11 @@ const CountCard = ({ count, onCount }: { count: AgencyCount; onCount: () => void
     );
 };
 
-/** .204: un traslado o una compra que viene hacia la agencia. Entra a la venta cuando la agencia lo cuenta y lo firma. */
+/**
+ * .204: un traslado o una compra que viene hacia la agencia. Entra a la venta cuando la agencia lo cuenta y lo firma.
+ * .266 (dueño, 17/12/2026: «las agencias no deben poder ver ningún dato de otra agencia… ni de mis proveedores»): no dice de
+ * dónde sale. Traslados y compras dicen lo mismo, «Te lo mandamos nosotros»; el número («Traslado #141») sigue igual.
+ */
 const ReceiptCard = ({ receipt, onCount }: { receipt: Receipt; onCount: () => void }) => {
     const t = useTokens();
     return (
@@ -277,7 +281,7 @@ const ReceiptCard = ({ receipt, onCount }: { receipt: Receipt; onCount: () => vo
                 <Typography sx={{ fontSize: 12, color: t.muted, flexShrink: 0 }}>salió {receipt.since}</Typography>
             </Stack>
             <Typography sx={{ fontSize: 12, color: t.muted, mt: 0.25 }}>
-                {receipt.type === "purchase" ? "Del proveedor" : `De ${receipt.from}`}: {receipt.products.map((p) => p.product).join(", ")}
+                Te lo mandamos nosotros: {receipt.products.map((p) => p.product).join(", ")}
             </Typography>
             <Typography sx={{ fontSize: 12, color: t.muted, mt: 0.75 }}>
                 Cuéntala pieza por pieza: no se puede vender hasta que la cuentes y la firmes.

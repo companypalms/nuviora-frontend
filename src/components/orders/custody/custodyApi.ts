@@ -107,6 +107,7 @@ export type Receipt = {
     type: "transfer" | "purchase";
     id: number;
     label: string;
+    /** .266: para la agencia llega siempre «Nuviora» (nunca otra agencia ni el proveedor); el panel ya no lo pinta. */
     from: string;
     since: string;
     since_at: string | null;
