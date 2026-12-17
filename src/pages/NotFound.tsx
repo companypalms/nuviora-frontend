@@ -20,6 +20,10 @@ import { getCookieValue } from "../lib/functions";
 const NotFoundCard: FC<{ home: string }> = ({ home }) => {
     const t = useTokens();
     const { pathname } = useLocation();
+    // Revisión: la dirección llega codificada (/configuraci%C3%B3n); se muestra como la escribió la persona (/configuración).
+    // Si no se puede leer (un «%» suelto), se deja como viene
+    let shown = pathname;
+    try { shown = decodeURIComponent(pathname); } catch { /* se deja como viene */ }
     return (
         <Box sx={{ ...geist, color: t.ink, maxWidth: 640, width: "100%", mx: "auto", px: { xs: 0, sm: 1 }, py: 2 }}>
             <Box sx={{ ...cardSx(t), p: { xs: 2, sm: 3 } }}>
@@ -27,7 +31,7 @@ const NotFoundCard: FC<{ home: string }> = ({ home }) => {
                     Esta página no existe
                 </Typography>
                 <Typography sx={{ fontSize: 14, color: t.muted, mt: 0.75, overflowWrap: "anywhere" }}>
-                    La dirección «{pathname}» no es de ninguna pantalla del sistema. Puede ser un enlace viejo o mal escrito.
+                    La dirección «{shown}» no es de ninguna pantalla del sistema. Puede ser un enlace viejo o mal escrito.
                 </Typography>
                 <Button component={RouterLink} to={home} variant="contained" disableElevation
                     sx={{ ...inkSx(t), ...tapSx, mt: 2.5, "&.Mui-focusVisible": { outline: `2px solid ${t.ink}`, outlineOffset: 2 } }}>
