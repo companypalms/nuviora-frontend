@@ -11,6 +11,8 @@ import { PhoneActionMenu } from "../../components/orders/PhoneActionMenu";
 import { LoadError } from "../../components/ui/LoadError";
 import { orderNo } from "../../lib/functions";
 import { ClientHistoryLine } from "../../components/orders/ClientHistoryLine";
+import { canRelocate } from "../../common/relocate";
+import { useUserStore } from "../../store/user/UserStore";
 
 /* eslint-disable @typescript-eslint/no-explicit-any -- las órdenes llegan del API sin tipo, igual que en la tabla */
 
@@ -59,6 +61,9 @@ const SCHEDULED = ["Programado para mas tarde", "Reprogramado para hoy", "Progra
 /** Novedad, fecha programada, stock en otra agencia y el reloj de la orden. */
 export const OrderStatusInfo: React.FC<{ order: any; onOpenDetail: () => void }> = ({ order, onOpenDetail }) => {
     const status = order.status?.description || "";
+    // .266: «Hay stock en otra agencia», solo a quien puede reasignar (a la agencia el servidor ya no le manda la lista)
+    const user = useUserStore((s) => s.user);
+    const canSeeElsewhere = canRelocate(user, status);
     const scheduled = order.scheduled_for ? new Date(order.scheduled_for) : null;
     const isToday = scheduled && scheduled.toLocaleDateString() === new Date().toLocaleDateString();
     return (
@@ -75,7 +80,7 @@ export const OrderStatusInfo: React.FC<{ order: any; onOpenDetail: () => void }>
                         : scheduled.toLocaleDateString([], { day: "2-digit", month: "2-digit" })}
                 </Typography>
             )}
-            {status === "Sin Stock" && Array.isArray(order.stock_elsewhere) && order.stock_elsewhere.length > 0 && (
+            {status === "Sin Stock" && canSeeElsewhere && Array.isArray(order.stock_elsewhere) && order.stock_elsewhere.length > 0 && (
                 <Tooltip title={`Disponible en: ${order.stock_elsewhere.map((w: any) => w.city_name ? `Agencia: ${w.city_name}` : (w.warehouse_name || "Almacén")).join(", ")}. Abre la orden para reasignar la agencia.`}>
                     <Typography
                         variant="caption"

@@ -70,6 +70,7 @@ import { MarkDeliveredDialog } from "../../components/orders/MarkDeliveredDialog
 import { ReportNovedadDialog } from "../../components/orders/ReportNovedadDialog";
 import { ResolveNovedadDialog } from "../../components/orders/ResolveNovedadDialog";
 import { RelocateDialog } from "../../components/orders/RelocateDialog";
+import { canRelocate } from "../../common/relocate";
 import { RefundDialog } from "../../components/orders/RefundDialog";
 import { ExchangeDialog } from "../../components/orders/ExchangeDialog";
 import { exchangeSummary } from "../../common/returnReasons";
@@ -365,7 +366,8 @@ export const LiteOrderDialog: FC<LiteOrderDialogProps> = ({ id, open, setOpen, o
                 )}
 
                 {/* 📦 STOCK DISPONIBLE EN OTROS ALMACENES (solo cuando está en "Sin Stock") */}
-                {order.status?.description === 'Sin Stock' && Array.isArray(order.stock_elsewhere) && order.stock_elsewhere.length > 0 && (
+                {/* .266: solo a quien puede reasignar (canRelocate). A la agencia el servidor ya no le manda la lista (llega []). */}
+                {order.status?.description === 'Sin Stock' && canRelocate(user, order.status?.description) && Array.isArray(order.stock_elsewhere) && order.stock_elsewhere.length > 0 && (
                     <Alert
                         severity="success"
                         variant="outlined"

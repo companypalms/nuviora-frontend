@@ -15,6 +15,7 @@ import { alpha, darken } from "@mui/material/styles";
 import { toast } from "react-toastify";
 import { request } from "../../common/request";
 import { sendOrderStatus } from "../../common/orderStatus";
+import { canRelocate } from "../../common/relocate";
 import { IResponse } from "../../interfaces/response-type";
 import { useOrdersStore } from "../../store/orders/OrdersStore";
 import { useUserStore } from "../../store/user/UserStore";
@@ -307,7 +308,8 @@ export const OrderItem: FC<OrderItemProps> = ({ order }) => {
             )}
 
             {/* 📦 INDICADOR: Sin Stock aquí pero disponible en otro almacén */}
-            {order.status?.description === ORDER_STATUS.SIN_STOCK && Array.isArray(order.stock_elsewhere) && order.stock_elsewhere.length > 0 && (
+            {/* .266: solo a quien puede reasignar (canRelocate). A la agencia el servidor ya no le manda la lista (llega []). */}
+            {order.status?.description === ORDER_STATUS.SIN_STOCK && canRelocate(userStore.user, order.status?.description) && Array.isArray(order.stock_elsewhere) && order.stock_elsewhere.length > 0 && (
                 <Tooltip title={`Disponible en: ${order.stock_elsewhere.map((w: any) => w.city_name ? `Agencia: ${w.city_name}` : (w.warehouse_name || 'Almacén')).join(', ')}. Reasigna la agencia para continuar.`}>
                     <Box
                         onClick={(e) => { e.stopPropagation(); setActiveModal('assign_agency', order); }}

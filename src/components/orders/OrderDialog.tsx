@@ -595,7 +595,9 @@ export const OrderDialog: FC<OrderDialogProps> = ({ id, open, setOpen }) => {
                         )}
 
                         {/* 📦 STOCK DISPONIBLE EN OTROS ALMACENES (solo cuando está en "Sin Stock") */}
-                        {order.status?.description === 'Sin Stock' && Array.isArray(order.stock_elsewhere) && order.stock_elsewhere.length > 0 && (
+                        {/* .266: solo a quien puede reasignar (canRelocate). A la agencia y al repartidor el servidor ya no les
+                            manda la lista (llega []): la agencia no ve dónde más hay stock. */}
+                        {order.status?.description === 'Sin Stock' && canRelocate(user, order.status?.description) && Array.isArray(order.stock_elsewhere) && order.stock_elsewhere.length > 0 && (
                             <Paper elevation={0} sx={{
                                 p: 2, mb: 3,
                                 borderRadius: 3,
