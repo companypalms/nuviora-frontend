@@ -104,7 +104,7 @@ const TariffForm: React.FC<{ agencies: AgencyWithWarehouses[]; deliverers: Agenc
                 })}
                 <Typography variant="caption" color="text.secondary">
                     "Hasta" vacío en el último rango = en adelante. "Extra por km" suma ese monto por cada km por encima del "desde" del rango
-                    (PYP: más de 20 km, $4 + $0,20 por km extra; 21 km = $4,20).
+                    (Ejemplo: más de 10 km, $3 + $0,50 por km extra; 12 km = $4,00).
                 </Typography>
                 <Box><Button size="small" startIcon={<AddRounded />} onClick={() => setRows([...rows, { max: "", price: "", perKm: "" }])} disabled={ranges[ranges.length - 1].max_km === null}>Agregar rango</Button></Box>
                 <TextField size="small" label="Nota (opcional)" value={notes} onChange={(e) => setNotes(e.target.value)} inputProps={{ maxLength: 300 }} />

@@ -43,7 +43,7 @@ export const StockCountDialog = ({ title, intro, products, street = [], mode, on
             const touched = new Set(fields.filter((f) => filled(f.k)).map((f) => f.p.product_id));
             chosen = fields.filter((f) => touched.has(f.p.product_id));
             if (chosen.length === 0) return toast.info("Escribe lo que contó la agencia de al menos un producto.");
-            if (note.trim().length < 3) return toast.info("Escribe de dónde sale este conteo (por ejemplo: «me lo pasó PYP por WhatsApp»).");
+            if (note.trim().length < 3) return toast.info("Escribe de dónde sale este conteo (por ejemplo: «me lo pasó la agencia por WhatsApp»).");
         } else if (!signed) {
             return toast.info("Marca «Conté yo estas piezas» para firmar.");
         }
@@ -109,7 +109,7 @@ export const StockCountDialog = ({ title, intro, products, street = [], mode, on
                         <Typography sx={{ fontSize: 12, color: t.muted }}>Queda firmado con tu nombre, la fecha y la hora. Escribe 0 donde no haya ninguna.</Typography>
                     </Box>
                 ) : (
-                    <TextField size="small" label="¿De dónde sale este conteo?" placeholder="Me lo pasó PYP por WhatsApp" value={note}
+                    <TextField size="small" label="¿De dónde sale este conteo?" placeholder="Me lo pasó la agencia por WhatsApp" value={note}
                         onChange={(e) => setNote(e.target.value)} inputProps={{ maxLength: 500 }} />
                 )}
 
