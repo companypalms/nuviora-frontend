@@ -23,7 +23,8 @@ const ReceiptPicture = () => {
                 <Typography sx={{ fontSize: 14, fontWeight: 600 }}>Traslado #45</Typography>
                 <Typography sx={{ fontSize: 12, color: t.muted, flexShrink: 0 }}>salió hoy 9:10 a. m.</Typography>
             </Box>
-            <Typography sx={{ fontSize: 12, color: t.muted, mt: 0.25 }}>De Almacén Principal: Wake Easy, Tabla Push Up</Typography>
+            {/* .266: como la tarjeta de verdad, sin de dónde sale */}
+            <Typography sx={{ fontSize: 12, color: t.muted, mt: 0.25 }}>Te lo mandamos nosotros: Wake Easy, Tabla Push Up</Typography>
             <Box component="span" sx={{ display: "flex", alignItems: "center", justifyContent: "center", height: 32, mt: 1.25, borderRadius: "8px", bgcolor: t.ink,
                 color: t.onInk, fontSize: 12, fontWeight: 600 }}>
                 Ya llegó: contar
