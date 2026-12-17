@@ -132,7 +132,8 @@ export const InTransitPanel: React.FC = () => {
                                             {t.notes && <Typography variant="caption" color="text.secondary" display="block">{t.notes}</Typography>}
                                             {t.waiting_purchase && (
                                                 <Chip size="small" color="warning" sx={{ mt: 0.5 }}
-                                                    label={t.purchase_status === "cancelled" ? "Su compra se canceló: cancela este traslado" : "Retirar solo después de recibir la compra del proveedor"} />
+                                                    label={role === "Agencia" ? "Todavía no sale" // la agencia no sabe de la compra ni del proveedor (el servidor tampoco se lo manda)
+                                                        : t.purchase_status === "cancelled" ? "Su compra se canceló: cancela este traslado" : "Retirar solo después de recibir la compra del proveedor"} />
                                             )}
                                         </TableCell>
                                         <TableCell>
