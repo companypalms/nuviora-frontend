@@ -125,7 +125,7 @@ interface PanelProps {
  * qué no hay nada que aprobar; la agencia (y quien entrega), lo que tiene que hacer para entregar.
  */
 const cashOnlyLine = (role: string) => ["Admin", "Gerente", "Master", "Vendedor"].includes(role)
-    ? "Pedido solo en efectivo: su comprobante no necesita aprobación ni frena la entrega. Lo que vio la revisión queda solo como información; si los pagos pasan a otro método, se revisa como siempre."
+    ? "Pedido solo en efectivo: su comprobante no necesita aprobación ni frena la entrega. Lo que vio la revisión queda solo como información; si los pagos pasan a otro método, se revisa como siempre. Si cambias los pagos, la agencia tiene que subir otra foto del cobro para entregar."
     : "Pedido solo en efectivo: para marcarlo «Entregado» hace falta la foto del cobro. Si cambian los pagos, súbela otra vez.";
 
 /** Efectivo sin validar (paso 1): cada revisión de un pedido solo en efectivo, en gris (solo informa: no es una señal). */
