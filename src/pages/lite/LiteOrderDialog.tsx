@@ -197,7 +197,8 @@ export const LiteOrderDialog: FC<LiteOrderDialogProps> = ({ id, open, setOpen, o
     // addLocation, updateCourier: «No se puede modificar una orden entregada.»). Los demás la ven, sin poder editarla.
     const deliveredLocked = order.status?.description === 'Entregado' && viewerRole !== 'Admin';
     // .265: los productos de un cambio o una devolución no los quita la agencia ni el repartidor (pedidos-y-reparto › regla 66;
-    // el servidor, removeUpsell). Como la ventana completa.
+    // el servidor, removeUpsell). Como la ventana completa. Efectivo sin validar (paso 1; pregunta 15 de la .265): tampoco el
+    // upsell de un pedido normal (con eso bajaba el total y crecía el vuelto a cargo de la agencia).
     const canEditReturnProducts = !deliveredLocked && !['Agencia', 'Repartidor'].includes(viewerRole);
 
     return (
@@ -559,7 +560,7 @@ export const LiteOrderDialog: FC<LiteOrderDialogProps> = ({ id, open, setOpen, o
                                                 key={p.id}
                                                 product={p}
                                                 currency={order.currency}
-                                                onDelete={deliveredLocked ? undefined : () => { if (confirm("¿Eliminar este upsell?")) removeUpsell(p.id); }}
+                                                onDelete={canEditReturnProducts ? () => { if (confirm("¿Eliminar este upsell?")) removeUpsell(p.id); } : undefined}
                                                 onChangeVariant={canChangeVariant ? (variantId) => changeProductVariant(p.id, variantId) : undefined}
                                             />
                                         ))}

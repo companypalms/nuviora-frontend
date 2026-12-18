@@ -836,7 +836,7 @@ export const OrderDialog: FC<OrderDialogProps> = ({ id, open, setOpen }) => {
                                                             key={p.id}
                                                             product={p}
                                                             currency={order.currency}
-                                                            onDelete={() => { if (confirm("¿Eliminar este upsell?")) removeUpsell(p.id); }}
+                                                            onDelete={isAgencia ? undefined : () => { if (confirm("¿Eliminar este upsell?")) removeUpsell(p.id); }}
                                                             onChangeVariant={canChangeVariant ? (variantId) => changeProductVariant(p.id, variantId) : undefined}
                                                         />
                                                     ))}
