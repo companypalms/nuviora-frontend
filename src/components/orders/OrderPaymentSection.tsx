@@ -418,7 +418,7 @@ export const OrderPaymentSection: React.FC<OrderPaymentSectionProps> = ({ order,
                                     <IconButton
                                         size="small"
                                         aria-label="Solo el Admin puede borrar este comprobante"
-                                        onClick={(e) => { e.stopPropagation(); const c = receiptChecks.byReceipt(receipt.id); toast.info(adminOnlyDeleteText(c, !!c && approvable(c) && canApprove(c))); }}
+                                        onClick={(e) => { e.stopPropagation(); const c = receiptChecks.byReceipt(receipt.id); toast.info(adminOnlyDeleteText(c, !receiptChecks.cashOnly && !!c && approvable(c) && canApprove(c), receiptChecks.cashOnly)); }}
                                         sx={{ position: 'absolute', top: 5, right: 5, bgcolor: 'rgba(255,255,255,0.8)', '&:hover': { bgcolor: 'white' }, zIndex: 2, boxShadow: 1 }}
                                     >
                                         <LockRounded fontSize="small" />
@@ -451,7 +451,7 @@ export const OrderPaymentSection: React.FC<OrderPaymentSectionProps> = ({ order,
                                         backgroundColor: '#f5f5f5'
                                     }}
                                 />
-                                <ReceiptCheckChip check={receiptChecks.byReceipt(receipt.id)} />
+                                <ReceiptCheckChip check={receiptChecks.byReceipt(receipt.id)} muted={receiptChecks.cashOnly} />
                             </Card>
                         ))}
                     </Box>
@@ -467,6 +467,7 @@ export const OrderPaymentSection: React.FC<OrderPaymentSectionProps> = ({ order,
                     checks={receiptChecks.checks}
                     block={receiptChecks.block}
                     mode={receiptChecks.mode}
+                    cashOnly={receiptChecks.cashOnly}
                     onChanged={() => { receiptChecks.reload(); onUpdate?.(); }}
                 />
 

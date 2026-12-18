@@ -3,6 +3,8 @@
 // .234 (dueño, 14/12/2026): el «Revisando» atascado (stuck), quién borra (admin_only_delete) y quién aprueba
 // (admin_only_approve: el pago con la tasa rara y el que fue a otra cuenta, solo el Admin, 15/12/2026); y la pantalla sigue
 // preguntando hasta 10 minutos más, así «Aprobar» y «Revisar otra vez» aparecen solos a los 5 minutos.
+// Efectivo sin validar, paso 1 (dueño, 17/12/2026): si el servidor dice que el pedido es solo en efectivo (cash_only), la
+// revisión se ve en gris y sin «Aprobar»; y la revisión se vuelve a pedir también cuando cambian los pagos.
 import { useCallback, useEffect, useRef, useState } from "react";
 import { request } from "../../../common/request";
 import { useUserStore } from "../../../store/user/UserStore";
@@ -69,9 +71,10 @@ export const approvable = (check: ReceiptCheckView) =>
  * Revisión de la .234 (15/12/2026): al Gerente y al Master, que sí pueden aprobarlo ahí mismo, no se les dice «pide que lo
  * aprueben»; si ya está aprobado, nada que pedir.
  */
-export const adminOnlyDeleteText = (check: ReceiptCheckView | undefined, canApproveHere: boolean) =>
+export const adminOnlyDeleteText = (check: ReceiptCheckView | undefined, canApproveHere: boolean, cashOnly = false) =>
     "Solo el Admin puede borrar este comprobante (no cuadra o es copia de otro pago)."
-    + (check?.approved ? "" : canApproveHere ? " Si el pago está bien, apruébalo aquí («Aprobar», en su revisión)." : " Si el pago está bien, pide que lo aprueben.");
+    // Efectivo sin validar (paso 1): en un pedido solo en efectivo no hay nada que aprobar ni que pedir
+    + (check?.approved || cashOnly ? "" : canApproveHere ? " Si el pago está bien, apruébalo aquí («Aprobar», en su revisión)." : " Si el pago está bien, pide que lo aprueben.");
 
 /**
  * .234: «Aprobar el pago» u otra aprobación cambió los comprobantes: los paneles abiertos se vuelven a pedir. Efectivo sin
@@ -103,6 +106,10 @@ export const useReceiptChecks = (orderId: number | undefined, receiptKey: string
     const [checks, setChecks] = useState<ReceiptCheckView[]>([]);
     const [block, setBlock] = useState<string | null>(null);
     const [mode, setMode] = useState<string>("off");
+    // Efectivo sin validar (paso 1, regla 101 de secciones/dinero): el pedido es solo en dólares y/o bolívares en efectivo.
+    // Lo dice el servidor (cash_only) con los pagos de ahora, cada vez que se pide; la pantalla nunca lo calcula ni lo
+    // guarda: solo decide cómo se ve (la revisión en gris, sin «Aprobar»). Un servidor sin el campo deja todo como antes.
+    const [cashOnly, setCashOnly] = useState(false);
     const polls = useRef(0);
 
     const load = useCallback(async () => {
@@ -114,6 +121,7 @@ export const useReceiptChecks = (orderId: number | undefined, receiptKey: string
             setChecks(data.checks ?? []);
             setBlock(data.delivery_block ?? null);
             setMode(data.mode ?? "off");
+            setCashOnly(data.cash_only === true);
         } catch {
             /* sin conexión: se mantiene lo último */
         }
@@ -142,5 +150,5 @@ export const useReceiptChecks = (orderId: number | undefined, receiptKey: string
 
     const byReceipt = (receiptId?: number) => checks.find((c) => c.payment_receipt_id === receiptId);
 
-    return { checks, block, mode, byReceipt, reload: load };
+    return { checks, block, mode, cashOnly, byReceipt, reload: load };
 };

@@ -23,7 +23,7 @@ import { request } from "../../common/request";
 import { receiptUrl, orderPaymentReceiptUrl } from "../../common/receipts";
 import { toast } from "react-toastify";
 import { IResponse } from "../../interfaces/response-type";
-import { green, red, blue } from "@mui/material/colors";
+import { green, red, blue, grey } from "@mui/material/colors";
 import { adminOnlyDeleteText, approvable, notifyReceiptChecksChanged, receiptChecksKey, STATUS_META, useCanApprove, useReceiptChecks } from "../../components/orders/receipt-checks/receiptChecks";
 import { ReceiptChecksPanel } from "../../components/orders/receipt-checks/ReceiptCheckViews";
 import { canSavePayments, savePaymentsError } from "../../components/orders/payment_method/paymentRules";
@@ -224,6 +224,8 @@ export const LiteOrderPaymentSection: React.FC<OrderPaymentSectionProps> = ({ or
     const borderFor = (id?: number) => {
         const c = receiptChecks.byReceipt(id);
         if (!c) return '1px solid #ddd';
+        // Efectivo sin validar (paso 1): en un pedido solo en efectivo la revisión solo informa: la marca va en gris
+        if (receiptChecks.cashOnly) return `3px solid ${grey[400]}`;
         const color = c.approved ? 'success' : STATUS_META[c.status].color;
         const hex = { success: green[700], warning: '#ed6c02', error: red[700], info: blue[600] }[color as string];
         return hex ? `3px solid ${hex}` : '1px solid #ddd';
@@ -330,7 +332,7 @@ export const LiteOrderPaymentSection: React.FC<OrderPaymentSectionProps> = ({ or
                                     <IconButton
                                         size="small"
                                         aria-label="Solo el Admin puede borrar este comprobante"
-                                        onClick={() => { const c = receiptChecks.byReceipt(r.id); toast.info(adminOnlyDeleteText(c, !!c && approvable(c) && canApprove(c))); }}
+                                        onClick={() => { const c = receiptChecks.byReceipt(r.id); toast.info(adminOnlyDeleteText(c, !receiptChecks.cashOnly && !!c && approvable(c) && canApprove(c), receiptChecks.cashOnly)); }}
                                         sx={{ position: 'absolute', top: -5, right: -5, bgcolor: 'rgba(255,255,255,0.9)', p: 0.2, boxShadow: 1, '&:hover': { bgcolor: 'white' } }}
                                     >
                                         <LockRounded sx={{ fontSize: 14 }} />
@@ -360,6 +362,7 @@ export const LiteOrderPaymentSection: React.FC<OrderPaymentSectionProps> = ({ or
                     checks={receiptChecks.checks}
                     block={receiptChecks.block}
                     mode={receiptChecks.mode}
+                    cashOnly={receiptChecks.cashOnly}
                     onChanged={() => { receiptChecks.reload(); onUpdate?.(); }}
                 />
 
