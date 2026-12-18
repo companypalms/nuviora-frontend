@@ -12,6 +12,7 @@ import ArrowForwardIosIcon from '@mui/icons-material/ArrowForwardIos';
 import DeleteRounded from "@mui/icons-material/DeleteRounded";
 import LockRounded from "@mui/icons-material/LockRounded";
 import PaymentMethodsSelector, { PaymentMethod } from "./payment_method/PaymentMethod";
+import { savePaymentsError } from "./payment_method/paymentRules";
 import { request } from "../../common/request";
 import { receiptUrl, orderPaymentReceiptUrl } from "../../common/receipts";
 import { toast } from "react-toastify";
@@ -82,8 +83,9 @@ export const OrderPaymentSection: React.FC<OrderPaymentSectionProps> = ({ order,
                 toast.success(data.message || "Pagos actualizados correctamente");
                 if (onUpdate) onUpdate();
             } else {
-                const errorData = await response.json().catch(() => ({ message: "Error al guardar los pagos" }));
-                toast.error(errorData.message || "Error al guardar los pagos");
+                // Efectivo sin validar (paso 1): el motivo claro de un 403, 409 o 422 (nunca un texto de Laravel en inglés)
+                const errorData = await response.json().catch(() => null);
+                toast.error(savePaymentsError(status, errorData));
             }
         } catch (error) {
             console.error(error);

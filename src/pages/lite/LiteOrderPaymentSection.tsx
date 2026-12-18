@@ -26,6 +26,7 @@ import { IResponse } from "../../interfaces/response-type";
 import { green, red, blue } from "@mui/material/colors";
 import { adminOnlyDeleteText, approvable, STATUS_META, useCanApprove, useReceiptChecks } from "../../components/orders/receipt-checks/receiptChecks";
 import { ReceiptChecksPanel } from "../../components/orders/receipt-checks/ReceiptCheckViews";
+import { savePaymentsError } from "../../components/orders/payment_method/paymentRules";
 
 export type PaymentMethodType =
     | "DOLARES_EFECTIVO"
@@ -146,7 +147,7 @@ export const LiteOrderPaymentSection: React.FC<OrderPaymentSectionProps> = ({ or
             } else {
                 // .266: el mensaje del servidor (por ejemplo, «La orden se está actualizando. Intenta de nuevo en unos segundos.»)
                 const data = await response.json().catch(() => null);
-                toast.error(data?.message ?? "Error al guardar");
+                toast.error(savePaymentsError(status, data)); // efectivo sin validar (paso 1): nunca un texto de Laravel en inglés
             }
         } catch (e) {
             console.error(e);
