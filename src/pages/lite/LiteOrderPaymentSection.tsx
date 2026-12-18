@@ -26,7 +26,7 @@ import { IResponse } from "../../interfaces/response-type";
 import { green, red, blue } from "@mui/material/colors";
 import { adminOnlyDeleteText, approvable, notifyReceiptChecksChanged, receiptChecksKey, STATUS_META, useCanApprove, useReceiptChecks } from "../../components/orders/receipt-checks/receiptChecks";
 import { ReceiptChecksPanel } from "../../components/orders/receipt-checks/ReceiptCheckViews";
-import { savePaymentsError } from "../../components/orders/payment_method/paymentRules";
+import { canSavePayments, savePaymentsError } from "../../components/orders/payment_method/paymentRules";
 
 export type PaymentMethodType =
     | "DOLARES_EFECTIVO"
@@ -67,6 +67,10 @@ export const LiteOrderPaymentSection: React.FC<OrderPaymentSectionProps> = ({ or
     const isAdmin = user.role?.description === 'Admin'; // .234: el candado de lo que solo borra el Admin
     // Revisión en pantalla (16/12/2026): una orden entregada solo la cambia el Admin (como el servidor y la ventana completa)
     const canEdit = order.status?.description !== 'Entregado' || isAdmin;
+    // Efectivo sin validar (paso 1, pregunta 2 del dueño, 17/12/2026): los pagos solo los guardan los roles que deja el
+    // servidor (Admin, Gerente, Master y Vendedor), como ya pasaba en la ventana completa con la Agencia. Los comprobantes
+    // los sigue subiendo todo el que puede cambiar la orden (canEdit): la agencia tiene que subir la foto del cobro.
+    const canEditPayments = canEdit && canSavePayments(user.role?.description);
     const canApprove = useCanApprove(); // revisión de la .234: el texto del candado
     const [rows, setRows] = useState<{ method: string, amount: string }[]>([]);
     const [uploading, setUploading] = useState(false);
@@ -261,7 +265,7 @@ export const LiteOrderPaymentSection: React.FC<OrderPaymentSectionProps> = ({ or
                                     <SelectCustom
                                         fullWidth
                                         size="small"
-                                        disabled={!canEdit}
+                                        disabled={!canEditPayments}
                                         value={row.method}
                                         onChange={(e) => handleRowChange(index, "method", e.target.value as string)}
                                         displayEmpty
@@ -279,7 +283,7 @@ export const LiteOrderPaymentSection: React.FC<OrderPaymentSectionProps> = ({ or
                                         fullWidth
                                         size="small"
                                         placeholder="0.00"
-                                        disabled={!canEdit}
+                                        disabled={!canEditPayments}
                                         value={row.amount}
                                         onChange={(e) => handleRowChange(index, "amount", e.target.value)}
                                         type="number"
@@ -291,7 +295,7 @@ export const LiteOrderPaymentSection: React.FC<OrderPaymentSectionProps> = ({ or
                                     />
                                 </Grid>
                                 <Grid size={{ xs: 1 }}>
-                                    {canEdit && (
+                                    {canEditPayments && (
                                         <IconButton size="small" onClick={() => handleRemoveRow(index)} sx={{ p: 0.5, color: 'text.disabled' }}>
                                             <DeleteOutlineIcon fontSize="small" />
                                         </IconButton>
@@ -364,7 +368,8 @@ export const LiteOrderPaymentSection: React.FC<OrderPaymentSectionProps> = ({ or
                         Orden entregada: los pagos ya no se cambian. Si hay un error, avísale al Admin.
                     </Typography>
                 ) : (
-                <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 1 }}>
+                    {canEditPayments ? (
                     <Typography
                         variant="caption"
                         color="primary"
@@ -373,6 +378,12 @@ export const LiteOrderPaymentSection: React.FC<OrderPaymentSectionProps> = ({ or
                     >
                         <AddCircleOutlineIcon fontSize="inherit" /> Agregar Otro
                     </Typography>
+                    ) : (
+                    // Efectivo sin validar (paso 1, pregunta 2): la Agencia ya no guarda pagos; sí sube la foto del cobro (a la derecha)
+                    <Typography variant="caption" color="text.secondary" sx={{ flex: 1, minWidth: 0 }}>
+                        Los pagos los corrige la vendedora. Si el cliente pagó distinto, reporta la novedad «Cambió método de pago».
+                    </Typography>
+                    )}
 
                     <Box sx={{ display: 'flex', gap: 1 }}>
                         <input
@@ -389,6 +400,7 @@ export const LiteOrderPaymentSection: React.FC<OrderPaymentSectionProps> = ({ or
                             </IconButton>
                         </label>
 
+                        {canEditPayments && (
                         <ButtonCustom
                             onClick={handleSave}
                             disabled={saving}
@@ -398,6 +410,7 @@ export const LiteOrderPaymentSection: React.FC<OrderPaymentSectionProps> = ({ or
                         >
                             {saving ? "Guardando…" : "Guardar Pagos"}
                         </ButtonCustom>
+                        )}
                     </Box>
                 </Box>
                 )}

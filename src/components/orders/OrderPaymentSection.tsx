@@ -12,7 +12,7 @@ import ArrowForwardIosIcon from '@mui/icons-material/ArrowForwardIos';
 import DeleteRounded from "@mui/icons-material/DeleteRounded";
 import LockRounded from "@mui/icons-material/LockRounded";
 import PaymentMethodsSelector, { PaymentMethod } from "./payment_method/PaymentMethod";
-import { savePaymentsError } from "./payment_method/paymentRules";
+import { canSavePayments, savePaymentsError } from "./payment_method/paymentRules";
 import { request } from "../../common/request";
 import { receiptUrl, orderPaymentReceiptUrl } from "../../common/receipts";
 import { toast } from "react-toastify";
@@ -364,7 +364,8 @@ export const OrderPaymentSection: React.FC<OrderPaymentSectionProps> = ({ order,
                 )}
             </Box>
 
-            {!['Repartidor', 'Agencia'].includes(user.role?.description || '') && canEdit && (
+            {/* Efectivo sin validar (paso 1, pregunta 2): solo los roles que el servidor deja guardar pagos (antes: todos menos la Agencia y el Repartidor) */}
+            {canSavePayments(user.role?.description) && canEdit && (
                 <>
                     <Typography variant="subtitle2" sx={{ mt: 1, mb: 0.5 }}>
                         Editar / Agregar Pagos:
