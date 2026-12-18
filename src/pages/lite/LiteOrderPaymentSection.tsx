@@ -24,7 +24,7 @@ import { receiptUrl, orderPaymentReceiptUrl } from "../../common/receipts";
 import { toast } from "react-toastify";
 import { IResponse } from "../../interfaces/response-type";
 import { green, red, blue } from "@mui/material/colors";
-import { adminOnlyDeleteText, approvable, STATUS_META, useCanApprove, useReceiptChecks } from "../../components/orders/receipt-checks/receiptChecks";
+import { adminOnlyDeleteText, approvable, notifyReceiptChecksChanged, receiptChecksKey, STATUS_META, useCanApprove, useReceiptChecks } from "../../components/orders/receipt-checks/receiptChecks";
 import { ReceiptChecksPanel } from "../../components/orders/receipt-checks/ReceiptCheckViews";
 import { savePaymentsError } from "../../components/orders/payment_method/paymentRules";
 
@@ -144,6 +144,7 @@ export const LiteOrderPaymentSection: React.FC<OrderPaymentSectionProps> = ({ or
             if (status === 200) {
                 toast.success("Pagos guardados");
                 if (onUpdate) onUpdate();
+                notifyReceiptChecksChanged(); // efectivo sin validar (paso 1): la revisión se pone al día con los pagos nuevos
             } else {
                 // .266: el mensaje del servidor (por ejemplo, «La orden se está actualizando. Intenta de nuevo en unos segundos.»)
                 const data = await response.json().catch(() => null);
@@ -214,8 +215,8 @@ export const LiteOrderPaymentSection: React.FC<OrderPaymentSectionProps> = ({ or
     };
 
     const receipts = getReceiptsList();
-    // Revisión de cada comprobante con IA (Fran, 2026-10-03)
-    const receiptChecks = useReceiptChecks(order.id, receipts.map((r) => r.id).join(","), receipts.length > 0 && order.receipt_checks_mode !== "off");
+    // Revisión de cada comprobante con IA (Fran, 2026-10-03); efectivo sin validar (paso 1): también se pone al día con los pagos
+    const receiptChecks = useReceiptChecks(order.id, receiptChecksKey(receipts.map((r) => r.id), order.payments), receipts.length > 0 && order.receipt_checks_mode !== "off");
     const borderFor = (id?: number) => {
         const c = receiptChecks.byReceipt(id);
         if (!c) return '1px solid #ddd';

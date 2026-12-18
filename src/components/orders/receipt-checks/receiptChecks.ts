@@ -73,9 +73,20 @@ export const adminOnlyDeleteText = (check: ReceiptCheckView | undefined, canAppr
     "Solo el Admin puede borrar este comprobante (no cuadra o es copia de otro pago)."
     + (check?.approved ? "" : canApproveHere ? " Si el pago está bien, apruébalo aquí («Aprobar», en su revisión)." : " Si el pago está bien, pide que lo aprueben.");
 
-/** .234: «Aprobar el pago» u otra aprobación cambió los comprobantes: los paneles abiertos se vuelven a pedir. */
+/**
+ * .234: «Aprobar el pago» u otra aprobación cambió los comprobantes: los paneles abiertos se vuelven a pedir. Efectivo sin
+ * validar (paso 1): también al guardar pagos, que pueden quitar aprobaciones y cambiar qué frena.
+ */
 const CHANGED = "receipt-checks:changed";
 export const notifyReceiptChecksChanged = () => window.dispatchEvent(new Event(CHANGED));
+
+/**
+ * Efectivo sin validar (paso 1): la llave con la que el panel vuelve a pedir la revisión. Cambia con los comprobantes y,
+ * desde ahora, también con los pagos (método y monto): qué frena y si el pedido es solo en efectivo salen de los pagos de
+ * ahora, así que un cambio de pagos hecho por otra persona (al recargar el pedido) también pone al día la revisión.
+ */
+export const receiptChecksKey = (receiptIds: (number | undefined)[], payments: { method?: string; amount?: number | string }[] | null | undefined) =>
+    `${receiptIds.join(",")}|${(payments ?? []).map((p) => `${p.method}:${Number(p.amount)}`).join(",")}`;
 
 const POLL_MS = 4000;
 const MAX_POLLS = 30;
@@ -85,8 +96,8 @@ const MAX_SLOW_POLLS = 20;
 
 /**
  * Las revisiones de los comprobantes de la orden. Mientras alguna está "revisando", vuelve a preguntar cada
- * 4 segundos (hasta 2 minutos) y después cada 30 segundos (hasta 10 minutos más). Se vuelve a pedir cuando cambian los
- * comprobantes o cuando se aprueba algo en otra parte del pedido.
+ * 4 segundos (hasta 2 minutos) y después cada 30 segundos (hasta 10 minutos más). Se vuelve a pedir cuando cambia la llave
+ * (los comprobantes o los pagos: receiptChecksKey), cuando se aprueba algo en otra parte del pedido o cuando se guardan pagos.
  */
 export const useReceiptChecks = (orderId: number | undefined, receiptKey: string, enabled: boolean) => {
     const [checks, setChecks] = useState<ReceiptCheckView[]>([]);

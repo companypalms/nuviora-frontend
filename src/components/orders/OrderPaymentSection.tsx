@@ -19,7 +19,7 @@ import { toast } from "react-toastify";
 import { IResponse } from "../../interfaces/response-type";
 import { ButtonCustom } from "../custom";
 import { useUserStore } from "../../store/user/UserStore";
-import { adminOnlyDeleteText, approvable, useCanApprove, useReceiptChecks } from "./receipt-checks/receiptChecks";
+import { adminOnlyDeleteText, approvable, notifyReceiptChecksChanged, receiptChecksKey, useCanApprove, useReceiptChecks } from "./receipt-checks/receiptChecks";
 import { ReceiptCheckChip, ReceiptChecksPanel } from "./receipt-checks/ReceiptCheckViews";
 
 interface OrderPaymentSectionProps {
@@ -82,6 +82,7 @@ export const OrderPaymentSection: React.FC<OrderPaymentSectionProps> = ({ order,
                 const data = await response.json();
                 toast.success(data.message || "Pagos actualizados correctamente");
                 if (onUpdate) onUpdate();
+                notifyReceiptChecksChanged(); // efectivo sin validar (paso 1): la revisión se pone al día con los pagos nuevos
             } else {
                 // Efectivo sin validar (paso 1): el motivo claro de un 403, 409 o 422 (nunca un texto de Laravel en inglés)
                 const errorData = await response.json().catch(() => null);
@@ -132,8 +133,8 @@ export const OrderPaymentSection: React.FC<OrderPaymentSectionProps> = ({ order,
 
     const receipts = getReceiptsList();
     const currentImage = receipts[viewerIndex]?.url;
-    // Revisión de cada comprobante con IA (Fran, 2026-10-03)
-    const receiptChecks = useReceiptChecks(order.id, receipts.map((r) => r.id).join(","), receipts.length > 0 && order.receipt_checks_mode !== "off");
+    // Revisión de cada comprobante con IA (Fran, 2026-10-03); efectivo sin validar (paso 1): también se pone al día con los pagos
+    const receiptChecks = useReceiptChecks(order.id, receiptChecksKey(receipts.map((r) => r.id), order.payments), receipts.length > 0 && order.receipt_checks_mode !== "off");
 
     const handleReceiptUpload = async (event: React.ChangeEvent<HTMLInputElement>) => {
         const files = event.target.files;
