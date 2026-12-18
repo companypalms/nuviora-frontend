@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useRef } from "react";
 import {
     Box,
     Typography,
@@ -69,6 +69,10 @@ export const LiteOrderPaymentSection: React.FC<OrderPaymentSectionProps> = ({ or
     const canApprove = useCanApprove(); // revisión de la .234: el texto del candado
     const [rows, setRows] = useState<{ method: string, amount: string }[]>([]);
     const [uploading, setUploading] = useState(false);
+    // .266 (revisión en pantalla): «Guardar Pagos» espera al «Cambiar estado» del mismo pedido (el candado del servidor, hasta
+    // 20 segundos). Mientras espera, el botón dice «Guardando…» y se apaga: así se ve que el toque hizo algo y no se manda dos veces
+    const [saving, setSaving] = useState(false);
+    const savingRef = useRef(false);
 
     // Load initial payments
     useEffect(() => {
@@ -121,8 +125,10 @@ export const LiteOrderPaymentSection: React.FC<OrderPaymentSectionProps> = ({ or
                 };
             });
 
-        if (payments.length === 0) return;
+        if (payments.length === 0 || savingRef.current) return;
 
+        savingRef.current = true;
+        setSaving(true);
         try {
             const body = new URLSearchParams();
             payments.forEach((payment, index) => {
@@ -133,15 +139,20 @@ export const LiteOrderPaymentSection: React.FC<OrderPaymentSectionProps> = ({ or
                 }
             });
 
-            const { status } = await request(`/orders/${order.id}/payment`, "PUT", body);
+            const { status, response } = await request(`/orders/${order.id}/payment`, "PUT", body);
             if (status === 200) {
                 toast.success("Pagos guardados");
                 if (onUpdate) onUpdate();
             } else {
-                toast.error("Error al guardar");
+                // .266: el mensaje del servidor (por ejemplo, «La orden se está actualizando. Intenta de nuevo en unos segundos.»)
+                const data = await response.json().catch(() => null);
+                toast.error(data?.message ?? "Error al guardar");
             }
         } catch (e) {
             console.error(e);
+        } finally {
+            savingRef.current = false;
+            setSaving(false);
         }
     };
 
@@ -378,10 +389,12 @@ export const LiteOrderPaymentSection: React.FC<OrderPaymentSectionProps> = ({ or
 
                         <ButtonCustom
                             onClick={handleSave}
+                            disabled={saving}
+                            aria-busy={saving}
                             size="small"
                             sx={{ borderRadius: 4, px: 3, minHeight: 30 }}
                         >
-                            Guardar Pagos
+                            {saving ? "Guardando…" : "Guardar Pagos"}
                         </ButtonCustom>
                     </Box>
                 </Box>

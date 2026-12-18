@@ -59,6 +59,8 @@ interface PaymentMethodsSelectorProps {
     onSave?: (value: PaymentMethod[]) => void;
     totalPrice?: number;
     binanceRate?: number;
+    /** .266 (revisión en pantalla): mientras el servidor guarda (puede esperar hasta 20 s el candado del pedido), el botón dice «Guardando…» y se apaga. */
+    saving?: boolean;
 }
 
 interface PaymentRowState {
@@ -84,6 +86,7 @@ const PaymentMethodsSelector: React.FC<PaymentMethodsSelectorProps> = ({
     onSave,
     totalPrice = 0,
     binanceRate,
+    saving = false,
 }) => {
     const [rows, setRows] = useState<PaymentRowState[]>(() => {
         if (initialValue && initialValue.length > 0) {
@@ -439,9 +442,11 @@ const PaymentMethodsSelector: React.FC<PaymentMethodsSelectorProps> = ({
                 <Box sx={{ mt: 4, display: 'flex', justifyContent: 'flex-end' }}>
                     <ButtonCustom
                         onClick={handleSave}
+                        disabled={saving}
+                        aria-busy={saving}
                         sx={{ px: 4, py: 1.2, borderRadius: 2, fontWeight: 'bold' }}
                     >
-                        Guardar Pagos
+                        {saving ? 'Guardando…' : 'Guardar Pagos'}
                     </ButtonCustom>
                 </Box>
             )}

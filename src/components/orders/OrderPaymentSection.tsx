@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React, { useRef, useState } from "react";
 import { Box, Typography, CircularProgress, Card, CardMedia, Dialog, IconButton, Zoom, Backdrop } from "@mui/material";
 import CloudUploadIcon from "@mui/icons-material/CloudUpload";
 import CloseIcon from "@mui/icons-material/Close";
@@ -51,7 +51,13 @@ export const OrderPaymentSection: React.FC<OrderPaymentSectionProps> = ({ order,
         }))
         : [{ method: "", amount: 0 }];
 
+    // .266 (revisión en pantalla): «Guardar Pagos» espera al «Cambiar estado» del mismo pedido (el candado del servidor, hasta
+    // 20 segundos). Mientras espera, el botón dice «Guardando…» y se apaga: así se ve que el toque hizo algo y no se manda dos veces
+    const [savingPayments, setSavingPayments] = useState(false);
+    const savingRef = useRef(false);
+
     const handleSavePayments = async (payments: PaymentMethod[]) => {
+        if (savingRef.current) return;
         const body = new URLSearchParams();
 
         payments.forEach((payment, index) => {
@@ -62,6 +68,8 @@ export const OrderPaymentSection: React.FC<OrderPaymentSectionProps> = ({ order,
             }
         });
 
+        savingRef.current = true;
+        setSavingPayments(true);
         try {
             const { status, response }: IResponse = await request(
                 `/orders/${order.id}/payment`,
@@ -80,6 +88,9 @@ export const OrderPaymentSection: React.FC<OrderPaymentSectionProps> = ({ order,
         } catch (error) {
             console.error(error);
             toast.error("Error de conexión");
+        } finally {
+            savingRef.current = false;
+            setSavingPayments(false);
         }
     };
 
@@ -358,6 +369,7 @@ export const OrderPaymentSection: React.FC<OrderPaymentSectionProps> = ({ order,
                     <PaymentMethodsSelector
                         key={JSON.stringify(order.payments)} // Force re-render when payments change due to fetch
                         onSave={handleSavePayments}
+                        saving={savingPayments}
                         onChange={onPaymentsChange}
                         initialValue={initialPayments}
                         totalPrice={Number(order.current_total_price)}
