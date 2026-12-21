@@ -612,11 +612,11 @@ export interface PreviewDesign {
 export const previewDesign = (d: StoreFormDesign, base: { texts: Record<string, string>; colors: Record<string, string> }): PreviewDesign => {
     const texts: Record<string, string> = { ...base.texts };
     for (const [k, v] of Object.entries(d.texts)) {
-        if (k in base.texts && typeof v === "string" && v.trim() !== "") texts[k] = Array.from(v.trim()).slice(0, 300).join("");
+        if (Object.hasOwn(base.texts, k) && typeof v === "string" && v.trim() !== "") texts[k] = Array.from(v.trim()).slice(0, 300).join("");
     }
     const colors: Record<string, string> = { ...base.colors };
     for (const [k, v] of Object.entries(d.colors)) {
-        if (k in base.colors && typeof v === "string" && /^#([0-9A-Fa-f]{3}|[0-9A-Fa-f]{6})$/.test(v.trim())) colors[k] = v.trim().toUpperCase();
+        if (Object.hasOwn(base.colors, k) && typeof v === "string" && /^#([0-9A-Fa-f]{3}|[0-9A-Fa-f]{6})$/.test(v.trim())) colors[k] = v.trim().toUpperCase();
     }
     const font = d.font && fontOk(d.font.trim()) ? d.font.trim() : null;
     const radius = typeof d.radius === "number" && Number.isFinite(d.radius) ? Math.min(30, Math.max(0, Math.round(d.radius))) : 10;
