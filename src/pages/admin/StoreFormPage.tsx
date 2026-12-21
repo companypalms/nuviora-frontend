@@ -966,10 +966,10 @@ const EachProduct: React.FC<{ data: Data; form: Settings; t: Tokens; onSaved: (p
                 </Box>
             )}
             {!wide && (
-                <Dialog fullScreen open={peek && !!preview} onClose={() => setPeek(false)} aria-label={p ? `Cómo queda el formulario de ${p.name}` : "Vista previa"}>
+                <Dialog fullScreen open={peek && !!preview} onClose={() => setPeek(false)} aria-labelledby="nvf-peek-title">
                     <Box sx={{ ...geist, color: t.ink, bgcolor: t.card, p: 1.5, height: "100%", display: "flex", flexDirection: "column", gap: 1 }}>
                         <Stack direction="row" justifyContent="space-between" alignItems="center">
-                            <Typography component="h2" sx={{ fontSize: 15, fontWeight: 600 }}>Cómo queda {p?.name}</Typography>
+                            <Typography component="h2" id="nvf-peek-title" sx={{ fontSize: 15, fontWeight: 600 }}>Cómo queda {p?.name}</Typography>
                             <Button variant="outlined" onClick={() => setPeek(false)} sx={{ ...lineSx(t), ...tapSx }}>Cerrar</Button>
                         </Stack>
                         <Box sx={{ flex: 1, minHeight: 0 }}>{peek && preview}</Box>
