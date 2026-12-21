@@ -182,6 +182,10 @@ export const PreviewPane: React.FC<{
     lastLoad: React.MutableRefObject<number>;
 }> = ({ p, design, data, version, dirty, t, fill, lastLoad }) => {
     const [size, setSize] = useState<"phone" | "pc">("phone");
+    // 2B: qué paso se ve: «Tus datos» (el formulario de siempre) o «El pago» (el paso 2 del pago por adelantado, con datos de muestra)
+    const [payStep, setPayStep] = useState(false);
+    const [shownPay, setShownPay] = useState(false);
+    const payRef = useRef(false);
     const live = useMemo(() => previewDesign(design, data), [design, data]);
     const [snap, setSnap] = useState<PreviewDesign>(live);
     const [shown, setShown] = useState(version);
@@ -208,6 +212,7 @@ export const PreviewPane: React.FC<{
             if (wait > 0) { timer.current = window.setTimeout(run, wait); return; }
             setSnap(liveRef.current);
             setShown(versionRef.current);
+            setShownPay(payRef.current);
             if (force) setNonce((n) => n + 1);
         };
         timer.current = window.setTimeout(run, pause);
@@ -220,8 +225,14 @@ export const PreviewPane: React.FC<{
     useEffect(() => { if (version !== shown) reload(0, false); }, [version, shown, reload]);
 
     const snapJson = JSON.stringify(snap);
-    const srcDoc = useMemo(() => previewDoc(data.base_url, p.shopify_id, data.rate, shown * 1000 + nonce, JSON.parse(snapJson) as PreviewDesign),
-        [data.base_url, data.rate, p.shopify_id, shown, nonce, snapJson]);
+    const srcDoc = useMemo(() => previewDoc(data.base_url, p.shopify_id, data.rate, shown * 1000 + nonce, JSON.parse(snapJson) as PreviewDesign, shownPay),
+        [data.base_url, data.rate, p.shopify_id, shown, nonce, snapJson, shownPay]);
+    // cambiar de paso recarga la vista previa, con el mismo tope de 3 segundos
+    const pickStep = (v: boolean) => {
+        payRef.current = v;
+        setPayStep(v);
+        reload(0, false);
+    };
     useEffect(() => { if (ready) lastLoad.current = Date.now(); }, [srcDoc, ready, lastLoad]);
 
     // los colores, la letra y los bordes, al instante; el estilo propio va después, como en el cargador (así gana el suyo)
@@ -238,13 +249,20 @@ export const PreviewPane: React.FC<{
                     <Typography component="h3" sx={{ fontSize: 14, fontWeight: 600 }}>{dirty ? "Vista previa de lo que estás editando (sin guardar)" : "Vista previa"}</Typography>
                     <TextAction onClick={() => reload(0, true)} sx={{ fontSize: 13 }}>Actualizar vista previa</TextAction>
                 </Box>
-                {/* en el celular la pantalla ya es un teléfono: el tamaño no se elige */}
-                {!fill && (
-                    <ToggleButtonGroup size="small" exclusive value={size} onChange={(_, v) => v && setSize(v)} aria-label="Tamaño de la vista previa">
-                        <ToggleButton value="phone">Teléfono</ToggleButton>
-                        <ToggleButton value="pc">Computadora</ToggleButton>
+                <Stack direction="row" flexWrap="wrap" useFlexGap spacing={1}>
+                    <ToggleButtonGroup size="small" exclusive value={payStep ? "pay" : "data"} onChange={(_, v) => v && pickStep(v === "pay")}
+                        aria-label="Qué paso del formulario ver">
+                        <ToggleButton value="data">Tus datos</ToggleButton>
+                        <ToggleButton value="pay">El pago</ToggleButton>
                     </ToggleButtonGroup>
-                )}
+                    {/* en el celular la pantalla ya es un teléfono: el tamaño no se elige */}
+                    {!fill && (
+                        <ToggleButtonGroup size="small" exclusive value={size} onChange={(_, v) => v && setSize(v)} aria-label="Tamaño de la vista previa">
+                            <ToggleButton value="phone">Teléfono</ToggleButton>
+                            <ToggleButton value="pc">Computadora</ToggleButton>
+                        </ToggleButtonGroup>
+                    )}
+                </Stack>
             </Stack>
             <Box sx={{ ...cardSx(t), mt: 1, p: 1, bgcolor: t.soft, display: "flex", justifyContent: "center", alignItems: "center", ...(fill ? { flex: 1, minHeight: 0 } : {}) }}>
                 {ready ? (
@@ -257,7 +275,8 @@ export const PreviewPane: React.FC<{
             </Box>
             <Typography sx={{ fontSize: 12, color: t.faint, mt: 0.5 }}>
                 Los colores, la letra y los bordes se ven al instante; los textos, unos segundos después de dejar de escribir. Las ofertas y la ventanita del chat
-                salen como están guardadas. No envía pedidos ni avisa a Meta. Usa la tasa del sistema; en tu landing usa la tuya.
+                salen como están guardadas. No envía pedidos ni avisa a Meta. Usa la tasa del sistema; en tu landing usa la tuya. «El pago» muestra el paso 2
+                de quien paga por adelantado, con datos de muestra (en tu landing sale la cuenta del día).
             </Typography>
         </Box>
     );
