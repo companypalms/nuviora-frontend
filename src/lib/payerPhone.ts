@@ -10,3 +10,20 @@ export function payerPhoneText(phone: string): string {
 export function payerPhoneOf(payments: Array<{ payer_phone?: string | null }> | undefined | null): string | null {
     return payments?.find((p) => typeof p?.payer_phone === "string" && p.payer_phone !== "")?.payer_phone ?? null;
 }
+
+type WithPayments = { payments?: unknown } & Record<string, unknown>;
+
+/**
+ * El aviso en vivo (OrderUpdated) no trae el teléfono del pago (el canal lo escucha más de un rol): al mezclarlo con el pedido que
+ * ya estaba en pantalla, cada pago conserva el teléfono que tenía (mismo id). Si no hay nada que conservar, devuelve `incoming` tal cual.
+ */
+export function keepPayerPhones<T extends WithPayments>(previous: WithPayments | null | undefined, incoming: T): T {
+    const before = Array.isArray(previous?.payments) ? (previous.payments as Array<{ id?: unknown; payer_phone?: unknown }>) : [];
+    if (!Array.isArray(incoming.payments) || before.length === 0) return incoming;
+    const phones = new Map(before.filter((p) => typeof p?.payer_phone === "string" && p.payer_phone !== "").map((p) => [p.id, p.payer_phone]));
+    if (phones.size === 0) return incoming;
+    const payments = (incoming.payments as Array<Record<string, unknown>>).map((p) =>
+        p && p.payer_phone === undefined && phones.has(p.id) ? { ...p, payer_phone: phones.get(p.id) } : p
+    );
+    return { ...incoming, payments };
+}
