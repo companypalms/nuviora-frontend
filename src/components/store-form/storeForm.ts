@@ -567,3 +567,112 @@ export const snippet = (base: string) => [
     '  data-tasa="{{ shop.metafields.pricing.binance_rate.value | default: 0 }}"',
     '  data-precio="{{ product.selected_or_first_available_variant.price | divided_by: 100.0 }}" defer></script>',
 ].join("\n");
+
+/** La venta extra: lo que se edita, sin guardar todavía. */
+export type ExtraForm = { extra_product_id: number | null; units: number; discount_pct: number; title: string; is_active: boolean };
+
+/** La venta extra guardada, como la edita la pantalla (sin venta extra: apagada, 1 unidad, sin descuento). */
+export const extraSaved = (p: StoreFormProduct): ExtraForm => {
+    const x = p.extra ?? null;
+    return x ? { extra_product_id: x.product_id, units: x.units, discount_pct: x.discount_pct, title: x.title ?? "", is_active: x.is_active }
+        : { extra_product_id: null, units: 1, discount_pct: 0, title: "", is_active: false };
+};
+
+/**
+ * «Cada producto» (dueño, 21/12/2026): cuántos cambios sin guardar tiene el diseño (colores, letra, bordes, estilo propio y
+ * textos). Un texto vacío o igual al de siempre no es un cambio (el servidor no lo guarda).
+ */
+export const designChanges = (d: StoreFormDesign, saved: StoreFormDesign, base: Record<string, string>): number => {
+    const color = (c: Record<string, string>, k: string) => (c[k] ?? "").toUpperCase();
+    const text = (x: Record<string, string>, k: string) => (ownText(x[k], base[k]) ? x[k].trim() : "");
+    const colors = new Set([...Object.keys(d.colors), ...Object.keys(saved.colors)]);
+    const texts = new Set([...Object.keys(d.texts), ...Object.keys(saved.texts)]);
+    let n = [...colors].filter((k) => color(d.colors, k) !== color(saved.colors, k)).length;
+    n += [...texts].filter((k) => text(d.texts, k) !== text(saved.texts, k)).length;
+    if ((d.font ?? "") !== (saved.font ?? "")) n++;
+    if ((d.radius ?? null) !== (saved.radius ?? null)) n++;
+    if ((d.custom_css ?? "") !== (saved.custom_css ?? "")) n++;
+    return n;
+};
+
+/** Lo que la vista previa en vivo le pone al formulario: lo mismo que arma el servidor con lo guardado (StorefrontRules). */
+export interface PreviewDesign {
+    texts: Record<string, string>;
+    colors: Record<string, string>;
+    font: string | null;
+    radius: number;
+    css: string;
+}
+
+/**
+ * El diseño que se está editando, con las mismas reglas del servidor (StorefrontRules: texts, colors, font y css): un texto
+ * vacío vuelve al de siempre (hasta 300 letras), solo colores #RGB o #RRGGBB, la letra solo con letras, números y espacios,
+ * el borde de 10 si no hay, y el CSS sin lo que podría salirse de su <style>.
+ */
+export const previewDesign = (d: StoreFormDesign, base: { texts: Record<string, string>; colors: Record<string, string> }): PreviewDesign => {
+    const texts: Record<string, string> = { ...base.texts };
+    for (const [k, v] of Object.entries(d.texts)) {
+        if (k in base.texts && typeof v === "string" && v.trim() !== "") texts[k] = Array.from(v.trim()).slice(0, 300).join("");
+    }
+    const colors: Record<string, string> = { ...base.colors };
+    for (const [k, v] of Object.entries(d.colors)) {
+        if (k in base.colors && typeof v === "string" && /^#([0-9A-Fa-f]{3}|[0-9A-Fa-f]{6})$/.test(v.trim())) colors[k] = v.trim().toUpperCase();
+    }
+    const font = d.font && fontOk(d.font.trim()) ? d.font.trim() : null;
+    const radius = typeof d.radius === "number" && Number.isFinite(d.radius) ? Math.min(30, Math.max(0, Math.round(d.radius))) : 10;
+    const css = (d.custom_css ?? "").replace(/<\/style|<script|<\/script/gi, "").slice(0, 20000);
+    return { texts, colors, font, radius, css };
+};
+
+/** Las variables de color del formulario (las de `cargador.js`, función css): si cambian allá, cambian aquí. */
+const NVF_VARS: [string, string][] = [
+    ["title", "--nvf-title"], ["button", "--nvf-btn"], ["button_text", "--nvf-btn-text"], ["background", "--nvf-bg"], ["text", "--nvf-text"],
+    ["label", "--nvf-label"], ["border", "--nvf-border"], ["field_icon_bg", "--nvf-ico"], ["offer_selected", "--nvf-on"], ["offer_selected_bg", "--nvf-on-bg"],
+    ["badge", "--nvf-badge"], ["badge_text", "--nvf-badge-text"], ["summary_bg", "--nvf-sum"], ["express_bg", "--nvf-exp"], ["express_border", "--nvf-exp-border"],
+    ["error", "--nvf-err"],
+];
+
+/** Los colores, la letra y los bordes al instante (sin recargar): una regla que va después de la del cargador. */
+export const previewCss = (x: PreviewDesign) => {
+    const vars = NVF_VARS.filter(([k]) => x.colors[k]).map(([k, v]) => `${v}:${x.colors[k]}`).join(";");
+    // como el cargador: un borde de 0 vale 10 (c.radius || 10)
+    return `#nuviora-pedido .nvf{${vars};--nvf-radius:${x.radius || 10}px;font-family:${x.font ? `'${x.font}', ` : ""}inherit}`;
+};
+
+/**
+ * La vista previa (el iframe): el cargador de verdad con data-prueba="1" (no manda pedidos ni avisa a Meta). Lo que se está
+ * editando entra como JSON con «<» escapado (nunca como HTML) y se mezcla con la respuesta de /tienda/productos/; los colores,
+ * la letra y los bordes cambian después por postMessage, con textContent (el iframe solo escucha a esta pantalla).
+ */
+export const previewDoc = (base: string, shopifyId: string, rate: number, version: number, x: PreviewDesign) => {
+    const json = JSON.stringify(x).replace(/</g, "\\u003c").replace(/\u2028/g, "\\u2028").replace(/\u2029/g, "\\u2029");
+    const attr = (s: string) => s.replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/</g, "&lt;");
+    const live = [
+        "(function(){",
+        "var D=" + json + ";",
+        "var F=window.fetch;",
+        "window.fetch=function(u){",
+        "var s=typeof u==='string'?u:(u&&u.url)||'';",
+        "var p=F.apply(window,arguments);",
+        "if(s.indexOf('/tienda/productos/')<0)return p;",
+        "return p.then(function(r){if(!r.ok)return r;return r.clone().json().then(function(c){",
+        "if(c&&typeof c==='object'){c.texts=Object.assign({},c.texts,D.texts);c.colors=D.colors;c.font=D.font;c.radius=D.radius;c.css=D.css;}",
+        "return new Response(JSON.stringify(c),{status:200,headers:{'Content-Type':'application/json'}});},function(){return r;});});",
+        "};",
+        "var live=null,link=null;",
+        "function keep(){if(live&&document.head.lastElementChild!==live)document.head.appendChild(live);}",
+        "new MutationObserver(keep).observe(document.head,{childList:true});",
+        "window.addEventListener('message',function(e){",
+        "if(e.source!==window.parent||!e.data||e.data.nvfPreview!==true)return;",
+        "var f=typeof e.data.font==='string'&&/^[A-Za-z0-9 ]{2,60}$/.test(e.data.font)?e.data.font:null;",
+        "if(f){var h='https://fonts.googleapis.com/css2?family='+encodeURIComponent(f)+':wght@400;600;700;800&display=swap';",
+        "if(!link){link=document.createElement('link');link.rel='stylesheet';document.head.appendChild(link);}if(link.href!==h)link.href=h;}",
+        "if(!live){live=document.createElement('style');live.id='nvf-live';}",
+        "live.textContent=String(e.data.css||'');keep();",
+        "});",
+        "})();",
+    ].join("");
+    return `<!doctype html><html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><script>${live}</script></head>`
+        + `<body style="margin:0;padding:12px;font-family:system-ui,sans-serif;background:#fff"><div id="nuviora-pedido"></div>`
+        + `<script src="${attr(base)}/tienda/cargador.js?p=${encodeURIComponent(shopifyId)}&v=${version}" data-tasa="${attr(String(rate))}" data-prueba="1"></script></body></html>`;
+};
