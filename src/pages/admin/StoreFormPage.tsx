@@ -35,7 +35,7 @@
 // una tras otra, un bloque donde se elige el producto y se edita solo ese (Diseño, Textos, Ofertas y Purchase), con la vista
 // previa en vivo de lo que se está editando (las piezas, en components/store-form/ProductEditor.tsx). Debajo, el rótulo «Igual
 // para todos los productos» sobre las tarjetas generales. El servidor, la landing y la base no cambian.
-import React, { useCallback, useEffect, useState } from "react";
+import React, { useCallback, useEffect, useRef, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import {
     Autocomplete, Box, Button, Checkbox, Dialog, FormControlLabel, MenuItem, Skeleton, Stack, Switch, Tab, Tabs, TextField, Theme, ToggleButton, ToggleButtonGroup, Typography,
@@ -93,7 +93,7 @@ const GeneralCard: React.FC<{ data: Data; form: Settings; set: (f: Settings) => 
                 <MenuItem value="">Sin elegir</MenuItem>
                 {data.shops.map((s) => <MenuItem key={s.id} value={s.id}>{s.name}</MenuItem>)}
             </TextField>
-            <Autocomplete multiple size="small" options={data.products} value={chosen} getOptionLabel={(p) => p.name} isOptionEqualToValue={(a, b) => a.id === b.id}
+            <Autocomplete id="nvf-en-que-producto" multiple size="small" options={data.products} value={chosen} getOptionLabel={(p) => p.name} isOptionEqualToValue={(a, b) => a.id === b.id}
                 onChange={(_, v) => set({ ...form, product_ids: v.map((p) => p.id) })}
                 renderInput={(params) => <TextField {...params} label="En qué producto" helperText="Empieza con el producto nuevo de prueba. Solo salen los que están unidos a Shopify." />} />
             <Stack direction={{ xs: "column", sm: "row" }} spacing={1.5}>
@@ -540,17 +540,18 @@ const OfferToday: React.FC<{ p: StoreFormProduct; units: number; t: Tokens }> = 
 /** Las ofertas de un producto, como en Releasit: título, etiqueta, unidades y % de descuento. */
 // «Cada producto» (21/12/2026): lo que se escribe vive en la página (list y setList), para que cambiar de producto o de pestaña
 // no lo borre.
-const OffersEditor: React.FC<{ p: StoreFormProduct; rate: number; t: Tokens; list: StoreFormOffer[]; setList: (l: StoreFormOffer[]) => void; onSaved: (p: StoreFormProduct) => void }> = ({ p, rate, t, list, setList, onSaved }) => {
+const OffersEditor: React.FC<{ p: StoreFormProduct; rate: number; t: Tokens; list: StoreFormOffer[]; setList: (l: StoreFormOffer[]) => void; onSaved: (p: StoreFormProduct, sent: StoreFormOffer[]) => void }> = ({ p, rate, t, list, setList, onSaved }) => {
     const [saving, setSaving] = useState(false);
     const changed = JSON.stringify(list) !== JSON.stringify(p.offers);
     const edit = (i: number, x: Partial<StoreFormOffer>) => setList(list.map((o, j) => (j === i ? { ...o, ...x } : x.is_default ? { ...o, is_default: false } : o)));
     const move = (i: number, d: number) => { const n = [...list]; const [o] = n.splice(i, 1); n.splice(i + d, 0, o); setList(n); };
     const save = async () => {
         setSaving(true);
+        const sent = list;
         try {
-            const res = await api<{ message: string; product: StoreFormProduct }>(`/store-form/products/${p.id}/offers`, "PUT", { offers: list });
+            const res = await api<{ message: string; product: StoreFormProduct }>(`/store-form/products/${p.id}/offers`, "PUT", { offers: sent });
             toast.success(res.message);
-            onSaved(res.product);
+            onSaved(res.product, sent);
         } catch (e) { toast.error((e as Error).message); } finally { setSaving(false); }
     };
     return (
@@ -597,7 +598,7 @@ const OffersEditor: React.FC<{ p: StoreFormProduct; rate: number; t: Tokens; lis
  * (cambia al momento); debajo, lo guardado: con quién sale hoy y cuántos pedidos la sumaron en 30 días. Nace apagada. Aquí sí
  * van dólares: es tu pantalla (al cliente, solo bolívares).
  */
-const ExtraEditor: React.FC<{ p: StoreFormProduct; data: Data; t: Tokens; f: ExtraForm; setF: (f: ExtraForm) => void; onSaved: (p: StoreFormProduct) => void }> = ({ p, data, t, f, setF, onSaved }) => {
+const ExtraEditor: React.FC<{ p: StoreFormProduct; data: Data; t: Tokens; f: ExtraForm; setF: (f: ExtraForm) => void; onSaved: (p: StoreFormProduct, sent: ExtraForm) => void }> = ({ p, data, t, f, setF, onSaved }) => {
     const x = p.extra ?? null;
     const [saving, setSaving] = useState(false);
     const changed = JSON.stringify(f) !== JSON.stringify(extraSaved(p));
@@ -611,10 +612,11 @@ const ExtraEditor: React.FC<{ p: StoreFormProduct; data: Data; t: Tokens; f: Ext
     const pct = f.discount_pct.toLocaleString("es-VE", { maximumFractionDigits: 2 });
     const save = async () => {
         setSaving(true);
+        const sent = f;
         try {
-            const res = await api<{ message: string; product: StoreFormProduct }>(`/store-form/products/${p.id}/extra`, "PUT", f);
+            const res = await api<{ message: string; product: StoreFormProduct }>(`/store-form/products/${p.id}/extra`, "PUT", sent);
             toast.success(res.message);
-            onSaved(res.product);
+            onSaved(res.product, sent);
         } catch (e) { toast.error((e as Error).message); } finally { setSaving(false); }
     };
     // lo guardado: si sale hoy, y con quién
@@ -854,9 +856,13 @@ type Tab = (typeof TABS)[number][0];
 const EachProduct: React.FC<{ data: Data; form: Settings; t: Tokens; onSaved: (p: StoreFormProduct) => void; version: number }> = ({ data, form, t, onSaved, version }) => {
     const [params, setParams] = useSearchParams();
     const [drafts, setDrafts] = useState<Record<number, Draft>>({});
-    const [saving, setSaving] = useState(false);
+    // qué producto se está guardando (el «Guardando…» no pasa a otro producto)
+    const [saving, setSaving] = useState<number | null>(null);
     const [peek, setPeek] = useState(false);
-    const wide = useMediaQuery((th: Theme) => th.breakpoints.up("md"));
+    // dos columnas solo desde 1.200 px: más angosto, con el menú abierto, la vista «Teléfono» (390 px) no cabe
+    const wide = useMediaQuery((th: Theme) => th.breakpoints.up("lg"), { noSsr: true });
+    // una sola hora de la última carga de la vista previa para toda la página (el tope de 3 segundos)
+    const lastLoad = useRef(0);
     const selected = data.selected;
     const p = selected.find((x) => String(x.id) === params.get("producto")) ?? selected[0] ?? null;
     const tabParam = params.get("tab");
@@ -871,29 +877,45 @@ const EachProduct: React.FC<{ data: Data; form: Settings; t: Tokens; onSaved: (p
             || (!!dr.offers && JSON.stringify(dr.offers) !== JSON.stringify(x.offers))
             || (!!dr.extra && JSON.stringify(dr.extra) !== JSON.stringify(extraSaved(x)));
     };
-    // lo que se guardó deja de ser borrador (solo esa parte: lo demás sigue como estaba)
-    const saved = (part: keyof Draft) => (np: StoreFormProduct) => {
-        setDrafts((all) => { const n = { ...all[np.id] }; delete n[part]; return { ...all, [np.id]: n }; });
+    // lo que se guardó deja de ser borrador (solo esa parte: lo demás sigue como estaba); si mientras se guardaba se siguió
+    // escribiendo, el borrador ya no es lo enviado y se queda
+    const saved = (part: keyof Draft, sent: unknown) => (np: StoreFormProduct) => {
+        setDrafts((all) => {
+            const cur = all[np.id]?.[part];
+            if (cur !== undefined && JSON.stringify(cur) !== JSON.stringify(sent)) return all;
+            const n = { ...all[np.id] }; delete n[part]; return { ...all, [np.id]: n };
+        });
         onSaved(np);
     };
+    // un producto que se quitó en «Ajustes» pierde su borrador (si se vuelve a agregar, empieza como está guardado)
+    useEffect(() => {
+        setDrafts((all) => {
+            const keep = Object.entries(all).filter(([id]) => selected.some((x) => String(x.id) === id));
+            return keep.length === Object.keys(all).length ? all : Object.fromEntries(keep);
+        });
+    }, [selected]);
     const added = data.products.filter((x) => form.product_ids.includes(x.id) && !selected.some((y) => y.id === x.id));
-    const toSettings = () => document.getElementById("ajustes")?.scrollIntoView({ behavior: "smooth" });
+    const toSettings = () => {
+        document.getElementById("ajustes")?.scrollIntoView({ behavior: "smooth" });
+        document.getElementById("nvf-en-que-producto")?.focus({ preventScroll: true }); // con el teclado, el foco va al campo
+    };
 
     const saveDesign = async () => {
         if (!p) return;
-        setSaving(true);
+        setSaving(p.id);
+        const sent = designOf(p);
         try {
-            const res = await api<{ message: string; product: StoreFormProduct }>(`/store-form/products/${p.id}/design`, "PUT", designOf(p));
+            const res = await api<{ message: string; product: StoreFormProduct }>(`/store-form/products/${p.id}/design`, "PUT", sent);
             toast.success(`${res.message.replace(/\.$/, "")} en ${p.name}.`);
-            saved("design")(res.product);
-        } catch (e) { toast.error((e as Error).message); } finally { setSaving(false); }
+            saved("design", sent)(res.product);
+        } catch (e) { toast.error((e as Error).message); } finally { setSaving(null); }
     };
 
     const d = p ? designOf(p) : null;
     const count = p && d ? designChanges(d, p.design, data.texts) : 0;
     const blocked = !!d && (!fontOk(d.font) || (d.radius !== null && (!Number.isInteger(d.radius) || d.radius < 0 || d.radius > 30)));
     const setD = (x: StoreFormDesign) => p && edit(p.id, { design: x });
-    const preview = p && d ? <PreviewPane key={p.id} p={p} design={d} data={data} version={version} dirty={count > 0} t={t} fill={!wide} /> : null;
+    const preview = p && d ? <PreviewPane key={p.id} p={p} design={d} data={data} version={version} dirty={count > 0} t={t} fill={!wide} lastLoad={lastLoad} /> : null;
 
     return (
         <Section name="Cada producto" hint="Lo que cambias aquí vale solo para el producto elegido.">
@@ -932,12 +954,12 @@ const EachProduct: React.FC<{ data: Data; form: Settings; t: Tokens; onSaved: (p
                     {!wide && (
                         <Button variant="outlined" fullWidth onClick={() => setPeek(true)} sx={{ ...lineSx(t), ...tapSx, mt: 1.5 }}>Ver cómo queda</Button>
                     )}
-                    <Box sx={{ display: "grid", gridTemplateColumns: { xs: "minmax(0, 1fr)", md: "minmax(0, 1fr) minmax(0, 1fr)" }, gap: { md: 3 }, mt: 2, alignItems: "start" }}>
+                    <Box sx={{ display: "grid", gridTemplateColumns: { xs: "minmax(0, 1fr)", lg: "minmax(0, 1fr) minmax(0, 1fr)" }, gap: { lg: 3 }, mt: 2, alignItems: "start" }}>
                         <Box id="nvf-tab-panel" role="tabpanel" aria-labelledby={`nvf-tab-${tab}`} sx={{ minWidth: 0 }}>
                             {tab === "diseno" && <DesignTab d={d} set={setD} data={data} t={t} />}
                             {tab === "textos" && <TextsTab key={p.id} d={d} set={setD} data={data} name={p.name} t={t} />}
                             {(tab === "diseno" || tab === "textos") && (
-                                <DesignSaveBar count={count} saving={saving} blocked={blocked} t={t} onSave={saveDesign}
+                                <DesignSaveBar count={count} saving={saving === p.id} blocked={blocked} t={t} onSave={saveDesign}
                                     onUndo={() => setDrafts((all) => { const n = { ...all[p.id] }; delete n.design; return { ...all, [p.id]: n }; })} />
                             )}
                             {tab === "ofertas" && (
@@ -947,7 +969,7 @@ const EachProduct: React.FC<{ data: Data; form: Settings; t: Tokens; onSaved: (p
                                             <Box sx={{ pt: "5px" }}><Dot color={t.amber} size={8} /></Box><span>{w}</span>
                                         </Stack>
                                     ))}
-                                    <OffersEditor p={p} rate={data.rate} t={t} list={draft(p).offers ?? p.offers} setList={(l) => edit(p.id, { offers: l })} onSaved={saved("offers")} />
+                                    <OffersEditor key={p.id} p={p} rate={data.rate} t={t} list={draft(p).offers ?? p.offers} setList={(l) => edit(p.id, { offers: l })} onSaved={(np, sent) => saved("offers", sent)(np)} />
                                     <Typography sx={{ fontSize: 13, color: t.muted, mt: 1 }}>
                                         Pagan al recibir en: {p.cities.length ? p.cities.map((c) => c.name).join(", ") : "ninguna ciudad (no tienes agencias activas para este producto): el formulario no sale"}.
                                     </Typography>
@@ -955,11 +977,11 @@ const EachProduct: React.FC<{ data: Data; form: Settings; t: Tokens; onSaved: (p
                                     {/* La venta extra: otro producto que el cliente suma antes del resumen */}
                                     <Typography component="h3" sx={{ fontSize: 15, fontWeight: 600, mt: 2.5, mb: 1 }}>Venta extra</Typography>
                                     <Box sx={{ ...cardSx(t), p: { xs: 1.5, sm: 2 } }}>
-                                        <ExtraEditor p={p} data={data} t={t} f={draft(p).extra ?? extraSaved(p)} setF={(f) => edit(p.id, { extra: f })} onSaved={saved("extra")} />
+                                        <ExtraEditor key={p.id} p={p} data={data} t={t} f={draft(p).extra ?? extraSaved(p)} setF={(f) => edit(p.id, { extra: f })} onSaved={(np, sent) => saved("extra", sent)(np)} />
                                     </Box>
                                 </>
                             )}
-                            {tab === "purchase" && <PurchaseByPaymentCard p={p} t={t} onSaved={onSaved} />}
+                            {tab === "purchase" && <PurchaseByPaymentCard key={p.id} p={p} t={t} onSaved={onSaved} />}
                         </Box>
                         {wide && <Box sx={{ position: "sticky", top: 16, minWidth: 0 }}>{preview}</Box>}
                     </Box>

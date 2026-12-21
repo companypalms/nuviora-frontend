@@ -25,7 +25,8 @@ export const ProductChip: React.FC<{
 }> = ({ p, design, base, on, dirty, t, onClick }) => {
     const button = design.colors.button ?? base.button;
     const text = design.colors.text ?? base.text;
-    const font = design.font && fontOk(design.font) ? design.font : null;
+    const f = design.font?.trim();
+    const font = f && fontOk(f) ? f : null;
     const swatch = (c: string) => <Box component="span" aria-hidden sx={{ width: 14, height: 14, borderRadius: "4px", bgcolor: c, border: `1px solid ${t.line}`, flex: "none" }} />;
     return (
         <ButtonBase onClick={onClick} aria-pressed={on} sx={{
@@ -174,37 +175,57 @@ export const DesignSaveBar: React.FC<{ count: number; saving: boolean; blocked: 
  * escribir y nunca más de una vez cada 3 segundos (el tope de /tienda/* es de 120 pedidos por minuto y cada recarga pide unos
  * 3). Las ofertas se ven como están guardadas.
  */
-export const PreviewPane: React.FC<{ p: StoreFormProduct; design: StoreFormDesign; data: Data; version: number; dirty: boolean; t: Tokens; fill?: boolean }> = ({ p, design, data, version, dirty, t, fill }) => {
+export const PreviewPane: React.FC<{
+    p: StoreFormProduct; design: StoreFormDesign; data: Data; version: number; dirty: boolean; t: Tokens; fill?: boolean;
+    /** La última carga de la vista previa, de toda la página: así el tope de 3 segundos vale también al cambiar de producto,
+     *  al abrir «Ver cómo queda» y al guardar (cada uno monta o recarga el iframe). */
+    lastLoad: React.MutableRefObject<number>;
+}> = ({ p, design, data, version, dirty, t, fill, lastLoad }) => {
     const [size, setSize] = useState<"phone" | "pc">("phone");
     const live = useMemo(() => previewDesign(design, data), [design, data]);
     const [snap, setSnap] = useState<PreviewDesign>(live);
+    const [shown, setShown] = useState(version);
     const [nonce, setNonce] = useState(0);
-    const last = useRef(0);
+    const [ready, setReady] = useState(() => Date.now() - lastLoad.current >= 3000);
     const timer = useRef<number | undefined>(undefined);
     const frame = useRef<HTMLIFrameElement>(null);
     const liveRef = useRef(live);
-    useEffect(() => { liveRef.current = live; }, [live]);
+    const versionRef = useRef(version);
+    useEffect(() => { liveRef.current = live; versionRef.current = version; }, [live, version]);
 
-    // recargar: después de la pausa y nunca antes de 3 segundos desde la última
+    // la primera carga: si otra vista previa cargó hace menos de 3 segundos, espera lo que falta
+    useEffect(() => {
+        if (ready) return;
+        const id = window.setTimeout(() => setReady(true), Math.max(0, lastLoad.current + 3000 - Date.now()));
+        return () => window.clearTimeout(id);
+    }, [ready, lastLoad]);
+
+    // recargar: después de la pausa y nunca antes de 3 segundos desde la última (de cualquier producto)
     const reload = useCallback((pause: number, force: boolean) => {
         window.clearTimeout(timer.current);
-        timer.current = window.setTimeout(() => {
+        const run = () => {
+            const wait = lastLoad.current + 3000 - Date.now();
+            if (wait > 0) { timer.current = window.setTimeout(run, wait); return; }
             setSnap(liveRef.current);
+            setShown(versionRef.current);
             if (force) setNonce((n) => n + 1);
-        }, Math.max(pause, last.current + 3000 - Date.now()));
-    }, []);
+        };
+        timer.current = window.setTimeout(run, pause);
+    }, [lastLoad]);
     useEffect(() => () => window.clearTimeout(timer.current), []);
     const liveKey = JSON.stringify([live.texts, live.css]);
     const snapKey = JSON.stringify([snap.texts, snap.css]);
     useEffect(() => { if (liveKey !== snapKey) reload(1500, false); }, [liveKey, snapKey, reload]);
+    // lo guardado (por ejemplo, ofertas nuevas) también recarga, con el mismo tope
+    useEffect(() => { if (version !== shown) reload(0, false); }, [version, shown, reload]);
 
     const snapJson = JSON.stringify(snap);
-    const srcDoc = useMemo(() => previewDoc(data.base_url, p.shopify_id, data.rate, version * 1000 + nonce, JSON.parse(snapJson) as PreviewDesign),
-        [data.base_url, data.rate, p.shopify_id, version, nonce, snapJson]);
-    useEffect(() => { last.current = Date.now(); }, [srcDoc]);
+    const srcDoc = useMemo(() => previewDoc(data.base_url, p.shopify_id, data.rate, shown * 1000 + nonce, JSON.parse(snapJson) as PreviewDesign),
+        [data.base_url, data.rate, p.shopify_id, shown, nonce, snapJson]);
+    useEffect(() => { if (ready) lastLoad.current = Date.now(); }, [srcDoc, ready, lastLoad]);
 
-    // los colores, la letra y los bordes, al instante
-    const css = previewCss(live);
+    // los colores, la letra y los bordes, al instante; el estilo propio va después, como en el cargador (así gana el suyo)
+    const css = `${previewCss(live)}\n${live.css}`;
     const post = useCallback(() => {
         frame.current?.contentWindow?.postMessage({ nvfPreview: true, css, font: live.font }, window.location.origin);
     }, [css, live.font]);
@@ -217,15 +238,22 @@ export const PreviewPane: React.FC<{ p: StoreFormProduct; design: StoreFormDesig
                     <Typography component="h3" sx={{ fontSize: 14, fontWeight: 600 }}>{dirty ? "Vista previa de lo que estás editando (sin guardar)" : "Vista previa"}</Typography>
                     <TextAction onClick={() => reload(0, true)} sx={{ fontSize: 13 }}>Actualizar vista previa</TextAction>
                 </Box>
-                <ToggleButtonGroup size="small" exclusive value={size} onChange={(_, v) => v && setSize(v)} aria-label="Tamaño de la vista previa">
-                    <ToggleButton value="phone">Teléfono</ToggleButton>
-                    <ToggleButton value="pc">Computadora</ToggleButton>
-                </ToggleButtonGroup>
+                {/* en el celular la pantalla ya es un teléfono: el tamaño no se elige */}
+                {!fill && (
+                    <ToggleButtonGroup size="small" exclusive value={size} onChange={(_, v) => v && setSize(v)} aria-label="Tamaño de la vista previa">
+                        <ToggleButton value="phone">Teléfono</ToggleButton>
+                        <ToggleButton value="pc">Computadora</ToggleButton>
+                    </ToggleButtonGroup>
+                )}
             </Stack>
-            <Box sx={{ ...cardSx(t), mt: 1, p: 1, bgcolor: t.soft, display: "flex", justifyContent: "center", ...(fill ? { flex: 1, minHeight: 0 } : {}) }}>
-                <Box component="iframe" ref={frame} onLoad={post} title={`Vista previa del formulario de ${p.name}`} srcDoc={srcDoc}
-                    sx={{ width: size === "phone" ? 390 : "100%", maxWidth: "100%", height: fill ? "100%" : "min(760px, calc(100vh - 210px))", minHeight: 480,
-                        border: 0, bgcolor: "#fff", borderRadius: "8px" }} />
+            <Box sx={{ ...cardSx(t), mt: 1, p: 1, bgcolor: t.soft, display: "flex", justifyContent: "center", alignItems: "center", ...(fill ? { flex: 1, minHeight: 0 } : {}) }}>
+                {ready ? (
+                    <Box component="iframe" ref={frame} onLoad={post} title={`Vista previa del formulario de ${p.name}`} srcDoc={srcDoc}
+                        sx={{ width: fill || size === "pc" ? "100%" : 390, maxWidth: "100%", height: fill ? "100%" : "min(760px, calc(100vh - 210px))", minHeight: 480,
+                            border: 0, bgcolor: "#fff", borderRadius: "8px" }} />
+                ) : (
+                    <Typography role="status" sx={{ fontSize: 13, color: t.muted, minHeight: 480, display: "flex", alignItems: "center" }}>Cargando la vista previa…</Typography>
+                )}
             </Box>
             <Typography sx={{ fontSize: 12, color: t.faint, mt: 0.5 }}>
                 Los colores, la letra y los bordes se ven al instante; los textos, unos segundos después de dejar de escribir. Las ofertas y la ventanita del chat
