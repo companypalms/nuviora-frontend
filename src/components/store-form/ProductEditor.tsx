@@ -182,7 +182,7 @@ export const PreviewPane: React.FC<{
     lastLoad: React.MutableRefObject<number>;
 }> = ({ p, design, data, version, dirty, t, fill, lastLoad }) => {
     const [size, setSize] = useState<"phone" | "pc">("phone");
-    // 2B: qué paso se ve: «Tus datos» (el formulario de siempre) o «El pago» (el paso 2 del pago por adelantado, con datos de muestra)
+    // 2B: qué paso se ve: «Tus datos» (el formulario de siempre) o «Realiza tu pago» (el paso 2 del pago por adelantado, con datos de muestra)
     const [payStep, setPayStep] = useState(false);
     const [shownPay, setShownPay] = useState(false);
     const payRef = useRef(false);
@@ -253,8 +253,12 @@ export const PreviewPane: React.FC<{
                     <ToggleButtonGroup size="small" exclusive value={payStep ? "pay" : "data"} onChange={(_, v) => v && pickStep(v === "pay")}
                         aria-label="Qué paso del formulario ver">
                         <ToggleButton value="data">Tus datos</ToggleButton>
-                        <ToggleButton value="pay">El pago</ToggleButton>
+                        <ToggleButton value="pay">Realiza tu pago</ToggleButton>
                     </ToggleButtonGroup>
+                    {/* el botón cambia al instante; la vista previa, con su tope de 3 segundos: mientras tanto se dice */}
+                    {payStep !== shownPay && (
+                        <Typography role="status" sx={{ fontSize: 12, color: t.muted, alignSelf: "center" }}>Cargando ese paso…</Typography>
+                    )}
                     {/* en el celular la pantalla ya es un teléfono: el tamaño no se elige */}
                     {!fill && (
                         <ToggleButtonGroup size="small" exclusive value={size} onChange={(_, v) => v && setSize(v)} aria-label="Tamaño de la vista previa">
@@ -275,7 +279,7 @@ export const PreviewPane: React.FC<{
             </Box>
             <Typography sx={{ fontSize: 12, color: t.faint, mt: 0.5 }}>
                 Los colores, la letra y los bordes se ven al instante; los textos, unos segundos después de dejar de escribir. Las ofertas y la ventanita del chat
-                salen como están guardadas. No envía pedidos ni avisa a Meta. Usa la tasa del sistema; en tu landing usa la tuya. «El pago» muestra el paso 2
+                salen como están guardadas. No envía pedidos ni avisa a Meta. Usa la tasa del sistema; en tu landing usa la tuya. «Realiza tu pago» muestra el paso 2
                 de quien paga por adelantado, con datos de muestra (en tu landing sale la cuenta del día).
             </Typography>
         </Box>
