@@ -702,7 +702,7 @@ const AbandonedCard: React.FC<{ a: StoreFormAbandoned; t: Tokens }> = ({ a, t })
         {/* 2C: los que llegaron al pago, aparte (pueden haber pagado) */}
         {abandonedPayText(a) && (
             <Stack direction="row" spacing={0.75} alignItems="flex-start" sx={{ fontSize: 13, mt: 0.75, fontVariantNumeric: "tabular-nums" }}>
-                <Box sx={{ pt: "5px" }}><Dot color={a.pay_left ? t.amber : t.gray} size={8} /></Box><span>{abandonedPayText(a)}</span>
+                <Box sx={{ pt: "5px" }}><Dot color={a.pay_left || a.pay_blocked ? t.amber : t.gray} size={8} /></Box><span>{abandonedPayText(a)}</span>
             </Stack>
         )}
         {(a.on || a.drafts > 0) && (

@@ -216,7 +216,9 @@ export interface StoreFormOrder {
  * esos, volvieron solos y pidieron; ordered_first = pidieron sin irse; blocked = tocaron «Confirmar» y no entraron (no son un
  * abandono) y blocked_ordered = de esos, pidieron después. 2C (formulario en 2 pasos), aparte: pay_reached = llegaron al pago
  * (al paso 2, «Realiza tu pago»); pay_left = de esos, se fueron sin terminar (pueden haber pagado; también están en abandoned) y
- * pay_left_ordered = de esos, pidieron después. Un servidor de antes no los manda.
+ * pay_left_ordered = de esos, pidieron después (también en came_back); pay_blocked = llegaron al pago, tocaron «Confirmar» y no
+ * entraron (también en blocked; los que más probablemente pagaron) y pay_blocked_ordered = de esos, pidieron después. Solo
+ * números: la tarjeta no da nombres ni teléfonos. Un servidor de antes no los manda.
  */
 export interface StoreFormAbandoned {
     on: boolean;
@@ -232,6 +234,8 @@ export interface StoreFormAbandoned {
     pay_reached?: number;
     pay_left?: number;
     pay_left_ordered?: number;
+    pay_blocked?: number;
+    pay_blocked_ordered?: number;
 }
 /** Un mensaje del formulario sin terminar (5B), de los últimos 7 días: cuántos salieron, llegaron, se leyeron, tocaron el botón, dijeron «No, gracias» y pidieron. */
 export interface StoreFormAbandonedMessage {
@@ -516,11 +520,16 @@ export const abandonedDetail = (a: StoreFormAbandoned): string =>
  * llegó (o con un servidor de antes). Los que se fueron en ese paso pueden haber pagado: por eso van aparte.
  */
 export const abandonedPayText = (a: StoreFormAbandoned): string | null => {
-    if (!a.pay_reached && !a.pay_left) return null;
+    if (!a.pay_reached && !a.pay_left && !a.pay_blocked) return null;
     const left = a.pay_left ?? 0;
+    const blocked = a.pay_blocked ?? 0;
     return `Llegaron al pago: ${a.pay_reached ?? 0} · se fueron en ese paso: ${left}`
         + (left ? ` (${a.pay_left_ordered ?? 0} pidieron después)` : "")
-        + ". Pueden haber pagado: están también en «Se fueron sin terminar».";
+        + ` · tocaron «Confirmar pedido» y no entraron: ${blocked}`
+        + (blocked ? ` (${a.pay_blocked_ordered ?? 0} pidieron después)` : "")
+        + (left || blocked
+            ? ". Pueden haber pagado: también cuentan en «Se fueron sin terminar» (si pidieron después, en «Volvieron solos») o, los que no entraron, en la línea de abajo."
+            : ".");
 };
 
 /** El formulario sin terminar (5B): la nota del número de WhatsApp en Meta, en palabras. */
