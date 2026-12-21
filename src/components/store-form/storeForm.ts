@@ -364,6 +364,15 @@ export const TEXT_LABELS: Record<string, string> = {
     error_required: "Error: falta un dato", error_phone: "Error: el WhatsApp",
     error_where: "Error: el estado o ciudad", error_receipt: "Error: falta el comprobante", error_id: "Error: la cédula", error_office: "Error: la agencia", error_stock: "Error: se agotó en su ciudad ({ciudad})",
     extra_box: "Venta extra: la casilla ({titulo}, {precio})", extra_sum: "Venta extra: su fila en el resumen", error_extra: "Error: se agotó la venta extra ({extra})",
+    // El formulario en 2 pasos (2B): lo que ve quien paga por adelantado
+    step_pay: "Paso 2: su título", continue_button: "Paso 1: botón «continuar al pago»", continue_note: "Paso 1: debajo del botón",
+    continue_checking: "Paso 1: el botón mientras revisa", back_button: "Paso 2: volver a sus datos", pay_summary: "Paso 2: su pedido ({oferta}, {talla})",
+    pay_summary_where: "Paso 2: dónde lo recibe ({lugar})", pay_step_1: "Paso 2: cómo pagar (1)", pay_step_2: "Paso 2: cómo pagar (2, sus datos quedan guardados)",
+    pay_step_3: "Paso 2: cómo pagar (3)", payer_phone_label: "Teléfono del pago (etiqueta)", payer_phone_placeholder: "Teléfono del pago (ejemplo)",
+    payer_phone_same: "Teléfono del pago: es su mismo WhatsApp", button_sending: "Botón mientras envía",
+    pay_amount_changed: "El monto cambió después de la foto ({pagado}, {ahora})", pay_amount_moved: "Volvió y el monto se actualizó ({antes}, {ahora})",
+    pay_receipt_kept: "Subió la foto y eligió pagar al recibir", pay_maybe_sent: "Lo envió hace más de 30 minutos sin respuesta",
+    error_payer_phone: "Error: el teléfono del pago", error_receipt_file: "Error: la foto no sirve",
 };
 
 /**
@@ -380,17 +389,21 @@ export const TEXT_GROUPS: { name: string; keys: string[] }[] = [
         "where_sold_out_courier"] },
     { name: "Pago y pago móvil", keys: ["pay_label", "pay_cod", "pay_cod_note", "pay_now", "pay_now_note", "pm_title", "pm_amount", "pm_copy", "pm_copied", "pm_loading",
         "pm_error", "receipt_label", "receipt_button", "receipt_change", "receipt_note"] },
+    { name: "Pago por adelantado en 2 pasos", keys: ["continue_button", "continue_note", "continue_checking", "step_pay", "pay_summary", "pay_summary_where",
+        "back_button", "pay_step_1", "pay_step_2", "pay_step_3", "payer_phone_label", "payer_phone_placeholder", "payer_phone_same", "pay_amount_changed",
+        "pay_amount_moved", "pay_receipt_kept", "pay_maybe_sent"] },
     { name: "Encomienda", keys: ["courier_notice", "place_courier", "courier_sold_out", "courier_sold_out_msg", "courier_company_label", "courier_free",
         "courier_office_label", "courier_office_placeholder", "courier_office_hint", "courier_office_none", "courier_office_all", "courier_office_missing",
         "courier_office_text_placeholder", "courier_id_label", "courier_id_placeholder", "courier_other", "courier_name_label", "courier_phone_label",
         "pay_courier_now", "pay_courier_now_note", "pay_advisor", "pay_advisor_note"] },
     { name: "Resumen, Express y botón", keys: ["subtotal", "delivery", "courier_shipping", "shipping_price", "total", "express_title", "express_note", "button",
-        "button_note", "button_note_prepaid", "button_note_advisor", "footnote"] },
+        "button_note", "button_note_prepaid", "button_note_advisor", "button_sending", "footnote"] },
     { name: "Venta extra", keys: ["extra_box", "extra_sum"] },
     { name: "Gracias y después", keys: ["thanks_title", "thanks_text", "thanks_prepaid_title", "thanks_prepaid_open", "thanks_prepaid_closed", "thanks_advisor",
         "thanks_go_whatsapp", "thanks_button", "repeat_text", "repeat_changed_text", "send_failed", "send_busy", "send_contact", "send_contact_button",
         "send_contact_message"] },
-    { name: "Errores", keys: ["error_required", "error_phone", "error_where", "error_receipt", "error_id", "error_office", "error_stock", "error_extra"] },
+    { name: "Errores", keys: ["error_required", "error_phone", "error_where", "error_receipt", "error_receipt_file", "error_payer_phone", "error_id", "error_office",
+        "error_stock", "error_extra"] },
 ];
 
 /** Los grupos con los textos que de verdad tiene el formulario (los del servidor), cada uno una sola vez; lo que sobra, en «Otros». */
@@ -644,7 +657,8 @@ export const previewCss = (x: PreviewDesign) => {
  * editando entra como JSON con «<» escapado (nunca como HTML) y se mezcla con la respuesta de /tienda/productos/; los colores,
  * la letra y los bordes cambian después por postMessage, con textContent (el iframe solo escucha a esta pantalla).
  */
-export const previewDoc = (base: string, shopifyId: string, rate: number, version: number, x: PreviewDesign) => {
+/** La vista previa del formulario; con payStep, abre en «Realiza tu pago» (el paso 2 del pago por adelantado) con datos de muestra. */
+export const previewDoc = (base: string, shopifyId: string, rate: number, version: number, x: PreviewDesign, payStep = false) => {
     const json = JSON.stringify(x).replace(/</g, "\\u003c").replace(/\u2028/g, "\\u2028").replace(/\u2029/g, "\\u2029");
     const attr = (s: string) => s.replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/</g, "&lt;");
     const live = [
@@ -674,5 +688,5 @@ export const previewDoc = (base: string, shopifyId: string, rate: number, versio
     ].join("");
     return `<!doctype html><html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><script>${live}</script></head>`
         + `<body style="margin:0;padding:12px;font-family:system-ui,sans-serif;background:#fff"><div id="nuviora-pedido"></div>`
-        + `<script src="${attr(base)}/tienda/cargador.js?p=${encodeURIComponent(shopifyId)}&v=${version}" data-tasa="${attr(String(rate))}" data-prueba="1"></script></body></html>`;
+        + `<script src="${attr(base)}/tienda/cargador.js?p=${encodeURIComponent(shopifyId)}&v=${version}" data-tasa="${attr(String(rate))}" data-prueba="1"${payStep ? ' data-paso="2"' : ""}></script></body></html>`;
 };
