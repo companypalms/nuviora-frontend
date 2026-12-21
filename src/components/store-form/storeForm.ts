@@ -214,7 +214,9 @@ export interface StoreFormOrder {
  * escribieron su nombre y su WhatsApp; abandoned = se fueron (15 minutos sin tocarlo y sin pedido); recovered = volvieron por un
  * mensaje (0 hasta que se prendan los mensajes); no_message = se fueron sin recibir ningún mensaje (hoy, todos); came_back = de
  * esos, volvieron solos y pidieron; ordered_first = pidieron sin irse; blocked = tocaron «Confirmar» y no entraron (no son un
- * abandono) y blocked_ordered = de esos, pidieron después.
+ * abandono) y blocked_ordered = de esos, pidieron después. 2C (formulario en 2 pasos), aparte: pay_reached = llegaron al pago
+ * (al paso 2, «Realiza tu pago»); pay_left = de esos, se fueron sin terminar (pueden haber pagado; también están en abandoned) y
+ * pay_left_ordered = de esos, pidieron después. Un servidor de antes no los manda.
  */
 export interface StoreFormAbandoned {
     on: boolean;
@@ -227,6 +229,9 @@ export interface StoreFormAbandoned {
     ordered_first: number;
     blocked: number;
     blocked_ordered: number;
+    pay_reached?: number;
+    pay_left?: number;
+    pay_left_ordered?: number;
 }
 /** Un mensaje del formulario sin terminar (5B), de los últimos 7 días: cuántos salieron, llegaron, se leyeron, tocaron el botón, dijeron «No, gracias» y pidieron. */
 export interface StoreFormAbandonedMessage {
@@ -504,7 +509,19 @@ export const abandonedText = (a: StoreFormAbandoned): string => {
 export const abandonedDetail = (a: StoreFormAbandoned): string =>
     `Pidieron sin irse: ${a.ordered_first} · tocaron «Confirmar pedido» y no entraron: ${a.blocked}`
     + (a.blocked_ordered ? ` (${a.blocked_ordered} pidieron después)` : "") + " (no cuentan como abandono). "
-    + "Nunca se guardan la dirección, la cédula ni un pago, y los datos se borran a los 7 días.";
+    + "Nunca se guardan la dirección, la cédula, la foto ni el teléfono del pago (de quien llegó al pago, solo que llegó), y los datos se borran a los 7 días.";
+
+/**
+ * El formulario en 2 pasos (2C): la línea aparte de los que llegaron al pago (el paso 2, «Realiza tu pago»). null mientras nadie
+ * llegó (o con un servidor de antes). Los que se fueron en ese paso pueden haber pagado: por eso van aparte.
+ */
+export const abandonedPayText = (a: StoreFormAbandoned): string | null => {
+    if (!a.pay_reached && !a.pay_left) return null;
+    const left = a.pay_left ?? 0;
+    return `Llegaron al pago: ${a.pay_reached ?? 0} · se fueron en ese paso: ${left}`
+        + (left ? ` (${a.pay_left_ordered ?? 0} pidieron después)` : "")
+        + ". Pueden haber pagado: están también en «Se fueron sin terminar».";
+};
 
 /** El formulario sin terminar (5B): la nota del número de WhatsApp en Meta, en palabras. */
 export const QUALITY_TEXT: Record<string, string> = { GREEN: "verde", YELLOW: "amarilla", RED: "roja" };

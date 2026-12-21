@@ -49,7 +49,7 @@ import { api, dateTime } from "../../components/meta-ads/metaAds";
 import { appear, cardSx, geist, inkSx, lineSx, tapSx, Tokens, useTokens } from "../../components/ui/design";
 import { Dot, NumberedSteps, Scoreboard, Section, TextAction } from "../../components/ui/designParts";
 import {
-    ABANDONED_META_STEPS, abandonedDetail, abandonedText, abandonedVerdictText, abandonedWaStatus, bsText, CourierOffice, designChanges, ExperimentArm, ExperimentNow, ExtraForm, extraSaved, extraStatsText, extraToday, fontOk, offerToday, offerUsd, pctText, rateText, snippet, StoreFormData as Data, StoreFormDesign, StoreFormKpi, StoreFormOffer,
+    ABANDONED_META_STEPS, abandonedDetail, abandonedPayText, abandonedText, abandonedVerdictText, abandonedWaStatus, bsText, CourierOffice, designChanges, ExperimentArm, ExperimentNow, ExtraForm, extraSaved, extraStatsText, extraToday, fontOk, offerToday, offerUsd, pctText, rateText, snippet, StoreFormData as Data, StoreFormDesign, StoreFormKpi, StoreFormOffer,
     StoreFormOrder, StoreFormProduct, StoreFormRateCheck, StoreFormSettings as Settings, StoreFormSettingsInput, StoreFormTemplate, usdText, WA_CODES,
     StoreFormAbandoned, StoreFormAbandonedWhatsapp, usdPrice,
 } from "../../components/store-form/storeForm";
@@ -699,6 +699,12 @@ const AbandonedCard: React.FC<{ a: StoreFormAbandoned; t: Tokens }> = ({ a, t })
         <Stack direction="row" spacing={0.75} alignItems="flex-start" sx={{ fontSize: 13, mt: 1.25 }}>
             <Box sx={{ pt: "5px" }}><Dot color={t.gray} size={8} /></Box><span>{abandonedText(a)}</span>
         </Stack>
+        {/* 2C: los que llegaron al pago, aparte (pueden haber pagado) */}
+        {abandonedPayText(a) && (
+            <Stack direction="row" spacing={0.75} alignItems="flex-start" sx={{ fontSize: 13, mt: 0.75, fontVariantNumeric: "tabular-nums" }}>
+                <Box sx={{ pt: "5px" }}><Dot color={a.pay_left ? t.amber : t.gray} size={8} /></Box><span>{abandonedPayText(a)}</span>
+            </Stack>
+        )}
         {(a.on || a.drafts > 0) && (
             <Typography sx={{ fontSize: 13, color: t.muted, mt: 0.5, fontVariantNumeric: "tabular-nums" }}>{abandonedDetail(a)}</Typography>
         )}
