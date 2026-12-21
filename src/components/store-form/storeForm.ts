@@ -366,6 +366,48 @@ export const TEXT_LABELS: Record<string, string> = {
     extra_box: "Venta extra: la casilla ({titulo}, {precio})", extra_sum: "Venta extra: su fila en el resumen", error_extra: "Error: se agotó la venta extra ({extra})",
 };
 
+/**
+ * «Cada producto» › «Textos» (dueño, 21/12/2026): los textos del formulario en grupos, en el orden en que el cliente los ve.
+ * Un texto que no esté en ningún grupo (por ejemplo, uno que se agregue más adelante en el servidor) sale en «Otros», para
+ * que nunca se esconda (textGroups).
+ */
+export const TEXT_GROUPS: { name: string; keys: string[] }[] = [
+    { name: "Título y pasos", keys: ["title", "step_offer", "step_data", "step_delivery", "step_confirm"] },
+    { name: "Ofertas y tallas", keys: ["saving", "size_label", "size_sold_out", "size_sold_out_msg", "offer_not_here", "offer_changed", "offer_not_here_size",
+        "offer_changed_size", "size_not_here"] },
+    { name: "Tus datos y entrega", keys: ["name_label", "name_placeholder", "phone_label", "phone_placeholder", "where_label", "where_placeholder", "where_group_cod",
+        "where_group_courier", "delivery_wait", "cod_notice", "address_label", "address_placeholder", "reference_placeholder", "where_sold_out", "where_sold_out_msg",
+        "where_sold_out_courier"] },
+    { name: "Pago y pago móvil", keys: ["pay_label", "pay_cod", "pay_cod_note", "pay_now", "pay_now_note", "pm_title", "pm_amount", "pm_copy", "pm_copied", "pm_loading",
+        "pm_error", "receipt_label", "receipt_button", "receipt_change", "receipt_note"] },
+    { name: "Encomienda", keys: ["courier_notice", "place_courier", "courier_sold_out", "courier_sold_out_msg", "courier_company_label", "courier_free",
+        "courier_office_label", "courier_office_placeholder", "courier_office_hint", "courier_office_none", "courier_office_all", "courier_office_missing",
+        "courier_office_text_placeholder", "courier_id_label", "courier_id_placeholder", "courier_other", "courier_name_label", "courier_phone_label",
+        "pay_courier_now", "pay_courier_now_note", "pay_advisor", "pay_advisor_note"] },
+    { name: "Resumen, Express y botón", keys: ["subtotal", "delivery", "courier_shipping", "shipping_price", "total", "express_title", "express_note", "button",
+        "button_note", "button_note_prepaid", "button_note_advisor", "footnote"] },
+    { name: "Venta extra", keys: ["extra_box", "extra_sum"] },
+    { name: "Gracias y después", keys: ["thanks_title", "thanks_text", "thanks_prepaid_title", "thanks_prepaid_open", "thanks_prepaid_closed", "thanks_advisor",
+        "thanks_go_whatsapp", "thanks_button", "repeat_text", "repeat_changed_text", "send_failed", "send_busy", "send_contact", "send_contact_button",
+        "send_contact_message"] },
+    { name: "Errores", keys: ["error_required", "error_phone", "error_where", "error_receipt", "error_id", "error_office", "error_stock", "error_extra"] },
+];
+
+/** Los grupos con los textos que de verdad tiene el formulario (los del servidor), cada uno una sola vez; lo que sobra, en «Otros». */
+export const textGroups = (keys: string[]): { name: string; keys: string[] }[] => {
+    const all = new Set(keys);
+    const used = new Set<string>();
+    const groups = TEXT_GROUPS.map((g) => ({ name: g.name, keys: g.keys.filter((k) => all.has(k) && !used.has(k) && (used.add(k), true)) }));
+    const rest = keys.filter((k) => !used.has(k));
+    return [...groups, { name: "Otros", keys: rest }].filter((g) => g.keys.length > 0);
+};
+
+/** Un texto propio: el que el servidor guarda (no vacío y distinto del de siempre). */
+export const ownText = (own: string | undefined, base: string | undefined) => typeof own === "string" && own.trim() !== "" && own.trim() !== base;
+
+/** La letra: la misma regla del servidor (solo letras sin acento, números y espacios, de 2 a 60). */
+export const fontOk = (font: string | null) => font === null || /^[A-Za-z0-9 ]{2,60}$/.test(font);
+
 export const COLOR_LABELS: Record<string, string> = {
     title: "Título", button: "Botón", button_text: "Letra del botón", background: "Fondo", text: "Texto", label: "Etiquetas", border: "Bordes",
     field_icon_bg: "Fondo de los íconos", offer_selected: "Oferta marcada (borde)", offer_selected_bg: "Oferta marcada (fondo)", badge: "Etiqueta de la oferta",
