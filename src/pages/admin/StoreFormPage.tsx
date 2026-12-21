@@ -30,8 +30,17 @@
 // La 5B (n8n le escribe): en «Formularios sin terminar», «Mensajes de WhatsApp»: «Escribirle por WhatsApp (n8n)» (apagado de
 // entrada; no se prende sin las 2 plantillas «Activa»), la línea de estado con el freno, el marcador, el veredicto del grupo sin
 // mensajes, cada mensaje, el tope del día, lo que cobra Meta por mensaje y las 2 plantillas con su texto exacto para Meta.
-import React, { useCallback, useEffect, useMemo, useState } from "react";
-import { Autocomplete, Box, Button, Checkbox, FormControlLabel, MenuItem, Skeleton, Stack, Switch, TextField, ToggleButton, ToggleButtonGroup, Typography } from "@mui/material";
+// «Cada producto» (dueño, 21/12/2026: «lo más importante es que por producto se separe la estética»; ficha
+// guias/trabajo/PLAN-FORMULARIO-DISENO-POR-PRODUCTO.md): en lugar de «Ofertas de X», «Cuándo sale el Purchase» y «Diseño de X»
+// una tras otra, un bloque donde se elige el producto y se edita solo ese (Diseño, Textos, Ofertas y Purchase), con la vista
+// previa en vivo de lo que se está editando (las piezas, en components/store-form/ProductEditor.tsx). Debajo, el rótulo «Igual
+// para todos los productos» sobre las tarjetas generales. El servidor, la landing y la base no cambian.
+import React, { useCallback, useEffect, useState } from "react";
+import { useSearchParams } from "react-router-dom";
+import {
+    Autocomplete, Box, Button, Checkbox, Dialog, FormControlLabel, MenuItem, Skeleton, Stack, Switch, Tab, Tabs, TextField, Theme, ToggleButton, ToggleButtonGroup, Typography,
+    useMediaQuery,
+} from "@mui/material";
 import { ContentCopyRounded, ReportProblemRounded } from "@mui/icons-material";
 import { toast } from "react-toastify";
 import { Layout } from "../../components/ui/Layout";
@@ -40,15 +49,14 @@ import { api, dateTime } from "../../components/meta-ads/metaAds";
 import { appear, cardSx, geist, inkSx, lineSx, tapSx, Tokens, useTokens } from "../../components/ui/design";
 import { Dot, NumberedSteps, Scoreboard, Section, TextAction } from "../../components/ui/designParts";
 import {
-    ABANDONED_META_STEPS, abandonedDetail, abandonedText, abandonedVerdictText, abandonedWaStatus, bsText, COLOR_LABELS, CourierOffice, ExperimentArm, ExperimentNow, extraStatsText, extraToday, offerToday, offerUsd, pctText, rateText, snippet, StoreFormData as Data, StoreFormDesign, StoreFormKpi, StoreFormOffer,
-    StoreFormOrder, StoreFormProduct, StoreFormRateCheck, StoreFormSettings as Settings, StoreFormSettingsInput, StoreFormTemplate, TEXT_LABELS, usdText, WA_CODES,
+    ABANDONED_META_STEPS, abandonedDetail, abandonedText, abandonedVerdictText, abandonedWaStatus, bsText, CourierOffice, designChanges, ExperimentArm, ExperimentNow, ExtraForm, extraSaved, extraStatsText, extraToday, fontOk, offerToday, offerUsd, pctText, rateText, snippet, StoreFormData as Data, StoreFormDesign, StoreFormKpi, StoreFormOffer,
+    StoreFormOrder, StoreFormProduct, StoreFormRateCheck, StoreFormSettings as Settings, StoreFormSettingsInput, StoreFormTemplate, usdText, WA_CODES,
     StoreFormAbandoned, StoreFormAbandonedWhatsapp, usdPrice,
 } from "../../components/store-form/storeForm";
+import { DesignSaveBar, DesignTab, PreviewPane, ProductChip, TextsTab } from "../../components/store-form/ProductEditor";
 
 const stateColor = (t: Tokens, s: StoreFormKpi["state"]) => ({ ok: t.green, bad: t.red, wait: t.gray, info: t.faint }[s]);
 const stateText = { ok: "Bien", bad: "Por debajo", wait: "Midiendo", info: "" } as const;
-/** "#F00" → "#FF0000" (el selector de color solo entiende 6 dígitos). */
-const sixDigits = (c: string) => (/^#[0-9A-Fa-f]{3}$/.test(c) ? `#${c[1]}${c[1]}${c[2]}${c[2]}${c[3]}${c[3]}` : c);
 const num = (v: number | null) => (v === null ? "—" : v.toLocaleString("es-VE", { maximumFractionDigits: 1 }));
 
 /** Un KPI: su número, contra qué se compara, su meta y cómo va (con palabra, no solo color). */
@@ -530,12 +538,11 @@ const OfferToday: React.FC<{ p: StoreFormProduct; units: number; t: Tokens }> = 
 };
 
 /** Las ofertas de un producto, como en Releasit: título, etiqueta, unidades y % de descuento. */
-const OffersEditor: React.FC<{ p: StoreFormProduct; rate: number; t: Tokens; onSaved: (p: StoreFormProduct) => void }> = ({ p, rate, t, onSaved }) => {
-    const [list, setList] = useState<StoreFormOffer[]>(p.offers);
+// «Cada producto» (21/12/2026): lo que se escribe vive en la página (list y setList), para que cambiar de producto o de pestaña
+// no lo borre.
+const OffersEditor: React.FC<{ p: StoreFormProduct; rate: number; t: Tokens; list: StoreFormOffer[]; setList: (l: StoreFormOffer[]) => void; onSaved: (p: StoreFormProduct) => void }> = ({ p, rate, t, list, setList, onSaved }) => {
     const [saving, setSaving] = useState(false);
-    const savedKey = JSON.stringify(p.offers);
-    useEffect(() => setList(JSON.parse(savedKey) as StoreFormOffer[]), [savedKey]);
-    const changed = JSON.stringify(list) !== savedKey;
+    const changed = JSON.stringify(list) !== JSON.stringify(p.offers);
     const edit = (i: number, x: Partial<StoreFormOffer>) => setList(list.map((o, j) => (j === i ? { ...o, ...x } : x.is_default ? { ...o, is_default: false } : o)));
     const move = (i: number, d: number) => { const n = [...list]; const [o] = n.splice(i, 1); n.splice(i + d, 0, o); setList(n); };
     const save = async () => {
@@ -584,23 +591,16 @@ const OffersEditor: React.FC<{ p: StoreFormProduct; rate: number; t: Tokens; onS
     );
 };
 
-/** La venta extra: lo que se edita, sin guardar todavía. */
-type ExtraForm = { extra_product_id: number | null; units: number; discount_pct: number; title: string; is_active: boolean };
-
 /**
  * La venta extra de un producto (dueño, 15/12/2026, «apruebo todo»): otro producto, sin tallas, que el cliente suma en una
  * casilla antes del resumen, con su descuento. Al lado, su precio y cuánto ganas por unidad con el costo de su última compra
  * (cambia al momento); debajo, lo guardado: con quién sale hoy y cuántos pedidos la sumaron en 30 días. Nace apagada. Aquí sí
  * van dólares: es tu pantalla (al cliente, solo bolívares).
  */
-const ExtraEditor: React.FC<{ p: StoreFormProduct; data: Data; t: Tokens; onSaved: (p: StoreFormProduct) => void }> = ({ p, data, t, onSaved }) => {
+const ExtraEditor: React.FC<{ p: StoreFormProduct; data: Data; t: Tokens; f: ExtraForm; setF: (f: ExtraForm) => void; onSaved: (p: StoreFormProduct) => void }> = ({ p, data, t, f, setF, onSaved }) => {
     const x = p.extra ?? null;
-    const savedKey = JSON.stringify(x ? { extra_product_id: x.product_id, units: x.units, discount_pct: x.discount_pct, title: x.title ?? "", is_active: x.is_active }
-        : { extra_product_id: null, units: 1, discount_pct: 0, title: "", is_active: false });
-    const [f, setF] = useState<ExtraForm>(JSON.parse(savedKey) as ExtraForm);
-    useEffect(() => setF(JSON.parse(savedKey) as ExtraForm), [savedKey]);
     const [saving, setSaving] = useState(false);
-    const changed = JSON.stringify(f) !== savedKey;
+    const changed = JSON.stringify(f) !== JSON.stringify(extraSaved(p));
     // otro producto, sin tallas; los que no tienen precio o una compra registrada salen, pero no se eligen (dicen por qué)
     const options = data.products.filter((o) => o.id !== p.id && (!o.sizes || o.id === f.extra_product_id));
     const why = (o: Data["products"][number]) => (o.sizes ? "tiene tallas" : o.price <= 0 ? "sin precio" : typeof o.cost !== "number" ? "sin costo: registra una compra" : null);
@@ -671,75 +671,6 @@ const ExtraEditor: React.FC<{ p: StoreFormProduct; data: Data; t: Tokens; onSave
                 </Stack>
             )}
             {x && p.extra_stats && <Typography sx={{ fontSize: 13, color: t.muted, mt: 0.5, fontVariantNumeric: "tabular-nums" }}>{extraStatsText(p.extra_stats)}</Typography>}
-        </Box>
-    );
-};
-
-/** El diseño del formulario en la landing de este producto, con su vista previa (lo guardado). */
-const DesignEditor: React.FC<{ p: StoreFormProduct; data: Data; t: Tokens; onSaved: (p: StoreFormProduct) => void }> = ({ p, data, t, onSaved }) => {
-    const [d, setD] = useState<StoreFormDesign>(p.design);
-    const [saving, setSaving] = useState(false);
-    const [size, setSize] = useState<"phone" | "pc">("phone");
-    const [version, setVersion] = useState(0);
-    const savedKey = JSON.stringify(p.design);
-    useEffect(() => setD(JSON.parse(savedKey) as StoreFormDesign), [savedKey]);
-    const changed = JSON.stringify(d) !== savedKey;
-    const save = async () => {
-        setSaving(true);
-        try {
-            const res = await api<{ message: string; product: StoreFormProduct }>(`/store-form/products/${p.id}/design`, "PUT", d);
-            toast.success(res.message);
-            onSaved(res.product);
-            setVersion((v) => v + 1);
-        } catch (e) { toast.error((e as Error).message); } finally { setSaving(false); }
-    };
-    const srcDoc = useMemo(() => `<!doctype html><html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"></head>`
-        + `<body style="margin:0;padding:12px;font-family:system-ui,sans-serif;background:#fff"><div id="nuviora-pedido"></div>`
-        + `<script src="${data.base_url}/tienda/cargador.js?p=${p.shopify_id}&v=${version}" data-tasa="${data.rate}" data-prueba="1"></script></body></html>`, [data.base_url, data.rate, p.shopify_id, version]);
-    return (
-        <Box>
-            <Typography sx={{ fontSize: 14, fontWeight: 600 }}>Colores</Typography>
-            <Box sx={{ display: "grid", gridTemplateColumns: { xs: "1fr", sm: "1fr 1fr" }, gap: 1, mt: 1 }}>
-                {Object.keys(data.colors).map((k) => (
-                    <Stack key={k} direction="row" spacing={1} alignItems="center">
-                        <Box component="input" type="color" aria-label={COLOR_LABELS[k] ?? k} value={sixDigits(d.colors[k] ?? data.colors[k])}
-                            onChange={(e: React.ChangeEvent<HTMLInputElement>) => setD({ ...d, colors: { ...d.colors, [k]: e.target.value.toUpperCase() } })}
-                            sx={{ width: 40, height: 32, p: 0, border: `1px solid ${t.line}`, borderRadius: "6px", bgcolor: "transparent", cursor: "pointer" }} />
-                        <Typography sx={{ fontSize: 13 }}>{COLOR_LABELS[k] ?? k}</Typography>
-                        {d.colors[k] && <TextAction onClick={() => { const c = { ...d.colors }; delete c[k]; setD({ ...d, colors: c }); }}>Volver al de siempre</TextAction>}
-                    </Stack>
-                ))}
-            </Box>
-            <Stack direction={{ xs: "column", sm: "row" }} spacing={1.5} sx={{ mt: 2 }}>
-                <TextField size="small" label="Letra (de Google Fonts)" value={d.font ?? ""} onChange={(e) => setD({ ...d, font: e.target.value || null })}
-                    helperText="Vacío = la letra de tu página. Ejemplo: Poppins" />
-                <TextField size="small" type="number" label="Bordes redondeados (px)" value={d.radius ?? ""} onChange={(e) => setD({ ...d, radius: e.target.value === "" ? null : Number(e.target.value) })}
-                    slotProps={{ htmlInput: { min: 0, max: 30 } }} sx={{ maxWidth: 200 }} />
-            </Stack>
-            <Typography sx={{ fontSize: 14, fontWeight: 600, mt: 2 }}>Textos</Typography>
-            <Typography sx={{ fontSize: 13, color: t.muted }}>Vacío = el de tu formulario de Releasit.</Typography>
-            <Box sx={{ display: "grid", gridTemplateColumns: { xs: "1fr", sm: "1fr 1fr" }, gap: 1, mt: 1 }}>
-                {Object.keys(data.texts).map((k) => (
-                    <TextField key={k} size="small" label={TEXT_LABELS[k] ?? k} value={d.texts[k] ?? ""} placeholder={data.texts[k]}
-                        onChange={(e) => setD({ ...d, texts: { ...d.texts, [k]: e.target.value } })} slotProps={{ htmlInput: { maxLength: 300 } }} />
-                ))}
-            </Box>
-            <TextField label="CSS (opcional)" value={d.custom_css ?? ""} onChange={(e) => setD({ ...d, custom_css: e.target.value || null })} multiline minRows={3} fullWidth sx={{ mt: 2 }}
-                helperText="Para ajustes finos, con las clases nvf-… (por ejemplo: #nuviora-pedido .nvf-title { letter-spacing: 1px })." slotProps={{ htmlInput: { maxLength: 20000, style: { fontFamily: "ui-monospace, Consolas, monospace", fontSize: 13 } } }} />
-            <Button variant="contained" disableElevation onClick={save} disabled={saving || !changed} sx={{ ...inkSx(t), ...tapSx, mt: 1.5 }}>{saving ? "Guardando…" : "Guardar diseño"}</Button>
-
-            <Stack direction="row" justifyContent="space-between" alignItems="center" sx={{ mt: 2.5 }}>
-                <Typography sx={{ fontSize: 14, fontWeight: 600 }}>Vista previa {changed && <Box component="span" sx={{ color: t.muted, fontWeight: 400 }}>(guarda para ver los cambios)</Box>}</Typography>
-                <ToggleButtonGroup size="small" exclusive value={size} onChange={(_, v) => v && setSize(v)} aria-label="Tamaño de la vista previa">
-                    <ToggleButton value="phone">Teléfono</ToggleButton>
-                    <ToggleButton value="pc">Computadora</ToggleButton>
-                </ToggleButtonGroup>
-            </Stack>
-            <Box sx={{ ...cardSx(t), mt: 1, p: 1, bgcolor: t.soft, display: "flex", justifyContent: "center" }}>
-                <Box component="iframe" key={`${version}-${size}`} title={`Vista previa del formulario de ${p.name}`} srcDoc={srcDoc}
-                    sx={{ width: size === "phone" ? 390 : "100%", maxWidth: "100%", height: 760, border: 0, bgcolor: "#fff", borderRadius: "8px" }} />
-            </Box>
-            <Typography sx={{ fontSize: 12, color: t.faint, mt: 0.5 }}>La vista previa no envía pedidos ni avisa a Meta. Usa la tasa del sistema; en tu landing usa la tuya.</Typography>
         </Box>
     );
 };
@@ -909,6 +840,146 @@ const SnippetCard: React.FC<{ data: Data; t: Tokens }> = ({ data, t }) => {
     );
 };
 
+/** Lo que se está escribiendo en cada producto y todavía no se guardó (sin borrador = como está guardado). */
+type Draft = { design?: StoreFormDesign; offers?: StoreFormOffer[]; extra?: ExtraForm };
+const TABS = [["diseno", "Diseño"], ["textos", "Textos"], ["ofertas", "Ofertas"], ["purchase", "Purchase"]] as const;
+type Tab = (typeof TABS)[number][0];
+
+/**
+ * «Cada producto» (dueño, 21/12/2026; ficha guias/trabajo/PLAN-FORMULARIO-DISENO-POR-PRODUCTO.md): arriba se elige el
+ * producto; abajo se edita solo ese, en 4 pestañas (Diseño, Textos, Ofertas y Purchase), con la vista previa en vivo a la
+ * derecha (en el celular, «Ver cómo queda»). El producto y la pestaña van en la dirección (?producto=&tab=); lo escrito sin
+ * guardar vive aquí, uno por producto, y no se borra al cambiar de producto o de pestaña ni al tocar «Guardar ajustes».
+ */
+const EachProduct: React.FC<{ data: Data; form: Settings; t: Tokens; onSaved: (p: StoreFormProduct) => void; version: number }> = ({ data, form, t, onSaved, version }) => {
+    const [params, setParams] = useSearchParams();
+    const [drafts, setDrafts] = useState<Record<number, Draft>>({});
+    const [saving, setSaving] = useState(false);
+    const [peek, setPeek] = useState(false);
+    const wide = useMediaQuery((th: Theme) => th.breakpoints.up("md"));
+    const selected = data.selected;
+    const p = selected.find((x) => String(x.id) === params.get("producto")) ?? selected[0] ?? null;
+    const tabParam = params.get("tab");
+    const tab: Tab = TABS.some(([k]) => k === tabParam) ? (tabParam as Tab) : "diseno";
+    const go = (key: "producto" | "tab", value: string) => setParams((prev) => { prev.set(key, value); return prev; });
+    const draft = (x: StoreFormProduct) => drafts[x.id] ?? {};
+    const edit = (id: number, part: Draft) => setDrafts((all) => ({ ...all, [id]: { ...all[id], ...part } }));
+    const designOf = (x: StoreFormProduct) => draft(x).design ?? x.design;
+    const dirty = (x: StoreFormProduct) => {
+        const dr = draft(x);
+        return (!!dr.design && designChanges(dr.design, x.design, data.texts) > 0)
+            || (!!dr.offers && JSON.stringify(dr.offers) !== JSON.stringify(x.offers))
+            || (!!dr.extra && JSON.stringify(dr.extra) !== JSON.stringify(extraSaved(x)));
+    };
+    // lo que se guardó deja de ser borrador (solo esa parte: lo demás sigue como estaba)
+    const saved = (part: keyof Draft) => (np: StoreFormProduct) => {
+        setDrafts((all) => { const n = { ...all[np.id] }; delete n[part]; return { ...all, [np.id]: n }; });
+        onSaved(np);
+    };
+    const added = data.products.filter((x) => form.product_ids.includes(x.id) && !selected.some((y) => y.id === x.id));
+    const toSettings = () => document.getElementById("ajustes")?.scrollIntoView({ behavior: "smooth" });
+
+    const saveDesign = async () => {
+        if (!p) return;
+        setSaving(true);
+        try {
+            const res = await api<{ message: string; product: StoreFormProduct }>(`/store-form/products/${p.id}/design`, "PUT", designOf(p));
+            toast.success(`${res.message.replace(/\.$/, "")} en ${p.name}.`);
+            saved("design")(res.product);
+        } catch (e) { toast.error((e as Error).message); } finally { setSaving(false); }
+    };
+
+    const d = p ? designOf(p) : null;
+    const count = p && d ? designChanges(d, p.design, data.texts) : 0;
+    const blocked = !!d && (!fontOk(d.font) || (d.radius !== null && (!Number.isInteger(d.radius) || d.radius < 0 || d.radius > 30)));
+    const setD = (x: StoreFormDesign) => p && edit(p.id, { design: x });
+    const preview = p && d ? <PreviewPane key={p.id} p={p} design={d} data={data} version={version} dirty={count > 0} t={t} fill={!wide} /> : null;
+
+    return (
+        <Section name="Cada producto" hint="Lo que cambias aquí vale solo para el producto elegido.">
+            {selected.length > 0 && (
+                <Stack direction="row" flexWrap="wrap" useFlexGap spacing={1} role="group" aria-label="Elige el producto">
+                    {selected.map((x) => (
+                        <ProductChip key={x.id} p={x} design={designOf(x)} base={data.colors} on={x.id === p?.id} dirty={dirty(x)} t={t}
+                            onClick={() => go("producto", String(x.id))} />
+                    ))}
+                </Stack>
+            )}
+            <Stack direction="row" columnGap={1.5} rowGap={0.5} flexWrap="wrap" alignItems="center" sx={{ mt: selected.length ? 1 : 0 }}>
+                {selected.length === 0 && (
+                    <Typography sx={{ fontSize: 14 }}>Todavía no elegiste productos. Elige uno en «En qué producto» y toca «Guardar ajustes».</Typography>
+                )}
+                <TextAction onClick={toSettings} sx={{ fontSize: 13 }}>Agregar o quitar productos</TextAction>
+            </Stack>
+            {added.length > 0 && (
+                <Stack direction="row" spacing={0.75} alignItems="flex-start" sx={{ fontSize: 13, mt: 1 }} role="status">
+                    <Box sx={{ pt: "5px" }}><Dot color={t.amber} size={8} /></Box>
+                    <span>Agregaste {added.map((x) => x.name).join(" y ")}: toca «Guardar ajustes» para {added.length === 1 ? "editarlo" : "editarlos"} aquí.</span>
+                </Stack>
+            )}
+
+            {p && d && (
+                <Box sx={{ ...cardSx(t), ...appear, mt: 2, p: { xs: 1.5, sm: 2 } }}>
+                    <Typography component="h3" sx={{ fontSize: 15, fontWeight: 600 }}>
+                        {p.name} <Box component="span" sx={{ fontSize: 13, color: t.muted, fontWeight: 400 }}>· Precio en el sistema: {usdText(p.price)}</Box>
+                    </Typography>
+                    <Tabs value={tab} onChange={(_, v: Tab) => go("tab", v)} variant="scrollable" allowScrollButtonsMobile aria-label={`Qué editar de ${p.name}`}
+                        sx={{ mt: 1, minHeight: 44, borderBottom: `1px solid ${t.line}`, "& .MuiTabs-indicator": { bgcolor: t.ink },
+                            "& .MuiTab-root": { textTransform: "none", fontSize: 14, minHeight: { xs: 48, sm: 44 }, color: t.muted, px: 1.5, minWidth: 0 },
+                            "& .MuiTab-root.Mui-selected": { color: t.ink, fontWeight: 600 }, "& .MuiTab-root.Mui-focusVisible": { outline: `2px solid ${t.ink}`, outlineOffset: -2 } }}>
+                        {TABS.map(([k, label]) => <Tab key={k} value={k} label={label} id={`nvf-tab-${k}`} aria-controls="nvf-tab-panel" />)}
+                    </Tabs>
+                    {!wide && (
+                        <Button variant="outlined" fullWidth onClick={() => setPeek(true)} sx={{ ...lineSx(t), ...tapSx, mt: 1.5 }}>Ver cómo queda</Button>
+                    )}
+                    <Box sx={{ display: "grid", gridTemplateColumns: { xs: "minmax(0, 1fr)", md: "minmax(0, 1fr) minmax(0, 1fr)" }, gap: { md: 3 }, mt: 2, alignItems: "start" }}>
+                        <Box id="nvf-tab-panel" role="tabpanel" aria-labelledby={`nvf-tab-${tab}`} sx={{ minWidth: 0 }}>
+                            {tab === "diseno" && <DesignTab d={d} set={setD} data={data} t={t} />}
+                            {tab === "textos" && <TextsTab key={p.id} d={d} set={setD} data={data} name={p.name} t={t} />}
+                            {(tab === "diseno" || tab === "textos") && (
+                                <DesignSaveBar count={count} saving={saving} blocked={blocked} t={t} onSave={saveDesign}
+                                    onUndo={() => setDrafts((all) => { const n = { ...all[p.id] }; delete n.design; return { ...all, [p.id]: n }; })} />
+                            )}
+                            {tab === "ofertas" && (
+                                <>
+                                    {p.warnings.map((w) => (
+                                        <Stack key={w} direction="row" spacing={0.75} alignItems="flex-start" sx={{ fontSize: 13, mb: 1 }}>
+                                            <Box sx={{ pt: "5px" }}><Dot color={t.amber} size={8} /></Box><span>{w}</span>
+                                        </Stack>
+                                    ))}
+                                    <OffersEditor p={p} rate={data.rate} t={t} list={draft(p).offers ?? p.offers} setList={(l) => edit(p.id, { offers: l })} onSaved={saved("offers")} />
+                                    <Typography sx={{ fontSize: 13, color: t.muted, mt: 1 }}>
+                                        Pagan al recibir en: {p.cities.length ? p.cities.map((c) => c.name).join(", ") : "ninguna ciudad (no tienes agencias activas para este producto): el formulario no sale"}.
+                                    </Typography>
+                                    <StockToday p={p} t={t} />
+                                    {/* La venta extra: otro producto que el cliente suma antes del resumen */}
+                                    <Typography component="h3" sx={{ fontSize: 15, fontWeight: 600, mt: 2.5, mb: 1 }}>Venta extra</Typography>
+                                    <Box sx={{ ...cardSx(t), p: { xs: 1.5, sm: 2 } }}>
+                                        <ExtraEditor p={p} data={data} t={t} f={draft(p).extra ?? extraSaved(p)} setF={(f) => edit(p.id, { extra: f })} onSaved={saved("extra")} />
+                                    </Box>
+                                </>
+                            )}
+                            {tab === "purchase" && <PurchaseByPaymentCard p={p} t={t} onSaved={onSaved} />}
+                        </Box>
+                        {wide && <Box sx={{ position: "sticky", top: 16, minWidth: 0 }}>{preview}</Box>}
+                    </Box>
+                </Box>
+            )}
+            {!wide && (
+                <Dialog fullScreen open={peek && !!preview} onClose={() => setPeek(false)} aria-label={p ? `Cómo queda el formulario de ${p.name}` : "Vista previa"}>
+                    <Box sx={{ ...geist, color: t.ink, bgcolor: t.card, p: 1.5, height: "100%", display: "flex", flexDirection: "column", gap: 1 }}>
+                        <Stack direction="row" justifyContent="space-between" alignItems="center">
+                            <Typography component="h2" sx={{ fontSize: 15, fontWeight: 600 }}>Cómo queda {p?.name}</Typography>
+                            <Button variant="outlined" onClick={() => setPeek(false)} sx={{ ...lineSx(t), ...tapSx }}>Cerrar</Button>
+                        </Stack>
+                        <Box sx={{ flex: 1, minHeight: 0 }}>{peek && preview}</Box>
+                    </Box>
+                </Dialog>
+            )}
+        </Section>
+    );
+};
+
 export const StoreFormPage: React.FC = () => {
     const t = useTokens();
     const { loadingSession, isValid } = useValidateSession();
@@ -935,7 +1006,12 @@ export const StoreFormPage: React.FC = () => {
             load();
         } catch (e) { toast.error((e as Error).message); } finally { setSaving(false); }
     };
-    const replace = (p: StoreFormProduct) => data && setData({ ...data, selected: data.selected.map((x) => (x.id === p.id ? p : x)) });
+    // lo guardado de un producto: la vista previa vuelve a pedir el formulario (por ejemplo, con las ofertas nuevas)
+    const [version, setVersion] = useState(0);
+    const replace = (p: StoreFormProduct) => {
+        setData((d) => (d ? { ...d, selected: d.selected.map((x) => (x.id === p.id ? p : x)) } : d));
+        setVersion((v) => v + 1);
+    };
     // .170: el Purchase "al entregar" de un pedido de prueba, sin entregarlo (solo con el código de prueba de eventos guardado)
     const testPurchase = async (id: number) => {
         if (!data) return;
@@ -955,209 +1031,192 @@ export const StoreFormPage: React.FC = () => {
 
     return (
         <Layout>
-            <Box sx={{ ...geist, color: t.ink, maxWidth: 640, mx: "auto", px: { xs: 0, sm: 1 }, py: 2, pb: 6 }}>
-                <Typography component="h1" sx={{ fontSize: 22, fontWeight: 600, letterSpacing: "-0.01em" }}>Formulario de la tienda</Typography>
-                <Typography sx={{ fontSize: 14, color: t.muted, mt: 0.5 }}>
-                    Nuestro formulario de pedido dentro de tu landing, ya abierto y con el diseño de cada una: los pedidos entran directo al sistema (WEB-12).
-                    Si falla, tu landing muestra el de Releasit.
-                </Typography>
+            {/* «Cada producto» se ensancha hasta 1.200 px (editor y vista previa lado a lado); lo demás sigue en 640 px (regla 21) */}
+            <Box sx={{ ...geist, color: t.ink, maxWidth: 1200, mx: "auto", px: { xs: 0, sm: 1 }, py: 2, pb: 6, "& > .nvf-narrow": { maxWidth: 640, mx: "auto" } }}>
+                <Box className="nvf-narrow">
+                    <Typography component="h1" sx={{ fontSize: 22, fontWeight: 600, letterSpacing: "-0.01em" }}>Formulario de la tienda</Typography>
+                    <Typography sx={{ fontSize: 14, color: t.muted, mt: 0.5 }}>
+                        Nuestro formulario de pedido dentro de tu landing, ya abierto y con el diseño de cada producto: los pedidos entran directo al sistema (WEB-12).
+                        Si falla, tu landing muestra el de Releasit.
+                    </Typography>
+                </Box>
 
                 {error && !data ? (
-                    <Box role="alert" sx={{ ...cardSx(t), p: 3, mt: 2.5 }}>
+                    <Box role="alert" className="nvf-narrow" sx={{ ...cardSx(t), p: 3, mt: 2.5 }}>
                         <Stack direction="row" spacing={1} alignItems="center"><ReportProblemRounded sx={{ color: t.red }} />
                             <Typography sx={{ fontSize: 16, fontWeight: 600 }}>No se pudo abrir el formulario de la tienda</Typography></Stack>
                         <Button variant="contained" disableElevation sx={{ ...inkSx(t), ...tapSx, mt: 2 }} onClick={load}>Reintentar</Button>
                         <Typography sx={{ fontSize: 12, color: t.faint, mt: 2 }}>Detalle técnico: {error}</Typography>
                     </Box>
                 ) : loadingSession || !data || !form ? (
-                    <Box aria-busy="true" aria-label="Cargando el formulario de la tienda">
+                    <Box aria-busy="true" aria-label="Cargando el formulario de la tienda" className="nvf-narrow">
                         <Skeleton variant="rounded" height={64} sx={{ mt: 2 }} />
                         {[0, 1].map((i) => <Skeleton key={i} variant="rounded" height={160} sx={{ mt: 1 }} />)}
                     </Box>
                 ) : (
                     <>
-                        {data.settings.capi_test_code && (
-                            <Box role="alert" sx={{ ...cardSx(t), borderColor: t.red, p: "12px 14px", mt: 2, display: "flex", gap: 1, alignItems: "flex-start" }}>
-                                <ReportProblemRounded sx={{ color: t.red, fontSize: 20, mt: "1px" }} />
-                                <Box sx={{ minWidth: 0 }}>
-                                    <Typography sx={{ fontSize: 15, fontWeight: 600 }}>Tienes guardado el código de prueba de Meta</Typography>
-                                    <Typography sx={{ fontSize: 13, color: t.muted, mt: 0.25 }}>
-                                        Ya no toca tus pedidos de verdad: solo lo usa «Probar el Purchase al entregar». Cuando termines de probar, bórralo en «Meta» y toca «Guardar ajustes».
-                                    </Typography>
-                                    <TextAction onClick={() => document.getElementById("meta")?.scrollIntoView({ behavior: "smooth" })} sx={{ fontSize: 13, mt: 0.5 }}>Ir a «Meta»</TextAction>
-                                </Box>
-                            </Box>
-                        )}
-                        <Scoreboard tiles={[
-                            { label: "En la landing", value: data.settings.enabled ? "Prendido" : "Apagado", color: data.settings.enabled ? t.green : undefined,
-                                help: "Apagado, tu landing muestra el formulario de Releasit. Lo prendes en «Ajustes»." },
-                            { label: "Pedidos", value: data.kpis.window.orders, help: "Pedidos que entraron por el formulario desde el primero. Se decide a los 100 pedidos o a los 14 días." },
-                            { label: "Día", value: data.kpis.window.orders ? `${Math.min(data.kpis.window.days, 14)} de 14` : "—", help: "Días desde el primer pedido del formulario." },
-                        ]} />
-
-                        {data.experiment.active && (
-                            <Section dot={data.experiment.verdict.key === "go" ? t.green : data.experiment.verdict.key === "back" ? t.red : undefined}
-                                name="Purchase según cómo paga" hint={data.experiment.days > 0
-                                    ? `¿Funciona en ${data.experiment.product}? Días cerrados: ${data.experiment.days} (del ${data.experiment.from.split("-").reverse().join("/")} al ${data.experiment.to.split("-").reverse().join("/")})`
-                                    : `¿Funciona en ${data.experiment.product}? Cuenta los días que ya cerraron (4 días después): todavía ninguno`}>
-                                <Box role="status" sx={{ ...cardSx(t), ...appear, p: "12px 14px", mb: 1, display: "flex", gap: 1, alignItems: "flex-start" }}>
-                                    <Box sx={{ pt: "6px" }}><Dot color={data.experiment.verdict.key === "go" ? t.green : data.experiment.verdict.key === "back" ? t.red : t.gray} size={8} /></Box>
-                                    <Typography sx={{ fontSize: 15, fontWeight: 600 }}>{data.experiment.verdict.text}</Typography>
-                                </Box>
-                                <Typography sx={{ fontSize: 13, color: t.muted, mb: 1 }}>
-                                    {data.experiment.basis === "own" && data.experiment.before
-                                        ? `Antes: ${data.experiment.product} del ${data.experiment.before.from!.split("-").reverse().join("/")} al ${data.experiment.before.to!.split("-").reverse().join("/")} (sus últimos 14 días con anuncios), con el Purchase al pedir.`
-                                        : data.experiment.basis === "launches"
-                                            ? `Antes: el arranque de tus otros ${data.experiment.before?.products ?? 0} productos (sus primeros 14 días), con el Purchase al pedir: ${data.experiment.product} no tenía ventas de antes.`
-                                            : "Todavía no hay ventas de antes con qué comparar."}
-                                </Typography>
-                                <ExperimentCard before={data.experiment.before} after={data.experiment.after} t={t} />
-                            </Section>
-                        )}
-
-                        <Section dot={data.kpis.verdict.key === "go" ? t.green : data.kpis.verdict.key === "review" ? t.red : undefined} name="¿Funciona?" hint="Contra tus productos con Releasit en su arranque">
-                            <Box role="status" sx={{ ...cardSx(t), ...appear, p: "12px 14px", mb: 1, display: "flex", gap: 1, alignItems: "flex-start" }}>
-                                <Box sx={{ pt: "6px" }}><Dot color={data.kpis.verdict.key === "go" ? t.green : data.kpis.verdict.key === "review" ? t.red : t.gray} size={8} /></Box>
-                                <Typography sx={{ fontSize: 15, fontWeight: 600 }}>{data.kpis.verdict.text}</Typography>
-                            </Box>
-                            <Box component="ul" sx={{ p: 0, m: 0 }}>{data.kpis.kpis.map((k) => <KpiRow key={k.key} k={k} t={t} />)}</Box>
-                        </Section>
-
-                        {/* El formulario sin terminar (5A): ¿cuántos se van y cuántos vuelven? */}
-                        {data.abandoned && (
-                            <Section name="Formularios sin terminar" hint={`Últimos ${data.abandoned.days} días`}>
-                                <AbandonedCard a={data.abandoned} t={t} />
-                                {/* La 5B: los mensajes de WhatsApp */}
-                                {data.abandoned_whatsapp && (
-                                    <AbandonedWhatsappCard w={data.abandoned_whatsapp} t={t} onSaved={(w) => setData({ ...data, abandoned_whatsapp: w })} />
-                                )}
-                            </Section>
-                        )}
-
-                        <Section name="Ajustes">
-                            <Box sx={{ ...cardSx(t), p: { xs: 1.5, sm: 2 } }}>
-                                <GeneralCard data={data} form={form} set={(f) => setForm({ ...form, ...f })} t={t} />
-                                {saveBar}
-                            </Box>
-                        </Section>
-
-                        {data.selected.map((p) => (
-                            <React.Fragment key={p.id}>
-                                <Section dot={p.warnings.length ? t.amber : undefined} name={`Ofertas de ${p.name}`} hint={`Precio en el sistema: ${usdText(p.price)}`}>
-                                    {p.warnings.map((w) => (
-                                        <Stack key={w} direction="row" spacing={0.75} alignItems="flex-start" sx={{ fontSize: 13, mb: 1 }}>
-                                            <Box sx={{ pt: "5px" }}><Dot color={t.amber} size={8} /></Box><span>{w}</span>
-                                        </Stack>
-                                    ))}
-                                    <Box sx={{ ...cardSx(t), p: { xs: 1.5, sm: 2 } }}>
-                                        <OffersEditor p={p} rate={data.rate} t={t} onSaved={replace} />
+                        <Box className="nvf-narrow">
+                            {data.settings.capi_test_code && (
+                                <Box role="alert" sx={{ ...cardSx(t), borderColor: t.red, p: "12px 14px", mt: 2, display: "flex", gap: 1, alignItems: "flex-start" }}>
+                                    <ReportProblemRounded sx={{ color: t.red, fontSize: 20, mt: "1px" }} />
+                                    <Box sx={{ minWidth: 0 }}>
+                                        <Typography sx={{ fontSize: 15, fontWeight: 600 }}>Tienes guardado el código de prueba de Meta</Typography>
+                                        <Typography sx={{ fontSize: 13, color: t.muted, mt: 0.25 }}>
+                                            Ya no toca tus pedidos de verdad: solo lo usa «Probar el Purchase al entregar». Cuando termines de probar, bórralo en «Meta» y toca «Guardar ajustes».
+                                        </Typography>
+                                        <TextAction onClick={() => document.getElementById("meta")?.scrollIntoView({ behavior: "smooth" })} sx={{ fontSize: 13, mt: 0.5 }}>Ir a «Meta»</TextAction>
                                     </Box>
-                                    <Typography sx={{ fontSize: 13, color: t.muted, mt: 1 }}>
-                                        Pagan al recibir en: {p.cities.length ? p.cities.map((c) => c.name).join(", ") : "ninguna ciudad (no tienes agencias activas para este producto): el formulario no sale"}.
-                                    </Typography>
-                                    <StockToday p={p} t={t} />
-                                    {/* La venta extra: otro producto que el cliente suma antes del resumen */}
-                                    <Typography sx={{ fontSize: 15, fontWeight: 600, mt: 2.5, mb: 1 }}>Venta extra</Typography>
-                                    <Box sx={{ ...cardSx(t), p: { xs: 1.5, sm: 2 } }}>
-                                        <ExtraEditor p={p} data={data} t={t} onSaved={replace} />
-                                    </Box>
-                                </Section>
-                                <Section name="Cuándo sale el Purchase" hint={p.name}>
-                                    <Box sx={{ ...cardSx(t), p: { xs: 1.5, sm: 2 } }}>
-                                        <PurchaseByPaymentCard p={p} t={t} onSaved={replace} />
-                                    </Box>
-                                </Section>
-                                <Section name={`Diseño de ${p.name}`} hint="Como tu landing">
-                                    <Box sx={{ ...cardSx(t), p: { xs: 1.5, sm: 2 } }}>
-                                        <DesignEditor p={p} data={data} t={t} onSaved={replace} />
-                                    </Box>
-                                </Section>
-                            </React.Fragment>
-                        ))}
-
-                        <Section dot={data.rate_check.off ? t.red : undefined} name="La tasa de hoy" hint="Tu landing contra la del sistema">
-                            <RateToday rc={data.rate_check} t={t} />
-                        </Section>
-
-                        <Section name="Pago anticipado, asesora y encomiendas">
-                            <Box sx={{ ...cardSx(t), p: { xs: 1.5, sm: 2 } }}>
-                                <PrepaidCard data={data} form={form} set={(f) => setForm({ ...form, ...f })} t={t} />
-                                {saveBar}
-                            </Box>
-                        </Section>
-
-                        {form.courier_enabled && (
-                            <Section name="Oficinas de encomienda" hint="Las que ve el cliente">
-                                <Box sx={{ ...cardSx(t), p: { xs: 1.5, sm: 2 } }}>
-                                    <OfficesCard data={data} t={t} />
-                                </Box>
-                            </Section>
-                        )}
-
-                        <Section id="meta" name="Meta" hint="Como en Releasit">
-                            <Box sx={{ ...cardSx(t), p: { xs: 1.5, sm: 2 } }}>
-                                <MetaCard data={data} form={form} set={setForm} t={t} />
-                                {saveBar}
-                            </Box>
-                        </Section>
-
-                        <Section name="Después del pedido" hint="Pasa a tu WhatsApp">
-                            <Box sx={{ ...cardSx(t), p: { xs: 1.5, sm: 2 } }}>
-                                <WhatsappCard form={form} set={(f) => setForm({ ...form, ...f })} t={t} />
-                                {saveBar}
-                            </Box>
-                        </Section>
-
-                        <Section name="Pegar en tu landing">
-                            <SnippetCard data={data} t={t} />
-                        </Section>
-
-                        <Section name="Pedidos del formulario" hint="Los últimos 30">
-                            {data.orders.length === 0 ? (
-                                <Box sx={{ ...cardSx(t), p: 2 }}><Typography sx={{ fontSize: 14, color: t.muted }}>Todavía no entró ningún pedido por el formulario.</Typography></Box>
-                            ) : (
-                                <Box component="ul" sx={{ p: 0, m: 0 }}>
-                                    {data.orders.map((o) => (
-                                        <Box component="li" key={o.id} sx={{ ...cardSx(t), p: "12px 14px", mb: 1, listStyle: "none" }}>
-                                            <Stack direction="row" justifyContent="space-between" spacing={1} alignItems="baseline">
-                                                <Typography sx={{ fontSize: 15, fontWeight: 600 }}>{o.name} · {o.product}</Typography>
-                                                <Typography sx={{ fontSize: 12, color: t.muted, whiteSpace: "nowrap" }}>{dateTime(o.at)}</Typography>
-                                            </Stack>
-                                            <Stack direction="row" columnGap={1.25} rowGap={0.25} flexWrap="wrap" sx={{ fontSize: 13, color: t.muted, mt: 0.25 }}>
-                                                <span>{o.units} {o.units === 1 ? "unidad" : "unidades"}</span>
-                                                {o.extra && <span>+ venta extra</span>}
-                                                {o.recovered && <span>↩ Recuperado</span>}
-                                                <span>{bsText(o.total_bs)} ({usdText(o.total_usd)})</span>
-                                                <span>{o.courier ? `Encomienda ${o.courier}` : PAYMENT_TEXT[o.payment] ?? o.payment}</span>
-                                                <OrderRate o={o} t={t} onApproved={load} />
-                                                {o.express && <span>⚡ Express</span>}
-                                                {o.city && <span>{o.city}</span>}
-                                                {o.status && <span>{o.status}</span>}
-                                                <span>{o.whatsapp ? "Pasó a WhatsApp" : "No pasó a WhatsApp"}</span>
-                                                {o.capi === "sent" ? <span>{o.purchase_sent_at ? "Meta recibió la compra al entregar" : "Meta recibió la compra"}</span>
-                                                    : o.capi === "failed" ? <span>Meta no recibió la compra</span>
-                                                        : o.purchase_mode === "delivery" && o.payment !== "pago_movil" ? <span>La compra le llega a Meta al entregar</span>
-                                                            // .223 (tienda-3): con la API puesta, la compra sale por la cola; a los 10 minutos sin salir, en rojo
-                                                            : !(data.settings.capi_set && data.settings.pixel_id) ? <span>Sin API de Meta</span>
-                                                                : o.recent ? <span>Mandando la compra a Meta…</span>
-                                                                    : <MetaFail t={t}>La compra todavía no salió hacia Meta</MetaFail>}
-                                                {data.settings.capi_test_code && o.purchase_mode === "delivery" && o.payment !== "pago_movil" && o.capi !== "sent" && (
-                                                    <TextAction onClick={() => testPurchase(o.id)} disabled={testing !== null} sx={{ fontSize: 13, color: t.ink }}>
-                                                        {testing === o.id ? "Mandando…" : "Probar el Purchase al entregar"}
-                                                    </TextAction>
-                                                )}
-                                                {/* .223 (tienda-3): el «pedido hecho» que no llegó (después de sus 3 intentos), o que todavía no salió */}
-                                                {o.placed === "failed" && <MetaFail t={t}>Meta no recibió el «pedido hecho»{o.placed_error ? `: ${o.placed_error}` : ""}</MetaFail>}
-                                                {o.placed === null && data.settings.capi_set && !!data.settings.pixel_id && !o.recent && (
-                                                    <MetaFail t={t}>El «pedido hecho» todavía no salió hacia Meta</MetaFail>
-                                                )}
-                                                {o.confirm && CONFIRM_TEXT[o.confirm] && <span>{CONFIRM_TEXT[o.confirm]}</span>}
-                                            </Stack>
-                                        </Box>
-                                    ))}
                                 </Box>
                             )}
-                        </Section>
+                            <Scoreboard tiles={[
+                                { label: "En la landing", value: data.settings.enabled ? "Prendido" : "Apagado", color: data.settings.enabled ? t.green : undefined,
+                                    help: "Apagado, tu landing muestra el formulario de Releasit. Lo prendes en «Ajustes»." },
+                                { label: "Pedidos", value: data.kpis.window.orders, help: "Pedidos que entraron por el formulario desde el primero. Se decide a los 100 pedidos o a los 14 días." },
+                                { label: "Día", value: data.kpis.window.orders ? `${Math.min(data.kpis.window.days, 14)} de 14` : "—", help: "Días desde el primer pedido del formulario." },
+                            ]} />
+
+                            {data.experiment.active && (
+                                <Section dot={data.experiment.verdict.key === "go" ? t.green : data.experiment.verdict.key === "back" ? t.red : undefined}
+                                    name="Purchase según cómo paga" hint={data.experiment.days > 0
+                                        ? `¿Funciona en ${data.experiment.product}? Días cerrados: ${data.experiment.days} (del ${data.experiment.from.split("-").reverse().join("/")} al ${data.experiment.to.split("-").reverse().join("/")})`
+                                        : `¿Funciona en ${data.experiment.product}? Cuenta los días que ya cerraron (4 días después): todavía ninguno`}>
+                                    <Box role="status" sx={{ ...cardSx(t), ...appear, p: "12px 14px", mb: 1, display: "flex", gap: 1, alignItems: "flex-start" }}>
+                                        <Box sx={{ pt: "6px" }}><Dot color={data.experiment.verdict.key === "go" ? t.green : data.experiment.verdict.key === "back" ? t.red : t.gray} size={8} /></Box>
+                                        <Typography sx={{ fontSize: 15, fontWeight: 600 }}>{data.experiment.verdict.text}</Typography>
+                                    </Box>
+                                    <Typography sx={{ fontSize: 13, color: t.muted, mb: 1 }}>
+                                        {data.experiment.basis === "own" && data.experiment.before
+                                            ? `Antes: ${data.experiment.product} del ${data.experiment.before.from!.split("-").reverse().join("/")} al ${data.experiment.before.to!.split("-").reverse().join("/")} (sus últimos 14 días con anuncios), con el Purchase al pedir.`
+                                            : data.experiment.basis === "launches"
+                                                ? `Antes: el arranque de tus otros ${data.experiment.before?.products ?? 0} productos (sus primeros 14 días), con el Purchase al pedir: ${data.experiment.product} no tenía ventas de antes.`
+                                                : "Todavía no hay ventas de antes con qué comparar."}
+                                    </Typography>
+                                    <ExperimentCard before={data.experiment.before} after={data.experiment.after} t={t} />
+                                </Section>
+                            )}
+
+                            <Section dot={data.kpis.verdict.key === "go" ? t.green : data.kpis.verdict.key === "review" ? t.red : undefined} name="¿Funciona?" hint="Contra tus productos con Releasit en su arranque">
+                                <Box role="status" sx={{ ...cardSx(t), ...appear, p: "12px 14px", mb: 1, display: "flex", gap: 1, alignItems: "flex-start" }}>
+                                    <Box sx={{ pt: "6px" }}><Dot color={data.kpis.verdict.key === "go" ? t.green : data.kpis.verdict.key === "review" ? t.red : t.gray} size={8} /></Box>
+                                    <Typography sx={{ fontSize: 15, fontWeight: 600 }}>{data.kpis.verdict.text}</Typography>
+                                </Box>
+                                <Box component="ul" sx={{ p: 0, m: 0 }}>{data.kpis.kpis.map((k) => <KpiRow key={k.key} k={k} t={t} />)}</Box>
+                            </Section>
+
+                            {/* El formulario sin terminar (5A): ¿cuántos se van y cuántos vuelven? */}
+                            {data.abandoned && (
+                                <Section name="Formularios sin terminar" hint={`Últimos ${data.abandoned.days} días`}>
+                                    <AbandonedCard a={data.abandoned} t={t} />
+                                    {/* La 5B: los mensajes de WhatsApp */}
+                                    {data.abandoned_whatsapp && (
+                                        <AbandonedWhatsappCard w={data.abandoned_whatsapp} t={t} onSaved={(w) => setData({ ...data, abandoned_whatsapp: w })} />
+                                    )}
+                                </Section>
+                            )}
+                        </Box>
+
+                        <EachProduct data={data} form={form} t={t} onSaved={replace} version={version} />
+
+                        <Box className="nvf-narrow">
+                            {/* Lo general: vale para todos los productos elegidos */}
+                            <Box sx={{ mt: 5, pt: 2, borderTop: `1px solid ${t.line}` }}>
+                                <Typography component="h2" sx={{ fontSize: 15, fontWeight: 600 }}>Igual para todos los productos</Typography>
+                                <Typography sx={{ fontSize: 13, color: t.muted, mt: 0.25 }}>
+                                    {data.selected.length ? `Vale para: ${data.selected.map((p) => p.name).join(", ")}.` : "Vale para todos los productos que elijas."}
+                                </Typography>
+                            </Box>
+
+                            <Section id="ajustes" name="Ajustes" mt={2}>
+                                <Box sx={{ ...cardSx(t), p: { xs: 1.5, sm: 2 } }}>
+                                    <GeneralCard data={data} form={form} set={(f) => setForm({ ...form, ...f })} t={t} />
+                                    {saveBar}
+                                </Box>
+                            </Section>
+
+                            <Section dot={data.rate_check.off ? t.red : undefined} name="La tasa de hoy" hint="Tu landing contra la del sistema">
+                                <RateToday rc={data.rate_check} t={t} />
+                            </Section>
+
+                            <Section name="Pago anticipado, asesora y encomiendas">
+                                <Box sx={{ ...cardSx(t), p: { xs: 1.5, sm: 2 } }}>
+                                    <PrepaidCard data={data} form={form} set={(f) => setForm({ ...form, ...f })} t={t} />
+                                    {saveBar}
+                                </Box>
+                            </Section>
+
+                            {form.courier_enabled && (
+                                <Section name="Oficinas de encomienda" hint="Las que ve el cliente">
+                                    <Box sx={{ ...cardSx(t), p: { xs: 1.5, sm: 2 } }}>
+                                        <OfficesCard data={data} t={t} />
+                                    </Box>
+                                </Section>
+                            )}
+
+                            <Section id="meta" name="Meta" hint="Como en Releasit">
+                                <Box sx={{ ...cardSx(t), p: { xs: 1.5, sm: 2 } }}>
+                                    <MetaCard data={data} form={form} set={setForm} t={t} />
+                                    {saveBar}
+                                </Box>
+                            </Section>
+
+                            <Section name="Después del pedido" hint="Pasa a tu WhatsApp">
+                                <Box sx={{ ...cardSx(t), p: { xs: 1.5, sm: 2 } }}>
+                                    <WhatsappCard form={form} set={(f) => setForm({ ...form, ...f })} t={t} />
+                                    {saveBar}
+                                </Box>
+                            </Section>
+
+                            <Section name="Pegar en tu landing">
+                                <SnippetCard data={data} t={t} />
+                            </Section>
+
+                            <Section name="Pedidos del formulario" hint="Los últimos 30">
+                                {data.orders.length === 0 ? (
+                                    <Box sx={{ ...cardSx(t), p: 2 }}><Typography sx={{ fontSize: 14, color: t.muted }}>Todavía no entró ningún pedido por el formulario.</Typography></Box>
+                                ) : (
+                                    <Box component="ul" sx={{ p: 0, m: 0 }}>
+                                        {data.orders.map((o) => (
+                                            <Box component="li" key={o.id} sx={{ ...cardSx(t), p: "12px 14px", mb: 1, listStyle: "none" }}>
+                                                <Stack direction="row" justifyContent="space-between" spacing={1} alignItems="baseline">
+                                                    <Typography sx={{ fontSize: 15, fontWeight: 600 }}>{o.name} · {o.product}</Typography>
+                                                    <Typography sx={{ fontSize: 12, color: t.muted, whiteSpace: "nowrap" }}>{dateTime(o.at)}</Typography>
+                                                </Stack>
+                                                <Stack direction="row" columnGap={1.25} rowGap={0.25} flexWrap="wrap" sx={{ fontSize: 13, color: t.muted, mt: 0.25 }}>
+                                                    <span>{o.units} {o.units === 1 ? "unidad" : "unidades"}</span>
+                                                    {o.extra && <span>+ venta extra</span>}
+                                                    {o.recovered && <span>↩ Recuperado</span>}
+                                                    <span>{bsText(o.total_bs)} ({usdText(o.total_usd)})</span>
+                                                    <span>{o.courier ? `Encomienda ${o.courier}` : PAYMENT_TEXT[o.payment] ?? o.payment}</span>
+                                                    <OrderRate o={o} t={t} onApproved={load} />
+                                                    {o.express && <span>⚡ Express</span>}
+                                                    {o.city && <span>{o.city}</span>}
+                                                    {o.status && <span>{o.status}</span>}
+                                                    <span>{o.whatsapp ? "Pasó a WhatsApp" : "No pasó a WhatsApp"}</span>
+                                                    {o.capi === "sent" ? <span>{o.purchase_sent_at ? "Meta recibió la compra al entregar" : "Meta recibió la compra"}</span>
+                                                        : o.capi === "failed" ? <span>Meta no recibió la compra</span>
+                                                            : o.purchase_mode === "delivery" && o.payment !== "pago_movil" ? <span>La compra le llega a Meta al entregar</span>
+                                                                // .223 (tienda-3): con la API puesta, la compra sale por la cola; a los 10 minutos sin salir, en rojo
+                                                                : !(data.settings.capi_set && data.settings.pixel_id) ? <span>Sin API de Meta</span>
+                                                                    : o.recent ? <span>Mandando la compra a Meta…</span>
+                                                                        : <MetaFail t={t}>La compra todavía no salió hacia Meta</MetaFail>}
+                                                    {data.settings.capi_test_code && o.purchase_mode === "delivery" && o.payment !== "pago_movil" && o.capi !== "sent" && (
+                                                        <TextAction onClick={() => testPurchase(o.id)} disabled={testing !== null} sx={{ fontSize: 13, color: t.ink }}>
+                                                            {testing === o.id ? "Mandando…" : "Probar el Purchase al entregar"}
+                                                        </TextAction>
+                                                    )}
+                                                    {/* .223 (tienda-3): el «pedido hecho» que no llegó (después de sus 3 intentos), o que todavía no salió */}
+                                                    {o.placed === "failed" && <MetaFail t={t}>Meta no recibió el «pedido hecho»{o.placed_error ? `: ${o.placed_error}` : ""}</MetaFail>}
+                                                    {o.placed === null && data.settings.capi_set && !!data.settings.pixel_id && !o.recent && (
+                                                        <MetaFail t={t}>El «pedido hecho» todavía no salió hacia Meta</MetaFail>
+                                                    )}
+                                                    {o.confirm && CONFIRM_TEXT[o.confirm] && <span>{CONFIRM_TEXT[o.confirm]}</span>}
+                                                </Stack>
+                                            </Box>
+                                        ))}
+                                    </Box>
+                                )}
+                            </Section>
+                        </Box>
                     </>
                 )}
             </Box>
