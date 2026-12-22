@@ -26,9 +26,10 @@ import { Layout } from "../../components/ui/Layout";
 import { useValidateSession } from "../../hooks/useValidateSession";
 import { api, dateTime } from "../../components/meta-ads/metaAds";
 import { AssignButton, CopyBrief, DeliverDialog, DeliveriesList, ReviewDialog } from "../../components/meta-ads/editorWork";
-import { EditorBatch, EditorGameData, EditorOption, dueLabel, notifyEditorChanged, reviewContext, saysPerPiece, todayVe, whenLabel } from "../../components/meta-ads/editorShared";
+import { EditorBatch, EditorGameData, EditorOption, dueLabel, notifyEditorChanged, reviewContext, todayVe, whenLabel } from "../../components/meta-ads/editorShared";
 import { Forecast, ForecastCard, NeedsList, Unfilled } from "../../components/meta-ads/editorDemand";
 import { BriefDetail, SuggestedRef } from "../../components/meta-ads/briefView";
+import { OrderList } from "../../components/meta-ads/pieceOrder";
 import { OwnerNotesView } from "../../components/meta-ads/ownerReview";
 import { CommissionBar } from "../../components/meta-ads/commissionBar";
 import { AdvanceDialog, AdvanceList, GoalMeter, TeamStrip } from "../../components/meta-ads/editorTeam";
@@ -324,7 +325,7 @@ export const EditorPage: React.FC<{ team?: boolean }> = ({ team = false }) => {
             {reviewBatch && (
                 <ReviewDialog<EditorBatch> key={reviewBatch.id} open={!!reviewBatch} title={reviewBatch.code ?? "el encargo"}
                     delivery={reviewBatch.deliveries.find((d) => d.review === "pending") ?? null}
-                    context={reviewContext(reviewBatch)} detail={<BriefDetail b={reviewBatch} />} ownerNotes={reviewBatch.owner_notes}
+                    context={reviewContext(reviewBatch)} detail={<BriefDetail b={reviewBatch} hideOrder />} ownerNotes={reviewBatch.owner_notes}
                     next={after[0] ? { code: after[0].code ?? "el siguiente", left: after.length, onOpen: () => setReviewId(after[0].id) } : null}
                     url={`/editor/queue/${reviewBatch.id}/review`} onClose={() => setReviewId(null)}
                     onDone={(r) => changed(r?.status === "bank" ? `${reviewBatch.code} aprobado: pasa a la banca.` : `${reviewBatch.code} devuelto: le llega al editor con tus cambios.`)} />
@@ -496,7 +497,7 @@ export const EditorPage: React.FC<{ team?: boolean }> = ({ team = false }) => {
         b.uploads ? "Toca «Entregar de nuevo» y sube solo las piezas que cambiaste: las demás quedan como estaban." : "Toca «Entregar de nuevo» y pega el enlace de las piezas que cambiaste.",
         "Revisa el formato de cada una y entrega.",
     ] : [
-        `Haz ${b.pieces.length === 1 ? "la pieza" : `las ${b.pieces.length} piezas`}: ${b.pieces.map((p) => p.code).filter(Boolean).join(", ")}.${saysPerPiece(b) ? " Qué lleva cada una, en «Ver todo el encargo»." : ""}`,
+        `Haz ${b.pieces.length === 1 ? "la pieza" : `las ${b.pieces.length} piezas`}: ${b.pieces.map((p) => p.code).filter(Boolean).join(", ")}.`,
         b.uploads ? "Toca «Entregar» y sube el archivo de cada pieza: se nombra solo." : "Sube cada video a Drive con su código y toca «Entregar» para pegar los enlaces.",
         "Elige el formato de cada una (testimonio, UGC, venta directa…) y entrega.",
     ];
@@ -522,8 +523,12 @@ export const EditorPage: React.FC<{ team?: boolean }> = ({ team = false }) => {
                     { text: `${plural(data.game.me.winners, "ganador", "ganadores")} en Meta`, help: "Tus creativos que ganaron en Meta este mes." },
                 ]} link={<Link component={RouterLink} to="/editor/resultados" sx={{ color: t.ink }}>Mis resultados</Link>} />
             )}
-            {/* .175: la meta de hoy (2 batches), con su horario */}
-            {data.me_today && <GoalMeter today={data.me_today} />}
+            {/* La meta de hoy solo la ve el líder; el editor de video ve su horario: si termina, su líder le manda más */}
+            {data.me_today && (data.me.leader ? <GoalMeter today={data.me_today} /> : (
+                <Typography sx={{ fontSize: 13, color: t.muted, mt: 1 }}>
+                    {data.me_today.schedule_text ? `Tu horario: ${data.me_today.schedule_text}` : "Sin horario todavía: pídele a tu líder que lo ponga."}
+                </Typography>
+            ))}
             {newWins.length > 0 && (
                 <Box role="status" sx={{ mt: 2, p: "12px 14px", borderRadius: "10px", display: "flex", gap: 1.25, alignItems: "center", bgcolor: t.greenSoft, color: t.greenInk, ...appear }}>
                     <EmojiEventsRounded />
@@ -543,7 +548,7 @@ export const EditorPage: React.FC<{ team?: boolean }> = ({ team = false }) => {
                 `${mission.product}${angleOf(mission) ? ` · ${angleOf(mission)}` : ""}`,
                 mission.returned ? `Corrige ${mission.code} y entrégalo de nuevo` : `Haz y entrega ${mission.code}: ${whatOf(mission)}`, <>
                     {mission.returned ? mission.task && <Typography sx={{ fontSize: 14, color: t.muted, mt: 0.5, overflowWrap: "anywhere" }}>Era: {mission.task.title}</Typography>
-                        : <TaskDetail b={mission} />}
+                        : <OrderList pieces={mission.pieces} format={mission.format} />}
                     <Returned b={mission} />
                     {mission.suggested_reference && <SuggestedRef r={mission.suggested_reference} />}
                     <NumberedSteps label="Pasos para entregar" steps={missionSteps(mission)} />
@@ -557,7 +562,7 @@ export const EditorPage: React.FC<{ team?: boolean }> = ({ team = false }) => {
                     </Stack>
                     <Collapse in={missionOpen} unmountOnExit>
                         <Box sx={{ mt: 1.5, pt: 1.5, borderTop: `1px solid ${t.line}` }}>
-                            <BriefDetail b={mission} hideSuggested hideTask={!mission.returned} />
+                            <BriefDetail b={mission} hideSuggested hideOrder={!mission.returned} />
                             <DeliveriesList deliveries={mission.deliveries} />
                             <Stack direction="row" columnGap={2} flexWrap="wrap" sx={{ mt: 1, fontSize: 14 }}>
                                 <CopyBrief text={mission.brief} asLink />
@@ -567,7 +572,7 @@ export const EditorPage: React.FC<{ team?: boolean }> = ({ team = false }) => {
                     </Collapse>
                 </>)
                 : empty("Estás al día: no tienes encargos por entregar", data.me_today?.free
-                    ? (leader ? "Estás libre: asígnate otro en «Encargos del equipo» (o adelanta uno)." : "Ya le avisamos al líder: te asigna el siguiente.")
+                    ? (leader ? "Estás libre: asígnate otro en «Encargos del equipo» (o adelanta uno)." : "¡Bien! Ya le avisamos a tu líder: te manda el siguiente.")
                     : "Cuando te asignen uno, aparece aquí con su plazo y todo lo que necesitas.")}
 
             {rest.length > 0 && (

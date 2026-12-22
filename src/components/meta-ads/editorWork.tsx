@@ -20,19 +20,20 @@ import {
 import { toast } from "react-toastify";
 import { api, dateTime } from "./metaAds";
 import {
-    BatchTask, DELIVERY_STYLES, Delivery, EditorOption, Iteration, OwnerNotes, REVIEW_REASONS, ReferenceLibraryData, ReferenceSource, ReviewContext, clock, driveFileId, referenceOption, referenceSide,
+    BatchTask, DELIVERY_STYLES, Delivery, EditorOption, Iteration, OwnerNotes, REVIEW_REASONS, ReferenceLibraryData, ReferenceSource, ReviewContext, PieceOrder, clock, driveFileId, ordersAreSame, referenceOption, referenceSide,
 } from "./editorShared";
 import { UploadReferenceDialog } from "./references";
 import { ACCEPT, StoredFile, fileProblem, sendFile } from "./fileUpload";
 import { FileView } from "./fileView";
 import { CompareMedia } from "./compare";
-import { ReviewBrief } from "./briefView";
+import { OwnerAsk, ReviewOrder } from "./briefView";
+import { OrderList, OrderView } from "./pieceOrder";
 import { OwnerNotesView, OwnerPieceNotes } from "./ownerReview";
 import { geist, inkSx, lineSx, tapSx, useTokens } from "../ui/design";
 import { Dot, TextAction } from "../ui/designParts";
 
 type DeliverPiece = { id?: number; code?: string | null; change: string | null; format: string | null; link?: string | null; file?: StoredFile | null; hook?: string | null; style?: string | null;
-    source?: ReferenceSource | null; reference_id?: number | null };
+    source?: ReferenceSource | null; reference_id?: number | null; order?: PieceOrder | null };
 
 const linkProblem = (url: string) => (url.includes("/folders/")
     ? "Es una carpeta: pega el enlace de este video."
@@ -325,7 +326,6 @@ export const ReviewDialog = <B,>({ open, title, delivery, url, context, detail, 
             </Button>
         );
     };
-    const asked = p ? context?.asked[p.piece_id] : undefined;
     const ownerPiece = p ? ownerNotes?.pieces.find((x) => x.piece_id === p.piece_id) : undefined;
 
     // .93: terminado: lo que pasó y el siguiente por revisar (o "Equipo al día")
@@ -366,7 +366,7 @@ export const ReviewDialog = <B,>({ open, title, delivery, url, context, detail, 
             </DialogTitle>
             <DialogContent dividers sx={{ borderColor: t.line }}>
                 {!p ? <Typography sx={{ color: t.muted }}>No hay una entrega para revisar.</Typography> : <>
-                    {context && <ReviewBrief c={context} detail={detail} />}
+                    <OwnerAsk note={context?.ownerNote} />
                     {/* .219: lo que dijo el dueño para todo el batch */}
                     {ownerNotes && (ownerNotes.note || ownerNotes.voice) && <Box sx={{ mb: 1.5 }}><OwnerNotesView notes={{ ...ownerNotes, pieces: [] }} title="El dueño, para todo el batch" /></Box>}
                     {/* Las piezas como un mapa: mirada bien (verde), con cambios (ámbar) o sin mirar */}
@@ -383,14 +383,7 @@ export const ReviewDialog = <B,>({ open, title, delivery, url, context, detail, 
                             );
                         })}
                     </Stack>
-                    {/* Lo que se pidió en esta pieza */}
-                    {(asked?.change || asked?.hypothesis) && (
-                        <Box sx={{ mb: 1.25, pl: 1.25, borderLeft: `3px solid ${t.ink}` }}>
-                            <Typography sx={{ fontSize: 12, color: t.muted }}>Lo que se pidió en {p.code ?? "esta pieza"}{asked.test_label ? ` · ${asked.test_label}` : ""}</Typography>
-                            {asked.change && <Typography sx={{ fontSize: 14, lineHeight: 1.45, overflowWrap: "anywhere" }}>{asked.change}</Typography>}
-                            {asked.hypothesis && <Typography sx={{ fontSize: 13, color: t.muted, overflowWrap: "anywhere" }}>Qué probamos: {asked.hypothesis}</Typography>}
-                        </Box>
-                    )}
+                    {context && <ReviewOrder c={context} pieceId={p.piece_id} code={p.code} detail={detail} />}
                     {/* .219: lo que pidió el dueño en esta pieza (tocar un segundo lleva el video ahí) */}
                     {ownerPiece && (
                         <Box sx={{ mb: 1.25, p: "8px 10px", borderRadius: "8px", bgcolor: t.soft, borderLeft: `3px solid ${t.amber}` }}>
@@ -487,6 +480,8 @@ export const DeliverDialog = <B,>({ open, code, product, pieces, angle, concept,
     const t = useTokens();
     const phone = useMediaQuery(useTheme().breakpoints.down("sm"));
     const formats = styles && Object.keys(styles).length ? styles : DELIVERY_STYLES;
+    // La orden, una sola vez si todas las piezas piden lo mismo
+    const sameOrder = pieces.length > 1 && !!pieces[0].order && ordersAreSame(pieces);
     const fresh = () => ({
         concept, angle, notes: "",
         pieces: pieces.map((p): FormPiece => ({ id: p.id as number, code: p.code ?? null, change: p.change, link: p.link ?? "", file: p.file ?? null,
@@ -593,9 +588,11 @@ export const DeliverDialog = <B,>({ open, code, product, pieces, angle, concept,
                         Sube cada video a Drive y pega el enlace <b>de cada archivo</b> (no de la carpeta). Dale acceso al dueño. Ponle a cada archivo su número (por ejemplo, C0457).
                     </Typography>
                 )}
+                {sameOrder && <Box sx={{ mb: 1.5 }}><OrderList pieces={pieces} mt={0} /></Box>}
                 <Stack spacing={1.5}>
                     {form.pieces.map((p, i) => {
                         const ok = ready(p);
+                        const order = sameOrder ? null : pieces.find((x) => x.id === p.id)?.order;
                         const err = p.error ?? (tried && !hasFile(p) ? (uploads ? "Falta el video o la imagen." : linkError(p.link)) : null);
                         return (
                             <Box key={p.id} ref={(el: HTMLDivElement | null) => { refs.current[i] = el; }}
@@ -606,7 +603,7 @@ export const DeliverDialog = <B,>({ open, code, product, pieces, angle, concept,
                                         {ok ? <><CheckCircleRounded sx={{ fontSize: 16 }} />Lista</> : p.progress !== null ? `Subiendo ${p.progress} %` : "Falta"}
                                     </Typography>
                                 </Stack>
-                                {p.change && <Typography sx={{ fontSize: 13, color: t.muted, overflowWrap: "anywhere" }}>{p.change}</Typography>}
+                                {order && <Box sx={{ mt: 0.5 }}><OrderView o={order} /></Box>}
                                 {uploads ? (
                                     <Box sx={{ mt: 1 }}>
                                         {p.progress !== null ? (

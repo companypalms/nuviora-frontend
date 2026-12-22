@@ -17,7 +17,7 @@ import { toast } from "react-toastify";
 import { api } from "./metaAds";
 import { StoredFile, sendFile } from "./fileUpload";
 import { CompareMedia } from "./compare";
-import { BriefDetail, ReviewBrief } from "./briefView";
+import { BriefDetail, OwnerAsk, ReviewOrder } from "./briefView";
 import {
     Audience, Delivery, EditorBatch, OwnerMark, OwnerNotePiece, OwnerNotes, OwnerVoice, REVIEW_REASONS, clock, markLabel, referenceSide, reviewContext,
 } from "./editorShared";
@@ -257,7 +257,6 @@ const BatchReview: React.FC<{
             </Button>
         );
     };
-    const asked = p ? ctx.asked[p.piece_id] : undefined;
     const cur = p ? of(p.piece_id) : EMPTY;
     const status = seen < pieces.length ? `Miraste ${seen} de ${pieces.length}. ` : "Miraste todas. ";
 
@@ -281,7 +280,7 @@ const BatchReview: React.FC<{
                 {!p ? <Typography sx={{ color: t.muted }}>Este batch no tiene piezas para ver.</Typography> : <>
                     {/* Si ya lo habías devuelto: lo que pediste, para ver si se corrigió */}
                     {b.previous && <OwnerNotesView notes={b.previous} title="La vez pasada pediste" />}
-                    <Box sx={{ mt: b.previous ? 1.5 : 0 }}><ReviewBrief c={ctx} detail={<BriefDetail b={b} hideSuggested />} /></Box>
+                    <Box sx={{ mt: b.previous ? 1.5 : 0 }}><OwnerAsk note={ctx.ownerNote} /></Box>
                     {/* Las piezas como un mapa: bien (verde), con cambios (ámbar) o sin mirar */}
                     <Stack direction="row" spacing={1} alignItems="center" flexWrap="wrap" useFlexGap sx={{ mb: 1.25 }}>
                         <Typography sx={{ fontSize: 13, color: t.muted }}>Pieza {idx + 1} de {pieces.length}</Typography>
@@ -295,14 +294,7 @@ const BatchReview: React.FC<{
                             );
                         })}
                     </Stack>
-                    {/* Lo que se pidió en esta pieza (qué había que cambiar: el hook, el formato…) */}
-                    {(asked?.change || asked?.hypothesis || asked?.test_label) && (
-                        <Box sx={{ mb: 1.25, pl: 1.25, borderLeft: `3px solid ${t.ink}` }}>
-                            <Typography sx={{ fontSize: 12, color: t.muted }}>Lo que se pidió en {p.code ?? "esta pieza"}{asked?.test_label ? ` · ${asked.test_label}` : ""}</Typography>
-                            {asked?.change && <Typography sx={{ fontSize: 14, lineHeight: 1.45, overflowWrap: "anywhere" }}>{asked.change}</Typography>}
-                            {asked?.hypothesis && <Typography sx={{ fontSize: 13, color: t.muted, overflowWrap: "anywhere" }}>Qué probamos: {asked.hypothesis}</Typography>}
-                        </Box>
-                    )}
+                    <ReviewOrder c={ctx} pieceId={p.piece_id} code={p.code} detail={<BriefDetail b={b} hideSuggested hideOrder />} />
                     <CompareMedia key={`comparar-${b.id}-${p.piece_id}`} onRange={addMark} seek={seek}
                         left={referenceSide(p.source, p.reference, ctx.iteration)}
                         right={{
