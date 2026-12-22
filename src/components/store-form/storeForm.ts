@@ -20,6 +20,8 @@ export interface StoreFormStore {
     pixel_id: string;
     capi_set: boolean;
     capi_test_code: string;
+    /** Cambia cada vez que se guarda otra clave (no dice nada de ella): así se nota si se cambió en otra pantalla. */
+    capi_rev?: string | null;
     capi_token?: string;
     capi_token_clear?: boolean;
 }
@@ -383,8 +385,8 @@ export const settingsChanged = (form: StoreFormForm, saved: StoreFormSettings): 
 
 /**
  * Lo que se manda al guardar. Las otras tiendas, solo si se tocaron: una pantalla abierta desde antes no borra la que se agregó en
- * otra (sin «stores», el servidor deja las guardadas); si se tocaron, van también las que esta pantalla conocía (stores_loaded) y
- * el servidor pide recargar si ya son otras. La clave, solo si se escribió una o se quita.
+ * otra (sin «stores», el servidor deja las guardadas); si se tocaron, van también las que esta pantalla conocía, con lo suyo
+ * (stores_loaded), y el servidor pide recargar si algo ya cambió. La clave, solo si se escribió una o se quita.
  */
 export const settingsPayload = (form: StoreFormForm, saved: StoreFormSettings) => ({
     ...form,
@@ -393,7 +395,9 @@ export const settingsPayload = (form: StoreFormForm, saved: StoreFormSettings) =
             shop_id: x.shop_id, product_ids: x.product_ids, pixel_id: x.pixel_id, capi_test_code: x.capi_test_code,
             ...(x.capi_token?.trim() ? { capi_token: x.capi_token.trim() } : x.capi_token_clear ? { capi_token_clear: true } : {}),
         })),
-        stores_loaded: (saved.stores ?? []).map((x) => x.shop_id),
+        stores_loaded: (saved.stores ?? []).map((x) => ({
+            shop_id: x.shop_id, product_ids: x.product_ids, pixel_id: x.pixel_id, capi_set: x.capi_set, capi_test_code: x.capi_test_code, capi_rev: x.capi_rev ?? null,
+        })),
     } : { stores: undefined }), // undefined no viaja en el JSON
 });
 
