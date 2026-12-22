@@ -509,7 +509,7 @@ export const TEXT_LABELS: Record<string, string> = {
     courier_changed_size: "Aviso: con esa talla va por encomienda ({talla})", courier_state_label: "Encomienda: su estado (etiqueta)",
     courier_state_placeholder: "Encomienda: su estado (ejemplo)", size_not_shipped: "Aviso: esa talla no se puede enviar al resto del país ({talla})",
     courier_gone: "Aviso: ya no se puede enviar por encomienda", stock_changed: "Al confirmar: cambió su entrega", stock_retry: "Al confirmar: que lo intente otra vez",
-    extra_gone: "Al confirmar: la venta extra ya no está ({extra})",
+    extra_gone: "Al confirmar: la venta extra ya no está ({extra})", pay_seen: "Ya vio la cuenta y cambió a algo que se paga al recibir",
     courier_sold_out: "Encomienda sin stock (opción)", courier_sold_out_msg: "Encomienda agotada: aviso",
     name_label: "Nombre (etiqueta)", name_placeholder: "Nombre (ejemplo)", phone_label: "WhatsApp (etiqueta)", phone_placeholder: "WhatsApp (ejemplo)",
     where_label: "Estado o ciudad (etiqueta)", where_placeholder: "Estado o ciudad (ejemplo)", where_group_cod: "Grupo: delivery a domicilio",
@@ -577,7 +577,7 @@ export const TEXT_GROUPS: { name: string; keys: string[] }[] = [
         "thanks_go_whatsapp", "thanks_button", "repeat_text", "repeat_changed_text", "send_failed", "send_busy", "send_contact", "send_contact_button",
         "send_contact_message"] },
     { name: "Errores", keys: ["error_required", "error_phone", "error_where", "error_receipt", "error_receipt_file", "error_payer_phone", "error_id", "error_office",
-        "error_stock", "error_extra", "stock_changed", "stock_retry", "extra_gone"] },
+        "error_stock", "error_extra", "stock_changed", "stock_retry", "extra_gone", "pay_seen"] },
 ];
 
 /** Los grupos con los textos que de verdad tiene el formulario (los del servidor), cada uno una sola vez; lo que sobra, en «Otros». */

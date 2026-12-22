@@ -90,7 +90,7 @@ test('cambiar la de siempre: si nadie marcó otra, la de antes no se queda marca
 
 test('cada texto nuevo tiene su nombre y su grupo, una sola vez', () => {
   const all = TEXT_GROUPS.flatMap((g) => g.keys);
-  for (const k of ['courier_city_notice', 'courier_changed_offer', 'courier_changed_size', 'courier_state_label', 'courier_state_placeholder', 'size_not_shipped', 'courier_gone', 'stock_changed', 'stock_retry', 'extra_gone']) {
+  for (const k of ['courier_city_notice', 'courier_changed_offer', 'courier_changed_size', 'courier_state_label', 'courier_state_placeholder', 'size_not_shipped', 'courier_gone', 'stock_changed', 'stock_retry', 'extra_gone', 'pay_seen']) {
     assert.ok(TEXT_LABELS[k], k);
     assert.equal(all.filter((x) => x === k).length, 1, k);
   }
