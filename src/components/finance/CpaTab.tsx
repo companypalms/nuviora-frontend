@@ -13,7 +13,7 @@ import { CpaRow, CpaVersion, CpaWindow, FixedShare, api, count, day, errorMessag
 type Response = {
     window: { from: string; to: string; long_from: string; days: number; long_days: number };
     fixed: FixedShare; city_min_purchases: number; sin_stock_hours?: number; last_computed_at: string | null; rows: CpaRow[];
-    /** .174: la zona «Resto de Venezuela» (todas las encomiendas) y si falta lo que cobra MRW o Zoom */
+    /** .174: la zona «Resto de Venezuela» (las encomiendas, menos las de un cliente con delivery en su ciudad) y si falta lo que cobra MRW o Zoom */
     courier_zone?: { id: number | null; fee_missing: boolean; fee_missing_text: string };
 };
 
