@@ -7,8 +7,10 @@
 // El formulario sin terminar (5A, dueño 15/12/2026): el interruptor, la tarjeta «Formularios sin terminar» y «↩ Recuperado».
 // La 5B: los mensajes de WhatsApp (el interruptor, el tope, el precio, cada mensaje, el costo, el veredicto y las 2 plantillas).
 // «Otra tienda» (dueño, 22/12/2026): un producto que se vende en otra tienda de Shopify, con su píxel, su clave y su código.
+// Nunca «Agotado» (dueño, 22/12/2026): el interruptor, las ciudades con «Puede mandar encomiendas» y «Hoy sale en» con lo que pasa
+// en cada ciudad: a domicilio, por encomienda pagada antes, o sin stock y a «Sin Stock» (stockLines).
 
-import { contrast } from "./landingLook";
+import { contrast } from "./landingLook.ts"; // con .ts: así las pruebas de node lo leen sin compilar
 
 /**
  * «Otra tienda»: sus productos y su Meta. En la pantalla, shop_id es null mientras se elige; la clave solo se escribe
@@ -66,6 +68,10 @@ export interface StoreFormSettings {
     abandoned_on: boolean;
     /** Lo agotado: «Mostrar lo agotado y contar a quien lo quiso» (prendido de entrada; apagado, como antes) */
     show_sold_out: boolean;
+    /** Nunca «Agotado»: el interruptor (prendido de entrada). Un servidor de antes no lo manda y no sale en la pantalla */
+    never_sold_out?: boolean;
+    /** Nunca «Agotado»: las ciudades con «Puede mandar encomiendas», la de siempre primero */
+    courier_city_ids?: number[];
     /** «Otra tienda»: hasta 3 (un servidor de antes no la manda y la sección no sale) */
     stores?: StoreFormStore[];
 }
@@ -111,7 +117,7 @@ export interface StoreFormProduct {
     purchase_by_payment: string | null;
     /** .172: qué sale hoy en el formulario: cada ciudad y la de las encomiendas, con lo que puede entregar (ok = sale).
      * .242: testing = está «En testeo» con el ajuste prendido (donde no hay stock se pide igual, al recibir) */
-    stock: { cities: StockPlace[]; courier: StockPlace | null; testing?: boolean };
+    stock: StoreFormStock;
     /** La venta extra: la guardada (null = no tiene), dónde sale hoy y cuántos pedidos de los últimos 30 días la sumaron */
     extra?: StoreFormExtra | null;
     extra_today?: { cities: { name: string; ok: boolean }[]; courier: { name: string; ok: boolean } | null } | null;
@@ -136,6 +142,20 @@ export interface StoreFormExtra {
     margin_usd: number | null;
     /** por qué no sale hoy (null = puede salir) */
     problem: string | null;
+}
+
+/**
+ * «Hoy sale en». Nunca «Agotado»: couriers = todas las ciudades que mandan encomiendas, la de siempre primero (courier es la de
+ * siempre); sizes = tiene tallas (los números son los de la talla que más hay); never_sold_out = todas sus ciudades salen, según
+ * lo que haya (false en un producto «En testeo»). Un servidor de antes no manda esas tres.
+ */
+export interface StoreFormStock {
+    cities: StockPlace[];
+    courier: StockPlace | null;
+    couriers?: StockPlace[];
+    sizes?: boolean;
+    never_sold_out?: boolean;
+    testing?: boolean;
 }
 
 export interface StockPlace {
@@ -350,6 +370,8 @@ export interface StoreFormData {
     store_rate_checks?: (StoreFormRateCheck & { shop_id: number; shop: string | null })[];
     // .168
     cod_cities: { id: number; name: string }[];
+    /** Nunca «Agotado»: las marcadas con «Puede mandar encomiendas» que hoy no tienen agencia ni centro */
+    courier_cities_off?: { id: number; name: string }[];
     couriers: string[];
     offices: { company: string; total: number; active: number }[];
     messages: Record<string, string>;
@@ -379,7 +401,8 @@ export const storesChanged = (stores: StoreFormStore[] = [], saved: StoreFormSto
 
 /** ¿Hay algo sin guardar? Las claves se miran aparte: cuenta escribir una o marcar «Quitar la clave puesta». */
 export const settingsChanged = (form: StoreFormForm, saved: StoreFormSettings): boolean => {
-    const plain = (s: StoreFormForm | StoreFormSettings) => JSON.stringify({ ...s, capi_token: undefined, capi_token_clear: undefined, stores: undefined });
+    const plain = (s: StoreFormForm | StoreFormSettings) => JSON.stringify({ ...s, capi_token: undefined, capi_token_clear: undefined, stores: undefined,
+        courier_city_ids: s.courier_city_ids && [...s.courier_city_ids].sort((a, b) => a - b) }); // desmarcar y volver a marcar no es un cambio
     return plain(form) !== plain(saved) || !!form.capi_token || !!form.capi_token_clear || storesChanged(form.stores, saved.stores);
 };
 
@@ -400,6 +423,24 @@ export const settingsPayload = (form: StoreFormForm, saved: StoreFormSettings) =
         })),
     } : { stores: undefined }), // undefined no viaja en el JSON
 });
+
+/** Nunca «Agotado»: marcar o desmarcar «Puede mandar encomiendas» en una ciudad (la de siempre no se desmarca). */
+export const toggleCourierCity = <T extends StoreFormSettingsInput>(form: T, id: number, on: boolean): T => {
+    const ids = (form.courier_city_ids ?? []).filter((x) => x !== id);
+    return id === form.courier_origin_city_id ? form : { ...form, courier_city_ids: on ? [...ids, id] : ids };
+};
+
+/**
+ * Nunca «Agotado»: cambiar «Las encomiendas salen de». La nueva va marcada y primero. La de antes, si era la única, no se queda
+ * marcada (como en el servidor): estaba marcada sola por ser la de siempre, nadie la eligió.
+ */
+export const withOrigin = <T extends StoreFormSettingsInput>(form: T, id: number | null): T => {
+    const next = { ...form, courier_origin_city_id: id };
+    if (!form.courier_city_ids) return next; // un servidor de antes
+    const only = form.courier_city_ids.length === 1 && form.courier_city_ids[0] === form.courier_origin_city_id;
+    const rest = only ? [] : form.courier_city_ids.filter((x) => x !== id);
+    return { ...next, courier_city_ids: id === null ? rest : [id, ...rest] };
+};
 
 /** De qué tienda ya hay píxel, clave y código guardados: las otras y «Tu tienda» (por si pasa a ser otra tienda). */
 export const savedMeta = (s: StoreFormSettings): StoreFormStore[] => [
@@ -463,6 +504,12 @@ export const TEXT_LABELS: Record<string, string> = {
     size_not_here: "Aviso: su talla no está en su ciudad ({talla}, {lugar})", place_courier: "Cómo se llama la encomienda en los avisos",
     size_sold_out_msg: "Talla agotada: aviso al tocarla", where_sold_out: "Ciudad sin stock (al lado de su nombre)",
     where_sold_out_msg: "Ciudad agotada: aviso ({ciudad})", where_sold_out_courier: "Ciudad agotada: ofrece la encomienda",
+    // Nunca «Agotado» (dueño, 22/12/2026)
+    courier_city_notice: "Ciudad con delivery que hoy va por encomienda ({ciudad})", courier_changed_offer: "Aviso: con esa oferta va por encomienda ({oferta})",
+    courier_changed_size: "Aviso: con esa talla va por encomienda ({talla})", courier_state_label: "Encomienda: su estado (etiqueta)",
+    courier_state_placeholder: "Encomienda: su estado (ejemplo)", size_not_shipped: "Aviso: esa talla no se puede enviar al resto del país ({talla})",
+    courier_gone: "Aviso: ya no se puede enviar por encomienda", stock_changed: "Al confirmar: cambió su entrega", stock_retry: "Al confirmar: que lo intente otra vez",
+    extra_gone: "Al confirmar: la venta extra ya no está ({extra})",
     courier_sold_out: "Encomienda sin stock (opción)", courier_sold_out_msg: "Encomienda agotada: aviso",
     name_label: "Nombre (etiqueta)", name_placeholder: "Nombre (ejemplo)", phone_label: "WhatsApp (etiqueta)", phone_placeholder: "WhatsApp (ejemplo)",
     where_label: "Estado o ciudad (etiqueta)", where_placeholder: "Estado o ciudad (ejemplo)", where_group_cod: "Grupo: delivery a domicilio",
@@ -509,7 +556,7 @@ export const TEXT_LABELS: Record<string, string> = {
 export const TEXT_GROUPS: { name: string; keys: string[] }[] = [
     { name: "Título y pasos", keys: ["title", "step_offer", "step_data", "step_delivery", "step_confirm"] },
     { name: "Ofertas y tallas", keys: ["saving", "size_label", "size_sold_out", "size_sold_out_msg", "offer_not_here", "offer_changed", "offer_not_here_size",
-        "offer_changed_size", "size_not_here"] },
+        "offer_changed_size", "size_not_here", "size_not_shipped"] },
     { name: "Tus datos y entrega", keys: ["name_label", "name_placeholder", "phone_label", "phone_placeholder", "where_label", "where_placeholder", "where_group_cod",
         "where_group_courier", "delivery_wait", "cod_notice", "address_label", "address_placeholder", "reference_placeholder", "where_sold_out", "where_sold_out_msg",
         "where_sold_out_courier"] },
@@ -518,7 +565,8 @@ export const TEXT_GROUPS: { name: string; keys: string[] }[] = [
     { name: "Pago por adelantado en 2 pasos", keys: ["continue_button", "continue_note", "continue_checking", "step_pay", "pay_summary", "pay_summary_where",
         "back_button", "pay_step_1", "pay_step_2", "pay_step_3", "payer_phone_label", "payer_phone_placeholder", "payer_phone_same", "pay_amount_changed",
         "pay_amount_moved", "pay_receipt_kept", "pay_maybe_sent"] },
-    { name: "Encomienda", keys: ["courier_notice", "place_courier", "courier_sold_out", "courier_sold_out_msg", "courier_company_label", "courier_free",
+    { name: "Encomienda", keys: ["courier_notice", "courier_city_notice", "courier_changed_offer", "courier_changed_size", "courier_state_label",
+        "courier_state_placeholder", "courier_gone", "place_courier", "courier_sold_out", "courier_sold_out_msg", "courier_company_label", "courier_free",
         "courier_office_label", "courier_office_placeholder", "courier_office_hint", "courier_office_none", "courier_office_all", "courier_office_missing",
         "courier_office_text_placeholder", "courier_id_label", "courier_id_placeholder", "courier_other", "courier_name_label", "courier_phone_label",
         "pay_courier_now", "pay_courier_now_note", "pay_advisor", "pay_advisor_note"] },
@@ -529,7 +577,7 @@ export const TEXT_GROUPS: { name: string; keys: string[] }[] = [
         "thanks_go_whatsapp", "thanks_button", "repeat_text", "repeat_changed_text", "send_failed", "send_busy", "send_contact", "send_contact_button",
         "send_contact_message"] },
     { name: "Errores", keys: ["error_required", "error_phone", "error_where", "error_receipt", "error_receipt_file", "error_payer_phone", "error_id", "error_office",
-        "error_stock", "error_extra"] },
+        "error_stock", "error_extra", "stock_changed", "stock_retry", "extra_gone"] },
 ];
 
 /** Los grupos con los textos que de verdad tiene el formulario (los del servidor), cada uno una sola vez; lo que sobra, en «Otros». */
@@ -569,17 +617,87 @@ export const pctText = (n: number, sign = true) =>
 /** El precio de una oferta, como lo calcula el formulario: unidades × precio × (1 − %). */
 export const offerUsd = (price: number, units: number, pct: number) => Math.round(units * price * (1 - Math.min(90, Math.max(0, pct)) / 100) * 100) / 100;
 
+export interface TodayLine { tone: "green" | "amber" | "red" | "gray"; text: string }
+
+/** «A», «A y B», «A, B y C». */
+const listText = (names: string[]) => (names.length < 2 ? names.join("") : `${names.slice(0, -1).join(", ")} y ${names[names.length - 1]}`);
+
+/** Las ciudades que mandan encomiendas (un servidor de antes solo dice la de siempre). */
+const senders = (stock: StoreFormStock) => stock.couriers ?? (stock.courier ? [stock.courier] : []);
+
+/**
+ * Nunca «Agotado»: de dónde sale una encomienda de tantas unidades, en el orden en que elige el servidor (bestOrigin): la ciudad
+ * de siempre si alcanza; si no, la que tenga más (si empatan, la primera).
+ */
+export const courierFrom = (stock: StoreFormStock, enough: (c: StockPlace) => boolean): StockPlace[] => {
+    const [always, ...others] = senders(stock);
+    const rest = others.filter(enough).sort((a, b) => b.units - a.units);
+    return always && enough(always) ? [always, ...rest] : rest;
+};
+
+/** «desde Distrito Capital (12); si ahí no alcanza, desde Carabobo (7)» */
+const fromText = (from: StockPlace[]) => {
+    const [first, ...rest] = from.map((c) => `${c.name} (${c.units})`);
+    return `desde ${first}${rest.length ? `; si ahí no alcanza, desde ${rest.join(" o ")}` : ""}`;
+};
+
+/**
+ * «Hoy sale en» de un producto, una línea por cosa, con la misma cuenta del servidor (StorefrontRules::deliveryMode) para la oferta
+ * más chica. Nunca «Agotado» (dueño, 22/12/2026): dónde va a domicilio; dónde por encomienda pagada antes, y desde qué ciudad;
+ * dónde no hay y se pide igual (entra a «Sin Stock»); y si el resto del país está fuera. Con el interruptor apagado o en un
+ * producto «En testeo», una sola línea, como antes.
+ */
+export const stockLines = (stock: StoreFormStock): TodayLine[] => {
+    const on = stock.cities.filter((c) => c.ok);
+    const off = stock.cities.filter((c) => !c.ok).map((c) => c.name);
+    const list = senders(stock);
+    const from = courierFrom(stock, (c) => c.ok);
+    if (stock.never_sold_out) {
+        const lines: TodayLine[] = [];
+        if (on.length) lines.push({ tone: "green", text: `A domicilio: ${listText(on.map((c) => `${c.name} (${c.units})`))}.` });
+        if (off.length && from.length) lines.push({ tone: "amber", text: `Por encomienda, pagada antes: ${listText(off)}. Sale ${fromText(from)}.` });
+        if (off.length && !from.length) lines.push({ tone: "amber", text: `Sin stock: ${listText(off)}. Se pide igual a domicilio, solo al recibir, y entra a «Sin Stock».` });
+        lines.push(from.length ? { tone: "green", text: off.length ? "Resto del país: también por encomienda, desde las mismas ciudades." : `Resto del país: por encomienda, ${fromText(from)}.` }
+            : list.length ? { tone: "red", text: `Resto del país: hoy está fuera. No hay para mandar por encomienda en ${listText(list.map((c) => c.name))}.` }
+                : { tone: "gray", text: "Resto del país: está fuera, porque las encomiendas están apagadas." });
+        return lines;
+    }
+    // .242 (negocio-1): en testeo, donde no hay stock se pide igual (solo al recibir) y entra a «Sin Stock»
+    const testing = !!stock.testing && stock.cities.length > 0;
+    const nothing = !on.length && !from.length;
+    const text = [
+        nothing && testing ? "Hoy no hay stock en ninguna ciudad: como está en testeo, se pide igual (solo pagar al recibir) y los pedidos entran a «Sin Stock»."
+            : nothing ? "Hoy no sale en el formulario: no hay stock en ninguna ciudad." : `Hoy sale en: ${on.map((c) => `${c.name} (${c.units})`).join(", ") || "ninguna ciudad con delivery"}.`,
+        off.length > 0 && !(nothing && testing)
+            ? `Sin stock: ${off.join(", ")}${testing ? " (en testeo: ahí se pide igual, solo al recibir, y entra a «Sin Stock»)" : from.length ? " (ahí pueden pedir por encomienda)" : ""}.` : "",
+        list.length ? `Encomiendas: ${from.length ? fromText(from) : `no salen (sin stock en ${listText(list.map((c) => c.name))})`}.` : "",
+    ].filter(Boolean).join(" ");
+    return [{ tone: nothing && !testing ? "red" : off.length || (list.length > 0 && !from.length) ? "amber" : "green", text }];
+};
+
 /**
  * Ofertas por ciudad (dueño, 15/12/2026): en qué ciudades sale hoy una oferta de tantas unidades, con lo que ya trae «Hoy sale
  * en» (el almacén que más tiene de cada ciudad; con tallas, la talla que más tiene). Verde si sale en todas (y por encomienda, si
  * están prendidas), ámbar si falta alguna, rojo si en ninguna. En testeo, donde no alcanza se pide igual (solo al recibir).
+ * Nunca «Agotado» (dueño, 22/12/2026): sale en todas tus ciudades; dice cómo va en cada una y si se puede mandar al resto del país.
  */
 export const offerToday = (stock: StoreFormProduct["stock"], units: number): { tone: "green" | "amber" | "red"; text: string } => {
+    if (stock.never_sold_out) {
+        const home = stock.cities.filter((c) => c.units >= units).map((c) => c.name);
+        const away = stock.cities.filter((c) => c.units < units).map((c) => c.name);
+        const ships = courierFrom(stock, (c) => c.units >= units).length > 0;
+        const parts = [
+            home.length ? `a domicilio en ${away.length ? listText(home) : "todas tus ciudades"}` : "",
+            away.length ? `${ships ? "por encomienda" : "sin stock"} en ${listText(away)}${ships ? "" : " (se pide igual y entra a «Sin Stock»)"}` : "",
+            ships ? "al resto del país, por encomienda" : senders(stock).length ? "al resto del país no sale" : "",
+        ].filter(Boolean);
+        return { tone: !home.length && !ships ? "red" : away.length || (senders(stock).length > 0 && !ships) ? "amber" : "green", text: parts.length ? `Hoy: ${parts.join(" · ")}` : "Hoy no sale en ninguna ciudad" };
+    }
     const testing = !!stock.testing && stock.cities.length > 0;
     const short = stock.cities.filter((c) => c.units < units);
     const on = stock.cities.filter((c) => testing || c.units >= units).map((c) => c.name);
     const off = testing ? [] : short.map((c) => c.name);
-    const courier = stock.courier ? stock.courier.units >= units : null;
+    const courier = senders(stock).length ? senders(stock).some((c) => c.units >= units) : null;
     if (!on.length) {
         return courier ? { tone: "amber", text: "Hoy sale solo por encomienda: en ninguna ciudad con delivery" } : { tone: "red", text: "Hoy no sale en ninguna ciudad" };
     }
