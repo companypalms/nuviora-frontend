@@ -31,6 +31,8 @@ import { OrderList, OrderView } from "./pieceOrder";
 import { OwnerNotesView, OwnerPieceNotes } from "./ownerReview";
 import { geist, inkSx, lineSx, tapSx, useTokens } from "../ui/design";
 import { Dot, TextAction } from "../ui/designParts";
+import { Guide } from "../guide/Guide";
+import { DialogHelp } from "../help/HelpChat";
 
 type DeliverPiece = { id?: number; code?: string | null; change: string | null; format: string | null; link?: string | null; file?: StoredFile | null; hook?: string | null; style?: string | null;
     source?: ReferenceSource | null; reference_id?: number | null; order?: PieceOrder | null; draft?: PieceDraft | null };
@@ -353,11 +355,12 @@ export const ReviewDialog = <B,>({ open, title, delivery, url, context, detail, 
 
     return (
         <Dialog open={open} onClose={busy ? undefined : onClose} fullScreen={phone} fullWidth maxWidth="lg" PaperProps={{ sx: { ...geist, borderRadius: phone ? 0 : "12px" } }}>
+            <DialogHelp guide="revisar" sx={{ right: 56, top: 8 }} />
             <DialogTitle sx={{ pb: 1, pr: 7, position: "relative" }}>
                 <IconButton aria-label="Cerrar sin revisar" onClick={onClose} disabled={busy} sx={{ position: "absolute", right: 8, top: 8, width: 44, height: 44, color: t.muted }}>
                     <CloseRounded />
                 </IconButton>
-                <Typography component="span" sx={{ display: "block", fontSize: 20, fontWeight: 600 }}>Revisar {title}{delivery ? ` · ${delivery.version}` : ""}</Typography>
+                <Typography component="span" sx={{ display: "block", fontSize: 20, fontWeight: 600, pr: 11 }}>Revisar {title}{delivery ? ` · ${delivery.version}` : ""}</Typography>
                 {delivery && (
                     <Typography component="span" sx={{ display: "block", fontSize: 13, color: t.muted, mt: 0.25 }}>
                         {[delivery.editor && `Lo entregó ${delivery.editor}`, delivery.concept && `Concepto: ${delivery.concept}`, delivery.angle && `Ángulo: ${delivery.angle}`].filter(Boolean).join(" · ")}
@@ -399,7 +402,7 @@ export const ReviewDialog = <B,>({ open, title, delivery, url, context, detail, 
                             empty: !p.file && p.link ? "Entrega de antes: está en Drive." : "Esta pieza no tiene archivo.",
                             link: !p.file && p.link ? { href: p.link, label: "abrir en Drive" } : null,
                         }} />
-                    <Stack direction="row" spacing={1} sx={{ mt: 1.5 }}>
+                    <Stack data-guide="revisar-decidir" direction="row" spacing={1} sx={{ mt: 1.5 }}>
                         {pick("ok", "Está bien", <CheckRounded />)}
                         {pick("change", "Cambiar algo", <EditRounded />)}
                     </Stack>
@@ -439,7 +442,7 @@ export const ReviewDialog = <B,>({ open, title, delivery, url, context, detail, 
                     {seen < pieces.length ? `Miraste ${seen} de ${pieces.length}. ` : "Miraste todas. "}
                     {changes.length > 0 ? `Para cambiar: ${changes.map((x) => x.code).join(", ")}.` : canReturn ? "" : "Para devolver, toca «Cambiar algo» en la pieza y elige qué cambiar."}
                 </Typography>
-                <Stack direction="row" spacing={1} justifyContent="flex-end">
+                <Stack data-guide="revisar-cerrar" direction="row" spacing={1} justifyContent="flex-end" sx={{ alignSelf: { sm: "flex-end" } }}>
                     <Button variant="outlined" disabled={busy || !canReturn} onClick={() => send(false)}
                         sx={{ ...lineSx(t), ...tapSx, flex: { xs: 1, sm: "none" }, color: t.red, borderColor: t.red, "&:hover": { borderColor: t.red, bgcolor: "transparent" } }}>
                         {phone ? "Devolver" : changes.length > 1 ? `Devolver con ${changes.length} cambios` : "Devolver con el cambio"}
@@ -450,6 +453,7 @@ export const ReviewDialog = <B,>({ open, title, delivery, url, context, detail, 
                     </Button>
                 </Stack>
             </DialogActions>
+            <Guide guide="revisar" />
         </Dialog>
     );
 };
@@ -639,8 +643,9 @@ export const DeliverDialog = <B,>({ open, code, product, pieces, angle, concept,
 
     return (
         <Dialog open={open} onClose={close} fullScreen={phone} fullWidth maxWidth="sm" PaperProps={{ sx: { ...geist, borderRadius: phone ? 0 : "12px" } }}>
+            <DialogHelp guide="entregar" sx={{ right: 16, top: 10 }} />
             <DialogTitle sx={{ pb: 1 }}>
-                <Typography component="span" sx={{ display: "block", fontSize: 20, fontWeight: 600 }}>Entregar {code}</Typography>
+                <Typography component="span" sx={{ display: "block", fontSize: 20, fontWeight: 600, pr: 11 }}>Entregar {code}</Typography>
                 {product && <Typography component="span" sx={{ display: "block", fontSize: 13, color: t.muted }}>{product}</Typography>}
                 <Stack direction="row" spacing={1} alignItems="center" sx={{ mt: 1 }}>
                     <Typography component="span" sx={{ fontSize: 14, fontWeight: 600, whiteSpace: "nowrap" }} role="status">
@@ -673,7 +678,7 @@ export const DeliverDialog = <B,>({ open, code, product, pieces, angle, concept,
                                 </Stack>
                                 {order && <Box sx={{ mt: 0.5 }}><OrderView o={order} /></Box>}
                                 {uploads ? (
-                                    <Box sx={{ mt: 1 }}>
+                                    <Box data-guide={i === 0 ? "entregar-subir" : undefined} sx={{ mt: 1 }}>
                                         {p.progress !== null ? (
                                             <Box sx={{ p: 2, borderRadius: "10px", bgcolor: t.soft }}>
                                                 <LinearProgress variant="determinate" value={p.progress} sx={{ height: 6, borderRadius: 3, "& .MuiLinearProgress-bar": { bgcolor: t.ink } }} />
@@ -715,7 +720,7 @@ export const DeliverDialog = <B,>({ open, code, product, pieces, angle, concept,
                                         <Typography sx={{ fontSize: 13, color: t.muted }}>El ganador que estamos iterando. Lo marcó el sistema: no tienes que elegir nada.</Typography>
                                     </Box>
                                 ) : (
-                                    <TextField select label="¿De dónde salió?" fullWidth sx={{ mt: 1.5 }}
+                                    <TextField data-guide={i === 0 ? "entregar-origen" : undefined} select label="¿De dónde salió?" fullWidth sx={{ mt: 1.5 }}
                                         value={p.source === "reference" && p.ref ? `ref:${p.ref}` : p.source}
                                         onChange={(e) => { const v = e.target.value; setPiece(i, v.startsWith("ref:") ? { source: "reference", ref: Number(v.slice(4)) } : { source: v as ReferenceSource, ref: null }); }}
                                         error={tried && !sourced(p)} helperText={tried && !sourced(p) ? "Elige la referencia de la que salió, o «Idea propia»." : undefined}>
@@ -785,12 +790,13 @@ export const DeliverDialog = <B,>({ open, code, product, pieces, angle, concept,
                 </Typography>
                 <Stack direction="row" spacing={1} justifyContent="flex-end">
                     <Button onClick={close} disabled={busy} sx={{ color: t.muted, ...tapSx }}>Cerrar</Button>
-                    <Button variant="contained" disableElevation disabled={busy || uploading} onClick={send} sx={{ ...inkSx(t), ...tapSx, flex: { xs: 1, sm: "none" } }}
+                    <Button data-guide="entregar-boton" variant="contained" disableElevation disabled={busy || uploading} onClick={send} sx={{ ...inkSx(t), ...tapSx, flex: { xs: 1, sm: "none" } }}
                         startIcon={busy ? <CircularProgress size={14} sx={{ color: "inherit" }} /> : undefined}>
                         {busy ? "Entregando…" : uploading ? "Esperando la subida…" : `Entregar ${code}`}
                     </Button>
                 </Stack>
             </DialogActions>
+            <Guide guide="entregar" />
             {lib && (
                 <UploadReferenceDialog open={uploadFor !== null} products={lib.products} types={lib.types} productId={productId} angleCode={angleCode}
                     onClose={() => setUploadFor(null)}
