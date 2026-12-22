@@ -4,14 +4,16 @@
 // productos (foto, nombre y una muestra de su estilo), «Diseño» (colores, letra, bordes y estilo propio), «Textos» (en
 // grupos, con «Buscar un texto» y «Solo los cambiados») y la vista previa en vivo de lo que se está editando, sin guardar.
 // Lo guardado va por las mismas rutas de antes: nada cambia en el servidor, la landing ni la base.
+// El estilo de cada producto (dueño, 22/12/2026: «debe parecer algo de una marca profesional»): «El de siempre» o «Profesional», que
+// tiene sus propios textos.
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Box, Button, ButtonBase, Stack, TextField, ToggleButton, ToggleButtonGroup, Typography } from "@mui/material";
 import { cardSx, inkSx, lineSx, tapSx, Tokens } from "../ui/design";
 import { Dot, TextAction } from "../ui/designParts";
 import { LandingColors } from "./LandingColors";
 import {
-    COLOR_LABELS, fontOk, ownText, previewCss, previewDesign, previewDoc, PreviewDesign, StoreFormData as Data, StoreFormDesign, StoreFormProduct, TEXT_LABELS,
-    textGroups,
+    COLOR_LABELS, finalTexts, fontOk, ownTexts, previewCss, previewDesign, previewDoc, PreviewDesign, shownTexts, StoreFormData as Data, StoreFormDesign, StoreFormProduct,
+    StoreFormStyle, TEXT_LABELS, textGroups,
 } from "./storeForm";
 
 /** "#F00" → "#FF0000" (el selector de color solo entiende 6 dígitos). */
@@ -45,6 +47,7 @@ export const ProductChip: React.FC<{
                 <Stack component="span" direction="row" columnGap={0.75} rowGap={0.25} alignItems="center" flexWrap="wrap" sx={{ fontSize: 12, color: t.muted }}>
                     {swatch(button)}{swatch(text)}
                     <span>{font ?? "La letra de tu página"}</span>
+                    {design.style === "pro" && <span>· Profesional</span>}
                     {dirty && <span>· sin guardar</span>}
                     {p.warnings.length > 0 && (
                         <Box component="span" sx={{ display: "inline-flex", alignItems: "center", gap: 0.5, color: t.ink }}>
@@ -57,12 +60,47 @@ export const ProductChip: React.FC<{
     );
 };
 
-/** «Diseño»: copiarlo de la landing, los colores, la letra, los bordes y el estilo propio (CSS) del producto elegido. */
+const STYLES: [StoreFormStyle, string, string][] = [
+    ["classic", "El de siempre", "El que ya conoces, con el título grande y los emojis."],
+    ["pro", "Profesional", "Más sobrio: líneas finas, letra más suave y sin emojis."],
+];
+
+/** «Estilo» del formulario de este producto. No toca los colores, la letra ni los textos: se puede ir y volver. */
+const StylePicker: React.FC<{ d: StoreFormDesign; set: (d: StoreFormDesign) => void; t: Tokens }> = ({ d, set, t }) => (
+    <Box component="fieldset" sx={{ border: 0, p: 0, m: 0, mb: 2.5, minWidth: 0 }}>
+        <Typography component="legend" sx={{ fontSize: 14, fontWeight: 600, p: 0 }}>Estilo</Typography>
+        <Box sx={{ display: "grid", gridTemplateColumns: { xs: "1fr", sm: "1fr 1fr" }, gap: 1, mt: 1 }}>
+            {STYLES.map(([key, name, note]) => (
+                <Box key={key} component="label" sx={{ ...cardSx(t), display: "flex", alignItems: "flex-start", gap: 1, p: 1.5, minHeight: 48, cursor: "pointer",
+                    borderColor: d.style === key ? t.ink : t.line, boxShadow: d.style === key ? `inset 0 0 0 1px ${t.ink}` : "none",
+                    "&:focus-within:has(:focus-visible)": { outline: `2px solid ${t.ink}`, outlineOffset: 2 } }}>
+                    <Box component="input" type="radio" name="nvf-estilo" value={key} checked={d.style === key} onChange={() => set({ ...d, style: key })}
+                        aria-describedby={`nvf-estilo-${key}`} sx={{ width: 18, height: 18, m: 0, mt: "1px", accentColor: t.ink, flex: "none", outline: "none" }} />
+                    <Box component="span" sx={{ minWidth: 0 }}>
+                        <Typography component="span" sx={{ display: "block", fontSize: 14, fontWeight: 600 }}>{name}</Typography>
+                        <Typography component="span" id={`nvf-estilo-${key}`} sx={{ display: "block", fontSize: 13, color: t.muted }}>{note}</Typography>
+                    </Box>
+                </Box>
+            ))}
+        </Box>
+        <Box role="status" sx={{ fontSize: 13 }}>
+            {d.style === "pro" && !!d.custom_css?.trim() && (
+                <Stack direction="row" spacing={0.75} alignItems="flex-start" sx={{ mt: 1 }}>
+                    <Box sx={{ pt: "5px" }}><Dot color={t.amber} size={8} /></Box>
+                    <span>Este producto tiene un «Estilo propio (CSS)», que manda sobre «Profesional» y puede cambiarlo. Revisa la vista previa antes de guardar.</span>
+                </Stack>
+            )}
+        </Box>
+    </Box>
+);
+
+/** «Diseño»: el estilo, copiarlo de la landing, los colores, la letra, los bordes y el estilo propio (CSS) del producto elegido. */
 export const DesignTab: React.FC<{ d: StoreFormDesign; saved: StoreFormDesign; set: (d: StoreFormDesign) => void; data: Data; landing: string | null; t: Tokens }> = ({ d, saved, set, data, landing, t }) => {
     const badFont = !fontOk(d.font);
     const badRadius = d.radius !== null && (!Number.isInteger(d.radius) || d.radius < 0 || d.radius > 30);
     return (
         <Box>
+            {d.style && <StylePicker d={d} set={set} t={t} />}
             <LandingColors d={d} saved={saved} set={set} data={data} landing={landing} t={t} />
             <Typography component="h3" sx={{ fontSize: 14, fontWeight: 600 }}>Colores</Typography>
             <Box sx={{ display: "grid", gridTemplateColumns: { xs: "1fr", sm: "1fr 1fr" }, columnGap: 1.5, rowGap: 1, mt: 1 }}>
@@ -84,7 +122,7 @@ export const DesignTab: React.FC<{ d: StoreFormDesign; saved: StoreFormDesign; s
                     helperText={badFont ? "Solo letras sin acento, números y espacios, como la escribe Google Fonts (por ejemplo: Poppins). Así no se puede guardar." : "Vacío = la letra de tu página. Ejemplo: Poppins"} />
                 <TextField size="small" type="number" label="Bordes redondeados (px)" value={d.radius ?? ""} error={badRadius}
                     onChange={(e) => set({ ...d, radius: e.target.value === "" ? null : Number(e.target.value) })}
-                    helperText={badRadius ? "De 0 a 30, sin decimales." : "Vacío = 10."} slotProps={{ htmlInput: { min: 0, max: 30 } }} sx={{ maxWidth: { sm: 200 } }} />
+                    helperText={badRadius ? "De 0 a 30, sin decimales." : d.style === "pro" ? "Vacío = 8, lo más redondeado en «Profesional»." : "Vacío = 10."} slotProps={{ htmlInput: { min: 0, max: 30 } }} sx={{ maxWidth: { sm: 200 } }} />
             </Stack>
             <TextField label="Estilo propio (CSS, opcional)" value={d.custom_css ?? ""} onChange={(e) => set({ ...d, custom_css: e.target.value || null })} multiline minRows={3} fullWidth sx={{ mt: 2 }}
                 helperText="Para ajustes finos, con las clases nvf-… (por ejemplo: #nuviora-pedido .nvf-title { letter-spacing: 1px }). En la vista previa se ve unos segundos después de dejar de escribir."
@@ -98,18 +136,49 @@ export const TextsTab: React.FC<{ d: StoreFormDesign; set: (d: StoreFormDesign) 
     const [q, setQ] = useState("");
     const [onlyOwn, setOnlyOwn] = useState(false);
     const [open, setOpen] = useState<string[]>([]);
-    const groups = useMemo(() => textGroups(Object.keys(data.texts)), [data.texts]);
-    const own = (k: string) => ownText(d.texts[k], data.texts[k]);
-    const ownCount = Object.keys(data.texts).filter(own).length;
+    const pro = d.style === "pro";
+    const keys = useMemo(() => shownTexts(data, d.style), [data, d.style]);
+    const groups = useMemo(() => textGroups(keys), [keys]);
+    const mineAll = useMemo(() => ownTexts(d.texts, data), [d.texts, data]);
+    const own = (k: string) => Object.hasOwn(mineAll, k);
+    const ownCount = keys.filter(own).length;
+    // el que sale si este se deja vacío: el de entrada o, en «Profesional», el que el dueño ya cambió en «El de siempre»
+    const inherits = (k: string) => { const from = data.text_from?.[k]; return !!from && own(from); };
+    const base = useMemo(() => finalTexts(Object.fromEntries(Object.entries(d.texts).filter(([k]) => !k.startsWith("pro_"))), data), [d.texts, data]);
+    const fallback = (k: string) => (k.startsWith("pro_") ? base[k] : data.texts[k]) ?? "";
+    const optional = (k: string) => !!data.text_optional?.includes(k);
+    const write = (k: string, v: string) => set({ ...d, texts: { ...d.texts, [k]: v } });
+    /** Debajo de cada texto: si es propio, cómo volver; si se puede quitar, cómo; y de dónde sale. */
+    const help = (k: string) => {
+        if (own(k)) {
+            return (
+                <Box component="span" sx={{ display: "inline-flex", columnGap: 1, flexWrap: "wrap", color: t.ink }}>
+                    <span>{mineAll[k] === "" ? (k === "pro_sub" ? "No sale nada debajo del título" : "Esta línea no sale") : `Propio de ${name}`}</span>
+                    <TextAction onClick={() => { const x = { ...d.texts }; delete x[k]; set({ ...d, texts: x }); }} sx={{ fontSize: 12 }}>{!fallback(k) ? "Quitar" : k.startsWith("pro_") ? "Volver al de antes" : "Volver al de siempre"}</TextAction>
+                </Box>
+            );
+        }
+        if (optional(k) && !fallback(k)) return "Vacío = esta línea no sale. Escribe solo lo que cumples.";
+        if (!optional(k) && !inherits(k)) return undefined;
+        return (
+            <Box component="span" sx={{ display: "inline-flex", columnGap: 1, flexWrap: "wrap" }}>
+                {inherits(k) && <span>Es el que escribiste en «El de siempre»</span>}
+                {optional(k) && <TextAction onClick={() => write(k, "")} sx={{ fontSize: 12 }}>Que no salga</TextAction>}
+            </Box>
+        );
+    };
     const needle = plain(q.trim());
     const shows = (k: string) => (!onlyOwn || own(k))
-        && (!needle || [TEXT_LABELS[k] ?? k, data.texts[k] ?? "", d.texts[k] ?? ""].some((s) => plain(s).includes(needle)));
+        && (!needle || [TEXT_LABELS[k] ?? k, fallback(k), d.texts[k] ?? ""].some((s) => plain(s).includes(needle)));
     const filtering = !!needle || onlyOwn;
     const visible = groups.map((g) => ({ ...g, keys: g.keys.filter(shows) })).filter((g) => g.keys.length > 0);
     const toggle = (g: string) => setOpen((o) => (o.includes(g) ? o.filter((x) => x !== g) : [...o, g]));
     return (
         <Box>
-            <Typography sx={{ fontSize: 13, color: t.muted }}>Vacío = el de siempre. Lo que escribas aquí sale solo en el formulario de {name}.</Typography>
+            <Typography sx={{ fontSize: 13, color: t.muted }}>
+                Vacío = el que ves en gris. Lo que escribas aquí sale solo en el formulario de {name}.
+                {pro && " Ves los textos de «Profesional», que salen sin emojis. Los que solo usa «El de siempre» quedan guardados."}
+            </Typography>
             <Stack direction={{ xs: "column", sm: "row" }} spacing={1} alignItems={{ sm: "center" }} sx={{ mt: 1.5 }}>
                 <TextField size="small" label="Buscar un texto" value={q} onChange={(e) => setQ(e.target.value)} sx={{ flex: 1 }} type="search" />
                 <Button variant="outlined" aria-pressed={onlyOwn} onClick={() => setOnlyOwn(!onlyOwn)} disabled={ownCount === 0 && !onlyOwn}
@@ -139,14 +208,9 @@ export const TextsTab: React.FC<{ d: StoreFormDesign; set: (d: StoreFormDesign) 
                             {expanded && (
                                 <Stack id={id} spacing={1.5} sx={{ pb: 2, pt: 0.5 }}>
                                     {g.keys.map((k) => (
-                                        <TextField key={k} size="small" label={TEXT_LABELS[k] ?? k} value={d.texts[k] ?? ""} placeholder={data.texts[k]} multiline maxRows={4}
-                                            onChange={(e) => set({ ...d, texts: { ...d.texts, [k]: e.target.value } })} slotProps={{ htmlInput: { maxLength: 300 } }}
-                                            helperText={own(k) ? (
-                                                <Box component="span" sx={{ display: "inline-flex", gap: 1, flexWrap: "wrap", color: t.ink }}>
-                                                    <span>Propio de {name}</span>
-                                                    <TextAction onClick={() => { const x = { ...d.texts }; delete x[k]; set({ ...d, texts: x }); }} sx={{ fontSize: 12 }}>Volver al de siempre</TextAction>
-                                                </Box>
-                                            ) : undefined} />
+                                        <TextField key={k} size="small" label={TEXT_LABELS[k] ?? k} value={d.texts[k] ?? ""} placeholder={own(k) && mineAll[k] === "" ? "No sale" : fallback(k)} multiline maxRows={4}
+                                            onChange={(e) => write(k, e.target.value)} slotProps={{ htmlInput: { maxLength: 300 }, inputLabel: { shrink: true } }}
+                                            helperText={help(k)} />
                                     ))}
                                 </Stack>
                             )}
@@ -174,7 +238,7 @@ export const DesignSaveBar: React.FC<{ count: number; saving: boolean; blocked: 
 /**
  * La vista previa en vivo del producto elegido (un solo iframe: el de ese producto). Los colores, la letra y los bordes
  * cambian al instante, sin recargar (postMessage); los textos y el estilo propio recargan unos segundos después de dejar de
- * escribir y nunca más de una vez cada 3 segundos (el tope de /tienda/* es de 120 pedidos por minuto y cada recarga pide unos
+ * escribir (el estilo, enseguida: cambia cómo se arma el formulario) y nunca más de una vez cada 3 segundos (el tope de /tienda/* es de 120 pedidos por minuto y cada recarga pide unos
  * 3). Las ofertas se ven como están guardadas.
  */
 export const PreviewPane: React.FC<{
@@ -220,9 +284,10 @@ export const PreviewPane: React.FC<{
         timer.current = window.setTimeout(run, pause);
     }, [lastLoad]);
     useEffect(() => () => window.clearTimeout(timer.current), []);
-    const liveKey = JSON.stringify([live.texts, live.css]);
-    const snapKey = JSON.stringify([snap.texts, snap.css]);
-    useEffect(() => { if (liveKey !== snapKey) reload(1500, false); }, [liveKey, snapKey, reload]);
+    const liveKey = JSON.stringify([live.texts, live.css, live.style]);
+    const snapKey = JSON.stringify([snap.texts, snap.css, snap.style]);
+    const newStyle = live.style !== snap.style;
+    useEffect(() => { if (liveKey !== snapKey) reload(newStyle ? 0 : 1500, false); }, [liveKey, snapKey, newStyle, reload]);
     // lo guardado (por ejemplo, ofertas nuevas) también recarga, con el mismo tope
     useEffect(() => { if (version !== shown) reload(0, false); }, [version, shown, reload]);
 
@@ -238,7 +303,8 @@ export const PreviewPane: React.FC<{
     useEffect(() => { if (ready) lastLoad.current = Date.now(); }, [srcDoc, ready, lastLoad]);
 
     // los colores, la letra y los bordes, al instante; el estilo propio va después, como en el cargador (así gana el suyo)
-    const css = `${previewCss(live)}\n${live.css}`;
+    // (con el estilo del formulario que está a la vista: el nuevo entra al recargar)
+    const css = `${previewCss({ ...live, style: snap.style })}\n${live.css}`;
     const post = useCallback(() => {
         frame.current?.contentWindow?.postMessage({ nvfPreview: true, css, font: live.font }, window.location.origin);
     }, [css, live.font]);
@@ -258,8 +324,8 @@ export const PreviewPane: React.FC<{
                         <ToggleButton value="pay">Realiza tu pago</ToggleButton>
                     </ToggleButtonGroup>
                     {/* el botón cambia al instante; la vista previa, con su tope de 3 segundos: mientras tanto se dice */}
-                    {payStep !== shownPay && (
-                        <Typography role="status" sx={{ fontSize: 12, color: t.muted, alignSelf: "center" }}>Cargando ese paso…</Typography>
+                    {(payStep !== shownPay || newStyle) && (
+                        <Typography role="status" sx={{ fontSize: 12, color: t.muted, alignSelf: "center" }}>{newStyle ? "Cargando ese estilo…" : "Cargando ese paso…"}</Typography>
                     )}
                     {/* en el celular la pantalla ya es un teléfono: el tamaño no se elige */}
                     {!fill && (

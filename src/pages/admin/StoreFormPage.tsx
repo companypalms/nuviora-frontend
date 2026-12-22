@@ -1045,7 +1045,7 @@ const EachProduct: React.FC<{ data: Data; form: Settings; t: Tokens; onSaved: (p
     const designOf = (x: StoreFormProduct) => draft(x).design ?? x.design;
     const dirty = (x: StoreFormProduct) => {
         const dr = draft(x);
-        return (!!dr.design && designChanges(dr.design, x.design, data.texts) > 0)
+        return (!!dr.design && designChanges(dr.design, x.design, data) > 0)
             || (!!dr.offers && JSON.stringify(dr.offers) !== JSON.stringify(x.offers))
             || (!!dr.extra && JSON.stringify(dr.extra) !== JSON.stringify(extraSaved(x)));
     };
@@ -1084,7 +1084,7 @@ const EachProduct: React.FC<{ data: Data; form: Settings; t: Tokens; onSaved: (p
     };
 
     const d = p ? designOf(p) : null;
-    const count = p && d ? designChanges(d, p.design, data.texts) : 0;
+    const count = p && d ? designChanges(d, p.design, data) : 0;
     const blocked = !!d && (!fontOk(d.font) || (d.radius !== null && (!Number.isInteger(d.radius) || d.radius < 0 || d.radius > 30)));
     const setD = (x: StoreFormDesign) => p && edit(p.id, { design: x });
     const preview = p && d ? <PreviewPane key={p.id} p={p} design={d} data={data} version={version} dirty={count > 0} t={t} fill={!wide} lastLoad={lastLoad} /> : null;

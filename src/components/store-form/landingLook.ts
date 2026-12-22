@@ -23,6 +23,11 @@ const lum = (hex: string) => {
     const [r, g, b] = rgb(hex).map((x) => (x <= 0.03928 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4));
     return 0.2126 * r + 0.7152 * g + 0.0722 * b;
 };
+/** `a` con un poco de `b` (k de 0 a 1), en #RRGGBB, como en `cargador.js`. */
+export const mix = (a: string, b: string, k: number) => {
+    const y = rgb(b);
+    return `#${rgb(a).map((x, i) => Math.round((x + (y[i] - x) * k) * 255).toString(16).padStart(2, "0")).join("")}`.toUpperCase();
+};
 /** Cuánto se distingue un color de otro (WCAG, de 1 a 21), como en `cargador.js`. */
 export const contrast = (a: string, b: string) => (Math.max(lum(a), lum(b)) + 0.05) / (Math.min(lum(a), lum(b)) + 0.05);
 

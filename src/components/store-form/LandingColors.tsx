@@ -63,7 +63,7 @@ export const LandingColors: React.FC<{ d: StoreFormDesign; saved: StoreFormDesig
 
     const fresh = copied !== null && copied.after === JSON.stringify(d);
     // si la landing tiene lo mismo que ya está guardado (o ya se guardó), no hay nada que guardar: el botón de guardar está apagado
-    const same = fresh && designChanges(d, saved, data.texts) === 0;
+    const same = fresh && designChanges(d, saved, data) === 0;
     return (
         <Box sx={{ ...cardSx(t), p: 1.5, mb: 2.5 }}>
             <Typography component="h3" sx={{ fontSize: 14, fontWeight: 600 }}>Que se vea como tu landing</Typography>

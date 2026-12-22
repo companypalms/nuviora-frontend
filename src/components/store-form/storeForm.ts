@@ -10,7 +10,7 @@
 // Nunca «Agotado» (dueño, 22/12/2026): el interruptor, las ciudades con «Puede mandar encomiendas» y «Hoy sale en» con lo que pasa
 // en cada ciudad: a domicilio, por encomienda pagada antes, o sin stock y a «Sin Stock» (stockLines).
 
-import { contrast } from "./landingLook.ts"; // con .ts: así las pruebas de node lo leen sin compilar
+import { contrast, mix } from "./landingLook.ts"; // con .ts: así las pruebas de node lo leen sin compilar
 
 /**
  * «Otra tienda»: sus productos y su Meta. En la pantalla, shop_id es null mientras se elige; la clave solo se escribe
@@ -92,7 +92,12 @@ export interface StoreFormOffer {
     is_active: boolean;
 }
 
+/** El estilo del formulario de un producto (dueño, 22/12/2026: «debe parecer algo de una marca profesional»): el de siempre o «Profesional». */
+export type StoreFormStyle = "classic" | "pro";
+
 export interface StoreFormDesign {
+    /** Un servidor de antes no lo manda: no sale en la pantalla ni se guarda */
+    style?: StoreFormStyle;
     texts: Record<string, string>;
     colors: Record<string, string>;
     font: string | null;
@@ -361,6 +366,9 @@ export interface StoreFormData {
     kpis: { kpis: StoreFormKpi[]; verdict: { key: string; text: string }; window: { days: number; orders: number } };
     base_url: string;
     texts: Record<string, string>;
+    /** «Profesional»: de qué texto de siempre toma cada uno el suyo si el dueño lo cambió, y cuáles se pueden dejar vacíos */
+    text_from?: Record<string, string>;
+    text_optional?: string[];
     colors: Record<string, string>;
     formats: Record<string, string>;
     rate: number;
@@ -546,6 +554,27 @@ export const TEXT_LABELS: Record<string, string> = {
     pay_amount_changed: "El monto cambió después de la foto ({pagado}, {ahora})", pay_amount_moved: "Volvió y el monto se actualizó ({antes}, {ahora})",
     pay_receipt_kept: "Subió la foto y eligió pagar al recibir", pay_maybe_sent: "Lo envió hace más de 30 minutos sin respuesta",
     error_payer_phone: "Error: el teléfono del pago", error_receipt_file: "Error: la foto no sirve",
+    // La cuenta, copiar todo y «Qué pasa después» (dueño, 22/12/2026), en los dos estilos
+    pay_total: "La cuenta: el total", copy_all: "Botón de copiar todos los datos", copy_failed: "Aviso: el teléfono no dejó copiar",
+    next_title: "Qué pasa después: título", next_receipt: "Qué pasa después: el comprobante", next_receipt_note: "Qué pasa después: el comprobante (debajo)",
+    next_check: "Qué pasa después: validan su pago", next_check_note: "Qué pasa después: validan su pago (debajo)", next_home: "Qué pasa después: a domicilio",
+    next_home_note: "Qué pasa después: a domicilio (debajo)", next_courier: "Qué pasa después: encomienda ({empresa})",
+    next_courier_note: "Qué pasa después: encomienda (debajo)", done_receipt: "Gracias: comprobante recibido", done_receipt_note: "Gracias: comprobante recibido (debajo: {monto})",
+    done_order: "Gracias al recibir: pedido recibido", done_order_note: "Gracias al recibir: pedido recibido (debajo: {pedido})",
+    done_confirm: "Gracias al recibir: confirma por WhatsApp", done_confirm_note: "Gracias al recibir: confirma por WhatsApp (debajo)",
+    done_home_note: "Gracias al recibir: se lo llevamos (debajo)",
+    // El estilo «Profesional»
+    pro_title: "Título", pro_sub: "Debajo del título, si puede elegir cómo pagar", pro_sub_cod: "Debajo del título, si solo paga al recibir",
+    pro_sub_courier: "Debajo del título, si va por encomienda ({empresa})", pro_guarantee: "Tu garantía, con su ✓ (opcional)", pro_support: "Cómo lo atiendes, con su ✓",
+    pro_no_charge: "Debajo de «Continuar al pago»", pro_continue: "Botón para seguir al pago", pro_button: "Botón para confirmar",
+    pro_button_cod: "Debajo del botón, al recibir", pro_button_advisor: "Debajo del botón, con asesora", pro_phone_label: "WhatsApp (etiqueta)",
+    pro_phone_placeholder: "WhatsApp (ejemplo)", pro_where_label: "Estado o ciudad (etiqueta)", pro_address_label: "Dirección (etiqueta)",
+    pro_address_placeholder: "Dirección (ejemplo)", pro_reference_label: "Punto de referencia (etiqueta)", pro_reference_placeholder: "Punto de referencia (ejemplo)",
+    pro_pay_cod: "Pago: al recibir", pro_pay_cod_note: "Pago: al recibir (debajo)", pro_pay_now: "Pago: ahora", pro_pay_now_note: "Pago: ahora (debajo)",
+    pro_express: "Delivery Express", pro_express_note: "Delivery Express (debajo)", pro_step_pay: "Avance: el nombre del paso 2", pro_pay_title: "Paso 2: su título",
+    pro_copy_title: "Paso 2: copiar los datos", pro_photo_title: "Paso 2: subir el comprobante", pro_photo: "Paso 2: botón de la foto",
+    pro_photo_note: "Paso 2: botón de la foto (debajo)", pro_thanks_title: "Gracias", pro_thanks_prepaid_title: "Gracias si pagó",
+    pro_thanks_order: "El número de su pedido ({pedido})", pro_thanks_check: "Si pagó: validan su pago", pro_thanks_check_note: "Si pagó: validan su pago (debajo)",
 };
 
 /**
@@ -554,6 +583,14 @@ export const TEXT_LABELS: Record<string, string> = {
  * que nunca se esconda (textGroups).
  */
 export const TEXT_GROUPS: { name: string; keys: string[] }[] = [
+    // Los de «Profesional» van primero: solo salen con ese estilo (shownTexts)
+    { name: "Profesional: título, confianza y botones", keys: ["pro_title", "pro_sub", "pro_sub_cod", "pro_sub_courier", "pro_guarantee", "pro_support",
+        "pro_no_charge", "pro_continue", "pro_button", "pro_button_cod", "pro_button_advisor"] },
+    { name: "Profesional: tus datos y forma de pago", keys: ["pro_phone_label", "pro_phone_placeholder", "pro_where_label", "pro_address_label",
+        "pro_address_placeholder", "pro_reference_label", "pro_reference_placeholder", "pro_pay_cod", "pro_pay_cod_note", "pro_pay_now", "pro_pay_now_note",
+        "pro_express", "pro_express_note"] },
+    { name: "Profesional: el pago y gracias", keys: ["pro_step_pay", "pro_pay_title", "pro_copy_title", "pro_photo_title", "pro_photo", "pro_photo_note",
+        "pro_thanks_title", "pro_thanks_prepaid_title", "pro_thanks_order", "pro_thanks_check", "pro_thanks_check_note"] },
     { name: "Título y pasos", keys: ["title", "step_offer", "step_data", "step_delivery", "step_confirm"] },
     { name: "Ofertas y tallas", keys: ["saving", "size_label", "size_sold_out", "size_sold_out_msg", "offer_not_here", "offer_changed", "offer_not_here_size",
         "offer_changed_size", "size_not_here", "size_not_shipped"] },
@@ -565,6 +602,9 @@ export const TEXT_GROUPS: { name: string; keys: string[] }[] = [
     { name: "Pago por adelantado en 2 pasos", keys: ["continue_button", "continue_note", "continue_checking", "step_pay", "pay_summary", "pay_summary_where",
         "back_button", "pay_step_1", "pay_step_2", "pay_step_3", "payer_phone_label", "payer_phone_placeholder", "payer_phone_same", "pay_amount_changed",
         "pay_amount_moved", "pay_receipt_kept", "pay_maybe_sent"] },
+    { name: "La cuenta, copiar y qué pasa después", keys: ["pay_total", "copy_all", "copy_failed", "next_title", "next_receipt", "next_receipt_note", "next_check",
+        "next_check_note", "next_home", "next_home_note", "next_courier", "next_courier_note", "done_receipt", "done_receipt_note", "done_order", "done_order_note",
+        "done_confirm", "done_confirm_note", "done_home_note"] },
     { name: "Encomienda", keys: ["courier_notice", "courier_city_notice", "courier_changed_offer", "courier_changed_size", "courier_state_label",
         "courier_state_placeholder", "courier_gone", "place_courier", "courier_sold_out", "courier_sold_out_msg", "courier_company_label", "courier_free",
         "courier_office_label", "courier_office_placeholder", "courier_office_hint", "courier_office_none", "courier_office_all", "courier_office_missing",
@@ -589,8 +629,39 @@ export const textGroups = (keys: string[]): { name: string; keys: string[] }[] =
     return [...groups, { name: "Otros", keys: rest }].filter((g) => g.keys.length > 0);
 };
 
-/** Un texto propio: el que el servidor guarda (no vacío y distinto del de siempre). */
-export const ownText = (own: string | undefined, base: string | undefined) => typeof own === "string" && own.trim() !== "" && own.trim() !== base;
+/** Los textos de entrada y las dos reglas de «Profesional» (un servidor de antes no manda las reglas). */
+export type TextRules = Pick<StoreFormData, "texts" | "text_from" | "text_optional">;
+
+/** Los de siempre que «Profesional» no muestra y que no pasan a ninguno de los suyos (los demás están en text_from). */
+const NOT_IN_PRO = ["title", "express_title", "extra_box", "extra_sum", "error_extra", "subtotal", "button_note_prepaid", "pay_summary"];
+
+/** Qué textos se editan con cada estilo: los pro_* solo con «Profesional», y con él no salen los que ahí no se ven. */
+export const shownTexts = (rules: TextRules, style: StoreFormStyle | undefined): string[] => {
+    const off = new Set(style === "pro" ? [...NOT_IN_PRO, ...Object.values(rules.text_from ?? {})] : []);
+    return Object.keys(rules.texts).filter((k) => (style === "pro" || !k.startsWith("pro_")) && !off.has(k));
+};
+
+/**
+ * Los textos propios: los que el servidor guarda (StorefrontRules::ownTexts). Uno vacío o igual al de entrada no lo es, salvo uno
+ * opcional que se vació a propósito (esa línea no sale) o uno de «Profesional» que tapa el que tomaría del de siempre.
+ */
+export const ownTexts = (own: Record<string, string>, { texts, text_from = {}, text_optional = [] }: TextRules): Record<string, string> => {
+    const mine = Object.entries(own).filter(([k, v]) => Object.hasOwn(texts, k) && typeof v === "string").map(([k, v]) => [k, v.trim()] as const);
+    const changed = new Set(mine.filter(([k, v]) => v !== "" && v !== texts[k]).map(([k]) => k));
+    return Object.fromEntries(mine.filter(([k, v]) => changed.has(k) || (v === "" ? text_optional.includes(k) && texts[k] !== "" : changed.has(text_from[k] ?? ""))));
+};
+
+/**
+ * Los textos que salen (StorefrontRules::texts): los propios (hasta 300 letras) sobre los de entrada y, si uno de «Profesional» no es
+ * propio y el dueño cambió el de siempre que dice lo mismo, el suyo.
+ */
+export const finalTexts = (own: Record<string, string>, rules: TextRules): Record<string, string> => {
+    const mine = ownTexts(own, rules);
+    const out = { ...rules.texts };
+    for (const [k, v] of Object.entries(mine)) out[k] = Array.from(v).slice(0, 300).join("");
+    for (const [pro, classic] of Object.entries(rules.text_from ?? {})) if (!Object.hasOwn(mine, pro) && Object.hasOwn(mine, classic)) out[pro] = out[classic];
+    return out;
+};
 
 /** La letra: la misma regla del servidor (solo letras sin acento, números y espacios, de 2 a 60). */
 export const fontOk = (font: string | null) => font === null || /^[A-Za-z0-9 ]{2,60}$/.test(font);
@@ -854,15 +925,16 @@ export const extraSaved = (p: StoreFormProduct): ExtraForm => {
 
 /**
  * «Cada producto» (dueño, 21/12/2026): cuántos cambios sin guardar tiene el diseño (colores, letra, bordes, estilo propio y
- * textos). Un texto vacío o igual al de siempre no es un cambio (el servidor no lo guarda).
+ * textos). Un texto vacío o igual al de siempre no es un cambio (el servidor no lo guarda: ownTexts). El estilo también cuenta.
  */
-export const designChanges = (d: StoreFormDesign, saved: StoreFormDesign, base: Record<string, string>): number => {
+export const designChanges = (d: StoreFormDesign, saved: StoreFormDesign, rules: TextRules): number => {
     const color = (c: Record<string, string>, k: string) => (c[k] ?? "").toUpperCase();
-    const text = (x: Record<string, string>, k: string) => (ownText(x[k], base[k]) ? x[k].trim() : "");
+    const now = ownTexts(d.texts, rules), before = ownTexts(saved.texts, rules);
     const colors = new Set([...Object.keys(d.colors), ...Object.keys(saved.colors)]);
-    const texts = new Set([...Object.keys(d.texts), ...Object.keys(saved.texts)]);
+    const texts = new Set([...Object.keys(now), ...Object.keys(before)]);
     let n = [...colors].filter((k) => color(d.colors, k) !== color(saved.colors, k)).length;
-    n += [...texts].filter((k) => text(d.texts, k) !== text(saved.texts, k)).length;
+    n += [...texts].filter((k) => now[k] !== before[k]).length;
+    if ((d.style ?? "classic") !== (saved.style ?? "classic")) n++;
     if ((d.font ?? "") !== (saved.font ?? "")) n++;
     if ((d.radius ?? null) !== (saved.radius ?? null)) n++;
     if ((d.custom_css ?? "") !== (saved.custom_css ?? "")) n++;
@@ -871,6 +943,7 @@ export const designChanges = (d: StoreFormDesign, saved: StoreFormDesign, base: 
 
 /** Lo que la vista previa en vivo le pone al formulario: lo mismo que arma el servidor con lo guardado (StorefrontRules). */
 export interface PreviewDesign {
+    style?: StoreFormStyle;
     texts: Record<string, string>;
     colors: Record<string, string>;
     font: string | null;
@@ -879,15 +952,12 @@ export interface PreviewDesign {
 }
 
 /**
- * El diseño que se está editando, con las mismas reglas del servidor (StorefrontRules: texts, colors, font y css): un texto
- * vacío vuelve al de siempre (hasta 300 letras), solo colores #RGB o #RRGGBB, la letra solo con letras, números y espacios,
+ * El diseño que se está editando, con las mismas reglas del servidor (StorefrontRules: texts, colors, font y css): los textos
+ * (finalTexts), solo colores #RGB o #RRGGBB, la letra solo con letras, números y espacios,
  * el borde de 10 si no hay, y el CSS sin lo que podría salirse de su <style>.
  */
-export const previewDesign = (d: StoreFormDesign, base: { texts: Record<string, string>; colors: Record<string, string> }): PreviewDesign => {
-    const texts: Record<string, string> = { ...base.texts };
-    for (const [k, v] of Object.entries(d.texts)) {
-        if (Object.hasOwn(base.texts, k) && typeof v === "string" && v.trim() !== "") texts[k] = Array.from(v.trim()).slice(0, 300).join("");
-    }
+export const previewDesign = (d: StoreFormDesign, base: TextRules & Pick<StoreFormData, "colors">): PreviewDesign => {
+    const texts = finalTexts(d.texts, base);
     const colors: Record<string, string> = { ...base.colors };
     for (const [k, v] of Object.entries(d.colors)) {
         if (Object.hasOwn(base.colors, k) && typeof v === "string" && /^#([0-9A-Fa-f]{3}|[0-9A-Fa-f]{6})$/.test(v.trim())) colors[k] = v.trim().toUpperCase();
@@ -895,7 +965,7 @@ export const previewDesign = (d: StoreFormDesign, base: { texts: Record<string, 
     const font = d.font && fontOk(d.font.trim()) ? d.font.trim() : null;
     const radius = typeof d.radius === "number" && Number.isFinite(d.radius) ? Math.min(30, Math.max(0, Math.round(d.radius))) : 10;
     const css = (d.custom_css ?? "").replace(/<\/style|<script|<\/script/gi, "").slice(0, 20000);
-    return { texts, colors, font, radius, css };
+    return { ...(d.style ? { style: d.style } : {}), texts, colors, font, radius, css };
 };
 
 /** Las variables de color del formulario (las de `cargador.js`, función css): si cambian allá, cambian aquí. */
@@ -913,8 +983,11 @@ export const previewCss = (x: PreviewDesign) => {
     const c = x.colors;
     const own = `--nvf-field:${contrast(c.text, "#FFFFFF") >= 3 ? "#fff" : c.background};--nvf-ico-ink:${contrast("#222222", c.field_icon_bg) >= 3 ? "#222" : c.text}`
         + `;--nvf-link:${contrast(c.button, c.background) >= 3 ? c.button : c.title}`;
-    // como el cargador: un borde de 0 vale 10 (c.radius || 10)
-    return `#nuviora-pedido .nvf,#nuviora-pedido .nvf-done{${vars};${own};--nvf-radius:${x.radius || 10}px;font-family:${x.font ? `'${x.font}', sans-serif` : "inherit"}}`;
+    // como el cargador: un borde de 0 vale 10 (c.radius || 10); en «Profesional» (proRadius y proCss), 8 como mucho en los campos y 12 en
+    // la tarjeta, y el borde de los campos un poco más oscuro que las líneas
+    const pro = Math.min(8, x.radius);
+    const edges = x.style === "pro" ? `--nvf-radius:${pro}px;--nvf-card:${Math.min(12, Math.round(pro * 1.5))}px;--nvf-line:${mix(c.border, c.text, 0.2)}` : `--nvf-radius:${x.radius || 10}px`;
+    return `#nuviora-pedido .nvf,#nuviora-pedido .nvf-done{${vars};${own};${edges};font-family:${x.font ? `'${x.font}', sans-serif` : "inherit"}}`;
 };
 
 /**
@@ -935,7 +1008,7 @@ export const previewDoc = (base: string, shopifyId: string, rate: number, versio
         "var p=F.apply(window,arguments);",
         "if(s.indexOf('/tienda/productos/')<0)return p;",
         "return p.then(function(r){if(!r.ok)return r;return r.clone().json().then(function(c){",
-        "if(c&&typeof c==='object'){c.texts=Object.assign({},c.texts,D.texts);c.colors=D.colors;c.font=D.font;c.radius=D.radius;c.css=D.css;}",
+        "if(c&&typeof c==='object'){c.texts=Object.assign({},c.texts,D.texts);c.colors=D.colors;c.font=D.font;c.radius=D.radius;c.css=D.css;if(D.style)c.style=D.style;}",
         "return new Response(JSON.stringify(c),{status:200,headers:{'Content-Type':'application/json'}});},function(){return r;});});",
         "};",
         "var live=null,link=null;",
@@ -944,7 +1017,7 @@ export const previewDoc = (base: string, shopifyId: string, rate: number, versio
         "window.addEventListener('message',function(e){",
         "if(e.source!==window.parent||!e.data||e.data.nvfPreview!==true)return;",
         "var f=typeof e.data.font==='string'&&/^[A-Za-z0-9 ]{2,60}$/.test(e.data.font)?e.data.font:null;",
-        "if(f){var h='https://fonts.googleapis.com/css2?family='+encodeURIComponent(f)+':wght@400;600;700;800&display=swap';",
+        "if(f){var h='https://fonts.googleapis.com/css2?family='+encodeURIComponent(f)+':wght@'+(D.style==='pro'?'400;500;600':'400;600;700;800')+'&display=swap';",
         "if(!link){link=document.createElement('link');link.rel='stylesheet';document.head.appendChild(link);}if(link.href!==h)link.href=h;}",
         "if(!live){live=document.createElement('style');live.id='nvf-live';}",
         "live.textContent=String(e.data.css||'');keep();",
