@@ -41,6 +41,9 @@ export type SettlementTrip = {
 
 export const TRIP_TYPES: Record<string, string> = { normal: 'Entrega', reentrega: 'Re-entrega', cambio: 'Cambio' };
 
+/** En la liquidación: el tipo, y si su monto es solo su parte de la carrera de encomiendas de ese día. */
+export const settlementTripType = (t: SettlementTrip) => `${TRIP_TYPES[t.type] ?? t.type}${t.courier_run ? ' (su parte de la carrera de encomiendas)' : ''}`;
+
 export const TRIP_RESULTS: Record<string, string> = {
     entregado: 'Entregado',
     novedad: 'Novedad',
@@ -65,7 +68,7 @@ export const tripResultColor = (r: string | null | undefined): 'success' | 'warn
 export const tripSheetRows = (trips: SettlementTrip[]) => trips.map((t) => ({
     Fecha: t.trip_date,
     Orden: `${orderNo(t.order_name)}`,
-    Tipo: TRIP_TYPES[t.type] ?? t.type,
+    Tipo: settlementTripType(t),
     Resultado: tripResultLabel(t.result),
     'Monto USD': t.amount_usd,
 }));

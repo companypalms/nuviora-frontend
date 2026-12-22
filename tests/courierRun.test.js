@@ -39,4 +39,5 @@ test('«Lo que te deja este pedido» y el cierre', () => {
   assert.equal(shareText([{ total: 3, orders: 1 }]), null);
   assert.equal(closureRunText({ number: 1, total_usd: 3, orders: ['#1', '#2', '#3', '#4'] }), '4 pedidos, $3,00 por el viaje');
   assert.equal(closureRunText({ number: 1, total_usd: 3, orders: ['#1'] }), '1 pedido, $3,00 por el viaje');
+  assert.equal(closureRunText({ number: 1, total_usd: 3, orders: [] }), 'Todas sus carreras se anularon; el viaje era de $3,00');
 });

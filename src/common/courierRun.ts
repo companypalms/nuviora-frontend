@@ -33,5 +33,6 @@ export const shareText = (shares: { total: number; orders: number }[] | undefine
     return split.length ? `Su parte: ${split.join(" + ")}` : null;
 };
 
-/** En el cierre: «4 pedidos, $3,00 por el viaje». */
-export const closureRunText = (run: ClosureCourierRun) => `${run.orders.length} ${run.orders.length === 1 ? "pedido" : "pedidos"}, ${usd(run.total_usd)} por el viaje`;
+/** En el cierre: «4 pedidos, $3,00 por el viaje»; sin pedidos, porque todas sus carreras se anularon. */
+export const closureRunText = (run: ClosureCourierRun) => run.orders.length === 0 ? `Todas sus carreras se anularon; el viaje era de ${usd(run.total_usd)}`
+    : `${run.orders.length} ${run.orders.length === 1 ? "pedido" : "pedidos"}, ${usd(run.total_usd)} por el viaje`;
