@@ -18,11 +18,12 @@ import { api } from "./metaAds";
 import { StoredFile, sendFile } from "./fileUpload";
 import { CompareMedia } from "./compare";
 import { BriefDetail, OwnerAsk, ReviewOrder } from "./briefView";
+import { EditorAlerts } from "./pieceChecklist";
 import {
     Audience, Delivery, EditorBatch, OwnerMark, OwnerNotePiece, OwnerNotes, OwnerVoice, REVIEW_REASONS, clock, markLabel, referenceSide, reviewContext,
 } from "./editorShared";
 import { useVoiceRecorder } from "../internal-chat/chat/useVoiceRecorder";
-import { geist, inkSx, lineSx, tapSx, useTokens } from "../ui/design";
+import { geist, inkSx, lineSx, plural, tapSx, useTokens } from "../ui/design";
 import { Dot, TextAction } from "../ui/designParts";
 import { notifyCalendarChanged } from "../calendar/calendar";
 
@@ -289,11 +290,12 @@ const BatchReview: React.FC<{
                             return (
                                 <ButtonBase key={x.piece_id} onClick={() => setIdx(i)} aria-label={`${x.code ?? `Pieza ${i + 1}`}: ${v === "ok" ? "está bien" : v === "change" ? "con cambios" : "sin mirar"}`}
                                     sx={{ px: 1.25, minHeight: 36, borderRadius: "8px", fontSize: 13, gap: 0.5, border: `1px solid ${i === idx ? t.ink : t.line}`, "&.Mui-focusVisible": { outline: `2px solid ${t.ink}` } }}>
-                                    <Dot color={v === "ok" ? t.green : v === "change" ? t.amber : t.gray} size={8} />{x.code ?? i + 1}
+                                    <Dot color={v === "ok" ? t.green : v === "change" ? t.amber : t.gray} size={8} />{x.code ?? i + 1}{x.alerts?.length ? ` · ${plural(x.alerts.length, "aviso", "avisos")}` : ""}
                                 </ButtonBase>
                             );
                         })}
                     </Stack>
+                    <EditorAlerts alerts={p.alerts} />
                     <ReviewOrder c={ctx} pieceId={p.piece_id} code={p.code} detail={<BriefDetail b={b} hideSuggested hideOrder />} />
                     <CompareMedia key={`comparar-${b.id}-${p.piece_id}`} onRange={addMark} seek={seek}
                         left={referenceSide(p.source, p.reference, ctx.iteration)}

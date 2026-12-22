@@ -1,11 +1,12 @@
 // src/components/announcements/AnnouncementGate.tsx
 // .225 «Novedades» (dueño, 15/12/2026: «quiero que en su perfil, apenas ellas entran el día de hoy, les aparezca un pop-up bien
 // estético, bien bonito»): el aviso sale una sola vez por persona, al entrar, encima de todo. No se cierra tocando afuera ni con
-// Escape: solo con «Entendido», que deja la constancia en el servidor (el dueño la ve en Configuración › «Usuarios»).
+// Escape: solo con «Entendido» (o, si se enseña en su pantalla, con «Enséñame cómo» y «Lo veo después»), que deja la constancia en el servidor (el dueño la ve en Configuración › «Usuarios»).
 // Lo que va dentro (children) espera a que no quede ningún aviso: la ventana del día siguiente de la agencia
 // (CustodyMorningGate) sale después de este aviso, nunca a la vez.
 import { useEffect, useMemo, useState, type FC, type ReactNode } from "react";
 import { Box, Button, Dialog, useMediaQuery, useTheme } from "@mui/material";
+import { useNavigate } from "react-router-dom";
 import { useUserStore } from "../../store/user/UserStore";
 import { geist, inkSx, tapSx, useTokens } from "../ui/design";
 import { ANNOUNCEMENTS, fetchPendingAnnouncements, markAnnouncementRead, type Announcement } from "./announcements";
@@ -15,12 +16,12 @@ import { ANNOUNCEMENT_INTRO_ID, ANNOUNCEMENT_TITLE_ID } from "./AnnouncementPart
 // página). Es de una persona: si entra otra en el mismo navegador, se pregunta de nuevo. Se pierde al recargar.
 let known: { userId: number; pending: string[] } | null = null;
 
-const AnnouncementDialog: FC<{ announcement: Announcement; onDone: () => void }> = ({ announcement, onDone }) => {
+const AnnouncementDialog: FC<{ announcement: Announcement; onDone: (showMe?: boolean) => void }> = ({ announcement, onDone }) => {
     const t = useTokens();
     const theme = useTheme();
     const phone = useMediaQuery(theme.breakpoints.down("sm"));
     const dark = theme.palette.mode === "dark";
-    const { Content } = announcement;
+    const { Content, showMe } = announcement;
 
     return (
         <Dialog open fullScreen={phone} fullWidth maxWidth="sm" disableEscapeKeyDown aria-labelledby={ANNOUNCEMENT_TITLE_ID} aria-describedby={ANNOUNCEMENT_INTRO_ID}
@@ -40,12 +41,18 @@ const AnnouncementDialog: FC<{ announcement: Announcement; onDone: () => void }>
             <Box sx={{ flex: "1 1 auto", minHeight: 0, overflowY: "auto", px: { xs: 2, sm: 3 }, pt: { xs: 2.5, sm: 3 }, pb: 2.5 }}>
                 <Content />
             </Box>
-            <Box sx={{ flex: "none", display: "flex", justifyContent: "flex-end", borderTop: `1px solid ${t.line}`, px: { xs: 2, sm: 3 }, pt: 1.5,
+            <Box sx={{ flex: "none", display: "flex", flexDirection: { xs: "column-reverse", sm: "row" }, gap: 1, justifyContent: "flex-end", borderTop: `1px solid ${t.line}`, px: { xs: 2, sm: 3 }, pt: 1.5,
                 pb: phone ? "calc(12px + env(safe-area-inset-bottom))" : 1.5 }}>
-                <Button autoFocus variant="contained" disableElevation onClick={onDone}
+                {showMe && (
+                    <Button onClick={() => onDone()} sx={{ ...tapSx, color: t.muted, textTransform: "none", fontSize: 15, width: { xs: "100%", sm: "auto" },
+                        "&.Mui-focusVisible": { outline: `2px solid ${t.ink}`, outlineOffset: 2 } }}>
+                        Lo veo después
+                    </Button>
+                )}
+                <Button autoFocus variant="contained" disableElevation onClick={() => onDone(!!showMe)}
                     sx={{ ...inkSx(t), ...tapSx, textTransform: "none", fontWeight: 600, fontSize: 15, width: { xs: "100%", sm: "auto" }, minWidth: { sm: 160 },
                         "&.Mui-focusVisible": { outline: `2px solid ${t.ink}`, outlineOffset: 2 } }}>
-                    Entendido
+                    {showMe ? "Enséñame cómo" : "Entendido"}
                 </Button>
             </Box>
         </Dialog>
@@ -56,6 +63,7 @@ export const AnnouncementGate: FC<{ children?: ReactNode }> = ({ children }) => 
     const userId = useUserStore((s) => s.user?.id);
     const role = useUserStore((s) => s.user?.role?.description ?? "");
     const mine = useMemo(() => ANNOUNCEMENTS.filter((a) => a.roles.includes(role)), [role]);
+    const navigate = useNavigate();
     const [, setVersion] = useState(0);
     const [failedFor, setFailedFor] = useState<number | null>(null);
     const answer = userId && known?.userId === userId ? known.pending : null;
@@ -84,11 +92,12 @@ export const AnnouncementGate: FC<{ children?: ReactNode }> = ({ children }) => 
 
     const current = mine.find((a) => a.key === pending[0]);
     if (current) {
-        const done = () => {
+        const done = (showMe?: boolean) => {
             // Se cierra al momento; si la constancia no llega al servidor, el aviso vuelve a salir la próxima vez que entre
             if (userId && known?.userId === userId) known = { userId, pending: known.pending.filter((k) => k !== current.key) };
             setVersion((v) => v + 1);
             void markAnnouncementRead(current.key);
+            if (showMe && current.showMe) navigate(current.showMe);
         };
         return <AnnouncementDialog key={current.key} announcement={current} onDone={done} />;
     }

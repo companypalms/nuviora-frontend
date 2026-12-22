@@ -13,6 +13,8 @@ export type Delivery = {
         style?: string | null; style_label?: string | null;
         /** .92: de dónde salió (una referencia, idea propia o la iteración de un ganador). */
         source?: ReferenceSource | null; reference?: ReferenceBrief | null; source_label?: string | null;
+        /** Lo que quien la hizo avisó al entregar: solo le llega a quien la revisa. */
+        alerts?: PieceAlert[] | null;
     }[];
     review: "pending" | "approved" | "returned"; review_label: string; reviewed_by: string | null; reviewed_at: string | null; comment: string | null;
 };
@@ -120,14 +122,29 @@ export const ordersAreSame = (pieces: { order?: PieceOrder | null }[]) => new Se
 
 /** .91: los encargos como los ve el editor (EditorWork::present), para "Mis encargos" y "El equipo". */
 export type EditorStatus = "approved" | "production" | "review" | "bank" | "testing" | "tested" | "discarded";
+/** La checklist de una pieza (PieceCatalog del servidor): sus puntos en grupos. "reference": solo si salió de una referencia. */
+export type CheckGroup = { title: string | null; points: { key: string; label: string; help: string; grave: boolean; reference: boolean }[] };
+/** «Cumple», o «Avisarle a mi líder» con su porqué. */
+export type PointAnswer = { state: "ok" | "note"; reason?: string };
+export type Points = Record<string, PointAnswer>;
+export type PieceAlert = { point: string; label: string; grave: boolean; reason: string | null };
+export const REASON_MIN = 10;
+export const pointDone = (a?: PointAnswer) => !!a && (a.state === "ok" || (a.reason ?? "").trim().length >= REASON_MIN);
+/** Lo que se conserva al cambiar el archivo: todo, menos haberlo visto completo (PieceChecks::kept). */
+export const keptPoints = (points: Points): Points => Object.fromEntries(Object.entries(points).filter(([k]) => k !== "visto"));
+
 /** Lo que el editor ya subió y eligió de una pieza sin entregar (PieceDrafts del servidor): solo le llega a quien tiene el encargo. */
-export type PieceDraft = { file: StoredFile | null; link: string | null; style: string | null; source: ReferenceSource | null; reference_id: number | null };
+export type PieceDraft = { file: StoredFile | null; link: string | null; style: string | null; source: ReferenceSource | null; reference_id: number | null;
+    /** Lo contestado de su checklist; "before": se subió antes de que existiera y se entrega sin ella. */
+    points?: Points; before?: boolean };
 /** Y lo que ya escribió del encargo entero. */
 export type BatchDraft = { notes?: string | null; concept?: string | null; angle?: string | null };
 /** .81: test_label y hypothesis = qué prueba la pieza y su hipótesis. .90: file = su archivo en el sistema. */
 export type EditorPiece = { id: number; code: string | null; change: string | null; format: string | null; link: string | null; hook: string | null; style?: string | null;
     test_label?: string | null; style_label?: string | null; hypothesis?: string | null; file?: StoredFile | null;
-    source?: ReferenceSource | null; reference_id?: number | null; order?: PieceOrder | null; draft?: PieceDraft | null };
+    source?: ReferenceSource | null; reference_id?: number | null; order?: PieceOrder | null; draft?: PieceDraft | null;
+    /** Lo que se revisa antes de entregarla: la de un video y la de una imagen (vale la de lo que suba). Solo para quien la entrega. */
+    checklist?: { video: CheckGroup[]; image: CheckGroup[] } | null };
 export type EditorBatch = EditorFields & {
     id: number; code: string | null; product_id?: number; product: string; status: EditorStatus; status_label: string; status_at: string | null; position: number | null;
     kind: string; kind_label: string; angle_code: string | null; angle_name: string | null; concept: string | null; audience: string | null;

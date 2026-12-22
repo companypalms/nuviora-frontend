@@ -9,18 +9,21 @@ import { markAnnouncementRead } from "../announcements/announcements";
 
 export type GuideName = "entregar" | "revisar";
 /** key: la del servidor («guia-entregar-subir»). Lo que señala lleva data-guide="entregar-subir". Máximo dos frases. */
-export type GuideStop = { key: string; target: string; text: string };
+export type GuideStop = { key: string; target: string; text: string; /** Al líder, si a él se le dice distinto. */ leader?: string };
 
-const stop = (target: string, text: string): GuideStop => ({ key: `guia-${target}`, target, text });
+const stop = (target: string, text: string, leader?: string): GuideStop => ({ key: `guia-${target}`, target, text, leader });
 
 /** Los textos los aprobó el dueño (22/12/2026). */
 export const GUIDES: Record<GuideName, GuideStop[]> = {
     entregar: [
         stop("entregar-subir", "Sube aquí tu video. Se guarda solo: puedes cerrar y seguir después."),
         stop("entregar-origen", "Cuéntanos de dónde salió la idea y qué formato es. Así sabemos qué funciona."),
+        stop("entregar-checklist", "Toca cada punto cuando lo hayas revisado. Si no pudiste cumplir uno, avísale a tu líder y cuéntale por qué.",
+            "Toca cada punto cuando lo hayas revisado. Si no pudiste cumplir uno, avísale al dueño y cuéntale por qué."),
         stop("entregar-boton", "Cuando todo esté listo, entrega aquí. Si falta algo, te decimos qué es."),
     ],
     revisar: [
+        stop("revisar-avisos", "Esto te lo avisó el editor. Míralo primero."),
         stop("revisar-mirar", "Mira la pieza completa. Si algo no va, marca ese segundo y escribe qué cambiar."),
         stop("revisar-decidir", "Di si está bien o si hay que cambiar algo. Hazlo en cada pieza."),
         stop("revisar-cerrar", "Al final, aprueba o devuelve. El editor recibe tus notas tal como las escribes."),
