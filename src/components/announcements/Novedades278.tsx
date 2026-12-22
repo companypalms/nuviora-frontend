@@ -1,5 +1,5 @@
-// src/components/announcements/Novedades277.tsx
-// .277 «Novedades» para los editores (PLAN-CALIDAD-DE-CREATIVOS, paso 5): devolver con los mismos puntos de la checklist, contado
+// src/components/announcements/Novedades278.tsx
+// .278 «Novedades» para los editores (PLAN-CALIDAD-DE-CREATIVOS, paso 5): devolver con los mismos puntos de la checklist, contado
 // a cada rol con las palabras que aprobó el dueño el 22/12/2026. Los dibujitos copian cómo se ve cada cosa (solo dibujo).
 import type { FC, ReactNode } from "react";
 import { Box, Typography } from "@mui/material";
@@ -40,7 +40,7 @@ const TouchPicture: FC = () => {
     );
 };
 
-export const Novedades277Editor: FC = () => (
+export const Novedades278Editor: FC = () => (
     <>
         <AnnouncementEyebrow icon={<MovieFilterOutlined />}>Novedades en tus correcciones · 1 minuto</AnnouncementEyebrow>
         <AnnouncementTitle>Ahora sabes exactamente qué corregir</AnnouncementTitle>
@@ -55,7 +55,7 @@ export const Novedades277Editor: FC = () => (
     </>
 );
 
-export const Novedades277Leader: FC = () => (
+export const Novedades278Leader: FC = () => (
     <>
         <AnnouncementEyebrow icon={<MovieFilterOutlined />}>Novedades en tus revisiones · 1 minuto</AnnouncementEyebrow>
         <AnnouncementTitle>Devolver ahora es más rápido</AnnouncementTitle>
