@@ -6,6 +6,21 @@
 // La venta extra (dueño, 15/12/2026): la de cada producto, dónde sale hoy y cuántos pedidos la sumaron.
 // El formulario sin terminar (5A, dueño 15/12/2026): el interruptor, la tarjeta «Formularios sin terminar» y «↩ Recuperado».
 // La 5B: los mensajes de WhatsApp (el interruptor, el tope, el precio, cada mensaje, el costo, el veredicto y las 2 plantillas).
+// «Otra tienda» (dueño, 22/12/2026): un producto que se vende en otra tienda de Shopify, con su píxel, su clave y su código.
+
+/**
+ * «Otra tienda»: sus productos y su Meta. En la pantalla, shop_id es null mientras se elige; la clave solo se escribe
+ * (capi_token) o se quita (capi_token_clear): el servidor nunca la manda, solo dice si está puesta (capi_set).
+ */
+export interface StoreFormStore {
+    shop_id: number | null;
+    product_ids: number[];
+    pixel_id: string;
+    capi_set: boolean;
+    capi_test_code: string;
+    capi_token?: string;
+    capi_token_clear?: boolean;
+}
 
 export interface StoreFormSettings {
     enabled: boolean;
@@ -47,10 +62,15 @@ export interface StoreFormSettings {
     abandoned_on: boolean;
     /** Lo agotado: «Mostrar lo agotado y contar a quien lo quiso» (prendido de entrada; apagado, como antes) */
     show_sold_out: boolean;
+    /** «Otra tienda»: hasta 3 (un servidor de antes no la manda y la sección no sale) */
+    stores?: StoreFormStore[];
 }
 
 /** Lo que se guarda: la clave solo si se escribe una nueva. */
 export type StoreFormSettingsInput = Omit<StoreFormSettings, "capi_set"> & { capi_token?: string; capi_token_clear?: boolean };
+
+/** Lo que se está escribiendo en la pantalla. */
+export type StoreFormForm = StoreFormSettingsInput & { capi_set: boolean };
 
 export interface StoreFormOffer {
     id?: number;
@@ -207,6 +227,10 @@ export interface StoreFormOrder {
     extra?: boolean;
     /** El formulario sin terminar: volvió por el mensaje de WhatsApp y pidió («↩ Recuperado») */
     recovered?: boolean;
+    /** «Otra tienda»: si la tienda de este pedido tiene píxel y clave, si tiene código de prueba, y su nombre */
+    capi_on?: boolean;
+    capi_test?: boolean;
+    shop?: string | null;
 }
 
 /**
@@ -316,6 +340,8 @@ export interface StoreFormData {
     rate: number;
     /** .223 */
     rate_check: StoreFormRateCheck;
+    /** «Otra tienda»: la tasa que mandó la landing de cada una */
+    store_rate_checks?: (StoreFormRateCheck & { shop_id: number; shop: string | null })[];
     // .168
     cod_cities: { id: number; name: string }[];
     couriers: string[];
@@ -329,6 +355,60 @@ export interface StoreFormData {
     /** La 5B: los mensajes de WhatsApp (null si Meta no contestó; un servidor de antes no la manda) */
     abandoned_whatsapp?: StoreFormAbandonedWhatsapp | null;
 }
+
+/** «Otra tienda»: cuántas caben (el mismo tope del servidor). */
+export const MAX_STORES = 3;
+
+/** El nombre de una tienda (sin elegir o borrada, el de respaldo). */
+export const shopName = (shops: StoreFormData["shops"], id: number | null, fallback: string) => shops.find((s) => s.id === id)?.name ?? fallback;
+
+/** Lo guardado, listo para editar: las claves siempre vacías. */
+export const formOf = (s: StoreFormSettings): StoreFormForm => ({ ...s, capi_token: "", ...(s.stores ? { stores: s.stores.map((x) => ({ ...x, capi_token: "" })) } : {}) });
+
+/** ¿Hay algo sin guardar? Las claves se miran aparte: cuenta escribir una o marcar «Quitar la clave puesta». */
+export const settingsChanged = (form: StoreFormForm, saved: StoreFormSettings): boolean => {
+    const plain = (s: StoreFormForm | StoreFormSettings) => JSON.stringify({
+        ...s, capi_token: undefined, capi_token_clear: undefined,
+        stores: s.stores?.map((x) => [x.shop_id, [...x.product_ids].sort((a, b) => a - b), x.pixel_id, x.capi_test_code]),
+    });
+    return plain(form) !== plain(saved) || [form, ...(form.stores ?? [])].some((x) => !!x.capi_token || !!x.capi_token_clear);
+};
+
+/** Lo que se manda al guardar: de cada tienda, la clave solo si se escribió una o se quita (si no, el servidor deja la puesta). */
+export const settingsPayload = (form: StoreFormForm) => ({
+    ...form,
+    stores: form.stores?.map((x) => ({
+        shop_id: x.shop_id, product_ids: x.product_ids, pixel_id: x.pixel_id, capi_test_code: x.capi_test_code,
+        ...(x.capi_token?.trim() ? { capi_token: x.capi_token.trim() } : x.capi_token_clear ? { capi_token_clear: true } : {}),
+    })),
+});
+
+/**
+ * Cambiar la tienda de una «Otra tienda»: el píxel, la clave y el código son de cada tienda y no pasan a otra. Si la elegida ya
+ * estaba guardada, vuelve lo suyo (el servidor conserva su clave); si todavía no había ninguna elegida, queda lo escrito.
+ */
+export const withShop = (x: StoreFormStore, shop_id: number, saved: StoreFormStore[]): StoreFormStore => {
+    if (x.shop_id === shop_id) return x;
+    const old = saved.find((s) => s.shop_id === shop_id);
+    if (old) return { ...x, shop_id, pixel_id: old.pixel_id, capi_set: old.capi_set, capi_test_code: old.capi_test_code, capi_token: "", capi_token_clear: false };
+    if (x.shop_id === null) return { ...x, shop_id };
+    return { ...x, shop_id, pixel_id: "", capi_set: false, capi_test_code: "", capi_token: "", capi_token_clear: false };
+};
+
+/** Lo que falta para poder guardar las otras tiendas (null = nada). */
+export const storesProblem = (stores: StoreFormStore[], shops: StoreFormData["shops"]): string | null => {
+    if (stores.some((x) => x.shop_id === null)) return "En «Otra tienda», elige cuál es la tienda (o quítala).";
+    const empty = stores.find((x) => x.product_ids.length === 0);
+    return empty ? `En «Otra tienda», elige qué productos se venden en ${shopName(shops, empty.shop_id, "esa tienda")} (o quítala).` : null;
+};
+
+/** Por qué a Meta no le llega nada de una tienda (null = tiene píxel y clave). */
+export const storeMetaMissing = (x: StoreFormStore, name: string): string | null => {
+    const key = !!x.capi_token?.trim() || (x.capi_set && !x.capi_token_clear);
+    if (x.pixel_id && key) return null;
+    const what = !x.pixel_id && !key ? "faltan el número del píxel y la clave" : !key ? "falta la clave" : "falta el número del píxel";
+    return `A Meta no le llega la compra de los pedidos de ${name} desde el sistema: ${what}. No se manda al píxel de ninguna otra tienda.`;
+};
 
 /** Los códigos del mensaje de WhatsApp (los mismos de Releasit). */
 export const WA_CODES: [string, string][] = [
