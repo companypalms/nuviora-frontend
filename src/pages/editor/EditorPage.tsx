@@ -31,6 +31,7 @@ import { Forecast, ForecastCard, NeedsList, Unfilled } from "../../components/me
 import { BriefDetail, SuggestedRef } from "../../components/meta-ads/briefView";
 import { OrderList } from "../../components/meta-ads/pieceOrder";
 import { OwnerNotesView } from "../../components/meta-ads/ownerReview";
+import { ReturnedPieceView } from "../../components/meta-ads/pieceFailures";
 import { CommissionBar } from "../../components/meta-ads/commissionBar";
 import { AdvanceDialog, AdvanceList, GoalMeter, TeamStrip } from "../../components/meta-ads/editorTeam";
 import { AdvanceItem, BatchDraft, EditorToday, PieceDraft, TeamMember, hourLabel, leftLabel } from "../../components/meta-ads/editorShared";
@@ -116,9 +117,15 @@ const Returned: React.FC<{ b: EditorBatch }> = ({ b }) => {
     const t = useTokens();
     if (!b.returned) return null;
     const fromOwner = !!b.sent_back && !!b.returned.comment?.startsWith(b.sent_back.note);
+    const failures = b.returned.failures;
     return (
         <>
-            {!(fromOwner && b.owner_notes) && (
+            {failures ? (
+                <>
+                    {failures.pieces.map((p) => <ReturnedPieceView key={p.piece_id} p={p} own={b.can.deliver} title={`Qué corregir en ${p.code} · lo pidió ${b.returned?.by ?? "el líder"}`} />)}
+                    {failures.general && <Typography sx={{ fontSize: 14, lineHeight: 1.5, mt: 1, whiteSpace: "pre-line", overflowWrap: "anywhere" }}>{failures.general}</Typography>}
+                </>
+            ) : !(fromOwner && b.owner_notes) && (
                 <Box sx={{ mt: 1.25, p: "10px 12px", borderRadius: "8px", bgcolor: t.soft, borderLeft: `3px solid ${t.amber}` }}>
                     <Typography sx={{ fontSize: 13, color: t.muted }}>Lo que pidió {b.returned.by ?? "el líder"} ({b.returned.version})</Typography>
                     <Typography sx={{ fontSize: 14, lineHeight: 1.5, whiteSpace: "pre-line", overflowWrap: "anywhere" }}>{b.returned.comment}</Typography>
@@ -325,7 +332,7 @@ export const EditorPage: React.FC<{ team?: boolean }> = ({ team = false }) => {
             {deliverBatch && (
                 <DeliverDialog<EditorBatch> open={!!deliverBatch} code={deliverBatch.code ?? "el encargo"} product={`${deliverBatch.product}${angleOf(deliverBatch) ? ` · ${angleOf(deliverBatch)}` : ""}`}
                     pieces={deliverBatch.pieces} url={`/editor/queue/${deliverBatch.id}/deliver`} uploads={!!(data.uploads ?? deliverBatch.uploads)} own={leader} batchId={deliverBatch.id}
-                    productId={deliverBatch.product_id} angleCode={deliverBatch.angle_code} iterationOf={deliverBatch.iteration_of} iteration={deliverBatch.iteration} photos={deliverBatch.photos}
+                    productId={deliverBatch.product_id} angleCode={deliverBatch.angle_code} iterationOf={deliverBatch.iteration_of} iteration={deliverBatch.iteration} photos={deliverBatch.photos} returned={deliverBatch.returned?.failures?.pieces}
                     suggestedRef={deliverBatch.suggested_reference?.id ?? null} styles={data.styles}
                     concept={deliverBatch.deliveries[0]?.concept ?? deliverBatch.concept ?? ""}
                     angle={deliverBatch.deliveries[0]?.angle ?? [deliverBatch.angle_code, deliverBatch.angle_name].filter(Boolean).join(" — ")}

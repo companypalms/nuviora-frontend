@@ -15,12 +15,15 @@ export type Delivery = {
         source?: ReferenceSource | null; reference?: ReferenceBrief | null; source_label?: string | null;
         /** Lo que quien la hizo avisó al entregar: solo le llega a quien la revisa. */
         alerts?: PieceAlert[] | null;
+        /** Lo que puede tocar quien la revisa si no cumple (solo mientras espera revisión). */
+        asks?: AskGroup[] | null;
     }[];
     review: "pending" | "approved" | "returned"; review_label: string; reviewed_by: string | null; reviewed_at: string | null; comment: string | null;
 };
 export type EditorFields = {
     editor_id: number | null; editor: string | null; assigned_at: string | null; started_at: string | null; delivered_at: string | null; overdue: boolean;
-    returned: { version: string; comment: string | null; by: string | null } | null; deliveries: Delivery[];
+    /** failures: lo que no cumplió, pieza por pieza; null si se devolvió solo con el comentario (o lo devolvió el dueño desde la banca). */
+    returned: { version: string; comment: string | null; by: string | null; failures?: { general: string | null; pieces: ReturnedPiece[] } | null } | null; deliveries: Delivery[];
     /** .148: lo que devolvió el dueño desde la banca (su nota, las piezas que están mal y quién lo había hecho), hasta que vuelva a la banca. */
     sent_back?: { note: string; pieces: string[]; at: string; by: string | null; editor_id: number | null; editor: string | null } | null;
     can: { assign: boolean; start: boolean; deliver: boolean; review: boolean }; review_by_owner: boolean;
@@ -128,6 +131,18 @@ export type CheckGroup = { title: string | null; points: { key: string; label: s
 export type PointAnswer = { state: "ok" | "note"; reason?: string };
 export type Points = Record<string, PointAnswer>;
 export type PieceAlert = { point: string; label: string; grave: boolean; reason: string | null };
+/**
+ * Lo que toca quien revisa cuando una pieza no cumple: los mismos puntos de la checklist, dichos al revés (PieceCatalog::asks).
+ * "text": lo que lee el editor; "options": si hay que decir cuál (las partes de AIDA).
+ */
+export type AskItem = { key: string; label: string; text: string | null; grave: boolean; options: { key: string; label: string; text: string }[] };
+export type AskGroup = { title: string | null; asks: AskItem[] };
+export const OTHER_ASK = "otra";
+export type FailureInput = { piece_id: number; ask: string; note: string; marks: OwnerMark[] };
+/** Un punto que no cumplió, como lo ve quien lo corrige; "said": lo que había dicho de ese punto al entregar. */
+export type Failure = { ask: string; text: string | null; note: string | null; marks: OwnerMark[]; said: "ok" | "note" | null; grave: boolean; help: string | null };
+/** Una pieza devuelta: el archivo que entregó y qué corregir; "new_file": no se entrega sin subir otro. */
+export type ReturnedPiece = { piece_id: number; code: string; file: StoredFile | null; link: string | null; new_file: boolean; items: Failure[] };
 export const REASON_MIN = 10;
 export const pointDone = (a?: PointAnswer) => !!a && (a.state === "ok" || (a.reason ?? "").trim().length >= REASON_MIN);
 /** Lo que se conserva al cambiar el archivo: todo, menos haberlo visto completo (PieceChecks::kept). */
@@ -246,7 +261,7 @@ export const referenceSide = (
     };
 };
 
-/** .93: los motivos rápidos para pedir un cambio (los eligió el dueño). */
+/** .93: los motivos rápidos del dueño en «Revisa los batches nuevos» (al revisar una entrega, los puntos de la checklist). */
 export const REVIEW_REASONS = ["No es lo que se pidió", "No cumple con el propósito", "No sigue la referencia", "Hook flojo", "Texto mal puesto", "Audio o música", "Muy largo o lento"];
 
 /** .93: un segundo del video como "0:03". */

@@ -16,6 +16,7 @@ const stop = (target: string, text: string, leader?: string): GuideStop => ({ ke
 /** Los textos los aprobó el dueño (22/12/2026). */
 export const GUIDES: Record<GuideName, GuideStop[]> = {
     entregar: [
+        stop("entregar-corregir", "Aquí ves qué corregir. Toca el segundo y tu video se abre ahí."),
         stop("entregar-subir", "Sube aquí tu video. Se guarda solo: puedes cerrar y seguir después."),
         stop("entregar-origen", "Cuéntanos de dónde salió la idea y qué formato es. Así sabemos qué funciona."),
         stop("entregar-checklist", "Toca cada punto cuando lo hayas revisado. Si no pudiste cumplir uno, avísale a tu líder y cuéntale por qué.",
@@ -24,9 +25,10 @@ export const GUIDES: Record<GuideName, GuideStop[]> = {
     ],
     revisar: [
         stop("revisar-avisos", "Esto te lo avisó el editor. Míralo primero."),
-        stop("revisar-mirar", "Mira la pieza completa. Si algo no va, marca ese segundo y escribe qué cambiar."),
+        stop("revisar-mirar", "Mira la pieza completa. Si algo no va, marca ese segundo y di qué pasa ahí."),
         stop("revisar-decidir", "Di si está bien o si hay que cambiar algo. Hazlo en cada pieza."),
-        stop("revisar-cerrar", "Al final, aprueba o devuelve. El editor recibe tus notas tal como las escribes."),
+        stop("revisar-puntos", "Pausa el video donde está el problema y toca lo que no cumple. El segundo se guarda solo."),
+        stop("revisar-cerrar", "Al final, aprueba o devuelve. El mensaje para el editor se arma solo."),
     ],
 };
 

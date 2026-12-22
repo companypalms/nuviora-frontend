@@ -64,7 +64,9 @@ const Pane: React.FC<{
 export const CompareMedia: React.FC<{
     left: CompareSide; right: CompareSide; onMark?: (seconds: number) => void;
     onRange?: (from: number, to: number | null) => void; seek?: { at: number; n: number } | null;
-}> = ({ left, right, onMark, onRange, seek }) => {
+    /** Para preguntar en qué segundo va el video entregado (null: no empezó, ya terminó o no es un video). */
+    timeRef?: React.RefObject<(() => number | null) | null>;
+}> = ({ left, right, onMark, onRange, seek, timeRef }) => {
     const t = useTokens();
     const phone = useMediaQuery(useTheme().breakpoints.down("sm"));
     const leftRef = useRef<HTMLVideoElement | null>(null);
@@ -84,6 +86,14 @@ export const CompareMedia: React.FC<{
         v.currentTime = seek.at;
         v.play().catch(() => undefined);
     }, [seek]);
+    useEffect(() => {
+        if (!timeRef) return;
+        timeRef.current = () => {
+            const v = rightRef.current;
+            return !v || v.ended || v.currentTime <= 0 ? null : Math.round(v.currentTime * 10) / 10;
+        };
+        return () => { timeRef.current = null; };
+    }, [timeRef]);
     const at = () => {
         const v = rightRef.current;
         if (!v) return null;
