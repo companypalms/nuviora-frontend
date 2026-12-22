@@ -364,7 +364,7 @@ const PrepaidCard: React.FC<{ data: Data; form: Settings; set: (f: Settings) => 
         <Stack spacing={2}>
             {onOff("prepaid_enabled", "Pago por adelantado en tus ciudades con delivery",
                 "Además de pagar al recibir: ve la cuenta del día y el monto exacto en Bs, paga y sube la foto del comprobante. El pedido llega «✅ Ya pagó»: nadie le cobra al entregar. (Las encomiendas siempre se pagan por adelantado.)")}
-            {onOff("advisor_enabled", "Encomiendas: «Hacer el pago con una asesora»",
+            {onOff("advisor_enabled", "Encomiendas: «Pagar con ayuda de una asesora»",
                 "En el resto del país, el cliente llena sus datos y la agencia, y hace el pago móvil con una asesora por WhatsApp (no paga en el formulario).")}
             {onOff("courier_enabled", "Encomiendas a todo el país (MRW y Zoom)",
                 "El envío va incluido en el precio y se paga por adelantado. El cliente elige la empresa y la oficina donde retira.")}
