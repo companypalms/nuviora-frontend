@@ -124,7 +124,10 @@ export const errorMessage = (e: unknown) => (e instanceof Error ? e.message : "N
 // ---- Rentabilidad (§47 a §52, §57, §58) ----
 export type Levels = {
     revenue: number; revenue_main: number; revenue_upsell: number; revenue_refunded: number; cogs: number; logistics: number;
-    delivery: number; delivery_legacy: number; commission_sellers: number; commission_leaders: number; advertising: number;
+    /** delivery = delivery_trips_cost (carreras) + courier (MRW y Zoom, lo real y lo estimado) + delivery_extra (lo que sobra en el promedio de las carreras
+     *  sin costo por llevar también lo de MRW o Zoom: casi siempre 0) */
+    delivery: number; delivery_trips_cost: number; delivery_extra: number; courier: number; courier_real: number; courier_estimated: number; courier_review: number;
+    delivery_legacy: number; commission_sellers: number; commission_leaders: number; advertising: number;
     other_variable: number; shrinkage: number; contribution: number; margin_pct: number | null; orders_delivered: number; orders_not_delivered: number;
     meta_purchases: number;
     upsell: { revenue: number; cogs: number; commission: number; profit: number };
@@ -147,10 +150,14 @@ export type PnlReport = {
 
 export type GroupBy = "product" | "city" | "product_city";
 
+/** De dónde sale lo que cobró MRW o Zoom por un pedido («review»: cuenta el promedio y hay que mirarlo). */
+export type CourierSource = "guide" | "corrected" | "estimated" | "review" | null;
+export const COURIER_SOURCE: Record<string, string> = { guide: "leído de la guía", corrected: "corregido", estimated: "estimado", review: "estimado, por revisar" };
+
 export type OrderRow = {
     order_id: number; name: string; status: string | null; kind: string; outcome: string; created_date: string | null; delivered_date: string | null;
     cost_date: string | null; revenue: number; cogs: number; logistics: number; cogs_source: "lots" | "last" | "catalog" | "mixed" | null;
-    delivery: number; commissions: number; result: number; cogs_missing_lines: number; delivery_missing_trips: number; delivery_estimated: boolean;
+    delivery: number; courier: number; courier_source: CourierSource; commissions: number; result: number; cogs_missing_lines: number; delivery_missing_trips: number; delivery_estimated: boolean;
 };
 
 /** .101: las compras de Meta sin la parte de los pedidos sin stock pueden tener decimales ("24,7"). */
@@ -210,6 +217,8 @@ export type CpaDetail = {
     closed?: number; sin_stock?: number;
     /** .110: desde cuántas horas en "Sin Stock" un pedido no contó (los de antes de la .110 no lo guardaron) */
     sin_stock_hours?: number;
+    /** El delivery que va dentro de V, abierto (los cálculos de antes no lo guardaron) */
+    delivery?: { total: number; trips: number; courier: number; courier_real: number; courier_estimated: number; extra?: number } | null;
 };
 
 export type CpaRow = CpaVersion & { product: string; city: string | null };

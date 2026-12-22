@@ -12,7 +12,7 @@ import { cardSx, inkSx, lineSx, tapSx, Tokens } from "../ui/design";
 import { Dot, TextAction } from "../ui/designParts";
 import { LandingColors } from "./LandingColors";
 import {
-    COLOR_LABELS, finalTexts, fontOk, ownTexts, previewCss, previewDesign, previewDoc, PreviewDesign, shownTexts, StoreFormData as Data, StoreFormDesign, StoreFormProduct,
+    COLOR_LABELS, finalTexts, fontOk, ownTexts, previewCss, previewDesign, previewDoc, PreviewDesign, shownTexts, textWarning, StoreFormData as Data, StoreFormDesign, StoreFormProduct,
     StoreFormStyle, TEXT_LABELS, textGroups,
 } from "./storeForm";
 
@@ -145,24 +145,30 @@ export const TextsTab: React.FC<{ d: StoreFormDesign; set: (d: StoreFormDesign) 
     // el que sale si este se deja vacío: el de entrada o, en «Profesional», el que el dueño ya cambió en «El de siempre»
     const inherits = (k: string) => { const from = data.text_from?.[k]; return !!from && own(from); };
     const base = useMemo(() => finalTexts(Object.fromEntries(Object.entries(d.texts).filter(([k]) => !k.startsWith("pro_"))), data), [d.texts, data]);
-    const fallback = (k: string) => (k.startsWith("pro_") ? base[k] : data.texts[k]) ?? "";
+    // uno que toma el de otro de «Profesional» (pro_sub_start, de pro_sub)
+    const fromPro = (k: string) => { const from = data.text_from?.[k]; return from?.startsWith("pro_") && own(from) ? mineAll[from] : undefined; };
+    const fallback = (k: string) => fromPro(k) ?? (k.startsWith("pro_") ? base[k] : data.texts[k]) ?? "";
     const optional = (k: string) => !!data.text_optional?.includes(k);
     const write = (k: string, v: string) => set({ ...d, texts: { ...d.texts, [k]: v } });
     /** Debajo de cada texto: si es propio, cómo volver; si se puede quitar, cómo; y de dónde sale. */
     const help = (k: string) => {
         if (own(k)) {
+            const warning = textWarning(k, mineAll[k], data.texts[k] ?? "");
             return (
-                <Box component="span" sx={{ display: "inline-flex", columnGap: 1, flexWrap: "wrap", color: t.ink }}>
-                    <span>{mineAll[k] === "" ? (k === "pro_sub" ? "No sale nada debajo del título" : "Esta línea no sale") : `Propio de ${name}`}</span>
-                    <TextAction onClick={() => { const x = { ...d.texts }; delete x[k]; set({ ...d, texts: x }); }} sx={{ fontSize: 12 }}>{!fallback(k) ? "Quitar" : k.startsWith("pro_") ? "Volver al de antes" : "Volver al de siempre"}</TextAction>
-                </Box>
+                <>
+                    {warning && <Box component="span" sx={{ display: "block", color: t.ink, fontWeight: 600 }}>Ojo: {warning}</Box>}
+                    <Box component="span" sx={{ display: "inline-flex", columnGap: 1, flexWrap: "wrap", color: t.ink }}>
+                        <span>{mineAll[k] === "" ? (k === "pro_sub" ? "No sale nada debajo del título" : "Esta línea no sale") : `Propio de ${name}`}</span>
+                        <TextAction onClick={() => { const x = { ...d.texts }; delete x[k]; set({ ...d, texts: x }); }} sx={{ fontSize: 12 }}>{!fallback(k) ? "Quitar" : k.startsWith("pro_") ? "Volver al de antes" : "Volver al de siempre"}</TextAction>
+                    </Box>
+                </>
             );
         }
         if (optional(k) && !fallback(k)) return "Vacío = esta línea no sale. Escribe solo lo que cumples.";
         if (!optional(k) && !inherits(k)) return undefined;
         return (
             <Box component="span" sx={{ display: "inline-flex", columnGap: 1, flexWrap: "wrap" }}>
-                {inherits(k) && <span>Es el que escribiste en «El de siempre»</span>}
+                {inherits(k) && <span>{fromPro(k) === undefined ? "Es el que escribiste en «El de siempre»" : fromPro(k) === "" ? "No sale: quitaste la línea de debajo del título" : "Es el que escribiste debajo del título"}</span>}
                 {optional(k) && <TextAction onClick={() => write(k, "")} sx={{ fontSize: 12 }}>Que no salga</TextAction>}
             </Box>
         );

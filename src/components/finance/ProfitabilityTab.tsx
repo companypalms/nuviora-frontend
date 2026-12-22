@@ -61,7 +61,7 @@ export const ProfitabilityTab: React.FC = () => {
                                             <TableCell align="right">{money(g.revenue)}</TableCell>
                                             <TableCell align="right">{money(g.cogs)}</TableCell>
                                             <TableCell align="right">{money(g.advertising)}</TableCell>
-                                            <TableCell align="right">{money(g.delivery)}</TableCell>
+                                            <TableCell align="right">{money(g.delivery)}{g.courier > 0 && <Typography variant="caption" color="text.secondary" display="block">MRW y Zoom {money(g.courier)}</Typography>}</TableCell>
                                             <TableCell align="right">{money(g.commission_sellers + g.commission_leaders)}</TableCell>
                                             <TableCell align="right">{pct(g.margin_pct)}</TableCell>
                                             <TableCell align="right" sx={{ fontWeight: 600, color: g.contribution < 0 ? "error.main" : undefined }}>{money(g.contribution)}</TableCell>
