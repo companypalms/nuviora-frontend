@@ -853,6 +853,13 @@ export const OrderDialog: FC<OrderDialogProps> = ({ id, open, setOpen }) => {
                                         )}
 
                                         <Box sx={{ mt: 3, p: 2, bgcolor: isDark ? 'rgba(255,255,255,0.03)' : 'rgba(0,0,0,0.02)', borderRadius: 2, textAlign: 'right' }}>
+                                            {/* El Delivery Express va dentro del total (dueño, 22/12/2026: «está mostrando un monto distinto»). El servidor
+                                                solo se lo manda al Admin y al Gerente (regla 16 de la tienda) */}
+                                            {['Admin', 'Gerente'].includes(user.role?.description || '') && Number(order.express_fee) > 0 && (
+                                                <Typography variant="body2" color="text.secondary">
+                                                    Delivery Express: {fmtMoney(Number(order.express_fee))}
+                                                </Typography>
+                                            )}
                                             {/* 🔥 CLIENT REQUEST: Admin can edit total manually */}
                                             {user.role?.description === 'Admin' ? (
                                                 <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'flex-end', gap: 1 }}>
