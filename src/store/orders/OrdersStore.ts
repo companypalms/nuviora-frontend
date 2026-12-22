@@ -395,7 +395,9 @@ export const useOrdersStore = create<OrdersState>((set, get) => ({
             const { ok, response } = sent;
             const data = await response.json();
             if (ok) {
-                get().setSelectedOrder(data.order);
+                // esta respuesta no trae el Delivery Express (solo lo manda la ventana del pedido): queda el que ya se leyó
+                const seen = get().selectedOrder;
+                get().setSelectedOrder(seen?.id === data.order?.id ? { ...data.order, express_fee: seen?.express_fee } : data.order);
                 get().updateOrderInColumns(data.order);
                 toast.success(`Novedad registrada: ${type} ✅`);
                 return true;

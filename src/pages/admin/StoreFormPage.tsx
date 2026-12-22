@@ -37,6 +37,9 @@
 // para todos los productos» sobre las tarjetas generales. El servidor, la landing y la base no cambian.
 // «Otra tienda» (dueño, 22/12/2026; ficha guias/trabajo/PLAN-FORMULARIO-POR-TIENDA.md): un producto que se vende en otra tienda de
 // Shopify va con su tienda, su píxel, su clave y su código de prueba. Va después de «Meta»; sin ninguna, todo se ve como antes.
+// Nunca «Agotado» (dueño, 22/12/2026; ficha guias/trabajo/PLAN-FORMULARIO-NUNCA-AGOTADO.md): en «Ajustes», el interruptor «Nunca
+// decir «Agotado»»; debajo de «Las encomiendas salen de», qué ciudades pueden mandarlas; y en «Ofertas», «Hoy sale en» dice dónde
+// va a domicilio, dónde por encomienda, dónde entra a «Sin Stock» y si el resto del país está fuera.
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import {
@@ -51,10 +54,10 @@ import { api, dateTime } from "../../components/meta-ads/metaAds";
 import { appear, cardSx, geist, inkSx, lineSx, tapSx, Tokens, useTokens } from "../../components/ui/design";
 import { Dot, NumberedSteps, Scoreboard, Section, TextAction } from "../../components/ui/designParts";
 import {
-    ABANDONED_META_STEPS, abandonedDetail, abandonedPayText, abandonedText, abandonedVerdictText, abandonedWaStatus, bsText, CourierOffice, designChanges, ExperimentArm, ExperimentNow, ExtraForm, extraSaved, extraStatsText, extraToday, fontOk, offerToday, offerUsd, pctText, rateText, snippet, StoreFormData as Data, StoreFormDesign, StoreFormKpi, StoreFormOffer,
+    ABANDONED_META_STEPS, abandonedDetail, abandonedPayText, abandonedText, abandonedVerdictText, abandonedWaStatus, bsText, CourierOffice, designChanges, ExperimentArm, ExperimentNow, ExtraForm, extraSaved, extraStatsText, extraToday, fontOk, offerToday, offerUsd, pctText, rateText, snippet, stockLines, StoreFormData as Data, StoreFormDesign, StoreFormKpi, StoreFormOffer,
     StoreFormOrder, StoreFormProduct, StoreFormRateCheck, StoreFormSettings as Settings, StoreFormTemplate, usdText, WA_CODES,
     StoreFormAbandoned, StoreFormAbandonedWhatsapp, usdPrice,
-    formOf, MAX_STORES, productNames, promotedStore, savedMeta, settingsChanged, settingsPayload, shopName, StoreFormForm, StoreFormStore, storeMetaMissing, storesProblem, withShop,
+    formOf, MAX_STORES, productNames, promotedStore, savedMeta, settingsChanged, settingsPayload, shopName, StoreFormForm, StoreFormStore, storeMetaMissing, storesProblem, toggleCourierCity, withOrigin, withShop,
 } from "../../components/store-form/storeForm";
 import { DesignSaveBar, DesignTab, PreviewPane, ProductChip, TextsTab } from "../../components/store-form/ProductEditor";
 
@@ -88,6 +91,7 @@ const goTo = (id: string) => document.getElementById(id)?.scrollIntoView({ behav
 const GeneralCard: React.FC<{ data: Data; form: Settings; set: (f: Settings) => void; t: Tokens }> = ({ data, form, set, t }) => {
     const chosen = data.products.filter((p) => form.product_ids.includes(p.id));
     const others = form.stores ?? [];
+    const never = form.never_sold_out === true; // un servidor de antes no lo manda
     return (
         <Stack spacing={2}>
             <Box>
@@ -132,13 +136,21 @@ const GeneralCard: React.FC<{ data: Data; form: Settings; set: (f: Settings) => 
             <Box>
                 <FormControlLabel sx={{ m: 0, gap: 1 }} label={<Typography sx={{ fontSize: 15, fontWeight: 600 }}>Las ofertas siguen la ciudad del cliente</Typography>}
                     control={<Switch checked={form.offers_by_city} onChange={(e) => set({ ...form, offers_by_city: e.target.checked })} />} />
-                <Typography sx={{ fontSize: 13, color: t.muted }}>Su ciudad sale si hay para la oferta más chica; al elegirla, solo quedan las ofertas y tallas que esa agencia despacha hoy (las otras, en gris). Apagado: la ciudad sale solo si alcanza para la oferta elegida, como antes.</Typography>
+                <Typography sx={{ fontSize: 13, color: t.muted }}>Su ciudad sale si hay para la oferta más chica; al elegirla, solo quedan las ofertas y tallas que esa agencia despacha hoy (las otras, en gris). Apagado: la ciudad sale solo si alcanza para la oferta elegida, como antes.{never ? " Con «Nunca decir «Agotado»» prendido, en tus ciudades con delivery nada sale en gris: cambia cómo le llega." : ""}</Typography>
             </Box>
+            {/* Nunca «Agotado» (dueño, 22/12/2026): el cliente siempre ve cómo sí le llega */}
+            {form.never_sold_out !== undefined && (
+                <Box>
+                    <FormControlLabel sx={{ m: 0, gap: 1 }} label={<Typography sx={{ fontSize: 15, fontWeight: 600 }}>Nunca decir «Agotado»</Typography>}
+                        control={<Switch checked={never} onChange={(e) => set({ ...form, never_sold_out: e.target.checked })} slotProps={{ input: { "aria-describedby": "nvf-nunca-agotado" } }} />} />
+                    <Typography id="nvf-nunca-agotado" sx={{ fontSize: 13, color: t.muted }}>Si hay en su ciudad, va a domicilio. Si no, va por encomienda, pagada antes, desde una ciudad que tenga. Si no hay en ninguna, pide igual y paga al recibir: el pedido entra a «Sin Stock». Apagado, vuelve a salir lo agotado, como antes.</Typography>
+                </Box>
+            )}
             {/* Lo agotado: quien toca una talla o una ciudad agotada se cuenta para el plan de compras */}
             <Box>
-                <FormControlLabel sx={{ m: 0, gap: 1 }} label={<Typography sx={{ fontSize: 15, fontWeight: 600 }}>Mostrar lo agotado y contar a quien lo quiso</Typography>}
-                    control={<Switch checked={form.show_sold_out !== false} onChange={(e) => set({ ...form, show_sold_out: e.target.checked })} />} />
-                <Typography sx={{ fontSize: 13, color: t.muted }}>Las tallas y las ciudades sin stock salen con «Agotada»; si alguien las toca, le decimos que se agotó y lo contamos para tu plan de compras. Apagado, no salen (como antes) y solo se cuenta a quien se le agotó al confirmar.</Typography>
+                <FormControlLabel sx={{ m: 0, gap: 1 }} label={<Typography sx={{ fontSize: 15, fontWeight: 600 }}>Mostrar lo agotado y contar a quien lo quiso</Typography>} disabled={never}
+                    control={<Switch checked={form.show_sold_out !== false} onChange={(e) => set({ ...form, show_sold_out: e.target.checked })} slotProps={{ input: { "aria-describedby": "nvf-lo-agotado" } }} />} />
+                <Typography id="nvf-lo-agotado" sx={{ fontSize: 13, color: t.muted }}>{never ? "Ahora no se usa: con «Nunca decir «Agotado»» prendido, nada sale agotado, y a quien no le alcanzó en su ciudad lo contamos igual, sin decírselo, para tu plan de compras." : "Las tallas y las ciudades sin stock salen con «Agotada»; si alguien las toca, le decimos que se agotó y lo contamos para tu plan de compras. Apagado, no salen (como antes) y solo se cuenta a quien se le agotó al confirmar."}</Typography>
             </Box>
             {/* El formulario sin terminar (5A): sin casilla de permiso (decisión del dueño) */}
             <Box>
@@ -343,6 +355,10 @@ const PrepaidCard: React.FC<{ data: Data; form: Settings; set: (f: Settings) => 
         <TextField label={label} value={String(form[key] ?? "")} multiline minRows={2} onChange={(e) => set({ ...form, [key]: e.target.value })}
             placeholder={data.messages[key as string]} helperText="Vacío = el de siempre." slotProps={{ htmlInput: { maxLength: 1000 } }} />
     );
+    // Nunca «Agotado»: qué otras ciudades pueden mandar encomiendas (un servidor de antes no lo manda: no sale)
+    const never = form.never_sold_out === true && !!form.courier_city_ids;
+    const offCities = data.courier_cities_off ?? [];
+    const courierCities = [...data.cod_cities, ...offCities.filter((c) => !data.cod_cities.some((x) => x.id === c.id))];
     const offices = (c: string) => data.offices.find((o) => o.company === c);
     return (
         <Stack spacing={2}>
@@ -362,26 +378,45 @@ const PrepaidCard: React.FC<{ data: Data; form: Settings; set: (f: Settings) => 
                         ))}
                     </Stack>
                     <TextField select size="small" label="Las encomiendas salen de" value={form.courier_origin_city_id ?? ""} sx={{ maxWidth: 360 }}
-                        onChange={(e) => set({ ...form, courier_origin_city_id: e.target.value === "" ? null : Number(e.target.value) })}
-                        helperText="Su agencia recibe el pedido y su stock es el que se usa. Lo cambias cuando quieras.">
+                        onChange={(e) => set(withOrigin(form, e.target.value === "" ? null : Number(e.target.value)))}
+                        helperText={never ? "La de siempre: si ahí alcanza, sale de aquí y su agencia recibe el pedido. Lo cambias cuando quieras." : "Su agencia recibe el pedido y su stock es el que se usa. Lo cambias cuando quieras."}>
                         <MenuItem value="">Sin elegir</MenuItem>
                         {data.cod_cities.map((c) => <MenuItem key={c.id} value={c.id}>{c.name}</MenuItem>)}
                     </TextField>
-                    {/* .174: las encomiendas cuentan en «Resto de Venezuela», con lo que cobra MRW o Zoom */}
+                    {never && form.courier_origin_city_id !== null && (
+                        <Box role="group" aria-labelledby="nvf-pueden-mandar" aria-describedby="nvf-pueden-mandar-ayuda">
+                            <Typography id="nvf-pueden-mandar" sx={{ fontSize: 14, fontWeight: 600 }}>Puede mandar encomiendas</Typography>
+                            <Typography id="nvf-pueden-mandar-ayuda" sx={{ fontSize: 13, color: t.muted }}>
+                                Si en la de siempre no alcanza, sale de la que tenga más entre las que marques, y la agencia de esa ciudad la lleva a MRW o Zoom.
+                            </Typography>
+                            <Stack sx={{ mt: 0.5 }}>
+                                {courierCities.map((c) => {
+                                    const always = c.id === form.courier_origin_city_id;
+                                    const off = offCities.some((x) => x.id === c.id);
+                                    return (
+                                        <FormControlLabel key={c.id} sx={{ m: 0, minHeight: { xs: 48, sm: 40 } }} disabled={always}
+                                            label={<Typography sx={{ fontSize: 14 }}>{c.name}{always ? " (la de siempre)" : off ? " (hoy no tiene agencia ni centro: no se usa)" : ""}</Typography>}
+                                            control={<Checkbox checked={always || !!form.courier_city_ids?.includes(c.id)} onChange={(e) => set(toggleCourierCity(form, c.id, e.target.checked))} />} />
+                                    );
+                                })}
+                            </Stack>
+                        </Box>
+                    )}
+                    {/* .174: las encomiendas cuentan en «Resto de Venezuela» (o en la ciudad del cliente, si tiene delivery), con lo que cobra MRW o Zoom */}
                     <TextField size="small" type="number" label="Costo de cada envío (USD)" value={form.courier_fee_usd ?? ""}
                         sx={{ maxWidth: 360 }} onChange={(e) => set({ ...form, courier_fee_usd: e.target.value === "" ? null : Number(e.target.value) })}
                         slotProps={{ htmlInput: { min: 0, max: 100, step: 0.5, inputMode: "decimal" } }}
-                        helperText="Lo que te cobra MRW o Zoom, en promedio. Se suma a cada encomienda despachada; todas cuentan en la zona «Resto de Venezuela» (CPA objetivo, break-even y ganancia)." />
+                        helperText="Lo que te cobra MRW o Zoom, en promedio. Se suma a cada encomienda despachada. Cuentan en la zona «Resto de Venezuela» (CPA objetivo, break-even y ganancia), menos las de un cliente con delivery en su ciudad: esas cuentan en la suya." />
                     {form.courier_fee_usd === null && (
                         <Stack direction="row" spacing={0.75} alignItems="flex-start" sx={{ fontSize: 13 }}>
                             <Box sx={{ pt: "5px" }}><Dot color={t.amber} size={8} /></Box>
-                            <span>Falta el costo de la encomienda: sin él, los números de «Resto de Venezuela» salen sin lo que cobra MRW o Zoom.</span>
+                            <span>Falta el costo de la encomienda: sin él, los números salen sin lo que cobra MRW o Zoom.</span>
                         </Stack>
                     )}
                     {form.courier_companies.map((c) => (
                         <TextField key={c} size="small" label={`Dónde deja el paquete el motorizado (${c})`} value={form.courier_dropoff[c] ?? ""}
                             onChange={(e) => set({ ...form, courier_dropoff: { ...form.courier_dropoff, [c]: e.target.value } })}
-                            helperText={`El link de Google Maps de la oficina de ${c} en esa ciudad. Vacío = lo pone la vendedora en cada pedido.`} />
+                            helperText={`El link de Google Maps de la oficina de ${c} en ${never ? "la ciudad de siempre. Vacío, o si sale de otra ciudad" : "esa ciudad. Vacío"} = lo pone la vendedora en cada pedido.`} />
                     ))}
                     {data.offices.every((o) => o.total === 0) && (
                         <Stack direction="row" spacing={0.75} alignItems="flex-start" sx={{ fontSize: 13 }}>
@@ -472,24 +507,29 @@ const OfficesCard: React.FC<{ data: Data; t: Tokens }> = ({ data, t }) => {
     );
 };
 
-/** .172: qué sale hoy en el formulario con el stock de cada ciudad (y de dónde salen las encomiendas). */
+/**
+ * .172: qué sale hoy en el formulario con el stock de cada ciudad (y de dónde salen las encomiendas). Nunca «Agotado» (dueño,
+ * 22/12/2026): una línea por cada forma en que le llega al cliente, con su color y su palabra (stockLines).
+ */
 const StockToday: React.FC<{ p: StoreFormProduct; t: Tokens }> = ({ p, t }) => {
-    const on = p.stock.cities.filter((c) => c.ok);
-    const off = p.stock.cities.filter((c) => !c.ok);
-    const courier = p.stock.courier;
-    const nothing = on.length === 0 && !courier?.ok;
-    // .242 (negocio-1): en testeo, donde no hay stock se pide igual (solo al recibir) y entra a «Sin Stock»
-    const testing = !!p.stock.testing && p.stock.cities.length > 0;
+    const never = !!p.stock.never_sold_out;
     return (
-        <Stack direction="row" spacing={0.75} alignItems="flex-start" sx={{ fontSize: 13, mt: 0.75 }}>
-            <Box sx={{ pt: "5px" }}><Dot color={nothing && !testing ? t.red : off.length || (courier && !courier.ok) ? t.amber : t.green} size={8} /></Box>
-            <span>
-                {nothing && testing ? "Hoy no hay stock en ninguna ciudad: como está en testeo, se pide igual (solo pagar al recibir) y los pedidos entran a «Sin Stock»."
-                    : nothing ? "Hoy no sale en el formulario: no hay stock en ninguna ciudad." : `Hoy sale en: ${on.map((c) => `${c.name} (${c.units})`).join(", ") || "ninguna ciudad con delivery"}.`}
-                {off.length > 0 && !(nothing && testing) && ` Sin stock: ${off.map((c) => c.name).join(", ")}${testing ? " (en testeo: ahí se pide igual, solo al recibir, y entra a «Sin Stock»)" : courier?.ok ? " (ahí pueden pedir por encomienda)" : ""}.`}
-                {courier && ` Encomiendas: ${courier.ok ? `desde ${courier.name} (${courier.units})` : `no salen (sin stock en ${courier.name})`}.`}
-            </span>
-        </Stack>
+        <Box sx={{ mt: never ? 1.5 : 0.75 }}>
+            {never && <Typography component="h3" sx={{ fontSize: 14, fontWeight: 600, mb: 0.5 }}>Hoy sale en</Typography>}
+            <Stack component={never ? "ul" : "div"} spacing={0.5} sx={{ m: 0, p: 0, listStyle: "none" }}>
+                {stockLines(p.stock).map((x) => (
+                    <Stack key={x.text} component={never ? "li" : "div"} direction="row" spacing={0.75} alignItems="flex-start" sx={{ fontSize: 13 }}>
+                        <Box sx={{ pt: "5px" }}><Dot color={t[x.tone]} size={8} /></Box>
+                        <Box component="span" sx={{ minWidth: 0 }}>{x.text}</Box>
+                    </Stack>
+                ))}
+            </Stack>
+            {never && (
+                <Typography sx={{ fontSize: 12, color: t.muted, mt: 0.5 }}>
+                    Con tu oferta más chica{p.stock.sizes ? " y la talla que más hay: otra talla puede ir de otra forma" : ""}. Entre paréntesis, lo que puede entregar una sola agencia.
+                </Typography>
+            )}
+        </Box>
     );
 };
 
@@ -1005,7 +1045,7 @@ const EachProduct: React.FC<{ data: Data; form: Settings; t: Tokens; onSaved: (p
     const designOf = (x: StoreFormProduct) => draft(x).design ?? x.design;
     const dirty = (x: StoreFormProduct) => {
         const dr = draft(x);
-        return (!!dr.design && designChanges(dr.design, x.design, data.texts) > 0)
+        return (!!dr.design && designChanges(dr.design, x.design, data) > 0)
             || (!!dr.offers && JSON.stringify(dr.offers) !== JSON.stringify(x.offers))
             || (!!dr.extra && JSON.stringify(dr.extra) !== JSON.stringify(extraSaved(x)));
     };
@@ -1044,7 +1084,7 @@ const EachProduct: React.FC<{ data: Data; form: Settings; t: Tokens; onSaved: (p
     };
 
     const d = p ? designOf(p) : null;
-    const count = p && d ? designChanges(d, p.design, data.texts) : 0;
+    const count = p && d ? designChanges(d, p.design, data) : 0;
     const blocked = !!d && (!fontOk(d.font) || (d.radius !== null && (!Number.isInteger(d.radius) || d.radius < 0 || d.radius > 30)));
     const setD = (x: StoreFormDesign) => p && edit(p.id, { design: x });
     const preview = p && d ? <PreviewPane key={p.id} p={p} design={d} data={data} version={version} dirty={count > 0} t={t} fill={!wide} lastLoad={lastLoad} /> : null;
@@ -1103,7 +1143,7 @@ const EachProduct: React.FC<{ data: Data; form: Settings; t: Tokens; onSaved: (p
                                     ))}
                                     <OffersEditor key={p.id} p={p} rate={data.rate} t={t} list={draft(p).offers ?? p.offers} setList={(l) => edit(p.id, { offers: l })} onSaved={(np, sent) => saved("offers", sent)(np)} />
                                     <Typography sx={{ fontSize: 13, color: t.muted, mt: 1 }}>
-                                        Pagan al recibir en: {p.cities.length ? p.cities.map((c) => c.name).join(", ") : "ninguna ciudad (no tienes agencias activas para este producto): el formulario no sale"}.
+                                        {p.stock.never_sold_out ? "Tus ciudades con delivery" : "Pagan al recibir en"}: {p.cities.length ? p.cities.map((c) => c.name).join(", ") : "ninguna ciudad (no tienes agencias activas para este producto): el formulario no sale"}.
                                     </Typography>
                                     <StockToday p={p} t={t} />
                                     {/* La venta extra: otro producto que el cliente suma antes del resumen */}

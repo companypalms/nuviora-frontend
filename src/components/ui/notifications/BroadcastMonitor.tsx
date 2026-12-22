@@ -102,6 +102,12 @@ export const BroadcastMonitor = () => {
                     Icon = <WarningAmberRounded />;
                     bgColor = '#d32f2f';
                     break;
+                case 'courier_campaign':
+                    // nunca «Agotado»: no hay para mandar por encomienda y la campaña del Resto de Venezuela sigue prendida (a los
+                    // Admin): frenar pérdidas, en rojo
+                    Icon = <WarningAmberRounded />;
+                    bgColor = '#d32f2f';
+                    break;
                 case 'store_domain':
                     // tienda-11: el dominio de la tienda vence en 30, 7 o 1 día (a los Admin), en ámbar
                     Icon = <WarningAmberRounded />;
