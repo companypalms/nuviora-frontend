@@ -31,6 +31,7 @@ import SwapHorizRoundedIcon from '@mui/icons-material/SwapHorizRounded';
 import { OrderDialog } from "../../components/orders/OrderDialog";
 import ReplayRoundedIcon from '@mui/icons-material/ReplayRounded';
 import { SettlementTrip, TRIP_TYPES, tripResultColor, tripResultLabel, tripSheetRows } from "../../common/agencyTrips";
+import { voidNote } from "../../common/courierRun";
 import { orderNo } from "../../lib/functions";
 
 type LeaderRow = {
@@ -483,7 +484,7 @@ const AgencySettlementTable = ({ settlement, openOrder, canVoid, onChanged }: Se
 
     const voidTrip = async (t: SettlementTrip) => {
         if (!t.trip_id) return;
-        const reason = window.prompt(`¿Por qué se anula la carrera de ${orderNo(t.order_name)} (${t.trip_date})? Ya no se le pagará a la agencia.`);
+        const reason = window.prompt(`¿Por qué se anula la carrera de ${orderNo(t.order_name)} (${t.trip_date})? ${voidNote(!!t.courier_run)}`);
         if (reason === null) return;
         if (reason.trim().length < 3) {
             toast.error("Escribe el motivo");

@@ -190,6 +190,7 @@ export const OrderDialog: FC<OrderDialogProps> = ({ id, open, setOpen }) => {
     const [openExchange, setOpenExchange] = useState(false);
     // Devolución = reembolso (tarea 3b): se registra en la orden, sin crear otra
     const [openRefund, setOpenRefund] = useState(false);
+    const [tripsVoided, setTripsVoided] = useState(0); // al anular una carrera, «Lo que te deja este pedido» se vuelve a pedir
     const [isAddingRegular, setIsAddingRegular] = useState(false);
 
     useEffect(() => {
@@ -959,14 +960,14 @@ export const OrderDialog: FC<OrderDialogProps> = ({ id, open, setOpen }) => {
                                         {/* Las carreras solo las ve el Admin; la agencia no (Fran, 2026-10-06) */}
                                         {['Admin', 'Master'].includes(user.role?.description || '') && (
                                             <Grid size={{ xs: 12, md: 6 }}>
-                                                <OrderTripsCard orderId={order.id} canVoid />
+                                                <OrderTripsCard orderId={order.id} canVoid onVoided={() => setTripsVoided((n) => n + 1)} />
                                             </Grid>
                                         )}
                                         {/* Lo que cobró MRW o Zoom (Admin y Gerente) y lo que deja el pedido (el servidor lo manda solo al Admin) */}
                                         {['Admin', 'Gerente'].includes(user.role?.description || '') && (
                                             <Grid size={{ xs: 12, md: 6 }}>
                                                 <OrderCostsCard orderId={order.id}
-                                                    stamp={[order.updated_at, order.courier_guide_at, order.courier_company, order.courier_shipment].join('|')} />
+                                                    stamp={[order.updated_at, order.courier_guide_at, order.courier_company, order.courier_shipment, tripsVoided].join('|')} />
                                             </Grid>
                                         )}
                                     </Grid>

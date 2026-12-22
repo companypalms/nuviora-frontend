@@ -10,6 +10,7 @@ import {
 } from "@mui/material";
 import { useTheme } from "@mui/material/styles";
 import { toast } from "react-toastify";
+import { shareText } from "../../common/courierRun";
 import { request } from "../../common/request";
 import { money } from "../finance/finance";
 import { inkSx, lineSx, tapSx, useTokens } from "../ui/design";
@@ -33,6 +34,8 @@ type CourierCost = {
 type Profit = {
     outcome: "delivered" | "not_delivered" | "open"; sale: number; refunded: number; product: number; product_missing: boolean; product_provisional: boolean;
     trips: number; trips_count: number; trips_missing: number; trips_missing_usd: number; courier: number; courier_source: string | null; commissions: number; result: number;
+    /** Las carreras de encomiendas en las que va: el precio del viaje y entre cuántos pedidos. Un servidor sin actualizar no lo manda */
+    trip_shares?: { total: number; orders: number }[];
 };
 
 type Costs = { courier: CourierCost | null; profit?: Profit | null };
@@ -192,7 +195,7 @@ const ProfitSection: React.FC<{ p: Profit; courier: CourierCost | null }> = ({ p
             <Row label="Venta" value={money(p.sale)} note={p.outcome === "not_delivered" ? "No se entregó" : p.refunded > 0 ? `Ya sin ${money(p.refunded)} que se devolvieron` : null} />
             <Row label="Producto" value={less(p.product)} note={p.product_missing ? "Falta el costo: registra su compra en Inventario" : p.product_provisional ? "Con el costo de la última compra" : null} />
             <Row label={p.trips_count > 1 ? `Carreras (${p.trips_count})` : "Carrera"} value={less(p.trips)}
-                note={p.trips_missing > 0 ? `${p.trips_missing === 1 ? "Una carrera no tiene" : `${p.trips_missing} carreras no tienen`} costo todavía: en promedio serían ${money(p.trips_missing_usd)} más` : null} />
+                note={[shareText(p.trip_shares), p.trips_missing > 0 ? `${p.trips_missing === 1 ? "Una carrera no tiene" : `${p.trips_missing} carreras no tienen`} costo todavía: en promedio serían ${money(p.trips_missing_usd)} más` : null].filter(Boolean).join(" · ")} />
             {courier && <Row label={`Envío por ${courier.company ?? "MRW o Zoom"}`} value={less(p.courier)} note={p.courier_source === null ? "No se suma: el pedido no se entregó" : courier.missing ? "Falta" : courier.label} />}
             <Row label="Comisiones" value={less(p.commissions)} />
             <Divider sx={{ my: 0.5, borderColor: t.line }} />

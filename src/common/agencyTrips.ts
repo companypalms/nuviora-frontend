@@ -1,5 +1,6 @@
 
 import { orderNo } from "../lib/functions";
+import type { CourierRun } from "./courierRun";
 
 /** Carreras de las agencias (tarea 5): nombres para mostrar y filas para Excel. */
 
@@ -7,6 +8,7 @@ export type AgencyTrip = {
     id: number;
     order_id: number;
     order_name?: string;
+    agency_id?: number;
     agency_name?: string;
     deliverer_name?: string | null;
     type: string;
@@ -20,6 +22,8 @@ export type AgencyTrip = {
     voided_at: string | null;
     voided_by?: string | null;
     void_reason?: string | null;
+    /** Su viaje de encomiendas (null o sin venir: una carrera como siempre) */
+    courier_run?: CourierRun | null;
 };
 
 /** Fila de carrera en la liquidación (sale de las ganancias de la agencia en el período). */
@@ -31,6 +35,8 @@ export type SettlementTrip = {
     type: string;
     result: string | null;
     amount_usd: number;
+    /** El número de su viaje de encomiendas; aquí solo dice si va en uno */
+    courier_run?: number | null;
 };
 
 export const TRIP_TYPES: Record<string, string> = { normal: 'Entrega', reentrega: 'Re-entrega', cambio: 'Cambio' };
@@ -41,6 +47,7 @@ export const TRIP_RESULTS: Record<string, string> = {
     rechazado: 'Rechazado',
     cancelado: 'Cancelado',
     otro: 'Otro',
+    no_salio: 'No salió',
     anterior: 'Registro anterior',
     en_curso: 'En curso',
 };

@@ -4,6 +4,7 @@
 import React, { useEffect, useState } from "react";
 import { Box, Button, Dialog, DialogActions, DialogContent, DialogTitle, Divider, Stack, Table, TableBody, TableCell, TableHead, TableRow, Typography } from "@mui/material";
 import { toast } from "react-toastify";
+import { tripResultLabel } from "../../common/agencyTrips";
 import { COURIER_SOURCE, CourierSource, api, errorMessage, money } from "./finance";
 
 type Detail = {
@@ -108,7 +109,7 @@ export const OrderEconomicsDialog: React.FC<{ orderId: number | null; onClose: (
                             {d.trips.length === 0 && d.legacy_agency.length === 0 && !f?.courier_source && <Typography variant="body2" color="text.secondary">Sin carreras.</Typography>}
                             {d.trips.map((t, i) => (
                                 <Stack key={i} direction="row" justifyContent="space-between" gap={1} sx={{ py: 0.25 }}>
-                                    <Typography variant="body2">{t.date} · {t.agency} · {t.type}{t.result ? `, ${t.result}` : ""} <Typography component="span" variant="caption" color="text.secondary">({t.source})</Typography></Typography>
+                                    <Typography variant="body2">{t.date} · {t.agency} · {t.type}{t.result ? `, ${tripResultLabel(t.result).toLowerCase()}` : ""} <Typography component="span" variant="caption" color="text.secondary">({t.source})</Typography></Typography>
                                     <Typography variant="body2" sx={{ whiteSpace: "nowrap" }}>{money(t.cost)}</Typography>
                                 </Stack>
                             ))}

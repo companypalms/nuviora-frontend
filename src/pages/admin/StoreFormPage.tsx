@@ -412,6 +412,12 @@ const PrepaidCard: React.FC<{ data: Data; form: Settings; set: (f: Settings) => 
                             sx={{ maxWidth: 360 }} onChange={(e) => set({ ...form, courier_fee_by_company: { ...form.courier_fee_by_company, [c]: e.target.value === "" ? null : Number(e.target.value) } })}
                             slotProps={{ htmlInput: { min: 0, max: 100, step: 0.5, inputMode: "decimal" } }} helperText={`Lo que cobra ${c}, si es distinto. Vacío = el de arriba.`} />
                     ))}
+                    {form.courier_trip_usd !== undefined && (
+                        <TextField size="small" type="number" label="Precio de la carrera de encomiendas (USD)" value={form.courier_trip_usd ?? ""}
+                            sx={{ maxWidth: 360 }} onChange={(e) => set({ ...form, courier_trip_usd: e.target.value === "" ? null : Number(e.target.value) })}
+                            slotProps={{ htmlInput: { min: 0.5, max: 100, step: 0.5, inputMode: "decimal" } }}
+                            helperText="Lo que le pagas a la agencia por llevar las encomiendas del día a la oficina. Es un solo pago, aunque lleve varias: se reparte en partes iguales entre los pedidos. Vacío = la tarifa normal de la agencia. Vale desde ahora: el viaje que ya salió hoy sigue con su precio." />
+                    )}
                     {form.courier_fee_usd === null && (
                         <Stack direction="row" spacing={0.75} alignItems="flex-start" sx={{ fontSize: 13 }}>
                             <Box sx={{ pt: "5px" }}><Dot color={t.amber} size={8} /></Box>
