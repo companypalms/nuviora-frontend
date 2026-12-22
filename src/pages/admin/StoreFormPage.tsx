@@ -1088,7 +1088,7 @@ const EachProduct: React.FC<{ data: Data; form: Settings; t: Tokens; onSaved: (p
                     )}
                     <Box sx={{ display: "grid", gridTemplateColumns: { xs: "minmax(0, 1fr)", lg: "minmax(0, 1fr) minmax(0, 1fr)" }, gap: { lg: 3 }, mt: 2, alignItems: "start" }}>
                         <Box id="nvf-tab-panel" role="tabpanel" aria-labelledby={`nvf-tab-${tab}`} sx={{ minWidth: 0 }}>
-                            {tab === "diseno" && <DesignTab key={p.id} d={d} set={setD} data={data} landing={p.landing_url ?? null} t={t} />}
+                            {tab === "diseno" && <DesignTab key={p.id} d={d} saved={p.design} set={setD} data={data} landing={p.landing_url ?? null} t={t} />}
                             {tab === "textos" && <TextsTab key={p.id} d={d} set={setD} data={data} name={p.name} t={t} />}
                             {(tab === "diseno" || tab === "textos") && (
                                 <DesignSaveBar count={count} saving={saving === p.id} blocked={blocked} t={t} onSave={saveDesign}

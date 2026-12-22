@@ -58,12 +58,12 @@ export const ProductChip: React.FC<{
 };
 
 /** «Diseño»: copiarlo de la landing, los colores, la letra, los bordes y el estilo propio (CSS) del producto elegido. */
-export const DesignTab: React.FC<{ d: StoreFormDesign; set: (d: StoreFormDesign) => void; data: Data; landing: string | null; t: Tokens }> = ({ d, set, data, landing, t }) => {
+export const DesignTab: React.FC<{ d: StoreFormDesign; saved: StoreFormDesign; set: (d: StoreFormDesign) => void; data: Data; landing: string | null; t: Tokens }> = ({ d, saved, set, data, landing, t }) => {
     const badFont = !fontOk(d.font);
     const badRadius = d.radius !== null && (!Number.isInteger(d.radius) || d.radius < 0 || d.radius > 30);
     return (
         <Box>
-            <LandingColors d={d} set={set} data={data} landing={landing} t={t} />
+            <LandingColors d={d} saved={saved} set={set} data={data} landing={landing} t={t} />
             <Typography component="h3" sx={{ fontSize: 14, fontWeight: 600 }}>Colores</Typography>
             <Box sx={{ display: "grid", gridTemplateColumns: { xs: "1fr", sm: "1fr 1fr" }, columnGap: 1.5, rowGap: 1, mt: 1 }}>
                 {Object.keys(data.colors).map((k) => (

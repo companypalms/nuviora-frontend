@@ -7,9 +7,9 @@ import { Box, Button, Stack, TextField, Typography } from "@mui/material";
 import { cardSx, lineSx, tapSx, Tokens } from "../ui/design";
 import { Dot, TextAction } from "../ui/designParts";
 import { LANDING_WAIT, landingProblem, landingWithNonce, newNonce, readLanding, withLanding } from "./landingLook";
-import { StoreFormData as Data, StoreFormDesign } from "./storeForm";
+import { designChanges, StoreFormData as Data, StoreFormDesign } from "./storeForm";
 
-export const LandingColors: React.FC<{ d: StoreFormDesign; set: (d: StoreFormDesign) => void; data: Data; landing: string | null; t: Tokens }> = ({ d, set, data, landing, t }) => {
+export const LandingColors: React.FC<{ d: StoreFormDesign; saved: StoreFormDesign; set: (d: StoreFormDesign) => void; data: Data; landing: string | null; t: Tokens }> = ({ d, saved, set, data, landing, t }) => {
     const [url, setUrl] = useState(landing ?? "");
     const [reading, setReading] = useState(false);
     const [error, setError] = useState<string | null>(null);
@@ -49,7 +49,7 @@ export const LandingColors: React.FC<{ d: StoreFormDesign; set: (d: StoreFormDes
             const r = readLanding(e.data, nonce, Object.keys(data.colors));
             if (!r) return;
             if (e.origin !== new URL(target).origin) { end(`Tu landing se abrió en ${e.origin}. Pega esa dirección y prueba otra vez.`); return; }
-            if (!r.ok) { end("No pudimos leer un color propio en esa página (¿solo tiene blanco, negro y grises?). No cambiamos nada: elige los colores aquí abajo."); return; }
+            if (!r.ok) { end("No encontramos un color claro de tu marca en esa página. No cambiamos nada: elige los colores aquí abajo."); return; }
             const after = withLanding(now.current.d, r.look, data.colors);
             setCopied({ before: now.current.d, after: JSON.stringify(after), corners: r.look.radius !== null });
             now.current.set(after);
@@ -62,6 +62,8 @@ export const LandingColors: React.FC<{ d: StoreFormDesign; set: (d: StoreFormDes
     };
 
     const fresh = copied !== null && copied.after === JSON.stringify(d);
+    // si la landing tiene lo mismo que ya está guardado (o ya se guardó), no hay nada que guardar: el botón de guardar está apagado
+    const same = fresh && designChanges(d, saved, data.texts) === 0;
     return (
         <Box sx={{ ...cardSx(t), p: 1.5, mb: 2.5 }}>
             <Typography component="h3" sx={{ fontSize: 14, fontWeight: 600 }}>Que se vea como tu landing</Typography>
@@ -83,11 +85,11 @@ export const LandingColors: React.FC<{ d: StoreFormDesign; set: (d: StoreFormDes
                 {fresh && (
                     <Stack direction="row" spacing={0.75} alignItems="flex-start" sx={{ mt: 1 }}>
                         <Box sx={{ pt: "5px" }}><Dot color={t.green} size={8} /></Box>
-                        <span>
+                        {same ? <span>Tu formulario ya tiene los colores de tu landing: no hay nada que guardar.</span> : <span>
                             Copiado, sin guardar: los colores{copied.corners ? ", las esquinas" : ""} y {d.font ? `la letra ${d.font}` : "la letra de tu página (en la vista previa sale otra; en tu landing, la tuya)"}. Mira
                             cómo queda y toca «Guardar diseño».{d.custom_css?.trim() ? " Tu «Estilo propio (CSS)» sigue mandando sobre esto." : ""}{" "}
                             <TextAction onClick={() => { set(copied.before); setCopied(null); }} sx={{ fontSize: 13 }}>Deshacer lo copiado</TextAction>
-                        </span>
+                        </span>}
                     </Stack>
                 )}
             </Box>
