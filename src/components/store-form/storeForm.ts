@@ -8,6 +8,8 @@
 // La 5B: los mensajes de WhatsApp (el interruptor, el tope, el precio, cada mensaje, el costo, el veredicto y las 2 plantillas).
 // «Otra tienda» (dueño, 22/12/2026): un producto que se vende en otra tienda de Shopify, con su píxel, su clave y su código.
 
+import { contrast } from "./landingLook";
+
 /**
  * «Otra tienda»: sus productos y su Meta. En la pantalla, shop_id es null mientras se elige; la clave solo se escribe
  * (capi_token) o se quita (capi_token_clear): el servidor nunca la manda, solo dice si está puesta (capi_set).
@@ -100,6 +102,8 @@ export interface StoreFormProduct {
     warnings: string[];
     offers: StoreFormOffer[];
     design: StoreFormDesign;
+    /** La landing del producto, para «Copiar los colores de mi landing» (null o un servidor de antes = el dueño la pega) */
+    landing_url?: string | null;
     cities: { id: number; name: string }[];
     /** .171: desde cuándo manda el Purchase según cómo paga el cliente (null = apagado) */
     purchase_by_payment: string | null;
@@ -783,8 +787,12 @@ const NVF_VARS: [string, string][] = [
 /** Los colores, la letra y los bordes al instante (sin recargar): una regla que va después de la del cargador. */
 export const previewCss = (x: PreviewDesign) => {
     const vars = NVF_VARS.filter(([k]) => x.colors[k]).map(([k, v]) => `${v}:${x.colors[k]}`).join(";");
+    // como el cargador: los campos con el fondo si la letra es clara, el dibujo de cada campo y los enlaces que siempre se vean
+    const c = x.colors;
+    const own = `--nvf-field:${contrast(c.text, "#FFFFFF") >= 3 ? "#fff" : c.background};--nvf-ico-ink:${contrast("#222222", c.field_icon_bg) >= 3 ? "#222" : c.text}`
+        + `;--nvf-link:${contrast(c.button, c.background) >= 3 ? c.button : c.title}`;
     // como el cargador: un borde de 0 vale 10 (c.radius || 10)
-    return `#nuviora-pedido .nvf{${vars};--nvf-radius:${x.radius || 10}px;font-family:${x.font ? `'${x.font}', ` : ""}inherit}`;
+    return `#nuviora-pedido .nvf,#nuviora-pedido .nvf-done{${vars};${own};--nvf-radius:${x.radius || 10}px;font-family:${x.font ? `'${x.font}', sans-serif` : "inherit"}}`;
 };
 
 /**

@@ -8,6 +8,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { Box, Button, ButtonBase, Stack, TextField, ToggleButton, ToggleButtonGroup, Typography } from "@mui/material";
 import { cardSx, inkSx, lineSx, tapSx, Tokens } from "../ui/design";
 import { Dot, TextAction } from "../ui/designParts";
+import { LandingColors } from "./LandingColors";
 import {
     COLOR_LABELS, fontOk, ownText, previewCss, previewDesign, previewDoc, PreviewDesign, StoreFormData as Data, StoreFormDesign, StoreFormProduct, TEXT_LABELS,
     textGroups,
@@ -56,12 +57,13 @@ export const ProductChip: React.FC<{
     );
 };
 
-/** «Diseño»: los colores, la letra, los bordes y el estilo propio (CSS) del producto elegido. */
-export const DesignTab: React.FC<{ d: StoreFormDesign; set: (d: StoreFormDesign) => void; data: Data; t: Tokens }> = ({ d, set, data, t }) => {
+/** «Diseño»: copiarlo de la landing, los colores, la letra, los bordes y el estilo propio (CSS) del producto elegido. */
+export const DesignTab: React.FC<{ d: StoreFormDesign; set: (d: StoreFormDesign) => void; data: Data; landing: string | null; t: Tokens }> = ({ d, set, data, landing, t }) => {
     const badFont = !fontOk(d.font);
     const badRadius = d.radius !== null && (!Number.isInteger(d.radius) || d.radius < 0 || d.radius > 30);
     return (
         <Box>
+            <LandingColors d={d} set={set} data={data} landing={landing} t={t} />
             <Typography component="h3" sx={{ fontSize: 14, fontWeight: 600 }}>Colores</Typography>
             <Box sx={{ display: "grid", gridTemplateColumns: { xs: "1fr", sm: "1fr 1fr" }, columnGap: 1.5, rowGap: 1, mt: 1 }}>
                 {Object.keys(data.colors).map((k) => (
