@@ -135,7 +135,7 @@ export const CompareMedia: React.FC<{
                         </Button>
                     )}
                     {markable && (
-                        <Button variant="outlined" startIcon={<BookmarkAddRounded />} onClick={mark} sx={{ ...lineSx(t), ...tapSx, flex: { xs: 1, sm: "none" } }}>
+                        <Button data-guide="revisar-mirar" variant="outlined" startIcon={<BookmarkAddRounded />} onClick={mark} sx={{ ...lineSx(t), ...tapSx, flex: { xs: 1, sm: "none" } }}>
                             {phone ? "Marcar segundo" : "Marcar este segundo"}
                         </Button>
                     )}
