@@ -196,7 +196,8 @@ const ProfitSection: React.FC<{ p: Profit; courier: CourierCost | null }> = ({ p
             {courier && <Row label={`Envío por ${courier.company ?? "MRW o Zoom"}`} value={less(p.courier)} note={p.courier_source === null ? "No se suma: el pedido no se entregó" : courier.missing ? "Falta" : courier.label} />}
             <Row label="Comisiones" value={less(p.commissions)} />
             <Divider sx={{ my: 0.5, borderColor: t.line }} />
-            <Row label="Te queda, antes de publicidad" value={money(p.result)} strong bad={p.result < 0} />
+            <Row label="Te queda, antes de publicidad" value={money(p.result)} strong bad={p.result < 0}
+                note={p.product_missing || p.trips_missing > 0 || (courier?.missing && p.courier_source !== null) ? "Faltan costos por sumar (arriba): va a ser menos" : null} />
         </div>
     );
 };
