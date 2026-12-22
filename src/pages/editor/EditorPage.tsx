@@ -523,8 +523,12 @@ export const EditorPage: React.FC<{ team?: boolean }> = ({ team = false }) => {
                     { text: `${plural(data.game.me.winners, "ganador", "ganadores")} en Meta`, help: "Tus creativos que ganaron en Meta este mes." },
                 ]} link={<Link component={RouterLink} to="/editor/resultados" sx={{ color: t.ink }}>Mis resultados</Link>} />
             )}
-            {/* .175: la meta de hoy (2 batches), con su horario */}
-            {data.me_today && <GoalMeter today={data.me_today} />}
+            {/* La meta de hoy solo la ve el líder; el editor de video ve su horario: si termina, su líder le manda más */}
+            {data.me_today && (data.me.leader ? <GoalMeter today={data.me_today} /> : (
+                <Typography sx={{ fontSize: 13, color: t.muted, mt: 1 }}>
+                    {data.me_today.schedule_text ? `Tu horario: ${data.me_today.schedule_text}` : "Sin horario todavía: pídele a tu líder que lo ponga."}
+                </Typography>
+            ))}
             {newWins.length > 0 && (
                 <Box role="status" sx={{ mt: 2, p: "12px 14px", borderRadius: "10px", display: "flex", gap: 1.25, alignItems: "center", bgcolor: t.greenSoft, color: t.greenInk, ...appear }}>
                     <EmojiEventsRounded />
@@ -568,7 +572,7 @@ export const EditorPage: React.FC<{ team?: boolean }> = ({ team = false }) => {
                     </Collapse>
                 </>)
                 : empty("Estás al día: no tienes encargos por entregar", data.me_today?.free
-                    ? (leader ? "Estás libre: asígnate otro en «Encargos del equipo» (o adelanta uno)." : "Ya le avisamos al líder: te asigna el siguiente.")
+                    ? (leader ? "Estás libre: asígnate otro en «Encargos del equipo» (o adelanta uno)." : "¡Bien! Ya le avisamos a tu líder: te manda el siguiente.")
                     : "Cuando te asignen uno, aparece aquí con su plazo y todo lo que necesitas.")}
 
             {rest.length > 0 && (
