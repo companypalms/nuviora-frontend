@@ -114,10 +114,14 @@ export type Unanswered = { id: number; product_id: number | null; product: strin
 /** ordered: el cliente (en la tienda) hizo su pedido del formulario en ese producto después de hablar con el chat. */
 export type Conversation = { id: number; product: string; test: boolean; questions: number; unanswered: boolean; at: string | null; cost: number | null; ordered?: boolean; messages: ChatMessage[] };
 
+/** used: con qué tasa da los precios el chat (como el formulario): la última que mandó la landing (saved) o la del sistema. */
+export type ChatRate = { binance: number | null; at: string | null; fresh: boolean; used: "page" | "saved" | "system" | null; used_rate: number | null; used_at: string | null; used_fresh: boolean };
+
 export type StoreChatData = {
     settings: StoreChatSettings; mode: "openai" | "example" | "unavailable";
-    /** used: con qué tasa da los precios el chat (como el formulario): la última que mandó la landing (saved) o la del sistema. */
-    rate: { binance: number | null; at: string | null; fresh: boolean; used: "page" | "saved" | "system" | null; used_rate: number | null; used_at: string | null; used_fresh: boolean };
+    rate: ChatRate;
+    /** «Otra tienda» del formulario: la tasa con que da los precios de sus productos (cada landing manda la suya) */
+    store_rates?: (ChatRate & { shop_id: number; shop: string | null })[];
     today: { answers: number; cap: number }; cost: ChatCost; products: StoreChatProduct[]; unanswered: Unanswered[]; conversations: Conversation[]; callbacks: Callback[];
     landings: ChatLandings;
     /** Paso 3: los que el sistema resolvió solo por WhatsApp (7 días) y el interruptor con su plantilla (null: no se pudo leer). */

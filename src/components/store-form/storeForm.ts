@@ -365,33 +365,62 @@ export const shopName = (shops: StoreFormData["shops"], id: number | null, fallb
 /** Lo guardado, listo para editar: las claves siempre vacías. */
 export const formOf = (s: StoreFormSettings): StoreFormForm => ({ ...s, capi_token: "", ...(s.stores ? { stores: s.stores.map((x) => ({ ...x, capi_token: "" })) } : {}) });
 
-/** ¿Hay algo sin guardar? Las claves se miran aparte: cuenta escribir una o marcar «Quitar la clave puesta». */
-export const settingsChanged = (form: StoreFormForm, saved: StoreFormSettings): boolean => {
-    const plain = (s: StoreFormForm | StoreFormSettings) => JSON.stringify({
-        ...s, capi_token: undefined, capi_token_clear: undefined,
-        stores: s.stores?.map((x) => [x.shop_id, [...x.product_ids].sort((a, b) => a - b), x.pixel_id, x.capi_test_code]),
-    });
-    return plain(form) !== plain(saved) || [form, ...(form.stores ?? [])].some((x) => !!x.capi_token || !!x.capi_token_clear);
+/** ¿Cambió algo de las otras tiendas? Cuenta escribir una clave o marcar «Quitar la clave puesta». */
+export const storesChanged = (stores: StoreFormStore[] = [], saved: StoreFormStore[] = []): boolean => {
+    const plain = (list: StoreFormStore[]) => JSON.stringify(list.map((x) => [x.shop_id, [...x.product_ids].sort((a, b) => a - b), x.pixel_id, x.capi_test_code]));
+    return plain(stores) !== plain(saved) || stores.some((x) => !!x.capi_token || !!x.capi_token_clear);
 };
 
-/** Lo que se manda al guardar: de cada tienda, la clave solo si se escribió una o se quita (si no, el servidor deja la puesta). */
-export const settingsPayload = (form: StoreFormForm) => ({
+/** ¿Hay algo sin guardar? Las claves se miran aparte: cuenta escribir una o marcar «Quitar la clave puesta». */
+export const settingsChanged = (form: StoreFormForm, saved: StoreFormSettings): boolean => {
+    const plain = (s: StoreFormForm | StoreFormSettings) => JSON.stringify({ ...s, capi_token: undefined, capi_token_clear: undefined, stores: undefined });
+    return plain(form) !== plain(saved) || !!form.capi_token || !!form.capi_token_clear || storesChanged(form.stores, saved.stores);
+};
+
+/**
+ * Lo que se manda al guardar. Las otras tiendas, solo si se tocaron: una pantalla abierta desde antes no borra la que se agregó en
+ * otra (sin «stores», el servidor deja las guardadas); si se tocaron, van también las que esta pantalla conocía (stores_loaded) y
+ * el servidor pide recargar si ya son otras. La clave, solo si se escribió una o se quita.
+ */
+export const settingsPayload = (form: StoreFormForm, saved: StoreFormSettings) => ({
     ...form,
-    stores: form.stores?.map((x) => ({
-        shop_id: x.shop_id, product_ids: x.product_ids, pixel_id: x.pixel_id, capi_test_code: x.capi_test_code,
-        ...(x.capi_token?.trim() ? { capi_token: x.capi_token.trim() } : x.capi_token_clear ? { capi_token_clear: true } : {}),
-    })),
+    ...(storesChanged(form.stores, saved.stores) ? {
+        stores: form.stores?.map((x) => ({
+            shop_id: x.shop_id, product_ids: x.product_ids, pixel_id: x.pixel_id, capi_test_code: x.capi_test_code,
+            ...(x.capi_token?.trim() ? { capi_token: x.capi_token.trim() } : x.capi_token_clear ? { capi_token_clear: true } : {}),
+        })),
+        stores_loaded: (saved.stores ?? []).map((x) => x.shop_id),
+    } : { stores: undefined }), // undefined no viaja en el JSON
 });
+
+/** De qué tienda ya hay píxel, clave y código guardados: las otras y «Tu tienda» (por si pasa a ser otra tienda). */
+export const savedMeta = (s: StoreFormSettings): StoreFormStore[] => [
+    ...(s.stores ?? []), { shop_id: s.shop_id, product_ids: [], pixel_id: s.pixel_id, capi_set: s.capi_set, capi_test_code: s.capi_test_code },
+];
+
+/** La otra tienda guardada que ahora se eligió como «Tu tienda» (al guardar, trae lo suyo a «Meta»); null si no pasa eso. */
+export const promotedStore = (form: StoreFormForm, saved: StoreFormSettings): StoreFormStore | null =>
+    (form.shop_id !== saved.shop_id && saved.stores?.find((x) => x.shop_id === form.shop_id)) || null;
+
+/** El nombre de cada producto; si dos se llaman igual, con el final de su número de Shopify, para saber cuál es cuál. */
+export const productNames = (products: Pick<StoreFormProduct, "id" | "name" | "shopify_id">[]): Map<number, string> => {
+    const times = new Map<string, number>();
+    products.forEach((p) => times.set(p.name, (times.get(p.name) ?? 0) + 1));
+    return new Map(products.map((p) => [p.id, (times.get(p.name) ?? 0) > 1 ? `${p.name} (Shopify termina en ${p.shopify_id.slice(-6)})` : p.name]));
+};
 
 /**
  * Cambiar la tienda de una «Otra tienda»: el píxel, la clave y el código son de cada tienda y no pasan a otra. Si la elegida ya
- * estaba guardada, vuelve lo suyo (el servidor conserva su clave); si todavía no había ninguna elegida, queda lo escrito.
+ * estaba guardada, vuelve lo suyo (el servidor conserva su clave); si todavía no había ninguna elegida, queda lo escrito y lo
+ * guardado solo llena lo vacío.
  */
 export const withShop = (x: StoreFormStore, shop_id: number, saved: StoreFormStore[]): StoreFormStore => {
     if (x.shop_id === shop_id) return x;
     const old = saved.find((s) => s.shop_id === shop_id);
+    if (x.shop_id === null) {
+        return !old ? { ...x, shop_id } : { ...x, shop_id, pixel_id: x.pixel_id || old.pixel_id, capi_set: old.capi_set, capi_test_code: x.capi_test_code || old.capi_test_code };
+    }
     if (old) return { ...x, shop_id, pixel_id: old.pixel_id, capi_set: old.capi_set, capi_test_code: old.capi_test_code, capi_token: "", capi_token_clear: false };
-    if (x.shop_id === null) return { ...x, shop_id };
     return { ...x, shop_id, pixel_id: "", capi_set: false, capi_test_code: "", capi_token: "", capi_token_clear: false };
 };
 

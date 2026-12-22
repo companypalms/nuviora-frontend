@@ -54,7 +54,7 @@ import {
     ABANDONED_META_STEPS, abandonedDetail, abandonedPayText, abandonedText, abandonedVerdictText, abandonedWaStatus, bsText, CourierOffice, designChanges, ExperimentArm, ExperimentNow, ExtraForm, extraSaved, extraStatsText, extraToday, fontOk, offerToday, offerUsd, pctText, rateText, snippet, StoreFormData as Data, StoreFormDesign, StoreFormKpi, StoreFormOffer,
     StoreFormOrder, StoreFormProduct, StoreFormRateCheck, StoreFormSettings as Settings, StoreFormTemplate, usdText, WA_CODES,
     StoreFormAbandoned, StoreFormAbandonedWhatsapp, usdPrice,
-    formOf, MAX_STORES, settingsChanged, settingsPayload, shopName, StoreFormForm, StoreFormStore, storeMetaMissing, storesProblem, withShop,
+    formOf, MAX_STORES, productNames, promotedStore, savedMeta, settingsChanged, settingsPayload, shopName, StoreFormForm, StoreFormStore, storeMetaMissing, storesProblem, withShop,
 } from "../../components/store-form/storeForm";
 import { DesignSaveBar, DesignTab, PreviewPane, ProductChip, TextsTab } from "../../components/store-form/ProductEditor";
 
@@ -158,7 +158,11 @@ const GeneralCard: React.FC<{ data: Data; form: Settings; set: (f: Settings) => 
 /** Meta: el píxel y la API de conversiones (la clave solo se escribe: nunca se muestra). */
 const MetaCard: React.FC<{ data: Data; form: StoreFormForm; set: (f: StoreFormForm) => void; t: Tokens }> = ({ data, form, set, t }) => (
     <Stack spacing={2}>
-        {!!form.stores?.length && (
+        {promotedStore(form, data.settings) ? (
+            <Typography role="status" sx={{ fontSize: 13, color: t.muted }}>
+                {shopName(data.shops, form.shop_id, "Esa tienda")} pasa a ser «Tu tienda»: al guardar, el píxel, la clave y el código de aquí se cambian por los que tenía en «Otra tienda». Si escribes otros aquí, valen los que escribas.
+            </Typography>
+        ) : !!form.stores?.length && (
             <Typography sx={{ fontSize: 13, color: t.muted }}>
                 El píxel, la clave y el código de prueba de aquí son los de {shopName(data.shops, form.shop_id, "«Tu tienda»")}. Los de {form.stores.map((x) => shopName(data.shops, x.shop_id, "la otra tienda")).join(" y ")} van
                 en «Otra tienda», aquí abajo. Lo demás vale para todas.
@@ -208,16 +212,21 @@ const StoresCard: React.FC<{ data: Data; form: StoreFormForm; set: (s: StoreForm
     const edit = (i: number, x: Partial<StoreFormStore>) => set(stores.map((s, j) => (j === i ? { ...s, ...x } : s)));
     // las que se pueden elegir: ni «Tu tienda» ni las que ya están en otra
     const free = data.shops.filter((s) => s.id !== form.shop_id && !stores.some((x) => x.shop_id === s.id));
-    // las guardadas que ya no están (se quitaron o se cambió la tienda): se dice qué pasa al guardar
-    const gone = saved.filter((s) => !stores.some((x) => x.shop_id === s.shop_id)).map((s) => shopName(data.shops, s.shop_id, "la otra tienda"));
+    // las guardadas que ya no están (se quitaron o se cambió la tienda): se dice qué pasa al guardar. La que ahora es «Tu tienda»
+    // no pierde lo suyo: lo pierde la que lo era, si no queda aquí
+    const promoted = promotedStore(form, data.settings);
+    const lost = [...saved, ...(promoted && data.settings.shop_id !== null ? [{ shop_id: data.settings.shop_id }] : [])]
+        .filter((s) => s.shop_id !== form.shop_id && !stores.some((x) => x.shop_id === s.shop_id));
+    const gone = lost.map((s) => shopName(data.shops, s.shop_id, "la otra tienda"));
     // un producto que ya no está unido a Shopify sale igual en su tienda, para poder quitarlo
-    const product = (id: number) => { const p = data.products.find((x) => x.id === id); return { id, name: p?.name ?? `Producto ${id} (ya no está unido a Shopify)` }; };
+    const names = productNames(data.products);
+    const product = (id: number) => ({ id, name: names.get(id) ?? `Producto ${id} (ya no está unido a Shopify)` });
     const remove = (i: number) => {
         const x = stores[i];
         const name = shopName(data.shops, x.shop_id, "esta tienda");
         const isSaved = x.shop_id !== null && saved.some((s) => s.shop_id === x.shop_id);
         if (isSaved && !window.confirm(`¿Quitar ${name}?\n\nSus productos vuelven a «Tu tienda»: los pedidos nuevos entran a ${mainName}, con su píxel. `
-            + `Las compras de los pedidos de ${name} que todavía no le llegaron a Meta ya no se le van a mandar, y su clave se borra.\n\nSe aplica cuando toques «Guardar ajustes».`)) return;
+            + `Las compras de los pedidos de ${name} que todavía no le llegaron a Meta ya no se le van a mandar, y su clave se borra. (Si después la eliges como «Tu tienda», antes de guardar, conserva su píxel y su clave.)\n\nSe aplica cuando toques «Guardar ajustes».`)) return;
         set(stores.filter((_, j) => j !== i));
     };
     const line = (color: string, text: string) => (
@@ -241,11 +250,11 @@ const StoresCard: React.FC<{ data: Data; form: StoreFormForm; set: (s: StoreForm
                     <Box key={i} role="group" aria-label={x.shop_id === null ? "Otra tienda, sin elegir" : name} sx={{ border: `1px solid ${t.line}`, borderRadius: "10px", p: 1.5 }}>
                         <Stack spacing={2}>
                             <Typography component="h3" sx={{ fontSize: 15, fontWeight: 600 }}>{x.shop_id === null ? "Otra tienda" : name}</Typography>
-                            <TextField select size="small" label="Tienda" value={x.shop_id ?? ""} sx={{ maxWidth: 360 }} onChange={(e) => set(stores.map((s, j) => (j === i ? withShop(s, Number(e.target.value), saved) : s)))}
+                            <TextField select size="small" label="Tienda" value={x.shop_id ?? ""} sx={{ maxWidth: 360 }} onChange={(e) => set(stores.map((s, j) => (j === i ? withShop(s, Number(e.target.value), savedMeta(data.settings)) : s)))}
                                 helperText="Los pedidos de sus productos entran a esta tienda, con su horario y sus vendedoras.">
                                 {data.shops.filter((s) => s.id === x.shop_id || free.includes(s)).map((s) => <MenuItem key={s.id} value={s.id}>{s.name}</MenuItem>)}
                             </TextField>
-                            <Autocomplete multiple size="small" options={options} value={x.product_ids.map(product)} getOptionLabel={(p) => p.name} isOptionEqualToValue={(a, b) => a.id === b.id}
+                            <Autocomplete multiple size="small" options={options} value={x.product_ids.map(product)} getOptionLabel={(p) => p.name} getOptionKey={(p) => p.id} isOptionEqualToValue={(a, b) => a.id === b.id}
                                 onChange={(_, v) => edit(i, { product_ids: v.map((p) => p.id) })} noOptionsText="No queda ninguno: elígelo primero en «En qué producto», en «Ajustes»."
                                 renderInput={(params) => <TextField {...params} label={`Productos que se venden en ${name}`} helperText="Salen los que elegiste en «En qué producto»." />} />
                             {off.length > 0 && line(t.gray, `${off.join(", ")}: no está en «En qué producto», así que el formulario no sale ahí. Si lo vuelves a elegir, sigue en ${name}.`)}
@@ -272,8 +281,11 @@ const StoresCard: React.FC<{ data: Data; form: StoreFormForm; set: (s: StoreForm
                     </Box>
                 );
             })}
+            {promoted && (
+                <Box role="status">{line(t.gray, `${mainName} pasa a ser «Tu tienda»: al guardar, su píxel, su clave y su código pasan a «Meta».`)}</Box>
+            )}
             {gone.length > 0 && (
-                <Box role="status">{line(t.amber, `Al guardar se quita ${gone.join(" y ")}: las compras de sus pedidos que todavía no le llegaron a Meta ya no se le mandan, y su clave se borra. Si no es lo que quieres, toca «Deshacer».`)}</Box>
+                <Box role="status">{line(t.amber, `Al guardar se quita ${gone.join(" y ")}: las compras de sus pedidos que todavía no le llegaron a Meta ya no se le mandan, y su clave se borra. Si no es lo que quieres, ${promoted ? "agrégala aquí antes de guardar o " : ""}toca «Deshacer».`)}</Box>
             )}
             {stores.length < MAX_STORES && (free.length > 0 ? (
                 <Box>
@@ -1144,7 +1156,7 @@ export const StoreFormPage: React.FC = () => {
         if (problem) { toast.error(problem); goTo("otra-tienda"); return; }
         setSaving(true);
         try {
-            const res = await api<{ message: string; settings: Settings }>("/store-form/settings", "PUT", settingsPayload(form));
+            const res = await api<{ message: string; settings: Settings }>("/store-form/settings", "PUT", settingsPayload(form, data.settings));
             toast.success(res.message);
             // lo guardado entra ya: así ninguna clave escrita se queda en la pantalla, aunque la recarga falle
             setData((d) => (d ? { ...d, settings: res.settings } : d));
