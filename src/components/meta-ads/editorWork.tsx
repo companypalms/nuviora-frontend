@@ -20,7 +20,7 @@ import {
 import { toast } from "react-toastify";
 import { api, dateTime } from "./metaAds";
 import {
-    BatchTask, DELIVERY_STYLES, Delivery, EditorOption, Iteration, OwnerNotes, REVIEW_REASONS, ReferenceLibraryData, ReferenceSource, ReviewContext, PieceOrder, clock, driveFileId, ordersAreSame, referenceOption, referenceSide,
+    BatchTask, DELIVERY_STYLES, Delivery, EditorOption, Iteration, OwnerNotes, REVIEW_REASONS, ReferenceLibraryData, ReferenceSource, ReviewContext, BatchDraft, PieceDraft, PieceOrder, clock, driveFileId, ordersAreSame, referenceOption, referenceSide,
 } from "./editorShared";
 import { UploadReferenceDialog } from "./references";
 import { ACCEPT, StoredFile, fileProblem, sendFile } from "./fileUpload";
@@ -33,7 +33,7 @@ import { geist, inkSx, lineSx, tapSx, useTokens } from "../ui/design";
 import { Dot, TextAction } from "../ui/designParts";
 
 type DeliverPiece = { id?: number; code?: string | null; change: string | null; format: string | null; link?: string | null; file?: StoredFile | null; hook?: string | null; style?: string | null;
-    source?: ReferenceSource | null; reference_id?: number | null; order?: PieceOrder | null };
+    source?: ReferenceSource | null; reference_id?: number | null; order?: PieceOrder | null; draft?: PieceDraft | null };
 
 const linkProblem = (url: string) => (url.includes("/folders/")
     ? "Es una carpeta: pega el enlace de este video."
@@ -463,9 +463,10 @@ type FormPiece = { id: number; code: string | null; change: string | null; link:
  * se escribe el hook), y la ficha
  * (concepto y ángulo, ya llenos). En una corrección cada pieza parte con su archivo de antes: se vuelve a subir solo la que
  * cambió. `.91`: "2 de 3 listas", una zona grande para tocar o soltar cada archivo, qué pasa al entregar ("own": lo del
- * líder pasa directo a la banca), te lleva a lo que falta y avisa antes de cerrar mientras sube algo.
+ * líder pasa directo a la banca), te lleva a lo que falta y avisa antes de cerrar mientras sube algo. Lo que sube y lo que
+ * elige se guarda solo (PieceDrafts en el servidor): puede cerrar y seguir después, también en otra computadora.
  */
-export const DeliverDialog = <B,>({ open, code, product, pieces, angle, concept, url, uploads, own, batchId, productId, angleCode, iterationOf, iteration, suggestedRef, styles, onClose, onDone }: {
+export const DeliverDialog = <B,>({ open, code, product, pieces, angle, concept, url, uploads, own, batchId, productId, angleCode, iterationOf, iteration, suggestedRef, styles, draft, onDraft, onClose, onDone }: {
     open: boolean; code: string; product?: string; pieces: DeliverPiece[]; angle: string; concept: string; url: string; uploads: boolean; own?: boolean; batchId: number;
     /** .133: los formatos para elegir en cada pieza (testimonio, UGC, venta directa…). */
     styles?: Record<string, string>;
@@ -475,6 +476,8 @@ export const DeliverDialog = <B,>({ open, code, product, pieces, angle, concept,
     iteration?: Iteration | null;
     /** .94: la referencia que sugirió el líder (ya viene elegida en las piezas que todavía no dicen de dónde salieron). */
     suggestedRef?: number | null;
+    /** Lo que ya había escrito del encargo entero (la nota…), y avisar a la pantalla de lo que se va guardando. */
+    draft?: BatchDraft | null; onDraft?: (pieces: Record<number, Partial<PieceDraft>>, general?: BatchDraft) => void;
     onClose: () => void; onDone: (b: B) => void;
 }) => {
     const t = useTokens();
@@ -483,18 +486,19 @@ export const DeliverDialog = <B,>({ open, code, product, pieces, angle, concept,
     // La orden, una sola vez si todas las piezas piden lo mismo
     const sameOrder = pieces.length > 1 && !!pieces[0].order && ordersAreSame(pieces);
     const fresh = () => ({
-        concept, angle, notes: "",
-        pieces: pieces.map((p): FormPiece => ({ id: p.id as number, code: p.code ?? null, change: p.change, link: p.link ?? "", file: p.file ?? null,
+        // Primero, lo que ya había subido y elegido sin entregar; si no, lo de su entrega anterior o lo que se pidió
+        concept: draft?.concept ?? concept, angle: draft?.angle ?? angle, notes: draft?.notes ?? "",
+        pieces: pieces.map((p): FormPiece => ({ id: p.id as number, code: p.code ?? null, change: p.change, link: p.draft?.link ?? p.link ?? "", file: p.draft?.file ?? p.file ?? null,
             // .133: el formato que ya tiene la pieza (el que se pidió o el de la entrega anterior), si es de la lista
-            style: p.style && formats[p.style] ? p.style : "",
+            style: [p.draft?.style, p.style].find((s) => s && formats[s]) ?? "",
             // .98: en el encargo de iterar un ganador, todas las piezas salen de ese ganador (fijo, lo marca el sistema)
-            progress: null, error: null, source: iterationOf ? "iteration" : p.source ?? (suggestedRef ? "reference" : ""),
-            ref: iterationOf ? null : p.reference_id ?? (!p.source ? suggestedRef ?? null : null) })),
+            progress: null, error: null, source: iterationOf ? "iteration" : p.draft?.source ?? p.source ?? (suggestedRef ? "reference" : ""),
+            ref: iterationOf ? null : p.draft?.source ? p.draft.reference_id : p.reference_id ?? (!p.source ? suggestedRef ?? null : null) })),
     });
     const [form, setForm] = useState(fresh);
     const [busy, setBusy] = useState(false);
     const [tried, setTried] = useState(false);
-    const [ficha, setFicha] = useState(false);
+    const [ficha, setFicha] = useState(!!draft?.notes);
     const [dragging, setDragging] = useState<number | null>(null);
     const refs = useRef<Record<number, HTMLDivElement | null>>({});
     // .92: la biblioteca, para decir de dónde salió cada pieza (las de este producto primero)
@@ -514,6 +518,62 @@ export const DeliverDialog = <B,>({ open, code, product, pieces, angle, concept,
         setWasOpen(open);
         if (open) { setForm(fresh()); setTried(false); setFicha(!concept.trim() || !angle.trim()); }
     }
+
+    // Si cerró mientras subía y volvió a abrir, el archivo aparece cuando termina
+    const [seen, setSeen] = useState(pieces);
+    if (pieces !== seen) {
+        setSeen(pieces);
+        setForm((f) => ({ ...f, pieces: f.pieces.map((p) => {
+            const file = pieces.find((x) => x.id === p.id)?.draft?.file;
+            return file && p.progress === null && file.id > (p.file?.id ?? 0) ? { ...p, file, error: null } : p;
+        }) }));
+    }
+
+    // Se guarda solo lo que cambió: así, lo que ya venía marcado sigue siendo lo que diga el encargo
+    const choiceOf = (p: FormPiece) => ({ style: p.style || null, source: p.source || null, reference_id: p.source === "reference" ? p.ref : null, ...(uploads ? {} : { link: p.link }) });
+    const generalOf = (f: typeof form) => ({ notes: f.notes, concept: f.concept, angle: f.angle });
+    const saved = useRef<{ pieces: Record<number, string>; general: BatchDraft } | null>(null);
+    saved.current ??= { pieces: Object.fromEntries(form.pieces.map((p) => [p.id, JSON.stringify(choiceOf(p))])), general: generalOf(form) };
+    const [saveError, setSaveError] = useState<string | null>(null);
+    const [retry, setRetry] = useState(0);
+    const queue = useRef<Promise<void>>(Promise.resolve());
+    const closed = useRef(false);
+    const delivered = useRef(false); // se está entregando o ya se entregó: va todo en la entrega, no se guarda aparte
+    const saveDraft = () => {
+        const was = saved.current;
+        if (delivered.current || !was) return;
+        const changed = form.pieces.filter((p) => JSON.stringify(choiceOf(p)) !== was.pieces[p.id]);
+        const general = Object.fromEntries(Object.entries(generalOf(form)).filter(([k, v]) => v !== was.general[k as keyof BatchDraft])) as BatchDraft;
+        if (changed.length === 0 && Object.keys(general).length === 0) return;
+        // Se da por guardado ya (para no mandarlo dos veces) y, si falla, vuelve a quedar pendiente
+        const before = { pieces: { ...was.pieces }, general: { ...was.general } };
+        changed.forEach((p) => { was.pieces[p.id] = JSON.stringify(choiceOf(p)); });
+        Object.assign(was.general, general);
+        onDraft?.(Object.fromEntries(changed.map((p) => [p.id, choiceOf(p)])), general);
+        queue.current = queue.current.then(() => api(`/editor/queue/${batchId}/draft`, "PUT", { ...general, pieces: changed.map((p) => ({ id: p.id, ...choiceOf(p) })) }))
+            .then(() => setSaveError(null))
+            .catch((e: Error & { status?: number }) => {
+                changed.forEach((p) => { was.pieces[p.id] = before.pieces[p.id]; });
+                Object.keys(general).forEach((k) => { was.general[k as keyof BatchDraft] = before.general[k as keyof BatchDraft]; });
+                if (delivered.current) return; // va en la entrega
+                if (closed.current) { toast.error(`No se guardó lo último que elegiste en ${code}. Ábrelo y revísalo antes de entregar.`); return; }
+                // Si el servidor dijo que no (por ejemplo, el encargo ya es de otra persona), se dice y no se insiste
+                const refused = !!e.status && e.status >= 400 && e.status < 500 && e.status !== 429;
+                setSaveError(refused ? `No se guardó lo último que elegiste. ${e.message}` : "No se pudo guardar lo último que elegiste. Revisa tu internet: lo intentamos otra vez solos.");
+                if (!refused) setTimeout(() => setRetry((n) => n + 1), 5000);
+            });
+    };
+    const saveNow = useRef(saveDraft);
+    useEffect(() => { saveNow.current = saveDraft; });
+    // Mientras elige, espera a que pare un momento; al cerrar, lo guarda enseguida
+    useEffect(() => {
+        const timer = setTimeout(() => saveNow.current(), 600);
+        return () => clearTimeout(timer);
+    }, [form, retry]);
+    useEffect(() => {
+        closed.current = false;
+        return () => { closed.current = true; saveNow.current(); };
+    }, []);
 
     const linkError = (link: string) => (link.trim() === "" ? "Falta el enlace." : driveFileId(link) ? null : linkProblem(link));
     const hasFile = (p: FormPiece) => (uploads ? !!p.file && p.progress === null : !linkError(p.link));
@@ -538,11 +598,12 @@ export const DeliverDialog = <B,>({ open, code, product, pieces, angle, concept,
             const r = await sendFile<{ file: StoredFile }>(`/editor/queue/${batchId}/pieces/${form.pieces[i].id}/upload`, {}, file,
                 (id) => `/editor/files/${id}/confirm`, (percent) => setPiece(i, { progress: percent }));
             setPiece(i, { file: r.file, progress: null });
+            onDraft?.({ [form.pieces[i].id]: { file: r.file } }); // ya quedó guardado, aunque haya cerrado la ventana
         } catch (e) { setPiece(i, { progress: null, error: (e as Error).message }); }
     };
     const close = () => {
         if (busy) return;
-        if (uploading && !window.confirm("Se está subiendo un archivo. Si cierras ahora, se pierde. ¿Cerrar igual?")) return;
+        if (uploading && !window.confirm("Se está subiendo un archivo. Si cierras ahora, puede que ese no quede. Lo demás ya está guardado. ¿Cerrar igual?")) return;
         onClose();
     };
 
@@ -556,7 +617,9 @@ export const DeliverDialog = <B,>({ open, code, product, pieces, angle, concept,
             return;
         }
         setBusy(true);
+        delivered.current = true;
         try {
+            await queue.current; // lo que se estaba guardando termina antes
             const r = await api<{ batch: B }>(url, "POST", {
                 concept: form.concept, angle: form.angle, notes: form.notes,
                 pieces: form.pieces.map((p) => ({ ...(uploads ? { id: p.id, file_id: p.file?.id ?? null, style: p.style } : { id: p.id, link: p.link, style: p.style }),
@@ -566,7 +629,12 @@ export const DeliverDialog = <B,>({ open, code, product, pieces, angle, concept,
             toast.success((r.batch as { status?: string } | null)?.status === "bank" ? `${code} entregado: pasa directo a la banca` : `${code} entregado: va a revisión del líder`);
             onDone(r.batch);
             onClose();
-        } catch (e) { toast.error((e as Error).message); } finally { setBusy(false); }
+        } catch (e) {
+            // No se entregó: sigue guardando lo que elija
+            delivered.current = false;
+            setRetry((n) => n + 1);
+            toast.error((e as Error).message);
+        } finally { setBusy(false); }
     };
 
     return (
@@ -609,7 +677,7 @@ export const DeliverDialog = <B,>({ open, code, product, pieces, angle, concept,
                                         {p.progress !== null ? (
                                             <Box sx={{ p: 2, borderRadius: "10px", bgcolor: t.soft }}>
                                                 <LinearProgress variant="determinate" value={p.progress} sx={{ height: 6, borderRadius: 3, "& .MuiLinearProgress-bar": { bgcolor: t.ink } }} />
-                                                <Typography sx={{ fontSize: 13, color: t.muted, mt: 0.75 }}>Subiendo… {p.progress} % · no cierres esta ventana</Typography>
+                                                <Typography sx={{ fontSize: 13, color: t.muted, mt: 0.75 }}>Subiendo… {p.progress} % · no cierres hasta que termine</Typography>
                                             </Box>
                                         ) : p.file ? (
                                             <>
@@ -706,14 +774,17 @@ export const DeliverDialog = <B,>({ open, code, product, pieces, angle, concept,
                     </Box>
                 </Stack>
             </DialogContent>
-            <DialogActions sx={{ flexDirection: "column", alignItems: "stretch", gap: 1, p: 2 }}>
+            <DialogActions disableSpacing sx={{ flexDirection: "column", alignItems: "stretch", gap: 1, p: 2 }}>
                 {tried && missing.length > 0 ? (
                     <Typography role="alert" sx={{ fontSize: 13, color: t.red }}>Falta {missing.slice(0, 3).join(", ")}{missing.length > 3 ? ` y ${missing.length - 3} más` : ""}.</Typography>
                 ) : (
                     <Typography sx={{ fontSize: 13, color: t.muted }}>{own ? "Al entregar: pasa directo a la banca, a tu nombre." : "Al entregar: va a revisión del líder."}</Typography>
                 )}
+                <Typography role="status" sx={{ fontSize: 13, color: saveError ? t.red : t.muted }}>
+                    {saveError ?? (uploading ? "Se guarda solo. Cuando termine de subir, puedes cerrar y seguir después." : "Se guarda solo. Puedes cerrar y seguir después.")}
+                </Typography>
                 <Stack direction="row" spacing={1} justifyContent="flex-end">
-                    <Button onClick={close} disabled={busy} sx={{ color: t.muted, ...tapSx }}>Cancelar</Button>
+                    <Button onClick={close} disabled={busy} sx={{ color: t.muted, ...tapSx }}>Cerrar</Button>
                     <Button variant="contained" disableElevation disabled={busy || uploading} onClick={send} sx={{ ...inkSx(t), ...tapSx, flex: { xs: 1, sm: "none" } }}
                         startIcon={busy ? <CircularProgress size={14} sx={{ color: "inherit" }} /> : undefined}>
                         {busy ? "Entregando…" : uploading ? "Esperando la subida…" : `Entregar ${code}`}
