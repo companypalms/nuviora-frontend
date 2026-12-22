@@ -505,8 +505,8 @@ export const WA_CODES: [string, string][] = [
 
 /** Para qué es cada texto del formulario (en el editor de diseño). */
 export const TEXT_LABELS: Record<string, string> = {
-    title: "Título", step_offer: "Paso: la oferta", step_data: "Paso: tus datos", step_delivery: "Paso: entrega y pago", step_confirm: "Paso: confirmar",
-    size_label: "Talla", size_sold_out: "Talla sin stock (al lado de su nombre)",
+    title: "Título", title_courier: "Título, si va por encomienda y el tuyo habla de pagar al recibir", step_offer: "Paso: la oferta", step_data: "Paso: tus datos", step_delivery: "Paso: entrega y pago", step_confirm: "Paso: confirmar",
+    size_label: "Talla", size_placeholder: "Talla: antes de elegirla", size_sold_out: "Talla sin stock (al lado de su nombre)",
     offer_not_here: "Oferta que no hay en su ciudad ({lugar})", offer_changed: "Aviso: le cambiamos la oferta ({lugar}, {oferta})",
     offer_not_here_size: "Oferta que no hay en su talla ({talla})", offer_changed_size: "Aviso: le cambiamos la oferta por su talla ({talla}, {oferta})",
     size_not_here: "Aviso: su talla no está en su ciudad ({talla}, {lugar})", place_courier: "Cómo se llama la encomienda en los avisos",
@@ -516,40 +516,45 @@ export const TEXT_LABELS: Record<string, string> = {
     courier_city_notice: "Ciudad con delivery que hoy va por encomienda ({ciudad})", courier_changed_offer: "Aviso: con esa oferta va por encomienda ({oferta})",
     courier_changed_size: "Aviso: con esa talla va por encomienda ({talla})", courier_state_label: "Encomienda: su estado (etiqueta)",
     courier_state_placeholder: "Encomienda: su estado (ejemplo)", size_not_shipped: "Aviso: esa talla no se puede enviar al resto del país ({talla})",
-    courier_gone: "Aviso: ya no se puede enviar por encomienda", stock_changed: "Al confirmar: cambió su entrega", stock_retry: "Al confirmar: que lo intente otra vez",
+    courier_gone: "Aviso: ya no se puede enviar a ese lugar", courier_try_city: "Encomienda: vive cerca de una ciudad con delivery ({ciudad})",
+    courier_try_city_button: "Encomienda: botón para recibirlo en su dirección", stock_changed: "Al confirmar: cambió su entrega", stock_retry: "Al confirmar: que lo intente otra vez",
     extra_gone: "Al confirmar: la venta extra ya no está ({extra})", pay_seen: "Ya vio la cuenta y cambió a algo que se paga al recibir",
+    pay_not_now: "Esa forma de pago se apagó mientras llenaba", pay_not_now_paid: "Esa forma de pago se apagó y pudo haber pagado",
     courier_sold_out: "Encomienda sin stock (opción)", courier_sold_out_msg: "Encomienda agotada: aviso",
     name_label: "Nombre (etiqueta)", name_placeholder: "Nombre (ejemplo)", phone_label: "WhatsApp (etiqueta)", phone_placeholder: "WhatsApp (ejemplo)",
-    where_label: "Estado o ciudad (etiqueta)", where_placeholder: "Estado o ciudad (ejemplo)", where_group_cod: "Grupo: delivery a domicilio",
-    where_group_courier: "Grupo: resto del país", delivery_wait: "Antes de elegir el estado", cod_notice: "Aviso a domicilio ({ciudad})",
+    phone_hint: "WhatsApp (debajo)", where_label: "Estado o ciudad (etiqueta)", where_placeholder: "Estado o ciudad (ejemplo)", where_group_cod: "Grupo: delivery a domicilio",
+    where_group_courier: "Grupo: resto del país", delivery_wait_title: "Antes de elegir el estado (título)", delivery_wait: "Antes de elegir el estado", cod_notice: "Aviso a domicilio ({ciudad})",
     address_label: "Dirección (etiqueta)", address_placeholder: "Dirección (ejemplo)", reference_placeholder: "Puntos de referencia (ejemplo)",
-    pay_label: "Pago: pregunta", pay_cod: "Pago: al recibir", pay_cod_note: "Pago: al recibir (debajo)", pay_now: "Pago: ahora", pay_now_note: "Pago: ahora (debajo)",
-    courier_notice: "Aviso de encomienda ({estado}, {ciudades})", courier_company_label: "Encomienda: empresa", courier_free: "Encomienda: precio del envío",
-    courier_office_label: "Encomienda: agencia ({empresa})", courier_office_placeholder: "Encomienda: agencia (ejemplo)", courier_office_hint: "Encomienda: ayuda de la agencia",
-    courier_office_none: "Encomienda: sin agencias en su estado", courier_office_all: "Encomienda: ver otros estados", courier_office_missing: "Encomienda: no encuentro mi agencia",
-    courier_office_text_placeholder: "Encomienda: agencia escrita (ejemplo)", courier_id_label: "Encomienda: cédula", courier_id_placeholder: "Encomienda: cédula (ejemplo)",
+    pay_label: "Pago: pregunta", pay_label_one: "Pago: título si solo hay una forma", pay_cod: "Pago: al recibir", pay_cod_note: "Pago: al recibir (debajo)", pay_now: "Pago: ahora", pay_now_note: "Pago: ahora (debajo)",
+    courier_notice: "Aviso de encomienda ({estado})", courier_company_label: "Encomienda: empresa", courier_free: "Encomienda: precio del envío",
+    courier_office_label: "Encomienda: oficina ({empresa})", courier_office_placeholder: "Encomienda: oficina (ejemplo)", courier_office_hint: "Encomienda: ayuda de la oficina",
+    courier_office_none: "Encomienda: sin oficinas en su estado ({estado}, {empresa})", courier_office_all: "Encomienda: ver otros estados", courier_office_missing: "Encomienda: no encuentro mi oficina",
+    courier_office_text_placeholder: "Encomienda: oficina escrita (ejemplo)", courier_office_loading: "Encomienda: buscando las oficinas", courier_id_label: "Encomienda: cédula", courier_id_placeholder: "Encomienda: cédula (ejemplo)",
     courier_other: "Encomienda: ¿retira otra persona?", courier_name_label: "Encomienda: nombre de quien retira", courier_phone_label: "Encomienda: teléfono de quien retira",
     pay_courier_now: "Encomienda: pagar ahora", pay_courier_now_note: "Encomienda: pagar ahora (debajo)", pay_advisor: "Encomienda: con asesora",
     pay_advisor_note: "Encomienda: con asesora (debajo)", pm_title: "Pago móvil: título", pm_amount: "Pago móvil: monto", pm_copy: "Pago móvil: copiar",
-    pm_copied: "Pago móvil: copiado", pm_loading: "Pago móvil: cargando", pm_error: "Pago móvil: error", receipt_label: "Comprobante: nombre",
-    receipt_button: "Comprobante: botón", receipt_change: "Comprobante: cambiar foto", receipt_note: "Comprobante: nota", subtotal: "Subtotal", delivery: "Delivery",
+    pm_copied: "Pago móvil: copiado", pm_loading: "Pago móvil: cargando", pm_error: "Pago móvil: error", pm_retry: "Pago móvil: botón para intentar de nuevo", receipt_label: "Comprobante: nombre",
+    receipt_button: "Comprobante: botón", receipt_change: "Comprobante: cambiar foto", receipt_loading: "Comprobante: preparando la foto",
+    receipt_ready: "Comprobante: foto lista (lo oye el lector de pantalla)", receipt_note: "Comprobante: nota", subtotal: "Subtotal", delivery: "Delivery",
     courier_shipping: "Envío por encomienda", shipping_price: "Precio del envío", total: "Total", express_title: "Delivery Express ({precio} = su precio)",
     express_note: "Delivery Express (debajo)", button: "Botón", button_note: "Botón (debajo) al recibir", button_note_prepaid: "Botón (debajo) si pagó",
     button_note_advisor: "Botón (debajo) con asesora", footnote: "Nota al pie", saving: "Lo que ahorra ({ahorro})", thanks_title: "Gracias ({pedido} = WEB-12)",
-    thanks_text: "Gracias (texto)", thanks_prepaid_title: "Gracias si pagó ({pedido})", thanks_prepaid_open: "Gracias si pagó (tienda abierta)",
-    thanks_prepaid_closed: "Gracias si pagó (tienda cerrada: {horario} y {cuando})", thanks_advisor: "Gracias con asesora", thanks_go_whatsapp: "Gracias: pasa a WhatsApp",
-    thanks_button: "Botón de WhatsApp", repeat_text: "Si lo vuelve a enviar ({pedido})", repeat_changed_text: "Si lo vuelve a enviar con cambios ({pedido})",
-    send_failed: "Pagó y no se pudo enviar", send_busy: "Pagó y su conexión mandó muchos pedidos", send_contact: "Pagó y no se envía: tu número ({numero})",
-    send_contact_button: "Pagó y no se envía: botón de WhatsApp",
+    thanks_text: "Gracias (texto)", thanks_text_plain: "Gracias, sin WhatsApp (texto)", thanks_prepaid_title: "Gracias si pagó ({pedido})", thanks_prepaid_open: "Gracias si pagó (tienda abierta)",
+    thanks_prepaid_closed: "Gracias si pagó (tienda cerrada: {horario} y {cuando})", thanks_advisor: "Gracias con asesora", thanks_advisor_closed: "Gracias con asesora (tienda cerrada: {cuando})", thanks_go_whatsapp: "Gracias: pasa a WhatsApp",
+    thanks_button: "Botón de WhatsApp", repeat_text: "Vuelve y ya había pedido ({pedido})", repeat_done_text: "Si lo vuelve a enviar igual ({pedido})", repeat_changed_text: "Si lo vuelve a enviar con cambios ({pedido})",
+    send_failed: "No se pudo enviar", send_failed_paid: "No se pudo enviar y ya subió su comprobante", send_busy: "Su conexión mandó muchos pedidos",
+    send_contact: "No se envía: tu número ({numero})", send_contact_button: "No se envía: botón de WhatsApp",
+    send_contact_message_check: "No se envía y no hay comprobante: su mensaje ({nombre}, {telefono}, {oferta}, {talla}, {entrega}, {monto})",
     send_contact_message: "Pagó y no se envía: su mensaje ({nombre}, {telefono}, {oferta}, {talla}, {entrega}, {monto})",
-    error_required: "Error: falta un dato", error_phone: "Error: el WhatsApp",
-    error_where: "Error: el estado o ciudad", error_receipt: "Error: falta el comprobante", error_id: "Error: la cédula", error_office: "Error: la agencia", error_stock: "Error: se agotó en su ciudad ({ciudad})",
+    error_required: "Error: falta un dato", error_size: "Error: falta la talla", error_name: "Error: falta el nombre", error_address: "Error: falta la dirección",
+    error_state: "Error: falta su estado (encomienda)", error_company: "Error: falta la empresa de envío", error_phone: "Error: el WhatsApp",
+    error_where: "Error: el estado o ciudad", error_receipt: "Error: falta el comprobante", error_id: "Error: la cédula", error_office: "Error: la oficina", error_stock: "Error: se agotó en su ciudad ({ciudad})",
     extra_box: "Venta extra: la casilla ({titulo}, {precio})", extra_sum: "Venta extra: su fila en el resumen", error_extra: "Error: se agotó la venta extra ({extra})",
     // El formulario en 2 pasos (2B): lo que ve quien paga por adelantado
     step_pay: "Paso 2: su título", continue_button: "Paso 1: botón «continuar al pago»", continue_note: "Paso 1: debajo del botón",
     continue_checking: "Paso 1: el botón mientras revisa", back_button: "Paso 2: volver a sus datos", pay_summary: "Paso 2: su pedido ({oferta}, {talla})",
     pay_summary_where: "Paso 2: dónde lo recibe ({lugar})", pay_step_1: "Paso 2: cómo pagar (1)", pay_step_2: "Paso 2: cómo pagar (2, sus datos quedan guardados)",
-    pay_step_3: "Paso 2: cómo pagar (3)", payer_phone_label: "Teléfono del pago (etiqueta)", payer_phone_placeholder: "Teléfono del pago (ejemplo)",
+    pay_step_3: "Paso 2: cómo pagar (3)", pay_back: "Paso 2: volvió de su banco", payer_phone_label: "Teléfono del pago (etiqueta)", payer_phone_placeholder: "Teléfono del pago (ejemplo)",
     payer_phone_same: "Teléfono del pago: es su mismo WhatsApp", button_sending: "Botón mientras envía",
     pay_amount_changed: "El monto cambió después de la foto ({pagado}, {ahora})", pay_amount_moved: "Volvió y el monto se actualizó ({antes}, {ahora})",
     pay_receipt_kept: "Subió la foto y eligió pagar al recibir", pay_maybe_sent: "Lo envió hace más de 30 minutos sin respuesta",
@@ -565,7 +570,8 @@ export const TEXT_LABELS: Record<string, string> = {
     done_confirm: "Gracias al recibir: confirma por WhatsApp", done_confirm_note: "Gracias al recibir: confirma por WhatsApp (debajo)",
     done_home_note: "Gracias al recibir: se lo llevamos (debajo)",
     // El estilo «Profesional»
-    pro_title: "Título", pro_sub: "Debajo del título, si puede elegir cómo pagar", pro_sub_cod: "Debajo del título, si solo paga al recibir",
+    pro_title: "Título", pro_sub_start: "Debajo del título, antes de elegir el lugar",
+    pro_sub_start_cities: "Debajo del título, antes de elegir el lugar, si hay en todas tus ciudades ({ciudades})", pro_sub: "Debajo del título, si puede elegir cómo pagar", pro_sub_cod: "Debajo del título, si solo paga al recibir",
     pro_sub_courier: "Debajo del título, si va por encomienda ({empresa})", pro_guarantee: "Tu garantía, con su ✓ (opcional)", pro_support: "Cómo lo atiendes, con su ✓",
     pro_no_charge: "Debajo de «Continuar al pago»", pro_continue: "Botón para seguir al pago", pro_button: "Botón para confirmar",
     pro_button_cod: "Debajo del botón, al recibir", pro_button_advisor: "Debajo del botón, con asesora", pro_phone_label: "WhatsApp (etiqueta)",
@@ -585,40 +591,40 @@ export const TEXT_LABELS: Record<string, string> = {
  */
 export const TEXT_GROUPS: { name: string; keys: string[] }[] = [
     // Los de «Profesional» van primero: solo salen con ese estilo (shownTexts)
-    { name: "Profesional: título, confianza y botones", keys: ["pro_title", "pro_sub", "pro_sub_cod", "pro_sub_courier", "pro_guarantee", "pro_support",
+    { name: "Profesional: título, confianza y botones", keys: ["pro_title", "pro_sub_start", "pro_sub_start_cities", "pro_sub", "pro_sub_cod", "pro_sub_courier", "pro_guarantee", "pro_support",
         "pro_no_charge", "pro_continue", "pro_button", "pro_button_cod", "pro_button_advisor"] },
     { name: "Profesional: tus datos y forma de pago", keys: ["pro_phone_label", "pro_phone_placeholder", "pro_where_label", "pro_address_label",
         "pro_address_placeholder", "pro_reference_label", "pro_reference_placeholder", "pro_pay_cod", "pro_pay_cod_note", "pro_pay_now", "pro_pay_now_note",
         "pro_express", "pro_express_note"] },
     { name: "Profesional: el pago y gracias", keys: ["pro_step_pay", "pro_pay_title", "pro_copy_title", "pro_photo_title", "pro_photo", "pro_photo_note",
         "pro_thanks_title", "pro_thanks_prepaid_title", "pro_thanks_order", "pro_thanks_check", "pro_thanks_check_note"] },
-    { name: "Título y pasos", keys: ["title", "step_offer", "step_data", "step_delivery", "step_confirm"] },
-    { name: "Ofertas y tallas", keys: ["saving", "size_label", "size_sold_out", "size_sold_out_msg", "offer_not_here", "offer_changed", "offer_not_here_size",
+    { name: "Título y pasos", keys: ["title", "title_courier", "step_offer", "step_data", "step_delivery", "step_confirm"] },
+    { name: "Ofertas y tallas", keys: ["saving", "size_label", "size_placeholder", "size_sold_out", "size_sold_out_msg", "offer_not_here", "offer_changed", "offer_not_here_size",
         "offer_changed_size", "size_not_here", "size_not_shipped"] },
-    { name: "Tus datos y entrega", keys: ["name_label", "name_placeholder", "phone_label", "phone_placeholder", "where_label", "where_placeholder", "where_group_cod",
-        "where_group_courier", "delivery_wait", "cod_notice", "address_label", "address_placeholder", "reference_placeholder", "where_sold_out", "where_sold_out_msg",
+    { name: "Tus datos y entrega", keys: ["name_label", "name_placeholder", "phone_label", "phone_placeholder", "phone_hint", "where_label", "where_placeholder", "where_group_cod",
+        "where_group_courier", "delivery_wait_title", "delivery_wait", "cod_notice", "address_label", "address_placeholder", "reference_placeholder", "where_sold_out", "where_sold_out_msg",
         "where_sold_out_courier"] },
-    { name: "Pago y pago móvil", keys: ["pay_label", "pay_cod", "pay_cod_note", "pay_now", "pay_now_note", "pm_title", "pm_amount", "pm_copy", "pm_copied", "pm_loading",
-        "pm_error", "receipt_label", "receipt_button", "receipt_change", "receipt_note"] },
+    { name: "Pago y pago móvil", keys: ["pay_label", "pay_label_one", "pay_cod", "pay_cod_note", "pay_now", "pay_now_note", "pm_title", "pm_amount", "pm_copy", "pm_copied", "pm_loading",
+        "pm_error", "pm_retry", "receipt_label", "receipt_button", "receipt_loading", "receipt_ready", "receipt_change", "receipt_note"] },
     { name: "Pago por adelantado en 2 pasos", keys: ["continue_button", "continue_note", "continue_checking", "step_pay", "pay_summary", "pay_summary_where",
-        "back_button", "pay_step_1", "pay_step_2", "pay_step_3", "payer_phone_label", "payer_phone_placeholder", "payer_phone_same", "pay_amount_changed",
+        "back_button", "pay_step_1", "pay_step_2", "pay_step_3", "pay_back", "payer_phone_label", "payer_phone_placeholder", "payer_phone_same", "pay_amount_changed",
         "pay_amount_moved", "pay_receipt_kept", "pay_maybe_sent"] },
     { name: "La cuenta, copiar y qué pasa después", keys: ["pay_total", "copy_all", "copy_failed", "next_title", "next_receipt", "next_receipt_note", "next_check",
         "next_check_note", "next_check_moved", "next_home", "next_home_note", "next_courier", "next_courier_note", "done_receipt", "done_receipt_note", "done_order", "done_order_note",
         "done_confirm", "done_confirm_note", "done_home_note"] },
     { name: "Encomienda", keys: ["courier_notice", "courier_city_notice", "courier_changed_offer", "courier_changed_size", "courier_state_label",
-        "courier_state_placeholder", "courier_gone", "place_courier", "courier_sold_out", "courier_sold_out_msg", "courier_company_label", "courier_free",
+        "courier_state_placeholder", "courier_try_city", "courier_try_city_button", "courier_gone", "place_courier", "courier_sold_out", "courier_sold_out_msg", "courier_company_label", "courier_free",
         "courier_office_label", "courier_office_placeholder", "courier_office_hint", "courier_office_none", "courier_office_all", "courier_office_missing",
-        "courier_office_text_placeholder", "courier_id_label", "courier_id_placeholder", "courier_other", "courier_name_label", "courier_phone_label",
+        "courier_office_text_placeholder", "courier_office_loading", "courier_id_label", "courier_id_placeholder", "courier_other", "courier_name_label", "courier_phone_label",
         "pay_courier_now", "pay_courier_now_note", "pay_advisor", "pay_advisor_note"] },
     { name: "Resumen, Express y botón", keys: ["subtotal", "delivery", "courier_shipping", "shipping_price", "total", "express_title", "express_note", "button",
         "button_note", "button_note_prepaid", "button_note_advisor", "button_sending", "footnote"] },
     { name: "Venta extra", keys: ["extra_box", "extra_sum"] },
-    { name: "Gracias y después", keys: ["thanks_title", "thanks_text", "thanks_prepaid_title", "thanks_prepaid_open", "thanks_prepaid_closed", "thanks_advisor",
-        "thanks_go_whatsapp", "thanks_button", "repeat_text", "repeat_changed_text", "send_failed", "send_busy", "send_contact", "send_contact_button",
-        "send_contact_message"] },
-    { name: "Errores", keys: ["error_required", "error_phone", "error_where", "error_receipt", "error_receipt_file", "error_payer_phone", "error_id", "error_office",
-        "error_stock", "error_extra", "stock_changed", "stock_retry", "extra_gone", "pay_seen"] },
+    { name: "Gracias y después", keys: ["thanks_title", "thanks_text", "thanks_text_plain", "thanks_prepaid_title", "thanks_prepaid_open", "thanks_prepaid_closed", "thanks_advisor", "thanks_advisor_closed",
+        "thanks_go_whatsapp", "thanks_button", "repeat_text", "repeat_done_text", "repeat_changed_text", "send_failed", "send_failed_paid", "send_busy", "send_contact", "send_contact_button",
+        "send_contact_message", "send_contact_message_check"] },
+    { name: "Errores", keys: ["error_required", "error_size", "error_name", "error_address", "error_phone", "error_where", "error_state", "error_company", "error_receipt", "error_receipt_file", "error_payer_phone", "error_id", "error_office",
+        "error_stock", "error_extra", "stock_changed", "stock_retry", "extra_gone", "pay_seen", "pay_not_now", "pay_not_now_paid"] },
 ];
 
 /** Los grupos con los textos que de verdad tiene el formulario (los del servidor), cada uno una sola vez; lo que sobra, en «Otros». */
@@ -634,11 +640,12 @@ export const textGroups = (keys: string[]): { name: string; keys: string[] }[] =
 export type TextRules = Pick<StoreFormData, "texts" | "text_from" | "text_optional">;
 
 /** Los de siempre que «Profesional» no muestra y que no pasan a ninguno de los suyos (los demás están en text_from). */
-const NOT_IN_PRO = ["title", "express_title", "extra_box", "extra_sum", "error_extra", "subtotal", "button_note_prepaid", "pay_summary"];
+const NOT_IN_PRO = ["title", "title_courier", "step_delivery", "step_confirm", "pay_step_1", "pay_step_3", "express_title", "extra_box", "extra_sum", "error_extra", "subtotal", "button_note_prepaid", "pay_summary"];
 
 /** Qué textos se editan con cada estilo: los pro_* solo con «Profesional», y con él no salen los que ahí no se ven. */
 export const shownTexts = (rules: TextRules, style: StoreFormStyle | undefined): string[] => {
-    const off = new Set(style === "pro" ? [...NOT_IN_PRO, ...Object.values(rules.text_from ?? {})] : []);
+    // (el de otro de «Profesional», como la línea de su entrega, sí se edita)
+    const off = new Set(style === "pro" ? [...NOT_IN_PRO, ...Object.values(rules.text_from ?? {}).filter((k) => !k.startsWith("pro_"))] : []);
     return Object.keys(rules.texts).filter((k) => (style === "pro" || !k.startsWith("pro_")) && !off.has(k));
 };
 
@@ -662,6 +669,22 @@ export const finalTexts = (own: Record<string, string>, rules: TextRules): Recor
     for (const [k, v] of Object.entries(mine)) out[k] = Array.from(v).slice(0, 300).join("");
     for (const [pro, classic] of Object.entries(rules.text_from ?? {})) if (!Object.hasOwn(mine, pro) && Object.hasOwn(mine, classic)) out[pro] = out[classic];
     return out;
+};
+
+/** Los que van en un botón: con más de 30 letras, en un teléfono salen en dos líneas. */
+const BUTTON_TEXTS = ["button", "continue_button", "pro_button", "pro_continue", "thanks_button", "send_contact_button", "courier_try_city_button"];
+const BUTTON_MAX = 30;
+
+/** El aviso de un texto propio (no impide guardarlo): le falta un {dato} que sí tiene el de entrada, o es largo para un botón. */
+export const textWarning = (key: string, text: string, original: string): string | null => {
+    const mine = text.trim();
+    if (!mine) return null;
+    const missing = [...new Set(original.match(/\{\w+\}/g) ?? [])].filter((x) => !mine.includes(x));
+    const size = Array.from(mine).length;
+    return [
+        missing.length ? `Le falta ${missing.join(", ")}: así el cliente no ve ese dato.` : "",
+        BUTTON_TEXTS.includes(key) && size > BUTTON_MAX ? `Es largo para un botón (${size} letras): hasta ${BUTTON_MAX} cabe en una línea.` : "",
+    ].filter(Boolean).join(" ") || null;
 };
 
 /** La letra: la misma regla del servidor (solo letras sin acento, números y espacios, de 2 a 60). */
@@ -982,8 +1005,10 @@ export const previewCss = (x: PreviewDesign) => {
     const vars = NVF_VARS.filter(([k]) => x.colors[k]).map(([k, v]) => `${v}:${x.colors[k]}`).join(";");
     // como el cargador: los campos con el fondo si la letra es clara, el dibujo de cada campo y los enlaces que siempre se vean
     const c = x.colors;
+    // «Ahorras…» se tiene que leer sobre la oferta, elegida o no (en el cargador, save)
+    const save = c.offer_selected && [c.offer_selected_bg, c.background].filter(Boolean).reduce((color, back) => readable(color, back, 4.5), c.offer_selected);
     const own = `--nvf-field:${contrast(c.text, "#FFFFFF") >= 3 ? "#fff" : c.background};--nvf-ico-ink:${contrast("#222222", c.field_icon_bg) >= 3 ? "#222" : c.text}`
-        + `;--nvf-link:${contrast(c.button, c.background) >= 3 ? c.button : c.title}`;
+        + `;--nvf-link:${contrast(c.button, c.background) >= 3 ? c.button : c.title}` + (save ? `;--nvf-save:${save}` : "");
     // como el cargador: un borde de 0 vale 10 (c.radius || 10); en «Profesional» (proRadius y proCss), 8 como mucho en los campos y 12 en
     // la tarjeta, el borde de los campos un poco más oscuro que las líneas y la etiqueta que siempre se lea
     const pro = Math.min(8, x.radius);
