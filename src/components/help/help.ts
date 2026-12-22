@@ -10,7 +10,7 @@ export type HelpState = { mode: "openai" | "example" | "off" | "unavailable"; bo
 /** Para empezar sin escribir: lo que más se pregunta en cada rol. */
 export const HELP_SUGGESTIONS: Record<"lider" | "editor", string[]> = {
     lider: ["¿Cómo reviso una entrega?", "¿Cómo cargo un batch ya hecho?", "¿Cómo asigno un encargo?", "¿Qué es la racha al día?"],
-    editor: ["¿Cómo entrego un encargo?", "¿Qué hago si me lo devolvieron?", "¿Cómo subo una referencia?", "¿Qué es la racha a tiempo?"],
+    editor: ["¿Cómo entrego un encargo?", "¿Qué pongo si no puedo cumplir un punto?", "¿Qué es AIDA?", "¿Qué hago si me lo devolvieron?"],
 };
 
 export const HELP_MAX = 500;
