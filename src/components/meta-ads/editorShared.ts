@@ -120,10 +120,14 @@ export const ordersAreSame = (pieces: { order?: PieceOrder | null }[]) => new Se
 
 /** .91: los encargos como los ve el editor (EditorWork::present), para "Mis encargos" y "El equipo". */
 export type EditorStatus = "approved" | "production" | "review" | "bank" | "testing" | "tested" | "discarded";
+/** Lo que el editor ya subió y eligió de una pieza sin entregar (PieceDrafts del servidor): solo le llega a quien tiene el encargo. */
+export type PieceDraft = { file: StoredFile | null; link: string | null; style: string | null; source: ReferenceSource | null; reference_id: number | null };
+/** Y lo que ya escribió del encargo entero. */
+export type BatchDraft = { notes?: string | null; concept?: string | null; angle?: string | null };
 /** .81: test_label y hypothesis = qué prueba la pieza y su hipótesis. .90: file = su archivo en el sistema. */
 export type EditorPiece = { id: number; code: string | null; change: string | null; format: string | null; link: string | null; hook: string | null; style?: string | null;
     test_label?: string | null; style_label?: string | null; hypothesis?: string | null; file?: StoredFile | null;
-    source?: ReferenceSource | null; reference_id?: number | null; order?: PieceOrder | null };
+    source?: ReferenceSource | null; reference_id?: number | null; order?: PieceOrder | null; draft?: PieceDraft | null };
 export type EditorBatch = EditorFields & {
     id: number; code: string | null; product_id?: number; product: string; status: EditorStatus; status_label: string; status_at: string | null; position: number | null;
     kind: string; kind_label: string; angle_code: string | null; angle_name: string | null; concept: string | null; audience: string | null;
@@ -148,6 +152,7 @@ export type EditorBatch = EditorFields & {
     imported?: boolean;
     /** .99: qué hay que hacer (null: un batch ya hecho que se cargó). */
     task?: BatchTask | null;
+    draft?: BatchDraft | null;
 };
 
 /** .92: la biblioteca de referencias (ReferenceLibrary del servidor). */
