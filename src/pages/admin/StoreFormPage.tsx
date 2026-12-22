@@ -406,11 +406,16 @@ const PrepaidCard: React.FC<{ data: Data; form: Settings; set: (f: Settings) => 
                     <TextField size="small" type="number" label="Costo de cada envío (USD)" value={form.courier_fee_usd ?? ""}
                         sx={{ maxWidth: 360 }} onChange={(e) => set({ ...form, courier_fee_usd: e.target.value === "" ? null : Number(e.target.value) })}
                         slotProps={{ htmlInput: { min: 0, max: 100, step: 0.5, inputMode: "decimal" } }}
-                        helperText="Lo que te cobra MRW o Zoom, en promedio. Se suma a cada encomienda despachada. Cuentan en la zona «Resto de Venezuela» (CPA objetivo, break-even y ganancia), menos las de un cliente con delivery en su ciudad: esas cuentan en la suya." />
+                        helperText="Lo que te cobra MRW o Zoom, en promedio. Se suma a cada encomienda despachada. Cuentan en la zona «Resto de Venezuela» (CPA objetivo, break-even y ganancia), menos las de un cliente con delivery en su ciudad: esas cuentan en la suya. Si la guía se lee bien, cuenta lo que dice la guía. Cambiarlo no toca lo ya entregado." />
+                    {form.courier_fee_by_company && form.courier_companies.map((c) => (
+                        <TextField key={`fee-${c}`} size="small" type="number" label={`Solo ${c} (USD, opcional)`} value={form.courier_fee_by_company?.[c] ?? ""}
+                            sx={{ maxWidth: 360 }} onChange={(e) => set({ ...form, courier_fee_by_company: { ...form.courier_fee_by_company, [c]: e.target.value === "" ? null : Number(e.target.value) } })}
+                            slotProps={{ htmlInput: { min: 0, max: 100, step: 0.5, inputMode: "decimal" } }} helperText={`Lo que cobra ${c}, si es distinto. Vacío = el de arriba.`} />
+                    ))}
                     {form.courier_fee_usd === null && (
                         <Stack direction="row" spacing={0.75} alignItems="flex-start" sx={{ fontSize: 13 }}>
                             <Box sx={{ pt: "5px" }}><Dot color={t.amber} size={8} /></Box>
-                            <span>Falta el costo de la encomienda: sin él, los números salen sin lo que cobra MRW o Zoom.</span>
+                            <span>Falta el costo de la encomienda: sin él, los números salen sin lo que cobra MRW o Zoom{form.courier_companies.some((c) => (form.courier_fee_by_company?.[c] ?? null) !== null) ? " cuando el pedido no dice la empresa o la suya está vacía" : ""}.</span>
                         </Stack>
                     )}
                     {form.courier_companies.map((c) => (

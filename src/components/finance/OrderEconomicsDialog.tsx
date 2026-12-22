@@ -4,12 +4,12 @@
 import React, { useEffect, useState } from "react";
 import { Box, Button, Dialog, DialogActions, DialogContent, DialogTitle, Divider, Stack, Table, TableBody, TableCell, TableHead, TableRow, Typography } from "@mui/material";
 import { toast } from "react-toastify";
-import { api, errorMessage, money } from "./finance";
+import { COURIER_SOURCE, CourierSource, api, errorMessage, money } from "./finance";
 
 type Detail = {
     order: { id: number; name: string; status: string | null; total: number; refunded: number; created_at: string | null; delivered_at: string | null; is_exchange: boolean; is_return: boolean };
     financials: { outcome: string; revenue: number; revenue_refunded: number; cogs_main: number; cogs_upsell: number; logistics: number;
-        cogs_source: "lots" | "last" | "catalog" | "mixed" | null; cogs_is_provisional: boolean; delivery: number; commission_seller: number;
+        cogs_source: "lots" | "last" | "catalog" | "mixed" | null; cogs_is_provisional: boolean; delivery: number; courier: number; courier_source: CourierSource; commission_seller: number;
         commission_upsell: number; commission_leader: number; total_cost: number; result: number; computed_at: string | null } | null;
     lots: { lot_id: number | null; kind: string | null; received_at: string | null; supplier: string | null; product: string | null; variant: string | null;
         warehouse: string | null; units: number; unit_cost: number | null; landed: number }[];
@@ -105,7 +105,7 @@ export const OrderEconomicsDialog: React.FC<{ orderId: number | null; onClose: (
                         )}
                         <div>
                             <Typography variant="subtitle2">Delivery</Typography>
-                            {d.trips.length === 0 && d.legacy_agency.length === 0 && <Typography variant="body2" color="text.secondary">Sin carreras.</Typography>}
+                            {d.trips.length === 0 && d.legacy_agency.length === 0 && !f?.courier_source && <Typography variant="body2" color="text.secondary">Sin carreras.</Typography>}
                             {d.trips.map((t, i) => (
                                 <Stack key={i} direction="row" justifyContent="space-between" gap={1} sx={{ py: 0.25 }}>
                                     <Typography variant="body2">{t.date} · {t.agency} · {t.type}{t.result ? `, ${t.result}` : ""} <Typography component="span" variant="caption" color="text.secondary">({t.source})</Typography></Typography>
@@ -118,6 +118,12 @@ export const OrderEconomicsDialog: React.FC<{ orderId: number | null; onClose: (
                                     <Typography variant="body2">{money(t.cost)}</Typography>
                                 </Stack>
                             ))}
+                            {f?.courier_source && (
+                                <Stack direction="row" justifyContent="space-between" gap={1} sx={{ py: 0.25 }}>
+                                    <Typography variant="body2">Envío por MRW o Zoom <Typography component="span" variant="caption" color="text.secondary">({COURIER_SOURCE[f.courier_source]})</Typography></Typography>
+                                    <Typography variant="body2" sx={{ whiteSpace: "nowrap" }}>{money(f.courier)}</Typography>
+                                </Stack>
+                            )}
                         </div>
                         <Divider />
                         <div>
