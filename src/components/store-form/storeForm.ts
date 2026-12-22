@@ -58,6 +58,8 @@ export interface StoreFormSettings {
     whatsapp_message_courier: string;
     /** .174: lo que cobra MRW o Zoom por envío, en promedio (null = falta): un costo de cada encomienda en «Resto de Venezuela» */
     courier_fee_usd: number | null;
+    /** El promedio propio de MRW y de Zoom (null = vale el de las dos). Un servidor sin actualizar no lo manda */
+    courier_fee_by_company?: Record<string, number | null>;
     /** .242 (negocio-1): un producto «En testeo» sin stock se pide igual (al recibir) y entra a «Sin Stock» */
     testing_no_stock: boolean;
     /** .242 (tienda-5): cuántos pedidos por hora desde una misma conexión (de 10 a 200) */
