@@ -400,7 +400,7 @@ export const ReviewDialog = <B,>({ open, title, delivery, url, context, detail, 
                         {pick("change", "Cambiar algo", <EditRounded />)}
                     </Stack>
                     {verdicts[p.piece_id] === "change" && (p.asks?.length ? (
-                        <FailurePicker key={`cambiar-${p.piece_id}`} groups={p.asks} touched={touchedOf(p.piece_id)} code={p.code ?? "esta pieza"} time={() => time.current?.() ?? null}
+                        <FailurePicker key={`cambiar-${p.piece_id}`} groups={p.asks} touched={touchedOf(p.piece_id)} code={p.code ?? "esta pieza"} video={p.file?.type === "video"} time={() => time.current?.() ?? null}
                             held={held?.piece === p.piece_id ? held.at : null} onSeek={(at) => setSeek({ at, n: Date.now() })}
                             onChange={(next, usedHeld) => { setTouched((s) => ({ ...s, [p.piece_id]: next })); if (usedHeld) setHeld(null); }} />
                     ) : <Typography role="alert" sx={{ fontSize: 14, color: t.red, mt: 1.5 }}>Recarga la página para ver qué puedes tocar.</Typography>)}

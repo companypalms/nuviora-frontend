@@ -5,12 +5,16 @@
 import React, { useEffect, useRef, useState } from "react";
 import { Box, ButtonBase, Collapse, Link, Stack, TextField, Typography } from "@mui/material";
 import { CheckRounded, CloseRounded, PlayArrowRounded } from "@mui/icons-material";
+import { toast } from "react-toastify";
 import { AskGroup, AskItem, Failure, FailureInput, OTHER_ASK, ReturnedPiece, clock, markLabel } from "./editorShared";
 import { Tokens, useTokens } from "../ui/design";
 import { Dot, TextAction } from "../ui/designParts";
 
 /** Lo que tocó en una pieza: en el orden en que lo tocó. */
 export type Touched = Omit<FailureInput, "piece_id">[];
+
+/** Como en el servidor (PieceFailures::MARKS_MAX). */
+const MARKS_MAX = 10;
 
 const chipSx = (t: Tokens, on: boolean) => ({
     px: 1.5, minHeight: { xs: 44, sm: 36 }, borderRadius: "999px", fontSize: 14, gap: 0.5, border: `1px solid ${on ? t.ink : t.line}`, bgcolor: on ? t.ink : "transparent", color: on ? t.onInk : t.ink,
@@ -30,8 +34,8 @@ const Seconds: React.FC<{ children: React.ReactNode; onClick: () => void; label:
  * video); "held": el segundo que marcó antes de decir qué pasa ahí, para lo próximo que toque.
  */
 export const FailurePicker: React.FC<{
-    groups: AskGroup[]; touched: Touched; code: string; time: () => number | null; held: number | null; onSeek: (at: number) => void; onChange: (t: Touched, usedHeld?: boolean) => void;
-}> = ({ groups, touched, code, time, held, onSeek, onChange }) => {
+    groups: AskGroup[]; touched: Touched; code: string; video: boolean; time: () => number | null; held: number | null; onSeek: (at: number) => void; onChange: (t: Touched, usedHeld?: boolean) => void;
+}> = ({ groups, touched, code, video, time, held, onSeek, onChange }) => {
     const t = useTokens();
     const [openAsk, setOpenAsk] = useState<string | null>(null);
     const [noteFor, setNoteFor] = useState<string[]>([]);
@@ -41,6 +45,12 @@ export const FailurePicker: React.FC<{
         if (has(key)) { onChange(touched.filter((x) => x.ask !== key)); return; }
         const at = held ?? time();
         onChange([...touched, { ask: key, note: "", marks: at === null ? [] : [{ from: at, to: null }] }], held !== null);
+    };
+    /** Suma a ese punto el segundo donde va el video. Para cambiar uno: se quita y se agrega el bueno. */
+    const addMark = (x: Touched[number]) => {
+        const at = time();
+        if (at === null) { toast.info("Pausa el video donde está el problema y vuelve a tocar.", { toastId: "sin-segundo" }); return; }
+        if (!x.marks.some((m) => markLabel(m) === clock(at))) change(x.ask, { marks: [...x.marks, { from: at, to: null }] });
     };
     const find = (key: string): { label: string; text: string | null; grave: boolean } => {
         for (const a of groups.flatMap((g) => g.asks)) {
@@ -111,6 +121,9 @@ export const FailurePicker: React.FC<{
                                                 sx={{ width: { xs: 44, sm: 32 }, height: { xs: 40, sm: 32 }, borderRadius: "8px", color: t.muted, "& svg": { fontSize: 16 }, "&.Mui-focusVisible": { outline: `2px solid ${t.ink}` } }}><CloseRounded /></ButtonBase>
                                         </Stack>
                                     ))}
+                                    {video && x.marks.length < MARKS_MAX && (
+                                        <TextAction onClick={() => addMark(x)} sx={{ fontSize: 13, color: t.muted, minHeight: 32 }}>{x.marks.length ? "Agregar otro segundo" : "Agregar el segundo"}</TextAction>
+                                    )}
                                     {!writing && <TextAction onClick={() => setNoteFor([...noteFor, x.ask])} sx={{ fontSize: 13, color: t.muted, minHeight: 32 }}>Agregar una nota</TextAction>}
                                 </Stack>
                                 {writing && (
