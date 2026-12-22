@@ -30,6 +30,15 @@ export const mix = (a: string, b: string, k: number) => {
 };
 /** Cuánto se distingue un color de otro (WCAG, de 1 a 21), como en `cargador.js`. */
 export const contrast = (a: string, b: string) => (Math.max(lum(a), lum(b)) + 0.05) / (Math.min(lum(a), lum(b)) + 0.05);
+/** El color, más oscuro o más claro solo lo necesario para leerse con ese otro, como en `cargador.js`. */
+export const readable = (hex: string, back: string, min: number) => {
+    const to = lum(back) > 0.18 ? "#000000" : "#FFFFFF";
+    for (let k = 0; k <= 1; k += 0.05) {
+        const c = mix(hex, to, k);
+        if (contrast(c, back) >= min) return c;
+    }
+    return to;
+};
 
 const parse = (url: string) => { try { return new URL(url.trim()); } catch { return null; } };
 

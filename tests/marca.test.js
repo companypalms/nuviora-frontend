@@ -10,7 +10,7 @@ const RULES = {
     pro_support: 'Te atendemos por WhatsApp', pro_sub: 'Delivery gratis.', pro_guarantee: '' },
   text_from: { pro_button: 'button', pro_support: 'footnote' }, text_optional: ['pro_sub', 'pro_guarantee', 'pro_support'],
 };
-const COLORS = { text: '#14263D', background: '#FFFFFF', button: '#004A97', title: '#004A97', border: '#D9E1EA', field_icon_bg: '#E5E5E5' };
+const COLORS = { text: '#14263D', background: '#FFFFFF', button: '#004A97', title: '#004A97', border: '#D9E1EA', field_icon_bg: '#E5E5E5', badge: '#2EA44F', badge_text: '#FFFFFF' };
 const D = { style: 'classic', texts: {}, colors: {}, font: null, radius: null, custom_css: null };
 
 test('qué textos se ven: los pro_* solo con «Profesional», que esconde los que ahí no salen; un servidor de antes, igual que hoy', () => {
@@ -41,7 +41,7 @@ test('los cambios sin guardar: el estilo cuenta uno y vaciar un opcional tambié
 
 test('la vista previa: manda el estilo al formulario y sus esquinas son las de «Profesional»', () => {
   const x = previewDesign({ ...D, style: 'pro', radius: 22 }, { ...RULES, colors: COLORS });
-  assert.match(previewCss(x), /--nvf-radius:8px;--nvf-card:12px;--nvf-line:#B2BCC7;/);
+  assert.match(previewCss(x), /--nvf-radius:8px;--nvf-card:12px;--nvf-line:#B2BCC7;--nvf-badge:#25833F;/); // la etiqueta, como el cargador
   assert.match(previewCss({ ...x, radius: 0 }), /--nvf-radius:0px;--nvf-card:0px/);
   assert.match(previewCss({ ...x, style: 'classic' }), /--nvf-radius:22px;font-family/);
   assert.match(previewDoc('http://127.0.0.1:1', '9001', 100, 1, x), /"style":"pro".*if\(D\.style\)c\.style=D\.style;/);

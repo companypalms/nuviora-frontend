@@ -10,7 +10,7 @@
 // Nunca «Agotado» (dueño, 22/12/2026): el interruptor, las ciudades con «Puede mandar encomiendas» y «Hoy sale en» con lo que pasa
 // en cada ciudad: a domicilio, por encomienda pagada antes, o sin stock y a «Sin Stock» (stockLines).
 
-import { contrast, mix } from "./landingLook.ts"; // con .ts: así las pruebas de node lo leen sin compilar
+import { contrast, mix, readable } from "./landingLook.ts"; // con .ts: así las pruebas de node lo leen sin compilar
 
 /**
  * «Otra tienda»: sus productos y su Meta. En la pantalla, shop_id es null mientras se elige; la clave solo se escribe
@@ -557,7 +557,8 @@ export const TEXT_LABELS: Record<string, string> = {
     // La cuenta, copiar todo y «Qué pasa después» (dueño, 22/12/2026), en los dos estilos
     pay_total: "La cuenta: el total", copy_all: "Botón de copiar todos los datos", copy_failed: "Aviso: el teléfono no dejó copiar",
     next_title: "Qué pasa después: título", next_receipt: "Qué pasa después: el comprobante", next_receipt_note: "Qué pasa después: el comprobante (debajo)",
-    next_check: "Qué pasa después: validan su pago", next_check_note: "Qué pasa después: validan su pago (debajo)", next_home: "Qué pasa después: a domicilio",
+    next_check: "Qué pasa después: validan su pago", next_check_note: "Qué pasa después: validan su pago (debajo)",
+    next_check_moved: "Qué pasa después: validan su pago, si el monto cambió mientras pagaba (debajo)", next_home: "Qué pasa después: a domicilio",
     next_home_note: "Qué pasa después: a domicilio (debajo)", next_courier: "Qué pasa después: encomienda ({empresa})",
     next_courier_note: "Qué pasa después: encomienda (debajo)", done_receipt: "Gracias: comprobante recibido", done_receipt_note: "Gracias: comprobante recibido (debajo: {monto})",
     done_order: "Gracias al recibir: pedido recibido", done_order_note: "Gracias al recibir: pedido recibido (debajo: {pedido})",
@@ -603,7 +604,7 @@ export const TEXT_GROUPS: { name: string; keys: string[] }[] = [
         "back_button", "pay_step_1", "pay_step_2", "pay_step_3", "payer_phone_label", "payer_phone_placeholder", "payer_phone_same", "pay_amount_changed",
         "pay_amount_moved", "pay_receipt_kept", "pay_maybe_sent"] },
     { name: "La cuenta, copiar y qué pasa después", keys: ["pay_total", "copy_all", "copy_failed", "next_title", "next_receipt", "next_receipt_note", "next_check",
-        "next_check_note", "next_home", "next_home_note", "next_courier", "next_courier_note", "done_receipt", "done_receipt_note", "done_order", "done_order_note",
+        "next_check_note", "next_check_moved", "next_home", "next_home_note", "next_courier", "next_courier_note", "done_receipt", "done_receipt_note", "done_order", "done_order_note",
         "done_confirm", "done_confirm_note", "done_home_note"] },
     { name: "Encomienda", keys: ["courier_notice", "courier_city_notice", "courier_changed_offer", "courier_changed_size", "courier_state_label",
         "courier_state_placeholder", "courier_gone", "place_courier", "courier_sold_out", "courier_sold_out_msg", "courier_company_label", "courier_free",
@@ -984,9 +985,9 @@ export const previewCss = (x: PreviewDesign) => {
     const own = `--nvf-field:${contrast(c.text, "#FFFFFF") >= 3 ? "#fff" : c.background};--nvf-ico-ink:${contrast("#222222", c.field_icon_bg) >= 3 ? "#222" : c.text}`
         + `;--nvf-link:${contrast(c.button, c.background) >= 3 ? c.button : c.title}`;
     // como el cargador: un borde de 0 vale 10 (c.radius || 10); en «Profesional» (proRadius y proCss), 8 como mucho en los campos y 12 en
-    // la tarjeta, y el borde de los campos un poco más oscuro que las líneas
+    // la tarjeta, el borde de los campos un poco más oscuro que las líneas y la etiqueta que siempre se lea
     const pro = Math.min(8, x.radius);
-    const edges = x.style === "pro" ? `--nvf-radius:${pro}px;--nvf-card:${Math.min(12, Math.round(pro * 1.5))}px;--nvf-line:${mix(c.border, c.text, 0.2)}` : `--nvf-radius:${x.radius || 10}px`;
+    const edges = x.style === "pro" ? `--nvf-radius:${pro}px;--nvf-card:${Math.min(12, Math.round(pro * 1.5))}px;--nvf-line:${mix(c.border, c.text, 0.2)};--nvf-badge:${readable(c.badge, c.badge_text, 4.5)}` : `--nvf-radius:${x.radius || 10}px`;
     return `#nuviora-pedido .nvf,#nuviora-pedido .nvf-done{${vars};${own};${edges};font-family:${x.font ? `'${x.font}', sans-serif` : "inherit"}}`;
 };
 
