@@ -8,7 +8,7 @@ import { contrast } from '../src/components/store-form/landingLook.ts';
 
 const NEW = ['delivery_wait_title', 'phone_hint', 'pay_label_one', 'pro_sub_start', 'pro_sub_start_cities', 'courier_office_loading', 'courier_try_city', 'courier_try_city_button',
   'size_placeholder', 'error_size', 'error_name', 'error_address', 'error_state', 'error_company', 'send_failed_paid', 'send_contact_message_check', 'pay_not_now', 'pay_not_now_paid',
-  'pm_retry', 'receipt_loading', 'receipt_ready', 'pay_back', 'thanks_advisor_closed', 'thanks_text_plain', 'repeat_done_text', 'title_courier'];
+  'shipping_start', 'pm_retry', 'receipt_loading', 'receipt_ready', 'pay_back', 'thanks_advisor_closed', 'thanks_text_plain', 'repeat_done_text', 'title_courier'];
 
 test('B18: con «Profesional» no se editan los que ahí no salen', () => {
   const texts = Object.fromEntries(['title_courier', 'step_data', 'step_delivery', 'step_confirm', 'pay_step_1', 'pay_step_2', 'pay_step_3', 'pro_sub'].map((k) => [k, k]));
