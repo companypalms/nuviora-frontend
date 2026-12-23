@@ -32,14 +32,14 @@ export const ApproveDialog: React.FC<{ closure: ClosureDetail; mode: "agency" | 
                 <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>{closure.agency}, semana {closure.week}.</Typography>
                 {mode === "agency" ? (
                     <Typography variant="body2">
-                        {cases === 1 ? "La diferencia que queda se aprueba" : `Las ${cases} diferencias que quedan se aprueban`} con lo que cobra la agencia ({money(reported)}).
+                        {cases > 0 && <>{cases === 1 ? "La diferencia que queda se aprueba" : `Las ${cases} diferencias que quedan se aprueban`} con lo que cobra la agencia ({money(reported)}). </>}
                         El cierre queda <b>listo para pago por {money(total)}</b>.
                     </Typography>
                 ) : (
                     <Stack spacing={2}>
                         <Typography variant="body2">
                             {cases > 0 ? `${cases === 1 ? "La diferencia que queda se aprueba" : `Las ${cases} diferencias que quedan se aprueban`} y el cierre` : "El cierre"} queda
-                            listo para pago por el monto que escribas. {cases > 0 ? `Con lo que cobra la agencia serían ${money(total)}.` : `Hoy el monto final es ${money(closure.final_approved_total)}.`}
+                            listo para pago por el monto que escribas. {cases > 0 ? `Con lo que cobra la agencia serían ${money(total)}.` : closure.final_approved_total === null ? `Con lo aprobado serían ${money(total)}.` : `Hoy el monto final es ${money(closure.final_approved_total)}.`}
                         </Typography>
                         <TextField label="Monto final del cierre" value={amount} onChange={(e) => setAmount(e.target.value)} autoFocus required
                             InputProps={{ startAdornment: <InputAdornment position="start">$</InputAdornment> }} inputProps={{ inputMode: "decimal" }} />

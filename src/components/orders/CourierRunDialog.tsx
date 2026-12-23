@@ -6,7 +6,7 @@ import { Box, Button, Dialog, DialogActions, DialogContent, DialogTitle, Stack, 
 import { Theme } from "@mui/material/styles";
 import { toast } from "react-toastify";
 import { AgencyTrip } from "../../common/agencyTrips";
-import { runOptions } from "../../common/courierRun";
+import { moveError, runOptions } from "../../common/courierRun";
 import { request } from "../../common/request";
 import { todayCaracas } from "../delivery-tariffs/deliveryTariffs";
 import { cardSx, geist, inkSx, tapSx, useTokens } from "../ui/design";
@@ -19,11 +19,13 @@ type Props = {
     onClose: () => void;
     /** Se movió: las carreras del pedido, como quedaron. */
     onMoved: (data: { trips: AgencyTrip[]; total_usd: number }) => void;
+    /** No salió bien, o no se sabe: hay que volver a pedir las carreras. */
+    onFailed: () => void;
 };
 
 const focusRing = (color: string) => ({ "&.Mui-focusVisible": { outline: `2px solid ${color}`, outlineOffset: 2 } });
 
-export const CourierRunDialog: FC<Props> = ({ trip, trips, onClose, onMoved }) => {
+export const CourierRunDialog: FC<Props> = ({ trip, trips, onClose, onMoved, onFailed }) => {
     const t = useTokens();
     const phone = useMediaQuery((th: Theme) => th.breakpoints.down("sm"));
     const options = runOptions(trip, trips, todayCaracas());
@@ -36,14 +38,15 @@ export const CourierRunDialog: FC<Props> = ({ trip, trips, onClose, onMoved }) =
         if (!chosen || chosen.current) return;
         setSaving(true);
         setError(null);
-        const { ok, response } = await request(`/agency-trips/${trip.id}/courier-run`, "POST", { run: chosen.run });
+        const { ok, status, response } = await request(`/agency-trips/${trip.id}/courier-run`, "POST", { run: chosen.run });
         const json = await response.json?.().catch(() => null);
         setSaving(false);
         if (ok && json?.status) {
-            toast.success("Listo: las carreras se repartieron de nuevo.");
+            toast.success(json.message);
             onMoved(json.data);
         } else {
-            setError(json?.message ?? "No llegó la respuesta del servidor. Revisa tu conexión y vuelve a intentar.");
+            setError(moveError(!!response.status, status, json?.message));
+            onFailed();
         }
     };
 
@@ -69,7 +72,7 @@ export const CourierRunDialog: FC<Props> = ({ trip, trips, onClose, onMoved }) =
                     {error && (
                         <Stack direction="row" spacing={0.75} alignItems="flex-start" role="alert">
                             <Box sx={{ pt: "6px" }}><Dot color={t.red} size={8} /></Box>
-                            <Typography sx={{ fontSize: 14, color: t.red, overflowWrap: "anywhere" }}>No se cambió. {error}</Typography>
+                            <Typography sx={{ fontSize: 14, color: t.red, overflowWrap: "anywhere" }}>{error}</Typography>
                         </Stack>
                     )}
                 </Stack>
