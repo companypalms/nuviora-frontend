@@ -61,8 +61,11 @@ type Batch = {
     cities?: { launched: string[]; bank_for: string[] } | null;
     /** .88: por qué hace falta y para cuándo (lo que ve el líder). */
     need?: string | null;
-    /** .99: qué hay que hacer, en una frase, y si está en espera (su producto está en pausa, en liquidación o abandonado). */
+    /** .99: qué hay que hacer, en una frase, y si está en espera (su producto está en pausa o abandonado; en liquidación, no:
+     *  desde la .188, ProductModes::stoppedIds). */
     task?: BatchTask | null; on_hold?: boolean;
+    /** Fallas viejas 17/12, 7: el modo del producto en espera («En pausa» o «Abandonado», ProductModes::LABELS). */
+    hold_label?: string | null;
 } & EditorFields;
 type ProductRow = {
     id: number; name: string; active_campaigns: number; bank: number; ready: number;
@@ -109,6 +112,9 @@ const VERDICT_COLOR: Record<string, "success" | "warning" | "error" | "default">
 const andList = (xs: string[]) => xs.length < 2 ? xs.join("") : `${xs.slice(0, -1).join(", ")} y ${xs[xs.length - 1]}`;
 const URGENCY_COLOR: Record<number, "error" | "warning" | "success" | "default"> = { 1: "error", 2: "warning", 3: "success", 4: "default", 5: "default" };
 const QUEUE: Status[] = ["approved", "production", "review"];
+/** Fallas viejas 17/12, 7: «En espera: producto en pausa» o «… producto abandonado», con el modo que manda el servidor
+ *  (hold_label). Un servidor de antes no lo manda: entonces dice «en pausa», como antes. */
+const holdText = (label?: string | null) => `En espera: producto ${label ? label.toLowerCase() : "en pausa"}`;
 const MANUAL: Status[] = ["approved", "production", "review", "bank", "testing", "tested", "discarded"];
 
 /** Lo mismo que QueueRules::canMove del servidor. */
@@ -339,7 +345,7 @@ const BatchCard: React.FC<{
                 {numbered && QUEUE.includes(b.status) && (
                     <Chip size="small" variant="outlined" color={b.editor ? "default" : "warning"} label={b.editor ? `Editor: ${b.editor}` : "Sin editor"} />
                 )}
-                {b.on_hold && <Chip size="small" variant="outlined" label="En espera: producto en pausa" />}
+                {b.on_hold && <Chip size="small" variant="outlined" label={holdText(b.hold_label)} />}
                 {b.overdue && !b.on_hold && <Chip size="small" color="error" label={`Atrasado (era para el ${dueLabel(b.due_date)})`} />}
                 {b.returned && <Chip size="small" color="warning" variant="outlined" label={`Devuelto (${b.returned.version})`} />}
                 {pending && <Chip size="small" color="secondary" label={`${pending.version} por revisar`} />}

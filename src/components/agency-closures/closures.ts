@@ -2,6 +2,7 @@
 // Cierres semanales de las agencias (documento de Fran del 2026-10-09, Módulo 3, §20 a §38): tipos y utilidades.
 // Lo del Admin trae los montos internos; lo de la agencia (MyClosure) no los trae nunca: lo controla el backend (§38).
 import { toast } from "react-toastify";
+import type { ClosureCourierRun } from "../../common/courierRun";
 import { request } from "../../common/request";
 export { api } from "../meta-ads/metaAds";
 export { money, day, km } from "../delivery-tariffs/deliveryTariffs";
@@ -93,6 +94,8 @@ export type ClosureRow = {
     order: { id: number; name: string; client: string; phone: string | null; location: string | null } | null;
     trip: { id: number; date: string | null; type: string; result: string } | null;
     route: { distance_km: number | null; status: string; status_label: string; error: string | null; tariff_version: number | null; range: string | null; tariff_date: string | null } | null;
+    /** Su carrera de encomiendas: el precio es del viaje entero, no de la distancia. Un servidor sin actualizar no lo manda */
+    courier_run?: ClosureCourierRun | null;
     discrepancy: Discrepancy | null;
 };
 
@@ -111,6 +114,7 @@ export type ClosureShow = {
 export type Trip = {
     id: number; order_id: number; order_name: string | null; client: string; phone: string | null; trip_date: string; in_week: boolean;
     result: string; expected_cost: number | null; linked_row: number | null;
+    courier_run?: ClosureCourierRun | null;
 };
 
 export type ClosureSetting = {

@@ -144,9 +144,7 @@ export const Banks: React.FC<{ isEmbedded?: boolean }> = ({ isEmbedded }) => {
             <Box sx={{ p: { xs: 2, md: 4 } }}>
                 <Stack direction="row" justifyContent="space-between" alignItems="center" sx={{ mb: 4 }}>
                     <Box>
-                        <Typography variant="h4" fontWeight="800" gutterBottom>
-                            Gestión de Bancos
-                        </Typography>
+                        {/* Fallas viejas 17/12, 6: el título lo pone DescripcionDeVista; antes salía dos veces, uno debajo del otro */}
                         <DescripcionDeVista
                             title="Gestión de Bancos"
                             description="Configura los bancos disponibles para los vueltos por Pago Móvil y Transferencia."

@@ -8,6 +8,7 @@ import { grey } from "@mui/material/colors";
 import { darken, lighten } from "@mui/material/styles";
 import CloseRoundedIcon from "@mui/icons-material/CloseRounded";
 import ZoomInIcon from "@mui/icons-material/ZoomIn";
+import { isTeamNote } from "./orderNotes";
 
 interface OrderUpdatesListProps {
     updates: any[];
@@ -21,18 +22,7 @@ export const OrderUpdatesList: React.FC<OrderUpdatesListProps> = ({ updates }) =
 
     const manualUpdates = React.useMemo(() => {
         if (!updates) return [];
-        return updates.filter((u: any) => {
-            // Filter out system patterns and automated messages
-            const systemEmojis = ["➕", "🗑️", "🛠️", "🚨", "✅", "⚠️", "🚛", "📦", "🔔", "📅", "🕒", "⏳"];
-            const isAutomated = u.message?.toUpperCase().includes("AUTOMÁTICO");
-            const startsWithEmoji = systemEmojis.some(emoji => u.message?.trim().startsWith(emoji));
-
-            // If it doesn't have a user, it's definitely from the system
-            if (!u.user) return false;
-
-            // If it's automated or starts with a system emoji, it's considered an action log, not a manual update
-            return !isAutomated && !startsWithEmoji;
-        });
+        return updates.filter(isTeamNote);
     }, [updates]);
 
     if (!manualUpdates || manualUpdates.length === 0) {

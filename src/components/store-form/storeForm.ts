@@ -60,6 +60,8 @@ export interface StoreFormSettings {
     courier_fee_usd: number | null;
     /** El promedio propio de MRW y de Zoom (null = vale el de las dos). Un servidor sin actualizar no lo manda */
     courier_fee_by_company?: Record<string, number | null>;
+    /** Lo que se le paga a la agencia por el viaje de las encomiendas del día (null = su tarifa normal). Un servidor sin actualizar no lo manda */
+    courier_trip_usd?: number | null;
     /** .242 (negocio-1): un producto «En testeo» sin stock se pide igual (al recibir) y entra a «Sin Stock» */
     testing_no_stock: boolean;
     /** .242 (tienda-5): cuántos pedidos por hora desde una misma conexión (de 10 a 200) */

@@ -1,4 +1,4 @@
-import { AppBar, Box, Dialog, DialogActions, Divider, IconButton, Toolbar, Typography, useTheme, DialogContent, Tab, Tabs, Grid, Paper, Tooltip, Zoom, Fab, Menu, MenuItem, ListItemIcon, ListItemText, TextField, Button, Alert, AlertTitle, Badge, Chip } from "@mui/material";
+import { AppBar, Box, Dialog, DialogActions, Divider, IconButton, Toolbar, Typography, useTheme, DialogContent, Tab, Tabs, Grid, Paper, Tooltip, Zoom, Fab, Menu, MenuItem, ListItemIcon, ListItemText, TextField, Button, Alert, AlertTitle, Badge, Chip, type TabsActions } from "@mui/material";
 import ForumRoundedIcon from "@mui/icons-material/ForumRounded";
 import CloseRoundedIcon from "@mui/icons-material/CloseRounded";
 import React, { FC, useState, useEffect } from "react";
@@ -81,6 +81,16 @@ export const OrderDialog: FC<OrderDialogProps> = ({ id, open, setOpen }) => {
     const isDark = theme.palette.mode === "dark";
     const [activeTabId, setActiveTabId] = useState('detail');
     const [anchorEl, setAnchorEl] = useState<null | HTMLElement>(null);
+    // Fallas viejas 17/12, 8: la barra de pestañas mide dónde va la rayita al dibujarse, y la ventana se abre con «zoom»: si
+    // mide mientras todavía se está abriendo (achicada), la rayita queda corrida o sin ancho y nada la vuelve a medir (el
+    // tamaño de las pestañas no cambia). Se vuelve a medir cuando la ventana termina de abrirse (onEntered) y, si el navegador
+    // va lento y el «zoom» sigue un momento más, otra vez cuando termina de verdad.
+    const tabsActions = React.useRef<TabsActions>(null);
+    const remeasureTabs = (node: HTMLElement) => {
+        const measure = () => tabsActions.current?.updateIndicator();
+        measure();
+        Promise.all((node.getAnimations?.() ?? []).map((a) => a.finished)).then(measure, () => undefined);
+    };
 
     const {
         selectedOrder: order,
@@ -190,6 +200,7 @@ export const OrderDialog: FC<OrderDialogProps> = ({ id, open, setOpen }) => {
     const [openExchange, setOpenExchange] = useState(false);
     // Devolución = reembolso (tarea 3b): se registra en la orden, sin crear otra
     const [openRefund, setOpenRefund] = useState(false);
+    const [tripsChanged, setTripsChanged] = useState(0); // al anular una carrera o pasarla a otro viaje, «Lo que te deja este pedido» se vuelve a pedir
     const [isAddingRegular, setIsAddingRegular] = useState(false);
 
     useEffect(() => {
@@ -354,6 +365,7 @@ export const OrderDialog: FC<OrderDialogProps> = ({ id, open, setOpen }) => {
                 onClose={handleClose}
                 open={open}
                 TransitionComponent={Zoom}
+                TransitionProps={{ onEntered: remeasureTabs }}
                 PaperProps={{
                     sx: {
                         background: isDark ? darken(user.color, 0.96) : '#f8fafc',
@@ -529,6 +541,7 @@ export const OrderDialog: FC<OrderDialogProps> = ({ id, open, setOpen }) => {
                         <Tabs
                             value={activeTabId}
                             onChange={handleTabChange}
+                            action={tabsActions}
                             textColor="inherit"
                             indicatorColor="secondary"
                             variant="scrollable"
@@ -959,14 +972,14 @@ export const OrderDialog: FC<OrderDialogProps> = ({ id, open, setOpen }) => {
                                         {/* Las carreras solo las ve el Admin; la agencia no (Fran, 2026-10-06) */}
                                         {['Admin', 'Master'].includes(user.role?.description || '') && (
                                             <Grid size={{ xs: 12, md: 6 }}>
-                                                <OrderTripsCard orderId={order.id} canVoid />
+                                                <OrderTripsCard orderId={order.id} canVoid onChanged={() => setTripsChanged((n) => n + 1)} />
                                             </Grid>
                                         )}
                                         {/* Lo que cobró MRW o Zoom (Admin y Gerente) y lo que deja el pedido (el servidor lo manda solo al Admin) */}
                                         {['Admin', 'Gerente'].includes(user.role?.description || '') && (
                                             <Grid size={{ xs: 12, md: 6 }}>
                                                 <OrderCostsCard orderId={order.id}
-                                                    stamp={[order.updated_at, order.courier_guide_at, order.courier_company, order.courier_shipment].join('|')} />
+                                                    stamp={[order.updated_at, order.courier_guide_at, order.courier_company, order.courier_shipment, tripsChanged].join('|')} />
                                             </Grid>
                                         )}
                                     </Grid>

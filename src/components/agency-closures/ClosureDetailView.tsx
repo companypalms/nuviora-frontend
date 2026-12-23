@@ -23,7 +23,7 @@ import { Section, TextAction } from "../ui/designParts";
 
 const ACTION_LABEL: Record<string, string> = {
     closure_file_uploaded: "Subió el archivo", closure_file_replaced: "Reemplazó el archivo", closure_reprocessed: "Volvió a procesar",
-    discrepancy_resolved: "Resolvió un caso", closure_bulk_approved: "Aprobó el cierre completo", discrepancy_reopened: "Reabrió un caso", discrepancy_note: "Anotó", row_linked: "Enlazó una fila a mano",
+    discrepancy_resolved: "Resolvió un caso", closure_bulk_approved: "Aprobó el cierre completo", discrepancy_reopened: "Reabrió un caso", discrepancy_note: "Anotó", row_linked: "Enlazó una fila a mano", courier_trip_moved: "Pasó una encomienda a otro viaje",
     closure_approved: "Monto final aprobado", closure_reopened: "Volvió a revisión", closure_paid: "Registró el pago",
 };
 
@@ -253,12 +253,15 @@ export const ClosureDetailView: React.FC<{ id: number }> = ({ id }) => {
                 </Panel>
             )}
 
-            {c.status === "pendiente_revision" && c.approve_all.cases > 0 && (
+            {/* Sin casos y todavía pendiente: una encomienda pasó a otro viaje, y eso no aprueba el pago */}
+            {c.status === "pendiente_revision" && data.rows.length > 0 && (
                 <Panel>
                     <Typography variant="subtitle1" fontWeight={700}>Aprobar el cierre completo</Typography>
                     <Typography variant="body2" color="text.secondary" sx={{ mt: 0.5 }}>
-                        {c.approve_all.cases === 1 ? "Queda 1 diferencia" : `Quedan ${c.approve_all.cases} diferencias`} en la lista de abajo; por ellas la agencia cobra {money(c.approve_all.reported)}.
-                        Puedes cambiar cualquiera antes. Con un botón se aprueban todas las que sigan abiertas.
+                        {c.approve_all.cases === 0 ? "No queda ninguna diferencia por revisar. Falta que lo apruebes para poder pagarlo." : <>
+                            {c.approve_all.cases === 1 ? "Queda 1 diferencia" : `Quedan ${c.approve_all.cases} diferencias`} en la lista de abajo; por ellas la agencia cobra {money(c.approve_all.reported)}.
+                            Puedes cambiar cualquiera antes. Con un botón se aprueban todas las que sigan abiertas.
+                        </>}
                     </Typography>
                     <Stack direction={{ xs: "column", sm: "row" }} gap={1} sx={{ mt: 1.5 }}>
                         <Button variant="contained" startIcon={<DoneAllRounded />} onClick={() => setApproving("agency")}>Aprobar lo de la agencia: {money(c.approve_all.total)}</Button>
@@ -370,6 +373,7 @@ export const ClosureDetailView: React.FC<{ id: number }> = ({ id }) => {
                                     <Typography component="span" variant="caption" color="text.secondary">{dateTime(h.at)}</Typography>{" "}
                                     <b>{h.user ?? "Sistema"}</b> · {ACTION_LABEL[h.action] ?? h.action}
                                     {h.action === "discrepancy_resolved" && h.after && ` (${money(h.after.approved_cost as number)}${h.after.reason ? `: ${h.after.reason}` : ""})`}
+                                    {h.action === "courier_trip_moved" && h.after && `: ${h.after.order}, al viaje ${h.after.courier_run}`}
                                     {h.action === "discrepancy_note" && h.after && `: ${h.after.text}`}
                                     {h.action === "closure_bulk_approved" && h.after && ` (${money(h.after.final_approved_total as number)}${h.after.reason ? `: ${h.after.reason}` : ", con lo de la agencia"})`}
                                     {(h.action === "closure_file_uploaded" || h.action === "closure_file_replaced") && h.after && `: ${h.after.name}${h.after.by_agency ? " (la agencia)" : ""}`}
