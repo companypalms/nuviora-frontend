@@ -96,7 +96,9 @@ export const UsesDialog: React.FC<{ reference: ReferenceItem | null; base: strin
 };
 
 /** Una referencia de la biblioteca: su video, qué es, por qué, cuántas veces se usó y "Ver dónde se usó". */
-export const ReferenceCard: React.FC<{ r: ReferenceItem; onUses: () => void; onArchive?: () => void; onView: () => void }> = ({ r, onUses, onArchive, onView }) => {
+export const ReferenceCard: React.FC<{ r: ReferenceItem; onUses: () => void; onArchive?: () => void; onView: () => void;
+    /** Decir (o corregir) por qué es un ganador. */
+    onProof?: () => void; proofState?: React.ReactNode }> = ({ r, onUses, onArchive, onView, onProof, proofState }) => {
     const t = useTokens();
     return (
         <Box sx={{ ...cardSx(t), p: "12px 14px", display: "flex", gap: 1.5 }}>
@@ -114,6 +116,7 @@ export const ReferenceCard: React.FC<{ r: ReferenceItem; onUses: () => void; onA
                     {r.product ? [r.product, referenceAngle(r)].filter(Boolean).join(" · ") : "Cualquier producto"}
                 </Typography>
                 {r.why && <Typography sx={{ fontSize: 14, mt: 0.5, lineHeight: 1.45, overflowWrap: "anywhere" }}>{r.why}</Typography>}
+                {proofState && <Box sx={{ mt: 1 }}>{proofState}</Box>}
                 {/* El aviso de cuántas veces se usó, siempre a la vista (dueño: "debe haber un aviso de cuántas veces se ha usado") */}
                 <Stack direction="row" spacing={0.75} alignItems="center" sx={{ mt: 1 }}>
                     <Dot color={r.uses ? t.ink : t.gray} size={8} />
@@ -127,6 +130,7 @@ export const ReferenceCard: React.FC<{ r: ReferenceItem; onUses: () => void; onA
                             De dónde salió <OpenInNewRounded sx={{ fontSize: 14 }} />
                         </Box>
                     )}
+                    {onProof && <TextAction onClick={onProof}>{r.proof?.state === "missing" ? "Decir por qué es un ganador" : "Corregir la prueba"}</TextAction>}
                     {onArchive && <TextAction onClick={onArchive} sx={{ color: t.muted }}>Quitar</TextAction>}
                 </Stack>
                 <Typography sx={{ fontSize: 12, color: t.faint, mt: 0.5 }}>{[r.uploaded_by && `Subida por ${r.uploaded_by}`, r.created_at && dateTime(r.created_at)].filter(Boolean).join(" · ")}</Typography>

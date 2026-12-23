@@ -6,7 +6,7 @@ import React, { useEffect, useRef, useState } from "react";
 import { Box, ButtonBase, Collapse, Link, Stack, TextField, Typography } from "@mui/material";
 import { CheckRounded, CloseRounded, PlayArrowRounded } from "@mui/icons-material";
 import { toast } from "react-toastify";
-import { AskGroup, AskItem, Failure, FailureInput, OTHER_ASK, ReturnedPiece, clock, markLabel } from "./editorShared";
+import { AskGroup, AskItem, Failure, FailureInput, OTHER_ASK, OwnerMark, ReturnedPiece, clock, markLabel } from "./editorShared";
 import { Tokens, useTokens } from "../ui/design";
 import { Dot, TextAction } from "../ui/designParts";
 
@@ -31,11 +31,12 @@ const Seconds: React.FC<{ children: React.ReactNode; onClick: () => void; label:
 
 /**
  * Para quien revisa: «toca lo que no cumple». "time": en qué segundo va el video entregado (null: no empezó, ya terminó o no es un
- * video); "held": el segundo que marcó antes de decir qué pasa ahí, para lo próximo que toque.
+ * video); "held": lo que marcó antes de decir qué pasa ahí, para lo próximo que toque. "plain": sin una nota en cada punto (el dueño
+ * escribe una sola por pieza, con para quién es).
  */
 export const FailurePicker: React.FC<{
-    groups: AskGroup[]; touched: Touched; code: string; video: boolean; time: () => number | null; held: number | null; onSeek: (at: number) => void; onChange: (t: Touched, usedHeld?: boolean) => void;
-}> = ({ groups, touched, code, video, time, held, onSeek, onChange }) => {
+    groups: AskGroup[]; touched: Touched; code: string; video: boolean; time: () => number | null; held: OwnerMark[]; plain?: boolean; onSeek: (at: number) => void; onChange: (t: Touched, usedHeld?: boolean) => void;
+}> = ({ groups, touched, code, video, time, held, plain = false, onSeek, onChange }) => {
     const t = useTokens();
     const [openAsk, setOpenAsk] = useState<string | null>(null);
     const [noteFor, setNoteFor] = useState<string[]>([]);
@@ -43,8 +44,8 @@ export const FailurePicker: React.FC<{
     const change = (key: string, patch: Partial<Touched[number]>) => onChange(touched.map((x) => (x.ask === key ? { ...x, ...patch } : x)));
     const toggle = (key: string) => {
         if (has(key)) { onChange(touched.filter((x) => x.ask !== key)); return; }
-        const at = held ?? time();
-        onChange([...touched, { ask: key, note: "", marks: at === null ? [] : [{ from: at, to: null }] }], held !== null);
+        const at = held.length ? null : time();
+        onChange([...touched, { ask: key, note: "", marks: at === null ? held.slice(0, MARKS_MAX) : [{ from: at, to: null }] }], held.length > 0);
     };
     /** Suma a ese punto el segundo donde va el video. Para cambiar uno: se quita y se agrega el bueno. */
     const addMark = (x: Touched[number]) => {
@@ -79,7 +80,7 @@ export const FailurePicker: React.FC<{
         <Box component="section" aria-label={`Lo que no cumple ${code}`} sx={{ mt: 2 }}>
             <Box data-guide="revisar-puntos">
                 <Typography component="h3" sx={{ fontSize: 16, fontWeight: 600 }}>Toca solo lo que no cumple</Typography>
-                <Typography role="status" sx={{ fontSize: 13, color: t.muted }}>{held !== null ? `Segundo ${clock(held)} marcado. Toca qué pasa ahí.` : "Pausa el video donde está el problema: el segundo se guarda solo."}</Typography>
+                <Typography role="status" sx={{ fontSize: 13, color: t.muted }}>{held.length > 0 ? `Marcaste ${held.map(markLabel).join(", ")}. Toca qué pasa ahí.` : "Pausa el video donde está el problema: el segundo se guarda solo."}</Typography>
                 {groups.some((g) => g.asks.some((a) => a.grave)) && <Stack direction="row" spacing={0.75} alignItems="center"><Dot color={t.red} size={8} /><Typography sx={{ fontSize: 13, color: t.muted }}>Lo más grave</Typography></Stack>}
             </Box>
             {groups.map((g, i) => (
@@ -102,13 +103,13 @@ export const FailurePicker: React.FC<{
             ))}
             {touched.length > 0 && (
                 <Box component="section" aria-label={`Para corregir en ${code}`} sx={{ mt: 2 }}>
-                    <Typography component="h4" sx={{ fontSize: 13, fontWeight: 600, color: t.muted }}>Lo que va a leer el editor</Typography>
+                    <Typography component="h4" sx={{ fontSize: 13, fontWeight: 600, color: t.muted }}>{plain ? "Para corregir" : "Lo que va a leer el editor"}</Typography>
                     {touched.map((x) => {
                         const a = find(x.ask);
                         const other = x.ask === OTHER_ASK;
                         const writing = other || x.note !== "" || noteFor.includes(x.ask);
                         return (
-                            <Box key={x.ask} sx={{ py: 1.25, borderTop: `1px solid ${t.line}`, "&:first-of-type": { borderTop: 0 } }}>
+                            <Box key={x.ask} data-ask={x.ask} sx={{ py: 1.25, borderTop: `1px solid ${t.line}`, "&:first-of-type": { borderTop: 0 } }}>
                                 <Stack direction="row" spacing={1} alignItems="flex-start" justifyContent="space-between">
                                     <Typography sx={{ fontSize: 15, lineHeight: 1.45, overflowWrap: "anywhere" }}>{a.text ?? a.label}</Typography>
                                     <ButtonBase onClick={() => toggle(x.ask)} aria-label={`Quitar «${a.label}»`} sx={{ flex: "none", width: { xs: 44, sm: 40 }, height: { xs: 44, sm: 32 }, borderRadius: "8px", color: t.muted, "& svg": { fontSize: 18 }, "&.Mui-focusVisible": { outline: `2px solid ${t.ink}` } }}><CloseRounded /></ButtonBase>
@@ -124,7 +125,7 @@ export const FailurePicker: React.FC<{
                                     {video && x.marks.length < MARKS_MAX && (
                                         <TextAction onClick={() => addMark(x)} sx={{ fontSize: 13, color: t.muted, minHeight: 32 }}>{x.marks.length ? "Agregar otro segundo" : "Agregar el segundo"}</TextAction>
                                     )}
-                                    {!writing && <TextAction onClick={() => setNoteFor([...noteFor, x.ask])} sx={{ fontSize: 13, color: t.muted, minHeight: 32 }}>Agregar una nota</TextAction>}
+                                    {!writing && !plain && <TextAction onClick={() => setNoteFor([...noteFor, x.ask])} sx={{ fontSize: 13, color: t.muted, minHeight: 32 }}>Agregar una nota</TextAction>}
                                 </Stack>
                                 {writing && (
                                     <TextField autoFocus={x.note === ""} label={other ? "¿Qué hay que corregir?" : "Nota (opcional)"} value={x.note} onChange={(e) => change(x.ask, { note: e.target.value })} fullWidth multiline sx={{ mt: 1 }}
@@ -140,7 +141,7 @@ export const FailurePicker: React.FC<{
 };
 
 /** Un punto que no cumplió: qué pasó, en qué segundo, la nota y cómo se hace bien. */
-const FailureRow: React.FC<{ f: Failure; own: boolean; onSeek?: (at: number) => void }> = ({ f, own, onSeek }) => {
+export const FailureRow: React.FC<{ f: Failure; own: boolean; onSeek?: (at: number) => void }> = ({ f, own, onSeek }) => {
     const t = useTokens();
     const [help, setHelp] = useState(false);
     return (
@@ -181,8 +182,8 @@ const At: React.FC<{ url: string; name: string; at: { s: number; n: number }; on
     );
 };
 
-/** Lo que devolvieron de una pieza. "own": lo mira quien la corrige; "guide": lo señala la guía de «Entregar». */
-export const ReturnedPieceView: React.FC<{ p: ReturnedPiece; own: boolean; guide?: boolean; title?: string }> = ({ p, own, guide, title }) => {
+/** Lo que devolvieron de una pieza. "own": lo mira quien la corrige; "guide": lo señala la guía de «Entregar»; "extra": lo que además dejó el dueño (su nota y su voz). */
+export const ReturnedPieceView: React.FC<{ p: ReturnedPiece; own: boolean; guide?: boolean; title?: string; extra?: React.ReactNode }> = ({ p, own, guide, title, extra }) => {
     const t = useTokens();
     const [at, setAt] = useState<{ s: number; n: number } | null>(null);
     const video = p.file?.type === "video" ? p.file.url : null;
@@ -191,6 +192,7 @@ export const ReturnedPieceView: React.FC<{ p: ReturnedPiece; own: boolean; guide
             sx={{ mt: 1.25, p: "10px 14px", borderRadius: "10px", bgcolor: t.soft, borderLeft: `3px solid ${p.items.some((f) => f.grave) ? t.red : t.amber}` }}>
             <Typography sx={{ fontSize: 13, color: t.muted }}>{title ?? `Qué corregir en ${p.code}`}</Typography>
             <Box>{p.items.map((f) => <FailureRow key={f.ask} f={f} own={own} onSeek={video ? (s) => setAt({ s, n: Date.now() }) : undefined} />)}</Box>
+            {extra}
             {!p.file && p.link && p.items.some((f) => f.marks.length > 0) && <Link href={p.link} target="_blank" rel="noopener noreferrer" sx={{ fontSize: 13, color: t.ink }}>Abrir lo que entregaste en Drive</Link>}
             {video && at && <At url={video} name={p.file?.name ?? p.code} at={at} onClose={() => setAt(null)} />}
         </Box>

@@ -12,11 +12,21 @@ export type Delivery = {
         /** .133: el formato que eligió el editor al entregar (ya no escribe el hook). */
         style?: string | null; style_label?: string | null;
         /** .92: de dónde salió (una referencia, idea propia o la iteración de un ganador). */
-        source?: ReferenceSource | null; reference?: ReferenceBrief | null; source_label?: string | null;
+        source?: ReferenceSource | null; reference?: ReferenceBrief | null; hook_reference?: ReferenceBrief | null; source_label?: string | null;
         /** Lo que quien la hizo avisó al entregar: solo le llega a quien la revisa. */
         alerts?: PieceAlert[] | null;
+        /** Los que están en prueba, aparte. */
+        trial?: TrialAlert[] | null;
         /** Lo que puede tocar quien la revisa si no cumple (solo mientras espera revisión). */
         asks?: AskGroup[] | null;
+        /** Dónde empieza cada parte (solo a quien revisa). */
+        parts?: VideoParts | null;
+        /** Verlo completo antes de aprobar (solo se le exige al líder). */
+        seen?: { needed: boolean; done: boolean; by_hand: boolean };
+        /** En una segunda vuelta: el archivo de la vez pasada y lo que se pidió corregir; "same": no cambió. */
+        before?: { version: string; same: boolean; fix: ReturnedPiece | null; file: StoredFile | null; link: string | null } | null;
+        /** No cambió, ya la vio completa y no tiene nada grave sin decidir: no se revisa otra vez. */
+        skip?: boolean;
     }[];
     review: "pending" | "approved" | "returned"; review_label: string; reviewed_by: string | null; reviewed_at: string | null; comment: string | null;
 };
@@ -45,6 +55,8 @@ export type OwnerVoice = StoredFile & { for: Audience; for_label: string | null 
 export type OwnerNotePiece = {
     piece_id: number; code: string | null; reasons: string[]; marks: OwnerMark[]; note: string | null; note_for?: Audience | null;
     note_for_label: string | null; voice: OwnerVoice | null;
+    /** Los puntos que tocó, cada uno con sus segundos (vacío: de antes de la .279, con sus motivos en "reasons"). */
+    items?: Failure[];
 };
 /** .219: lo que dijo el dueño al devolver un batch (OwnerReview::notesFor del servidor). */
 export type OwnerNotes = { at: string | null; version: string | null; pieces: OwnerNotePiece[]; note: string | null; note_for_label: string | null; voice: OwnerVoice | null };
@@ -59,13 +71,13 @@ export type EditorOption = { id: number; name: string; leader: boolean; open?: n
 export type EditorToday = {
     state: "no_schedule" | "day_off" | "rest" | "before" | "in" | "after"; left: number | null; start: string | null; end: string | null;
     /** Cuántos lleva hoy y la meta: solo para el líder (al editor de video no le llegan). */
-    done?: number; goal?: number; open: number; free: boolean; schedule_text: string | null;
+    done?: number; review?: number; goal?: number; open: number; free: boolean; schedule_text: string | null;
 };
 /** .175: el horario de un editor (0 = domingo … 6 = sábado; horas de Venezuela). */
 export type Schedule = { days: number[]; start: string; end: string };
 /** .175: un editor en la franja del equipo (el líder y el dueño). */
 export type TeamMember = EditorToday & {
-    done: number; goal: number; id: number; name: string; leader: boolean; schedule: Schedule | null; free_since: string | null; can_edit?: boolean; days_off?: { date: string; note: string | null }[];
+    done: number; review?: number; goal: number; id: number; name: string; leader: boolean; schedule: Schedule | null; free_since: string | null; can_edit?: boolean; days_off?: { date: string; note: string | null }[];
 };
 /** .175: lo que el líder puede adelantar (AdvanceRules del servidor). */
 export type AdvanceItem = { key: string; kind: "next" | "new"; product_id: number; product: string; left: number; next: string | null; why: string;
@@ -130,12 +142,37 @@ export type CheckGroup = { title: string | null; points: { key: string; label: s
 /** «Cumple», o «Avisarle a mi líder» con su porqué. */
 export type PointAnswer = { state: "ok" | "note"; reason?: string };
 export type Points = Record<string, PointAnswer>;
-export type PieceAlert = { point: string; label: string; grave: boolean; reason: string | null };
+/** La última mirada (PieceLook del servidor): dónde empieza cada parte del video y cuánto se vio. */
+export type LookPartKey = "interes" | "deseo" | "llamado";
+export type LookPart = { at?: number; none?: boolean; reason?: string };
+export type Look = { aida: Partial<Record<LookPartKey, LookPart>> & { total?: number }; seen_pct: number; seen_by_hand: boolean };
+export const EMPTY_LOOK: Look = { aida: {}, seen_pct: 0, seen_by_hand: false };
+/** Los textos los aprobó el dueño con el plan (C4). */
+export const LOOK_PARTS: { key: LookPartKey; name: string; button: string; help: string }[] = [
+    { key: "interes", name: "Interés", button: "Aquí empieza el interés", help: "Por qué le importa: su problema, con un dato o algo que no sabía." },
+    { key: "deseo", name: "Deseo", button: "Aquí empieza el deseo", help: "Cómo mejora su vida con el producto." },
+    { key: "llamado", name: "Llamado a comprar", button: "Aquí llama a comprar", help: "Le dices qué hacer: comprar, pedir, tocar el botón." },
+];
+export const lookPartDone = (p?: LookPart) => !!p && (p.none ? (p.reason ?? "").trim().length >= 10 : p.at !== undefined);
+/** Dónde empieza cada parte de un video entregado; "close": el llamado a comprar; "total": cuánto dura. */
+export type VideoParts = { parts: { key: string; label: string; at: number }[]; close: number | null; total: number | null; by_hand: boolean };
+/** Un aviso de una pieza. "verdict": lo que se decidió; "happened": qué pasó con él (solo al dueño). */
+export type PieceAlert = { id: number; point: string; label: string; grave: boolean; reason: string | null; origin: string; verdict: Decision | null; happened?: string;
+    /** Los que salen solos (PieceWatch): qué se vio, en qué segundos y qué contestó quien lo hizo. */
+    code?: string; text?: string; spans?: Span[]; level?: "grave" | "red" | "amber"; evidence?: string | null; answer?: "kept" | "asked" | "fixed" | null; cause?: string | null; late?: boolean; unchecked?: boolean };
+export type Span = { from: number; to: number };
+/** Un aviso como lo ve quien va a entregar. */
+export type WatchAlert = { id: number; code: string; point: string; level: "grave" | "red" | "amber"; text: string; do: string; spans: Span[]; origin: string; answer: "kept" | "asked" | "fixed" | null; cause: string | null; reason: string | null };
+/** Cómo va un archivo recién subido. "waiting": hay que esperarlo para entregar; "ok": puntos que se midieron y están bien. */
+export type WatchData = { status: "off" | "pending" | "done" | "failed" | "skipped"; waiting: boolean; shots: [number, number][]; seconds: number | null; ok: string[]; alerts: WatchAlert[] };
+/** Un aviso en prueba: quien revisa dice si acertó. */
+export type TrialAlert = { id: number; text: string; spans: Span[]; origin: string; evidence: string | null; verdict: "hit" | "ai_wrong" | null };
+export type Decision = "keep" | "fix" | "ai_wrong";
 /**
  * Lo que toca quien revisa cuando una pieza no cumple: los mismos puntos de la checklist, dichos al revés (PieceCatalog::asks).
  * "text": lo que lee el editor; "options": si hay que decir cuál (las partes de AIDA).
  */
-export type AskItem = { key: string; label: string; text: string | null; grave: boolean; options: { key: string; label: string; text: string }[] };
+export type AskItem = { key: string; point: string; /** El nombre corto del punto. */ name?: string; label: string; text: string | null; grave: boolean; options: { key: string; label: string; text: string }[] };
 export type AskGroup = { title: string | null; asks: AskItem[] };
 export const OTHER_ASK = "otra";
 export type FailureInput = { piece_id: number; ask: string; note: string; marks: OwnerMark[] };
@@ -149,17 +186,28 @@ export const pointDone = (a?: PointAnswer) => !!a && (a.state === "ok" || (a.rea
 export const keptPoints = (points: Points): Points => Object.fromEntries(Object.entries(points).filter(([k]) => k !== "visto"));
 
 /** Lo que el editor ya subió y eligió de una pieza sin entregar (PieceDrafts del servidor): solo le llega a quien tiene el encargo. */
-export type PieceDraft = { file: StoredFile | null; link: string | null; style: string | null; source: ReferenceSource | null; reference_id: number | null;
+export type PieceDraft = { file: StoredFile | null; link: string | null; style: string | null; source: ReferenceSource | null; reference_id: number | null; hook_reference_id?: number | null;
     /** Lo contestado de su checklist; "before": se subió antes de que existiera y se entrega sin ella. */
-    points?: Points; before?: boolean };
+    points?: Points; look?: Look | null; before?: boolean; watch?: WatchData | null };
 /** Y lo que ya escribió del encargo entero. */
 export type BatchDraft = { notes?: string | null; concept?: string | null; angle?: string | null };
 /** .81: test_label y hypothesis = qué prueba la pieza y su hipótesis. .90: file = su archivo en el sistema. */
+/** "look": un video lleva además la última mirada. */
+export type PieceLists = { video: CheckGroup[]; image: CheckGroup[]; look?: boolean; /** La lista corta: lleva muchas limpias seguidas. */ short?: boolean };
+/** Un pedazo de una pieza de verdad (sin su nombre ni de quién es). */
+export type ExampleClip = { type: string; url: string; from: number | null; to: number | null };
+/** Un punto con su «Así sí» y su «Así no»; sin clip, la pantalla hace el dibujo. */
+export type PointExample = { point: string; name: string; kind: string; good: { caption: string; clip: ExampleClip | null }; bad: { caption: string; clip: ExampleClip | null } };
+export type PointLesson = PointExample & { id: number; times: number };
+/** Los puntos de esa pieza, para decir qué enseña un ejemplo. */
+export const pointsOfAsks = (asks?: AskGroup[] | null) => [...new Map((asks ?? []).flatMap((g) => g.asks).filter((a) => a.point !== OTHER_ASK && a.name).map((a) => [a.point, { key: a.point, name: a.name as string }])).values()];
 export type EditorPiece = { id: number; code: string | null; change: string | null; format: string | null; link: string | null; hook: string | null; style?: string | null;
     test_label?: string | null; style_label?: string | null; hypothesis?: string | null; file?: StoredFile | null;
     source?: ReferenceSource | null; reference_id?: number | null; order?: PieceOrder | null; draft?: PieceDraft | null;
     /** Lo que se revisa antes de entregarla: la de un video y la de una imagen (vale la de lo que suba). Solo para quien la entrega. */
-    checklist?: { video: CheckGroup[]; image: CheckGroup[] } | null };
+    checklist?: PieceLists | null;
+    /** De qué otra referencia salió su hook (null: del mismo video), y si tiene que decirlo. */
+    hook_reference_id?: number | null; asks_hook?: boolean };
 export type EditorBatch = EditorFields & {
     id: number; code: string | null; product_id?: number; product: string; status: EditorStatus; status_label: string; status_at: string | null; position: number | null;
     kind: string; kind_label: string; angle_code: string | null; angle_name: string | null; concept: string | null; audience: string | null;
@@ -171,6 +219,8 @@ export type EditorBatch = EditorFields & {
     product_info?: ProductInfo | null; persona?: PersonaInfo | null; personas?: PersonaInfo[]; angles?: AngleInfo[]; photos?: StoredFile[];
     /** .180: los PDF de estrategia del dueño (los ven el líder y los editores). */
     strategy?: StoredFile[];
+    /** Lo que más le conviene cuidar a quien lo va a entregar, y lo que tiene que mirar antes de subir el primer archivo. */
+    care?: PointExample[] | null; lesson?: PointLesson | null;
     style_label?: string | null;
     reference: string | null; reference_thumbnail: string | null; reference_texts: string[];
     reference_script?: { hook: string | null; text: string | null } | null; format: string | null; keep: string | null;
@@ -189,7 +239,16 @@ export type EditorBatch = EditorFields & {
 
 /** .92: la biblioteca de referencias (ReferenceLibrary del servidor). */
 export type ReferenceSource = "reference" | "own" | "iteration";
-export type ReferenceBrief = { id: number; code: string; type_label: string | null; link: string | null; file: StoredFile | null; why?: string | null };
+export type ReferenceBrief = { id: number; code: string; type_label: string | null; link: string | null; file: StoredFile | null; why?: string | null;
+    /** Por qué se dice que es un ganador, y en cuántas piezas se usó. */
+    proof?: ReferenceProofData; uses?: number };
+/** La prueba de una referencia (ReferenceProofs del servidor). state: missing, ready o blocked («No es verdad»); check: le toca comprobarla a quien mira. */
+export type ProofResult = { level: "green" | "amber" | "red"; title: string; hint: string | null; facts: string };
+export type ReferenceProofData = {
+    origin: string | null; started_on: string | null; copies: number | null; views: number | null; reason: string | null; by: string | null; at: string | null;
+    verified: "yes" | "no" | "dead" | null; verified_by: string | null; state: "missing" | "ready" | "blocked"; check: boolean; editable: boolean;
+    level: ProofResult["level"] | null; title: string | null; hint: string | null; facts: string;
+};
 
 /**
  * .93: el ganador que se itera (EditorWork::iteration): su video si está en el sistema; si no, su miniatura y sus textos.
@@ -197,12 +256,14 @@ export type ReferenceBrief = { id: number; code: string; type_label: string | nu
  * el Drive antiguo. .150: y dónde está en Meta (anuncio, conjunto de anuncios y ciudad), un lugar por línea.
  */
 export type Iteration = {
-    code: string | null; angle?: string | null; file: StoredFile | null; video_note?: string | null; thumbnail: string | null; texts: string[];
+    code: string | null; angle?: string | null; file: StoredFile | null; video_note?: string | null;
+    /** Para subir el original una sola vez, o lo que contó quien no lo encontró. */
+    creative_id?: number | null; missing?: string | null; parts?: VideoParts | null; thumbnail: string | null; texts: string[];
     script: { hook: string | null; text: string | null } | null;
 };
 
 /** .93: un lado de la comparación (la referencia a la izquierda, lo entregado a la derecha). */
-export type CompareSide = { label: string; file?: StoredFile | null; thumbnail?: string | null; lines: string[]; empty?: string | null; link?: { href: string; label: string } | null };
+export type CompareSide = { label: string; /** Cómo se dice en el botón que lo elige. */ short?: string; file?: StoredFile | null; thumbnail?: string | null; lines: string[]; empty?: string | null; link?: { href: string; label: string } | null };
 
 /** .93: lo que se busca y lo que se pidió en cada pieza, para revisar con todo a la vista (la hipótesis: solo el líder y el dueño). */
 export type ReviewContext = {
@@ -251,7 +312,7 @@ export const referenceSide = (
     }
     if (iteration && source !== "own" && source !== "reference") {
         return { label: `El ganador · ${iteration.code ?? ""}`.replace(/ · $/, ""), file: iteration.file, thumbnail: iteration.thumbnail,
-            lines: [iteration.file ? "" : iteration.video_note ?? "", iteration.script?.hook ? `Su hook: «${iteration.script.hook}»` : "",
+            lines: [iteration.file ? "" : iteration.missing ? `No encontró el original: «${iteration.missing}»` : iteration.video_note ?? "", iteration.script?.hook ? `Su hook: «${iteration.script.hook}»` : "",
                 ...iteration.texts.map((x) => `“${x}”`)].filter(Boolean) };
     }
     return {
@@ -261,8 +322,15 @@ export const referenceSide = (
     };
 };
 
+/** Todo lo que se puede poner a la izquierda de una pieza: si el hook salió de otro video, ese va primero. */
+export const sourceSides = (p: Delivery["pieces"][number], iteration: Iteration | null | undefined): CompareSide[] => [
+    ...(p.hook_reference ? [{ ...referenceSide("reference", p.hook_reference, null), label: `De donde salió el hook · ${p.hook_reference.code}`, short: "De donde salió el hook" }] : []),
+    { ...referenceSide(p.source, p.reference, iteration), short: p.source === "reference" ? "La referencia" : "El original" },
+];
+/** Las referencias de una pieza, sin repetir. */
+export const refsOf = (p: Delivery["pieces"][number]) => [p.reference, p.hook_reference].filter((r, i, all): r is ReferenceBrief => !!r && all.findIndex((x) => x?.id === r.id) === i);
+
 /** .93: los motivos rápidos del dueño en «Revisa los batches nuevos» (al revisar una entrega, los puntos de la checklist). */
-export const REVIEW_REASONS = ["No es lo que se pidió", "No cumple con el propósito", "No sigue la referencia", "Hook flojo", "Texto mal puesto", "Audio o música", "Muy largo o lento"];
 
 /** .93: un segundo del video como "0:03". */
 export const clock = (seconds: number) => `${Math.floor(seconds / 60)}:${String(Math.floor(seconds % 60)).padStart(2, "0")}`;
@@ -273,6 +341,7 @@ export type ReferenceItem = {
     can_archive: boolean;
     /** .97: "Otro ángulo" (no va con ninguno de la ficha) y lo que es: video o imagen. */
     angle_other: string | null; format: "video" | "image" | null;
+    proof?: ReferenceProofData;
     /** Solo el líder y el dueño. */
     results?: { won: number; lost: number; tie: number };
 };
@@ -291,6 +360,9 @@ export const referenceOption = (r: ReferenceItem) => {
     const why = r.why ? ` — ${r.why.length > 60 ? `${r.why.slice(0, 60)}…` : r.why}` : "";
     return [r.code, r.format ? FORMAT_LABEL[r.format] : null, r.type_label, where].filter(Boolean).join(" · ") + why;
 };
+
+/** A esa referencia le falta decir por qué es un ganador, o lo que decía no era verdad. */
+export const unproven = (r?: ReferenceItem | null) => !!r?.proof && r.proof.state !== "ready";
 
 export type ReferenceProduct = { id: number; name: string; angles: { code: string; name: string | null }[] };
 export type ReferenceLibraryData = {

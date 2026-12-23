@@ -10,35 +10,38 @@
 // rápidos y "Marcar este segundo"; y el editor se compara antes de entregar.
 import React, { useEffect, useRef, useState } from "react";
 import {
-    Box, Button, ButtonBase, CircularProgress, Collapse, Dialog, DialogActions, DialogContent, DialogTitle, IconButton, LinearProgress, Link, MenuItem,
+    Box, Button, ButtonBase, CircularProgress, Collapse, Dialog, DialogActions, DialogContent, DialogTitle, LinearProgress, Link, MenuItem,
     Stack, TextField, Typography, useMediaQuery, useTheme,
 } from "@mui/material";
 import {
-    CheckCircleRounded, CheckRounded, CloseRounded, ContentCopyRounded, EditRounded, ExpandLessRounded, ExpandMoreRounded, OpenInNewRounded,
-    PersonAddAlt1Rounded, RateReviewRounded, UploadFileRounded,
+    CheckCircleRounded, ContentCopyRounded, ExpandLessRounded, ExpandMoreRounded, OpenInNewRounded,
+    PersonAddAlt1Rounded, UploadFileRounded,
 } from "@mui/icons-material";
 import { toast } from "react-toastify";
 import { api, dateTime } from "./metaAds";
 import {
-    BatchTask, DELIVERY_STYLES, Delivery, EditorOption, Iteration, OTHER_ASK, OwnerNotes, ReferenceLibraryData, ReturnedPiece, ReferenceSource, ReviewContext, BatchDraft, CheckGroup, PieceDraft, PieceOrder, PointAnswer, Points,
-    driveFileId, keptPoints, pointDone, referenceOption, referenceSide,
+    BatchTask, DELIVERY_STYLES, Delivery, EditorOption, Iteration, OwnerNotes, ReferenceLibraryData, ReturnedPiece, ReferenceSource, BatchDraft, CheckGroup, PieceDraft, PieceOrder, PointAnswer, Points,
+    EMPTY_LOOK, LOOK_PARTS, PointExample, PointLesson, unproven, Look, PieceLists, WatchData, lookPartDone, driveFileId, keptPoints, pointDone, referenceOption, referenceSide,
 } from "./editorShared";
 import { UploadReferenceDialog } from "./references";
-import { ACCEPT, StoredFile, fileProblem, sendFile } from "./fileUpload";
+import { ACCEPT, StoredFile, fileProblem, openWithKeys, sendFile } from "./fileUpload";
 import { FileView } from "./fileView";
 import { CompareMedia } from "./compare";
-import { OwnerAsk, ReviewOrder } from "./briefView";
 import { OrderView } from "./pieceOrder";
-import { EditorAlerts, PieceChecklist } from "./pieceChecklist";
-import { FailurePicker, ReturnedPieceView, Touched } from "./pieceFailures";
-import { OwnerNotesView, OwnerPieceNotes } from "./ownerReview";
+import { PieceChecklist } from "./pieceChecklist";
+import { PieceLook } from "./pieceLook";
+import { OriginalBox, PieceSource } from "./pieceSource";
+import { CareBox, LessonGate } from "./pointExamples";
+import { ReturnedPieceView } from "./pieceFailures";
+import { OwnerPieceNotes } from "./ownerReview";
 import { geist, inkSx, lineSx, plural, tapSx, useTokens } from "../ui/design";
 import { Dot, TextAction } from "../ui/designParts";
 import { Guide } from "../guide/Guide";
+import { WatchBox } from "./pieceWatch";
 import { DialogHelp } from "../help/HelpChat";
 
 type DeliverPiece = { id?: number; code?: string | null; change: string | null; format: string | null; link?: string | null; file?: StoredFile | null; hook?: string | null; style?: string | null;
-    source?: ReferenceSource | null; reference_id?: number | null; order?: PieceOrder | null; draft?: PieceDraft | null; checklist?: { video: CheckGroup[]; image: CheckGroup[] } | null };
+    source?: ReferenceSource | null; reference_id?: number | null; order?: PieceOrder | null; draft?: PieceDraft | null; checklist?: PieceLists | null; hook_reference_id?: number | null; asks_hook?: boolean };
 
 const linkProblem = (url: string) => (url.includes("/folders/")
     ? "Es una carpeta: pega el enlace de este video."
@@ -233,215 +236,15 @@ export const DeliveriesList: React.FC<{ deliveries: Delivery[]; defaultOpen?: bo
     );
 };
 
-type Verdict = "ok" | "change";
-
-/**
- * Revisar la entrega pendiente pieza por pieza. En cada una "Está bien" o "Cambiar algo" (y toca lo que no cumple: los mismos
- * puntos de la checklist del editor, pieceFailures.tsx). Al final, aprobar (pasa a la banca) o devolver: el servidor arma el
- * mensaje con el código de cada pieza y guarda cada punto.
- * `.93` (dueño: "del lado izquierdo la referencia que se utilizó en el video y del lado derecho el video que acaba de hacer el
- * editor… y también la hipótesis que se quiere probar y lo que se le pidió al editor"): arriba "Lo que se busca"; por pieza,
- * lo que se pidió y la referencia al lado de lo entregado, "Ver los dos juntos" y "Marcar este segundo"; y al terminar, el siguiente por revisar ("next"; sin "next", se cierra como antes).
- */
-export const ReviewDialog = <B,>({ open, title, delivery, url, context, detail, next, ownerNotes, onClose, onDone }: {
-    open: boolean; title: string; delivery: Delivery | null; url: string;
-    /** .93: lo que se busca y lo que se pidió en cada pieza; "detail": todo el encargo, plegado. */
-    context?: ReviewContext | null; detail?: React.ReactNode;
-    /** .219: lo que dijo el dueño al devolverlo (para comprobar que se corrigió; sus segundos llevan el video ahí). */
-    ownerNotes?: OwnerNotes | null;
-    /** .93: lo que queda por revisar después de este (null: nada; sin pasarlo, la ventana se cierra al terminar). */
-    next?: { code: string; left: number; onOpen: () => void } | null;
-    onClose: () => void; onDone: (b: B) => void;
-}) => {
-    const t = useTokens();
-    const phone = useMediaQuery(useTheme().breakpoints.down("sm"));
-    const pieces = delivery?.pieces ?? [];
-    const [idx, setIdx] = useState(0);
-    const [verdicts, setVerdicts] = useState<Record<number, Verdict>>({});
-    /** Lo que tocó en cada pieza, y el segundo que marcó antes de decir qué pasa ahí. */
-    const [touched, setTouched] = useState<Record<number, Touched>>({});
-    const [held, setHeld] = useState<{ piece: number; at: number } | null>(null);
-    const [general, setGeneral] = useState("");
-    const [showGeneral, setShowGeneral] = useState(false);
-    const [busy, setBusy] = useState(false);
-    const [finished, setFinished] = useState<string | null>(null);
-    const [seek, setSeek] = useState<{ at: number; n: number } | null>(null);
-    const time = useRef<(() => number | null) | null>(null);
-    const [wasOpen, setWasOpen] = useState(open);
-    if (open !== wasOpen) {
-        setWasOpen(open);
-        if (open) { setIdx(0); setVerdicts({}); setTouched({}); setHeld(null); setGeneral(""); setShowGeneral(false); setFinished(null); }
-    }
-
-    const p = pieces[Math.min(idx, Math.max(pieces.length - 1, 0))];
-    const touchedOf = (id: number) => touched[id] ?? [];
-    const changes = pieces.filter((x) => verdicts[x.piece_id] === "change" && touchedOf(x.piece_id).length > 0);
-    // «Otra cosa» no dice nada sola: hay que escribirla
-    const unsaid = changes.find((x) => touchedOf(x.piece_id).some((a) => a.ask === OTHER_ASK && a.note.trim().length < 3));
-    const seen = pieces.filter((x) => verdicts[x.piece_id]).length;
-    const canReturn = changes.length > 0 && !unsaid;
-
-    const choose = (v: Verdict) => {
-        if (!p) return;
-        setVerdicts((s) => ({ ...s, [p.piece_id]: v }));
-        // "Está bien" pasa sola a la siguiente pieza que falta mirar
-        if (v === "ok") {
-            const nextPiece = pieces.findIndex((x, i) => i > idx && !verdicts[x.piece_id]);
-            if (nextPiece >= 0) setIdx(nextPiece);
-        }
-    };
-    /** "Marcar este segundo": la pieza pasa a "Cambiar algo" y lo próximo que toque queda en ese segundo. */
-    const mark = (seconds: number) => {
-        if (!p) return;
-        setVerdicts((s) => ({ ...s, [p.piece_id]: "change" }));
-        setHeld({ piece: p.piece_id, at: Math.round(seconds * 10) / 10 });
-        window.setTimeout(() => document.querySelector(`[data-guide="revisar-puntos"]`)?.scrollIntoView({ block: "nearest", behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" }), 50);
-    };
-    const send = async (approve: boolean) => {
-        if (approve && changes.length > 0 && !window.confirm(`Marcaste cambios en ${changes.length === 1 ? "1 pieza" : `${changes.length} piezas`}. ¿Aprobar igual? (Lo que tocaste queda como comentario.)`)) return;
-        setBusy(true);
-        try {
-            const r = await api<{ batch: B }>(url, "POST", { approve, comment: general.trim() || null,
-                failures: changes.flatMap((x) => touchedOf(x.piece_id).map((a) => ({ ...a, note: a.note.trim() || null, piece_id: x.piece_id }))) });
-            const done = approve ? `${title} aprobado: pasa a la banca.` : `${title} devuelto${delivery?.editor ? ` a ${delivery.editor}` : ""} con ${plural(count, "cambio", "cambios")}.`;
-            onDone(r.batch);
-            if (next === undefined) { toast.success(done); onClose(); } else setFinished(done);
-        } catch (e) { toast.error((e as Error).message); } finally { setBusy(false); }
-    };
-
-    const count = changes.reduce((n, x) => n + touchedOf(x.piece_id).length, 0);
-
-    const pick = (v: Verdict, label: string, icon: React.ReactNode) => {
-        const on = p && verdicts[p.piece_id] === v;
-        return (
-            <Button variant="outlined" startIcon={icon} onClick={() => choose(v)} aria-pressed={!!on}
-                sx={{ ...lineSx(t), ...tapSx, flex: 1, ...(on ? { borderColor: t.ink, borderWidth: 2, "&:hover": { borderColor: t.ink, borderWidth: 2 } } : {}) }}>
-                {label}
-            </Button>
-        );
-    };
-    const ownerPiece = p ? ownerNotes?.pieces.find((x) => x.piece_id === p.piece_id) : undefined;
-
-    // .93: terminado: lo que pasó y el siguiente por revisar (o "Equipo al día")
-    if (finished) {
-        return (
-            <Dialog open={open} onClose={onClose} fullWidth maxWidth="xs" PaperProps={{ sx: { ...geist, borderRadius: "12px" } }}>
-                <DialogContent sx={{ textAlign: "center", pt: 3 }}>
-                    <CheckCircleRounded sx={{ fontSize: 40, color: t.green }} />
-                    <Typography role="status" sx={{ fontSize: 16, fontWeight: 600, mt: 1 }}>{finished}</Typography>
-                    <Typography sx={{ fontSize: 14, color: t.muted, mt: 0.5 }}>
-                        {next ? (next.left === 1 ? "Queda 1 por revisar." : `Quedan ${next.left} por revisar.`) : "Equipo al día: no queda nada por revisar."}
-                    </Typography>
-                </DialogContent>
-                <DialogActions sx={{ p: 2, gap: 1 }}>
-                    <Button onClick={onClose} sx={{ color: t.muted, ...tapSx }}>Cerrar</Button>
-                    {next && (
-                        <Button variant="contained" disableElevation startIcon={<RateReviewRounded />} onClick={next.onOpen} sx={{ ...inkSx(t), ...tapSx, flex: 1 }}>
-                            Revisar {next.code}
-                        </Button>
-                    )}
-                </DialogActions>
-            </Dialog>
-        );
-    }
-
-    return (
-        <Dialog open={open} onClose={busy ? undefined : onClose} fullScreen={phone} fullWidth maxWidth="lg" PaperProps={{ sx: { ...geist, borderRadius: phone ? 0 : "12px" } }}>
-            <DialogHelp guide="revisar" sx={{ right: 56, top: 8 }} />
-            <DialogTitle sx={{ pb: 1, pr: 7, position: "relative" }}>
-                <IconButton aria-label="Cerrar sin revisar" onClick={onClose} disabled={busy} sx={{ position: "absolute", right: 8, top: 8, width: 44, height: 44, color: t.muted }}>
-                    <CloseRounded />
-                </IconButton>
-                <Typography component="span" sx={{ display: "block", fontSize: 20, fontWeight: 600, pr: 11 }}>Revisar {title}{delivery ? ` · ${delivery.version}` : ""}</Typography>
-                {delivery && (
-                    <Typography component="span" sx={{ display: "block", fontSize: 13, color: t.muted, mt: 0.25 }}>
-                        {[delivery.editor && `Lo entregó ${delivery.editor}`, delivery.concept && `Concepto: ${delivery.concept}`, delivery.angle && `Ángulo: ${delivery.angle}`].filter(Boolean).join(" · ")}
-                    </Typography>
-                )}
-            </DialogTitle>
-            <DialogContent dividers sx={{ borderColor: t.line }}>
-                {!p ? <Typography sx={{ color: t.muted }}>No hay una entrega para revisar.</Typography> : <>
-                    <OwnerAsk note={context?.ownerNote} />
-                    {/* .219: lo que dijo el dueño para todo el batch */}
-                    {ownerNotes && (ownerNotes.note || ownerNotes.voice) && <Box sx={{ mb: 1.5 }}><OwnerNotesView notes={{ ...ownerNotes, pieces: [] }} title="El dueño, para todo el batch" /></Box>}
-                    {/* Las piezas como un mapa: mirada bien (verde), con cambios (ámbar) o sin mirar */}
-                    <Stack direction="row" spacing={1} alignItems="center" flexWrap="wrap" useFlexGap sx={{ mb: 1.25 }}>
-                        <Typography sx={{ fontSize: 13, color: t.muted }}>Pieza {idx + 1} de {pieces.length}</Typography>
-                        {pieces.map((x, i) => {
-                            const v = verdicts[x.piece_id];
-                            return (
-                                <ButtonBase key={x.piece_id} onClick={() => setIdx(i)} aria-label={`${x.code ?? `Pieza ${i + 1}`}: ${v === "ok" ? "está bien" : v === "change" ? "con cambios" : "sin mirar"}`}
-                                    sx={{ px: 1.25, minHeight: 36, borderRadius: "8px", fontSize: 13, gap: 0.5, border: `1px solid ${i === idx ? t.ink : t.line}`,
-                                        "&.Mui-focusVisible": { outline: `2px solid ${t.ink}` } }}>
-                                    <Dot color={v === "ok" ? t.green : v === "change" ? t.amber : t.gray} size={8} />{x.code ?? i + 1}{x.alerts?.length ? ` · ${plural(x.alerts.length, "aviso", "avisos")}` : ""}
-                                </ButtonBase>
-                            );
-                        })}
-                    </Stack>
-                    <EditorAlerts alerts={p.alerts} />
-                    {context && <ReviewOrder c={context} pieceId={p.piece_id} code={p.code} detail={detail} />}
-                    {/* .219: lo que pidió el dueño en esta pieza (tocar un segundo lleva el video ahí) */}
-                    {ownerPiece && (
-                        <Box sx={{ mb: 1.25, p: "8px 10px", borderRadius: "8px", bgcolor: t.soft, borderLeft: `3px solid ${t.amber}` }}>
-                            <Typography sx={{ fontSize: 12, color: t.muted }}>Lo que pidió el dueño en {p.code ?? "esta pieza"}</Typography>
-                            <OwnerPieceNotes p={ownerPiece} showCode={false} onSeek={(at) => setSeek({ at, n: Date.now() })} />
-                        </Box>
-                    )}
-                    <CompareMedia key={`comparar-${p.piece_id}`} onMark={mark} seek={seek} timeRef={time}
-                        left={referenceSide(p.source, p.reference, context?.iteration)}
-                        right={{
-                            label: `Lo entregado · ${p.code ?? "la pieza"}`, file: p.file,
-                            lines: [p.style_label ? `Formato: ${p.style_label}` : p.hook ? `Hook: ${p.hook}` : ""].filter(Boolean),
-                            empty: !p.file && p.link ? "Entrega de antes: está en Drive." : "Esta pieza no tiene archivo.",
-                            link: !p.file && p.link ? { href: p.link, label: "abrir en Drive" } : null,
-                        }} />
-                    <Stack data-guide="revisar-decidir" direction="row" spacing={1} sx={{ mt: 1.5 }}>
-                        {pick("ok", "Está bien", <CheckRounded />)}
-                        {pick("change", "Cambiar algo", <EditRounded />)}
-                    </Stack>
-                    {verdicts[p.piece_id] === "change" && (p.asks?.length ? (
-                        <FailurePicker key={`cambiar-${p.piece_id}`} groups={p.asks} touched={touchedOf(p.piece_id)} code={p.code ?? "esta pieza"} video={p.file?.type === "video"} time={() => time.current?.() ?? null}
-                            held={held?.piece === p.piece_id ? held.at : null} onSeek={(at) => setSeek({ at, n: Date.now() })}
-                            onChange={(next, usedHeld) => { setTouched((s) => ({ ...s, [p.piece_id]: next })); if (usedHeld) setHeld(null); }} />
-                    ) : <Typography role="alert" sx={{ fontSize: 14, color: t.red, mt: 1.5 }}>Recarga la página para ver qué puedes tocar.</Typography>)}
-                    <Stack direction="row" justifyContent="space-between" sx={{ mt: 1.5, fontSize: 14 }}>
-                        <TextAction onClick={() => setIdx((i) => Math.max(0, i - 1))} disabled={idx === 0}>← Anterior</TextAction>
-                        <TextAction onClick={() => setIdx((i) => Math.min(pieces.length - 1, i + 1))} disabled={idx >= pieces.length - 1}>Siguiente →</TextAction>
-                    </Stack>
-                    <Box sx={{ mt: 2, fontSize: 14 }}>
-                        {/* Lo de todo el encargo: no alcanza para devolver, porque no dice qué pieza corregir */}
-                        {showGeneral ? (
-                            <TextField label="Comentario general (opcional)" value={general} onChange={(e) => setGeneral(e.target.value)} fullWidth multiline minRows={2} inputProps={{ maxLength: 800 }} />
-                        ) : <TextAction onClick={() => setShowGeneral(true)} sx={{ color: t.muted }}>Agregar un comentario general</TextAction>}
-                    </Box>
-                </>}
-            </DialogContent>
-            <DialogActions sx={{ flexDirection: "column", alignItems: "stretch", gap: 1, p: 2 }}>
-                <Typography role="status" sx={{ fontSize: 13, color: t.muted }}>
-                    {seen < pieces.length ? `Miraste ${seen} de ${pieces.length}. ` : "Miraste todas. "}
-                    {changes.length > 0 ? `Para cambiar: ${changes.map((x) => x.code).join(", ")}.${unsaid ? ` Escribe qué es la «Otra cosa» de ${unsaid.code}.` : ""}` : "Para devolver, toca «Cambiar algo» en la pieza y lo que no cumple."}
-                </Typography>
-                <Stack data-guide="revisar-cerrar" direction="row" spacing={1} justifyContent="flex-end" sx={{ alignSelf: { sm: "flex-end" } }}>
-                    <Button variant="outlined" disabled={busy || !canReturn} onClick={() => send(false)}
-                        sx={{ ...lineSx(t), ...tapSx, flex: { xs: 1, sm: "none" }, color: t.red, borderColor: t.red, "&:hover": { borderColor: t.red, bgcolor: "transparent" } }}>
-                        {phone || count === 0 ? "Devolver" : `Devolver con ${plural(count, "cambio", "cambios")}`}
-                    </Button>
-                    <Button variant="contained" disableElevation disabled={busy} onClick={() => send(true)} startIcon={<CheckCircleRounded />}
-                        sx={{ ...inkSx(t), ...tapSx, flex: { xs: 1, sm: "none" } }}>
-                        {phone ? "Aprobar" : "Aprobar: a la banca"}
-                    </Button>
-                </Stack>
-            </DialogActions>
-            <Guide guide="revisar" moment={p ? `${p.piece_id}:${verdicts[p.piece_id] ?? ""}` : undefined} />
-        </Dialog>
-    );
-};
-
 type FormPiece = { id: number; code: string | null; change: string | null; link: string; style: string; file: StoredFile | null; progress: number | null; error: string | null;
     /** .92: de dónde salió ("" = falta elegir) y la referencia. */
     source: ReferenceSource | ""; ref: number | null;
+    /** De qué otra referencia salió su hook (null: del mismo video). */
+    hookRef: number | null; hookOther: boolean;
     /** Lo contestado de su checklist, y si su archivo es de antes de que existiera (se entrega sin ella). */
-    points: Points; before: boolean };
+    points: Points; before: boolean;
+    /** La última mirada de su video. */
+    look: Look };
 
 /** Lo que falta para entregar: de qué pieza (null: del encargo entero), cómo se dice y a dónde lleva. */
 type Missing = { piece: number | null; text: string; field: string };
@@ -456,7 +259,7 @@ type Missing = { piece: number | null; text: string; field: string };
  * Va pieza por pieza, cada una con su checklist (pieceChecklist.tsx): el botón de abajo dice qué falta y lleva ahí, y se enciende
  * cuando está todo. Lo del encargo entero (el concepto, el ángulo, la nota) va con la última pieza.
  */
-export const DeliverDialog = <B,>({ open, code, product, pieces, angle, concept, url, uploads, own, batchId, productId, angleCode, iterationOf, iteration, suggestedRef, styles, photos = [], returned = [], draft, onDraft, onClose, onDone }: {
+export const DeliverDialog = <B,>({ open, code, product, pieces, angle, concept, url, uploads, own, batchId, productId, angleCode, iterationOf, iteration, suggestedRef, styles, photos = [], returned = [], ownerNotes, draft, onDraft, onIteration, care, lesson, onLesson, onClose, onDone }: {
     open: boolean; code: string; product?: string; pieces: DeliverPiece[]; angle: string; concept: string; url: string; uploads: boolean; own?: boolean; batchId: number;
     /** .133: los formatos para elegir en cada pieza (testimonio, UGC, venta directa…). */
     styles?: Record<string, string>;
@@ -470,13 +273,24 @@ export const DeliverDialog = <B,>({ open, code, product, pieces, angle, concept,
     photos?: StoredFile[];
     /** Lo que hay que corregir de cada pieza devuelta: la que pide archivo nuevo no se entrega con el de antes. */
     returned?: ReturnedPiece[];
+    /** Lo que dejó el dueño al devolverlo desde la banca (su nota y su voz van con cada pieza). */
+    ownerNotes?: OwnerNotes | null;
     /** Lo que ya había escrito del encargo entero (la nota…), y avisar a la pantalla de lo que se va guardando. */
     draft?: BatchDraft | null; onDraft?: (pieces: Record<number, Partial<PieceDraft>>, general?: BatchDraft) => void;
+    /** Subió el original que se varía, o dijo que no aparece. */
+    onIteration?: (i: Iteration) => void;
+    /** Lo que más le conviene cuidar, y los ejemplos que mira antes de subir el primer archivo. */
+    care?: PointExample[] | null; lesson?: PointLesson | null; onLesson?: () => void;
     onClose: () => void; onDone: (b: B) => void;
 }) => {
     const t = useTokens();
     const phone = useMediaQuery(useTheme().breakpoints.down("sm"));
     const formats = styles && Object.keys(styles).length ? styles : DELIVERY_STYLES;
+    // Si ya eligió de dónde salió, vale lo que dejó (también «sale de este mismo video»); si no, lo de su entrega anterior
+    const hookOf = (p: (typeof pieces)[number]) => {
+        const hookRef = (p.draft?.source ? p.draft.hook_reference_id : p.hook_reference_id) ?? null;
+        return { hookRef, hookOther: hookRef !== null };
+    };
     const fresh = () => ({
         // Primero, lo que ya había subido y elegido sin entregar; si no, lo de su entrega anterior o lo que se pidió
         concept: draft?.concept ?? concept, angle: draft?.angle ?? angle, notes: draft?.notes ?? "",
@@ -486,7 +300,8 @@ export const DeliverDialog = <B,>({ open, code, product, pieces, angle, concept,
             // .98: en el encargo de iterar un ganador, todas las piezas salen de ese ganador (fijo, lo marca el sistema)
             progress: null, error: null, source: iterationOf ? "iteration" : p.draft?.source ?? p.source ?? (suggestedRef ? "reference" : ""),
             ref: iterationOf ? null : p.draft?.source ? p.draft.reference_id : p.reference_id ?? (!p.source ? suggestedRef ?? null : null),
-            points: { ...p.draft?.points }, before: !!p.draft?.before })),
+            ...hookOf(p),
+            points: { ...p.draft?.points }, before: !!p.draft?.before, look: p.draft?.look ?? EMPTY_LOOK })),
     });
     const [form, setForm] = useState(fresh);
     const [busy, setBusy] = useState(false);
@@ -497,13 +312,19 @@ export const DeliverDialog = <B,>({ open, code, product, pieces, angle, concept,
     const [dragging, setDragging] = useState<number | null>(null);
     // .92: la biblioteca, para decir de dónde salió cada pieza (las de este producto primero)
     const [lib, setLib] = useState<ReferenceLibraryData | null>(null);
-    const [uploadFor, setUploadFor] = useState<number | null>(null);
+    const [libFailed, setLibFailed] = useState(false);
+    const [libAsk, setLibAsk] = useState(0);
+    const [uploadFor, setUploadFor] = useState<{ piece: number; hook: boolean } | null>(null);
     // .93: la pieza que se está comparando con su referencia
     const [comparing, setComparing] = useState<number | null>(null);
+    // Lo que se va encontrando en lo que subió (pieceWatch.tsx): se pregunta cada 5 segundos mientras falte algo
+    const [watch, setWatch] = useState<Record<number, WatchData | null>>(() => Object.fromEntries(pieces.map((x) => [x.id as number, x.draft?.watch ?? null])));
+    const [asking, setAsking] = useState(true);
+    const [seek, setSeek] = useState<{ at: number; n: number } | null>(null);
     useEffect(() => {
         if (!open) return;
-        api<ReferenceLibraryData>(`/editor/references${productId ? `?product_id=${productId}` : ""}`).then(setLib).catch(() => setLib(null));
-    }, [open, productId]);
+        api<ReferenceLibraryData>(`/editor/references${productId ? `?product_id=${productId}` : ""}`).then((d) => { setLib(d); setLibFailed(false); }).catch(() => setLibFailed(true));
+    }, [open, productId, libAsk]);
     const rank = (r: ReferenceLibraryData["references"][number]) => (r.product_id && r.product_id === productId ? (r.angle_code && r.angle_code === angleCode ? 0 : 1) : 2);
     const library = [...(lib?.references ?? [])].sort((a, b) => rank(a) - rank(b));
     // Al abrir de nuevo se parte de lo último entregado (si se lo devolvieron, cambia solo lo que hace falta)
@@ -519,14 +340,18 @@ export const DeliverDialog = <B,>({ open, code, product, pieces, angle, concept,
         setSeen(pieces);
         setForm((f) => ({ ...f, pieces: f.pieces.map((p) => {
             const d = pieces.find((x) => x.id === p.id)?.draft;
-            return d?.file && p.progress === null && d.file.id > (p.file?.id ?? 0) ? { ...p, file: d.file, before: !!d.before, points: keptPoints(p.points), error: null } : p;
+            return d?.file && p.progress === null && d.file.id > (p.file?.id ?? 0) ? { ...p, file: d.file, before: !!d.before, points: keptPoints(p.points), look: d.look ?? EMPTY_LOOK, error: null } : p;
         }) }));
     }
 
     const original = (p: FormPiece) => pieces.find((x) => x.id === p.id);
+    const canHook = (p: FormPiece) => original(p)?.asks_hook !== undefined;
+    const isImage = (p: FormPiece) => (uploads && p.file ? p.file.type === "image" : p.style === "imagen");
+    /** De qué video salió el hook: una imagen no lleva, aunque lo hubiera elegido antes de cambiar el archivo. */
+    const hookRefOf = (p: FormPiece) => (isImage(p) ? null : p.hookRef);
     // Se guarda solo lo que cambió: así, lo que ya venía marcado sigue siendo lo que diga el encargo
-    const choiceOf = (p: FormPiece) => ({ style: p.style || null, source: p.source || null, reference_id: p.source === "reference" ? p.ref : null, ...(uploads ? {} : { link: p.link }),
-        ...(original(p)?.checklist ? { points: p.points } : {}) });
+    const choiceOf = (p: FormPiece) => ({ style: p.style || null, source: p.source || null, reference_id: p.source === "reference" ? p.ref : null, ...(canHook(p) ? { hook_reference_id: hookRefOf(p) } : {}), ...(uploads ? {} : { link: p.link }),
+        ...(original(p)?.checklist ? { points: p.points } : {}), ...(original(p)?.checklist?.look ? { look: p.look } : {}) });
     const generalOf = (f: typeof form) => ({ notes: f.notes, concept: f.concept, angle: f.angle });
     const saved = useRef<{ pieces: Record<number, string>; general: BatchDraft } | null>(null);
     saved.current ??= { pieces: Object.fromEntries(form.pieces.map((p) => [p.id, JSON.stringify(choiceOf(p))])), general: generalOf(form) };
@@ -573,10 +398,22 @@ export const DeliverDialog = <B,>({ open, code, product, pieces, angle, concept,
 
     const linkError = (link: string) => (link.trim() === "" ? "Falta el enlace." : driveFileId(link) ? null : linkProblem(link));
     const fixOf = (p: FormPiece) => returned.find((x) => x.piece_id === p.id);
+    /** Lo que dijo el dueño de esa pieza además de los puntos: su nota, su voz y los segundos sueltos. */
+    const ownerOf = (p: FormPiece) => {
+        const o = ownerNotes?.pieces.find((x) => x.piece_id === p.id);
+        return o && (o.note || o.voice || o.marks.length > 0) ? <OwnerPieceNotes p={{ ...o, reasons: [], items: [] }} showCode={false} /> : null;
+    };
     /** Se la devolvieron y todavía tiene el mismo archivo. */
     const stale = (p: FormPiece) => !!fixOf(p)?.new_file && (uploads ? p.file?.id === original(p)?.file?.id : p.link.trim() === (original(p)?.link ?? "").trim());
     const hasFile = (p: FormPiece) => (uploads ? !!p.file && p.progress === null : !linkError(p.link)) && !stale(p);
     const sourced = (p: FormPiece) => !!p.source && (p.source !== "reference" || !!p.ref);
+    /** Ya se había entregado antes: lo que entonces no se preguntaba no se pide ahora. */
+    const old = (p: FormPiece) => (uploads ? !!original(p)?.file : !!original(p)?.link);
+    const wasOwn = (p: FormPiece) => old(p) && (original(p)?.source ?? "own") === "own";
+    /** Su referencia (o la del hook) todavía no dice por qué es un ganador. */
+    const toProve = (p: FormPiece) => [p.source === "reference" ? p.ref : null, hookRefOf(p)].map((id) => library.find((r) => r.id === id))
+        .find((r) => unproven(r) && (r?.proof?.state === "blocked" || !(old(p) && [original(p)?.reference_id, original(p)?.hook_reference_id].includes(r?.id))));
+    const needsOriginal = uploads && !!iterationOf && !!iteration?.creative_id && !iteration.file && !iteration.missing && !pieces.some((x) => x.file || x.link);
     /** Su lista: solo la lleva un archivo nuevo (el que ya se había entregado, o el de antes de la checklist, no). */
     const groupsOf = (p: FormPiece): CheckGroup[] => {
         const was = original(p);
@@ -584,32 +421,58 @@ export const DeliverDialog = <B,>({ open, code, product, pieces, angle, concept,
         const image = uploads ? p.file?.type === "image" : p.style === "imagen";
         return was.checklist[image ? "image" : "video"].map((g) => ({ ...g, points: g.points.filter((x) => !x.reference || p.source !== "own") }));
     };
+    /** Un video nuevo lleva además la última mirada: verlo completo y marcar dónde empieza cada parte. */
+    const looks = (p: FormPiece) => !!original(p)?.checklist?.look && groupsOf(p).length > 0 && (uploads ? p.file?.type !== "image" : p.style !== "imagen");
+    const lookMissing = (p: FormPiece, name: string): string | null => {
+        if (!looks(p)) return null;
+        if (!p.look.seen_by_hand && p.look.seen_pct < 95) return `Falta ver completo ${name}`;
+        const part = LOOK_PARTS.find((x) => !lookPartDone(p.look.aida[x.key]));
+        if (part) return `Falta marcar «${part.name}» en ${name}`;
+        const ats = LOOK_PARTS.map((x) => p.look.aida[x.key]?.at).filter((x): x is number => x !== undefined);
+        return ats.some((x, i) => i > 0 && x <= ats[i - 1]) ? `Ajusta las partes de ${name}` : null;
+    };
     const pointsOf = (p: FormPiece) => groupsOf(p).flatMap((g) => g.points);
+    /** Lo que se encontró en su archivo nuevo, y los avisos que todavía no contesta. */
+    const watchOf = (p: FormPiece) => (uploads && p.file && p.progress === null && !stale(p) && p.file.id !== original(p)?.file?.id ? watch[p.id] ?? null : null);
+    const openAlerts = (p: FormPiece) => (watchOf(p)?.alerts ?? []).filter((a) => !a.answer);
+    const blockedOf = (p: FormPiece) => openAlerts(p).map((a) => a.point);
     const uploading = form.pieces.some((p) => p.progress !== null);
     const last = form.pieces.length - 1;
     const missingIn = (p: FormPiece, i: number): Missing[] => {
         const name = p.code ?? `la pieza ${i + 1}`;
-        const left = pointsOf(p).filter((x) => !pointDone(p.points[x.key]));
+        const [open, blocked] = [openAlerts(p).length, blockedOf(p)];
+        const left = pointsOf(p).filter((x) => !pointDone(p.points[x.key]) && !blocked.includes(x.key));
         return [
             !hasFile(p) && p.progress === null && { piece: i, field: "file", text: stale(p) ? `Falta corregir ${name}` : `Falta ${uploads ? "el archivo" : "el enlace"} de ${name}` },
+            open > 0 && { piece: i, field: "alerts", text: `${open === 1 ? "Contesta el aviso" : `Contesta los ${open} avisos`} de ${name}` },
             !sourced(p) && { piece: i, field: "source", text: `Falta decir de dónde salió ${name}` },
+            p.source === "own" && !isImage(p) && canHook(p) && !wasOwn(p) && { piece: i, field: "source", text: `Elige de qué referencia salió ${name}` },
+            !!original(p)?.asks_hook && !isImage(p) && !old(p) && !p.hookRef && { piece: i, field: "hook_reference", text: `Falta decir de dónde salió el hook de ${name}` },
+            !original(p)?.asks_hook && canHook(p) && !isImage(p) && p.source === "reference" && !!p.ref && p.hookOther && !p.hookRef && { piece: i, field: "hook_reference", text: `Falta decir de qué video salió el hook de ${name}` },
+            toProve(p) && { piece: i, field: "proof", text: `Falta decir por qué ${toProve(p)?.code} es un ganador` },
             p.style === "" && { piece: i, field: "style", text: `Falta el formato de ${name}` },
+            lookMissing(p, name) && { piece: i, field: "look", text: lookMissing(p, name) as string },
             left.length > 0 && { piece: i, field: `point:${left[0].key}`, text: `${left.length === 1 ? "Falta 1 punto" : `Faltan ${left.length} puntos`} de ${name}` },
+            !!watchOf(p)?.waiting && { piece: i, field: "alerts", text: `Revisando ${name}…` },
         ].filter(Boolean) as Missing[];
     };
     const ready = (p: FormPiece, i: number) => p.progress === null && missingIn(p, i).length === 0;
     const done = form.pieces.filter(ready).length;
     const missing: Missing[] = [
+        ...(needsOriginal ? [{ piece: idx, text: "Falta subir el original", field: "original" }] : []),
         ...form.pieces.flatMap(missingIn),
         ...([!form.concept.trim() && { piece: null, field: "concept", text: "Falta el concepto" }, !form.angle.trim() && { piece: null, field: "angle", text: "Falta el ángulo" }].filter(Boolean) as Missing[]),
     ];
     // Primero lo de la pieza que tiene delante
     const next = missing.find((m) => m.piece === idx) ?? missing[0] ?? null;
-    const notesCount = form.pieces.reduce((n, p) => n + pointsOf(p).filter((x) => p.points[x.key]?.state === "note").length, 0);
+    const notesCount = form.pieces.reduce((n, p) => n + pointsOf(p).filter((x) => p.points[x.key]?.state === "note").length + (looks(p) && LOOK_PARTS.some((x) => p.look.aida[x.key]?.none) ? 1 : 0), 0);
+    /** Lo que dejó así aunque salió un aviso. */
+    const keptCount = form.pieces.reduce((n, p) => n + (watchOf(p)?.alerts ?? []).filter((a) => a.answer === "kept").length, 0);
     /** Cambiar de pieza: se empieza a leer desde arriba. */
     const show = (i: number) => {
         setIdx(i);
         setComparing(null);
+        setSeek(null);
         setTried(false); // lo que falta en rojo sale solo si tocó el botón en esta pieza
         window.setTimeout(() => { content.current?.scrollTo({ top: 0 }); content.current?.querySelector<HTMLElement>("[data-piece-title]")?.focus({ preventScroll: true }); }, 0);
     };
@@ -617,6 +480,7 @@ export const DeliverDialog = <B,>({ open, code, product, pieces, angle, concept,
     const goTo = (m: Missing) => {
         setTried(true);
         setIdx(m.piece ?? last);
+        if ((m.piece ?? last) !== idx) setSeek(null);
         if (m.piece === null) setFicha(true);
         window.setTimeout(() => {
             const el = content.current?.querySelector<HTMLElement>(`[data-field="${m.field}"]`);
@@ -631,6 +495,45 @@ export const DeliverDialog = <B,>({ open, code, product, pieces, angle, concept,
         if (a) points[key] = a; else delete points[key];
         return { ...p, points };
     }) }));
+    /** Lo que se midió y está bien se marca solo, una vez. */
+    const takeWatch = (all: Record<number, WatchData | null>) => {
+        setWatch((w) => ({ ...w, ...all }));
+        if (Object.values(all).some((x) => x?.ok.length)) {
+            setForm((f) => ({ ...f, pieces: f.pieces.map((x) => {
+                const ok = (all[x.id]?.ok ?? []).filter((k) => !x.points[k] && original(x)?.checklist?.video.some((g) => g.points.some((y) => y.key === k)));
+                return ok.length ? { ...x, points: { ...x.points, ...Object.fromEntries(ok.map((k) => [k, { state: "ok" as const }])) } } : x;
+            }) }));
+        }
+    };
+    const uploadsDone = useRef(0);
+    const take = useRef(takeWatch);
+    useEffect(() => { take.current = takeWatch; });
+    /** Contestó un aviso: su punto queda marcado (ya contó por qué) y, si se arrepiente, se desmarca. */
+    const answered = (i: number, w: WatchData) => {
+        const x = form.pieces[i];
+        const was = watch[x.id]?.alerts ?? [];
+        setWatch((all) => ({ ...all, [x.id]: w }));
+        for (const a of w.alerts) {
+            if (a.answer === was.find((y) => y.id === a.id)?.answer || !pointsOf(x).some((y) => y.key === a.point)) continue;
+            answer(i, a.point, w.alerts.some((y) => y.point === a.point && !y.answer) ? null : { state: "ok" });
+        }
+    };
+    const pendingWatch = asking || Object.values(watch).some((w) => w?.status === "pending");
+    useEffect(() => {
+        if (!open || !uploads || !pendingWatch) return;
+        let on = true;
+        const ask = () => {
+            const upTo = uploadsDone.current;
+            return api<{ pieces: Record<number, WatchData | null> }>(`/editor/queue/${batchId}/watch`)
+                // Lo que se preguntó antes de subir otro archivo habla del archivo anterior: no vale
+                .then((r) => { if (on && upTo === uploadsDone.current) { take.current(r.pieces); setAsking(false); } })
+                // Un corte no apaga la pregunta: se intenta otra vez en 5 segundos. Si el servidor dijo que no, se deja
+                .catch((e: Error & { status?: number }) => { if (on && e.status && e.status >= 400 && e.status < 500 && e.status !== 429) setAsking(false); });
+        };
+        void ask();
+        const timer = setInterval(ask, 5000);
+        return () => { on = false; clearInterval(timer); };
+    }, [open, uploads, batchId, pendingWatch]);
     const setPiece = (i: number, patch: Partial<FormPiece>) => setForm((f) => ({ ...f, pieces: f.pieces.map((p, j) => (j === i ? { ...p, ...patch } : p)) }));
 
     /** Sube el archivo de una pieza (queda con el nombre de su anuncio). */
@@ -642,8 +545,12 @@ export const DeliverDialog = <B,>({ open, code, product, pieces, angle, concept,
         try {
             const r = await sendFile<{ file: StoredFile }>(`/editor/queue/${batchId}/pieces/${form.pieces[i].id}/upload`, {}, file,
                 (id) => `/editor/files/${id}/confirm`, (percent) => setPiece(i, { progress: percent }));
-            setForm((f) => ({ ...f, pieces: f.pieces.map((p, j) => (j === i ? { ...p, file: r.file, progress: null, before: false, points: keptPoints(p.points) } : p)) }));
-            onDraft?.({ [form.pieces[i].id]: { file: r.file, before: false } }); // ya quedó guardado, aunque haya cerrado la ventana
+            setForm((f) => ({ ...f, pieces: f.pieces.map((p, j) => (j === i ? { ...p, file: r.file, progress: null, before: false, points: keptPoints(p.points), look: EMPTY_LOOK } : p)) }));
+            uploadsDone.current += 1;
+            setSeek(null);
+            setWatch((w) => ({ ...w, [form.pieces[i].id]: null }));
+            setAsking(true);
+            onDraft?.({ [form.pieces[i].id]: { file: r.file, before: false, look: EMPTY_LOOK, watch: null } }); // ya quedó guardado, aunque haya cerrado la ventana
         } catch (e) { setPiece(i, { progress: null, error: (e as Error).message }); }
     };
     const close = () => {
@@ -662,7 +569,7 @@ export const DeliverDialog = <B,>({ open, code, product, pieces, angle, concept,
             const r = await api<{ batch: B }>(url, "POST", {
                 concept: form.concept, angle: form.angle, notes: form.notes,
                 pieces: form.pieces.map((p) => ({ ...(uploads ? { id: p.id, file_id: p.file?.id ?? null, style: p.style } : { id: p.id, link: p.link, style: p.style }),
-                    source: p.source || null, reference_id: p.source === "reference" ? p.ref : null, ...(pointsOf(p).length > 0 ? { points: p.points } : {}) })),
+                    source: p.source || null, reference_id: p.source === "reference" ? p.ref : null, ...(canHook(p) ? { hook_reference_id: hookRefOf(p) } : {}), ...(pointsOf(p).length > 0 ? { points: p.points } : {}), ...(looks(p) ? { look: p.look } : {}) })),
             });
             // .89: lo que entrega el editor líder pasa directo a la banca
             toast.success((r.batch as { status?: string } | null)?.status === "bank" ? `${code} entregado: pasa directo a la banca` : `${code} entregado: va a revisión del líder`);
@@ -694,6 +601,7 @@ export const DeliverDialog = <B,>({ open, code, product, pieces, angle, concept,
                 </Stack>
             </DialogTitle>
             <DialogContent ref={content} dividers sx={{ borderColor: t.line }}>
+                {lesson ? <LessonGate lesson={lesson} onPassed={() => onLesson?.()} /> : <>
                 {!uploads && (
                     <Typography sx={{ fontSize: 13, color: t.muted, mb: 1.5 }}>
                         Sube cada video a Drive y pega el enlace <b>de cada archivo</b> (no de la carpeta). Dale acceso al dueño. Ponle a cada archivo su número (por ejemplo, C0457).
@@ -714,6 +622,9 @@ export const DeliverDialog = <B,>({ open, code, product, pieces, angle, concept,
                         })}
                     </Stack>
                 )}
+                {uploads && !!iterationOf && iteration?.creative_id && !iteration.file && (needsOriginal || iteration.missing) && (
+                    <OriginalBox iteration={iteration} batchId={batchId} tried={tried} onUploaded={(file) => onIteration?.({ ...iteration, file, video_note: null })} onMissing={(missing) => onIteration?.({ ...iteration, missing })} />
+                )}
                 {p && (
                     <Box key={p.id}>
                         <Stack direction="row" justifyContent="space-between" alignItems="baseline" spacing={1} sx={{ mb: 0.5 }}>
@@ -722,8 +633,14 @@ export const DeliverDialog = <B,>({ open, code, product, pieces, angle, concept,
                                 {ready(p, idx) ? <><CheckCircleRounded sx={{ fontSize: 16 }} />Lista</> : p.progress !== null ? `Subiendo ${p.progress} %` : "Falta"}
                             </Typography>
                         </Stack>
-                        {original(p)?.order && <OrderView o={original(p)!.order!} />}
-                        {fixOf(p) && <ReturnedPieceView p={fixOf(p)!} own guide title="Qué corregir" />}
+                        {original(p)?.order && <OrderView o={original(p)!.order!} parts={iteration?.parts} />}
+                        {fixOf(p) ? <ReturnedPieceView p={fixOf(p)!} own guide title="Qué corregir" extra={ownerOf(p)} /> : ownerOf(p) && (
+                            <Box data-guide="entregar-corregir" sx={{ mt: 1.25, p: "10px 14px", borderRadius: "10px", bgcolor: t.soft, borderLeft: `3px solid ${t.amber}` }}>
+                                <Typography sx={{ fontSize: 13, color: t.muted }}>Qué corregir</Typography>
+                                {ownerOf(p)}
+                            </Box>
+                        )}
+                        <CareBox care={care} guide />
                     {uploads ? (
                         <Box data-guide="entregar-subir" data-field="file" sx={{ mt: 1.5 }}>
                             {p.progress !== null ? (
@@ -733,15 +650,16 @@ export const DeliverDialog = <B,>({ open, code, product, pieces, angle, concept,
                                 </Box>
                             ) : p.file && !stale(p) ? (
                                 <>
-                                    <FileView file={p.file} height={200} />
-                                    <ButtonBase component="label" sx={{ fontSize: 14, color: t.ink, textDecoration: "underline", textUnderlineOffset: 3, mt: 0.5, minHeight: 32, borderRadius: 1,
+                                    {/* Con la última mirada, el video va más abajo, en grande */}
+                                    {looks(p) ? <Typography sx={{ fontSize: 14, overflowWrap: "anywhere", display: "flex", alignItems: "center", gap: 0.75 }}><CheckCircleRounded sx={{ fontSize: 18, color: t.green }} />{p.file.name}</Typography> : <FileView file={p.file} height={200} />}
+                                    <ButtonBase component="label" onKeyDown={openWithKeys} sx={{ fontSize: 14, color: t.ink, textDecoration: "underline", textUnderlineOffset: 3, mt: 0.5, minHeight: 32, borderRadius: 1,
                                         "&:focus-within": { outline: `2px solid ${t.ink}` } }}>
                                         Cambiar el archivo
                                         <input hidden type="file" accept={ACCEPT.piece} onChange={(e) => { upload(idx, e.target.files?.[0]); e.target.value = ""; }} />
                                     </ButtonBase>
                                 </>
                             ) : (
-                                <ButtonBase component="label"
+                                <ButtonBase component="label" onKeyDown={openWithKeys}
                                     onDragOver={(e: React.DragEvent) => { e.preventDefault(); setDragging(idx); }} onDragLeave={() => setDragging(null)}
                                     onDrop={(e: React.DragEvent) => { e.preventDefault(); setDragging(null); upload(idx, e.dataTransfer.files?.[0]); }}
                                     sx={{ width: "100%", minHeight: 96, p: 2, borderRadius: "10px", border: `1.5px dashed ${dragging === idx ? t.ink : err ? t.red : t.faint}`,
@@ -759,29 +677,13 @@ export const DeliverDialog = <B,>({ open, code, product, pieces, angle, concept,
                         <TextField data-field="file" label="Enlace de Drive del video" value={p.link} onChange={(e) => setPiece(idx, { link: e.target.value })} fullWidth sx={{ mt: 1 }}
                             error={!!err} helperText={err ?? " "} inputProps={{ maxLength: 1000, inputMode: "url" }} />
                     )}
-                    {/* .92: de dónde salió (para medir qué referencias dan ganadores); .98: en una iteración, fijo */}
-                    {iterationOf ? (
-                        <Box sx={{ mt: 1.5, p: "10px 12px", borderRadius: "10px", bgcolor: t.soft }}>
-                            <Typography sx={{ fontSize: 13, color: t.muted }}>¿De dónde salió?</Typography>
-                            <Typography sx={{ fontSize: 15, fontWeight: 600, overflowWrap: "anywhere" }}>Iteración (variación) de {iterationOf}</Typography>
-                            <Typography sx={{ fontSize: 13, color: t.muted }}>El ganador que estamos iterando. Lo marcó el sistema: no tienes que elegir nada.</Typography>
-                        </Box>
-                    ) : (
-                        <TextField data-guide="entregar-origen" data-field="source" select label="¿De dónde salió?" fullWidth sx={{ mt: 1.5 }}
-                            value={p.source === "reference" && p.ref ? `ref:${p.ref}` : p.source}
-                            onChange={(e) => { const v = e.target.value; setPiece(idx, v.startsWith("ref:") ? { source: "reference", ref: Number(v.slice(4)) } : { source: v as ReferenceSource, ref: null }); }}
-                            error={tried && !sourced(p)} helperText={tried && !sourced(p) ? "Elige la referencia de la que salió, o «Idea propia»." : undefined}>
-                            <MenuItem value="own">Idea propia</MenuItem>
-                            {library.map((r) => (
-                                <MenuItem key={r.id} value={`ref:${r.id}`} sx={{ whiteSpace: "normal" }}>
-                                    {referenceOption(r)}
-                                </MenuItem>
-                            ))}
-                        </TextField>
-                    )}
-                    {lib?.uploads && !iterationOf && (
-                        <TextAction onClick={() => setUploadFor(idx)} sx={{ fontSize: 13, color: t.muted, mt: 0.5 }}>¿No está en la biblioteca? Súbela</TextAction>
-                    )}
+                    <WatchBox key={`avisos-${p.file?.id ?? p.id}`} w={watchOf(p)} image={isImage(p)} own={!!own} tried={tried} accept={ACCEPT.piece} onFile={(f) => upload(idx, f)} onChange={(w) => answered(idx, w)}
+                        onSeek={looks(p) ? (at) => setSeek({ at, n: Date.now() }) : undefined} />
+                    {/* .92: de dónde salió (para medir qué referencias dan ganadores), con su prueba, y de dónde salió el hook */}
+                    <PieceSource key={`origen-${p.id}`} value={{ source: p.source, ref: p.ref, hookRef: p.hookRef, hookOther: p.hookOther }} library={library} state={lib ? "ready" : libFailed ? "error" : "loading"} onRetry={() => { setLibFailed(false); setLibAsk((n) => n + 1); }} image={isImage(p)} iterationOf={iterationOf}
+                        asksHook={!!original(p)?.asks_hook} canHook={canHook(p)} wasOwn={wasOwn(p)} tried={tried} canUpload={!!lib?.uploads} onChange={(v) => setPiece(idx, v)}
+                        onProven={(r) => setLib((l) => (l ? { ...l, references: l.references.map((x) => (x.id === r.id ? { ...x, link: r.link, proof: r.proof } : x)) } : l))}
+                        onUpload={(hook) => setUploadFor({ piece: idx, hook })} />
                     {/* .93: compararse con la referencia antes de entregar */}
                     {p.file && p.progress === null && ((p.source === "reference" && p.ref) || (p.source === "iteration" && iteration)) && (() => {
                         const ref = p.source === "reference" ? library.find((r) => r.id === p.ref) : null;
@@ -803,8 +705,10 @@ export const DeliverDialog = <B,>({ open, code, product, pieces, angle, concept,
                         error={tried && p.style === ""} helperText={tried && p.style === "" ? "Elige su formato." : "Testimonio, UGC, venta directa, animación con IA…"}>
                         {Object.entries(formats).map(([k, v]) => <MenuItem key={k} value={k}>{v}</MenuItem>)}
                     </TextField>
+                        {looks(p) && <PieceLook key={`mirar-${p.file?.id ?? p.id}`} file={uploads ? p.file : null} look={p.look} tried={tried} seek={seek}
+                            onChange={(l) => setForm((f) => ({ ...f, pieces: f.pieces.map((x) => (x.id === p.id ? { ...x, look: { ...x.look, ...l } } : x)) }))} />}
                         {groups.length > 0 && (
-                            <PieceChecklist groups={groups} points={p.points} onAnswer={(key, a) => answer(idx, key, a)} own={!!own} tried={tried} photos={photos} file={p.file} />
+                            <PieceChecklist groups={groups} points={p.points} onAnswer={(key, a) => answer(idx, key, a)} own={!!own} tried={tried} photos={photos} file={p.file} short={!!original(p)?.checklist?.short} blocked={blockedOf(p)} measured={watchOf(p)?.ok} />
                         )}
                     </Box>
                 )}
@@ -834,6 +738,7 @@ export const DeliverDialog = <B,>({ open, code, product, pieces, angle, concept,
                         )}
                     </Box>
                 </Box>}
+                </>}
             </DialogContent>
             <DialogActions disableSpacing sx={{ flexDirection: "column", alignItems: "stretch", gap: 1, p: 2 }}>
                 <Typography sx={{ fontSize: 13, color: t.muted }}>{own ? "Al entregar: pasa directo a la banca, a tu nombre." : "Al entregar: va a revisión del líder."}</Typography>
@@ -843,20 +748,21 @@ export const DeliverDialog = <B,>({ open, code, product, pieces, angle, concept,
                 <Stack direction="row" spacing={1} justifyContent="flex-end">
                     <Button onClick={close} disabled={busy} sx={{ color: t.muted, ...tapSx }}>Cerrar</Button>
                     {/* Mientras falte algo dice qué y lleva ahí; con todo listo se enciende */}
-                    <Button data-guide="entregar-boton" variant={next ? "outlined" : "contained"} disableElevation disabled={busy || (uploading && !next)} onClick={send}
-                        sx={{ ...(next ? lineSx(t) : inkSx(t)), ...tapSx, flex: { xs: 1, sm: "none" } }} startIcon={busy ? <CircularProgress size={14} sx={{ color: "inherit" }} /> : undefined}>
+                    {!lesson && <Button data-guide="entregar-boton" variant={next || keptCount > 0 ? "outlined" : "contained"} disableElevation disabled={busy || (uploading && !next)} onClick={send}
+                        sx={{ ...(next || keptCount > 0 ? lineSx(t) : inkSx(t)), ...tapSx, flex: { xs: 1, sm: "none" } }} startIcon={busy ? <CircularProgress size={14} sx={{ color: "inherit" }} /> : undefined}>
                         {busy ? "Entregando…" : next ? next.text : uploading ? "Esperando la subida…"
-                            : notesCount > 0 ? `Entregar con ${plural(notesCount, "nota", "notas")} para ${own ? "el dueño" : "tu líder"}` : `Entregar ${code}`}
-                    </Button>
+                            : keptCount > 0 ? `Entregar con ${plural(keptCount, "aviso", "avisos")} sin corregir`
+                                : notesCount > 0 ? `Entregar con ${plural(notesCount, "nota", "notas")} para ${own ? "el dueño" : "tu líder"}` : `Entregar ${code}`}
+                    </Button>}
                 </Stack>
             </DialogActions>
-            <Guide guide="entregar" moment={`${idx}-${groups.length > 0}`} />
+            {!lesson && <Guide guide="entregar" moment={`${idx}-${groups.length > 0}-${!!p && (watchOf(p)?.alerts.length ?? 0) > 0}`} />}
             {lib && (
-                <UploadReferenceDialog open={uploadFor !== null} products={lib.products} types={lib.types} productId={productId} angleCode={angleCode}
+                <UploadReferenceDialog open={!!uploadFor} products={lib.products} types={lib.types} productId={productId} angleCode={angleCode}
                     onClose={() => setUploadFor(null)}
                     onCreated={(r) => {
                         setLib((l) => (l ? { ...l, references: [r, ...l.references] } : l));
-                        if (uploadFor !== null) setPiece(uploadFor, { source: "reference", ref: r.id });
+                        if (uploadFor) setPiece(uploadFor.piece, uploadFor.hook ? { hookRef: r.id, hookOther: true } : { source: "reference", ref: r.id });
                     }} />
             )}
         </Dialog>

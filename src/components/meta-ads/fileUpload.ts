@@ -15,6 +15,13 @@ type UploadStart = { file: { id: number; name: string }; upload: { url: string; 
 export type FileKind = "piece" | "photo" | "strategy";
 
 /** Lo mismo que StoredFileRules del servidor. */
+/** Un botón de subir es una etiqueta con el campo escondido: con el teclado (Enter o Espacio) también abre. */
+export const openWithKeys = (e: { key: string; preventDefault: () => void; currentTarget: Element }) => {
+    if (e.key !== "Enter" && e.key !== " ") return;
+    e.preventDefault();
+    e.currentTarget.querySelector<HTMLInputElement>("input[type=file]")?.click();
+};
+
 export const ACCEPT: Record<FileKind, string> = {
     piece: "video/mp4,video/quicktime,video/webm,.mp4,.mov,.webm,image/jpeg,image/png,image/webp",
     photo: "image/jpeg,image/png,image/webp",

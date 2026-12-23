@@ -17,18 +17,25 @@ const stop = (target: string, text: string, leader?: string): GuideStop => ({ ke
 export const GUIDES: Record<GuideName, GuideStop[]> = {
     entregar: [
         stop("entregar-corregir", "Aquí ves qué corregir. Toca el segundo y tu video se abre ahí."),
+        stop("entregar-cuida", "Esto es lo que más te conviene cuidar. Toca uno y mira un ejemplo."),
         stop("entregar-subir", "Sube aquí tu video. Se guarda solo: puedes cerrar y seguir después."),
+        stop("entregar-avisos", "Miramos tu video y te decimos lo que vimos, con su segundo. Corregirlo ahora no cuenta en contra."),
         stop("entregar-origen", "Cuéntanos de dónde salió la idea y qué formato es. Así sabemos qué funciona."),
+        stop("entregar-mirar", "Míralo completo, con sonido. Toca el botón grande cuando empiece cada parte: así tú mismo ves si falta una."),
         stop("entregar-checklist", "Toca cada punto cuando lo hayas revisado. Si no pudiste cumplir uno, avísale a tu líder y cuéntale por qué.",
             "Toca cada punto cuando lo hayas revisado. Si no pudiste cumplir uno, avísale al dueño y cuéntale por qué."),
         stop("entregar-boton", "Cuando todo esté listo, entrega aquí. Si falta algo, te decimos qué es."),
     ],
     revisar: [
-        stop("revisar-avisos", "Esto te lo avisó el editor. Míralo primero."),
-        stop("revisar-mirar", "Mira la pieza completa. Si algo no va, marca ese segundo y di qué pasa ahí."),
-        stop("revisar-decidir", "Di si está bien o si hay que cambiar algo. Hazlo en cada pieza."),
-        stop("revisar-puntos", "Pausa el video donde está el problema y toca lo que no cumple. El segundo se guarda solo."),
-        stop("revisar-cerrar", "Al final, aprueba o devuelve. El mensaje para el editor se arma solo."),
+        stop("revisar-corregir", "Esto es lo que se pidió cambiar la vez pasada. Toca un segundo para ver cómo estaba."),
+        stop("revisar-grave", "Esto es lo más grave. Dinos si se queda así o si hay que corregirlo."),
+        stop("revisar-orden", "Esto es lo que se pidió. Con esto en la mente, el resto es fácil de juzgar."),
+        stop("revisar-comparar", "Compáralos rápido: aquí ves los dos a la vez, o solo la parte que tenía que cambiar."),
+        stop("revisar-puntos", "Toca solo lo que no cumple. El segundo donde va el video se guarda solo."),
+        stop("revisar-origen", "Abre el original y dinos si es verdad. Se comprueba una sola vez por referencia."),
+        stop("revisar-avisos", "Esto te avisó quien la hizo, con su porqué."),
+        stop("revisar-prueba", "El sistema está aprendiendo a encontrar esto. Dinos si acertó: no frena nada."),
+        stop("revisar-boton", "Este botón siempre te dice qué sigue. Si falta algo, te lleva ahí."),
     ],
 };
 
