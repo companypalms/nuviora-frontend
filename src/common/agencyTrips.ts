@@ -22,6 +22,8 @@ export type AgencyTrip = {
     voided_at: string | null;
     voided_by?: string | null;
     void_reason?: string | null;
+    /** Por qué ya no se puede anular (null = sí se puede; un servidor sin actualizar no lo manda) */
+    void_blocked?: string | null;
     /** Su viaje de encomiendas (null o sin venir: una carrera como siempre) */
     courier_run?: CourierRun | null;
     /** Una encomienda que todavía no va en un viaje: los de ese día, a los que el Admin la puede sumar */
@@ -39,6 +41,8 @@ export type SettlementTrip = {
     amount_usd: number;
     /** El número de su viaje de encomiendas; aquí solo dice si va en uno */
     courier_run?: number | null;
+    /** Por qué ya no se puede anular */
+    void_blocked?: string | null;
 };
 
 export const TRIP_TYPES: Record<string, string> = { normal: 'Entrega', reentrega: 'Re-entrega', cambio: 'Cambio' };

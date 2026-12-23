@@ -2,6 +2,7 @@
 // Cierres semanales de las agencias (documento de Fran del 2026-10-09, Módulo 3, §20 a §38): tipos y utilidades.
 // Lo del Admin trae los montos internos; lo de la agencia (MyClosure) no los trae nunca: lo controla el backend (§38).
 import { toast } from "react-toastify";
+import type { ApproveWarnings } from "../../common/closureApprove";
 import type { ClosureCourierRun } from "../../common/courierRun";
 import { request } from "../../common/request";
 export { api } from "../meta-ads/metaAds";
@@ -75,6 +76,8 @@ export type ClosureDetail = Closure & {
     // Aprobar el cierre completo (Fran, 15/10/2026): casos abiertos, lo que cobra la agencia por ellos y el total del cierre
     // si se aprueba lo de la agencia
     approve_all: { cases: number; reported: number; total: number };
+    /** Las carreras anuladas que igual cobra y las filas sin pedido, para avisarlo antes de aprobar */
+    approve_warnings?: ApproveWarnings;
     /** .136: de dónde sale la diferencia. */
     gap: GapPart[];
 };
@@ -89,6 +92,10 @@ export type ClosureRow = {
     id: number; position: number; raw: { fila?: number; celdas?: Record<string, string>; lineas?: number[]; texto?: string; monto_texto?: string | null; fecha_texto?: string | null };
     external_order_id: string | null; repeat_mark: boolean; client_name: string | null; phone: string | null; zone: string | null; row_date: string | null;
     reported_cost: number | null; expected_cost: number | null; approved_cost: number | null;
+    /** Con «Otro monto…», su parte de lo pagado: lo que carga su pedido en la ganancia (null = lo aprobado en la fila) */
+    profit_cost?: number | null;
+    /** Su carrera se anuló (y en su viaje de encomiendas no queda ninguna viva) */
+    voided?: boolean;
     match_status: "matched" | "possible_match" | "unmatched" | "manually_matched"; match_status_label: string;
     match_method: string | null; match_method_label: string | null; match_note: string | null; candidate_trip_ids: number[];
     order: { id: number; name: string; client: string; phone: string | null; location: string | null } | null;

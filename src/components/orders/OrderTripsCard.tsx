@@ -51,7 +51,7 @@ export const OrderTripsCard: FC<Props> = ({ orderId, canVoid, onChanged }) => {
         const { ok, response } = await request(`/agency-trips/${t.id}/void`, 'POST', { reason: reason.trim() });
         const json = await response.json().catch(() => ({}));
         if (ok && json.status) {
-            toast.success('Carrera anulada');
+            toast.success(json.message || 'Carrera anulada');
             load();
             onChanged?.();
         } else {
@@ -88,6 +88,9 @@ export const OrderTripsCard: FC<Props> = ({ orderId, canVoid, onChanged }) => {
                             {runOptions(t, trips, todayCaracas()).length > 0 && (
                                 <TextAction sx={{ fontSize: 13, minHeight: { xs: 48, sm: 28 } }} onClick={() => setMovingId(t.id)}>Salió en otro viaje</TextAction>
                             )}
+                            {canVoid && !t.voided_at && t.void_blocked && (
+                                <Typography variant="caption" color="text.secondary" display="block">{t.void_blocked}</Typography>
+                            )}
                             {t.voided_at && (
                                 <Typography variant="caption" color="error.main" display="block">
                                     Anulada{t.voided_by ? ` por ${t.voided_by}` : ''}: {t.void_reason}
@@ -95,8 +98,8 @@ export const OrderTripsCard: FC<Props> = ({ orderId, canVoid, onChanged }) => {
                             )}
                         </Box>
                         {!t.voided_at && <Chip size="small" color={tripResultColor(t.result)} label={t.result_label} />}
-                        {/* Con el cierre de esa semana aprobado o pagado, el viaje ya no se cambia */}
-                        {canVoid && !t.voided_at && !t.courier_run?.frozen && (
+                        {/* Con el cierre de esa semana aprobado o pagado, la carrera ya no se cambia */}
+                        {canVoid && !t.voided_at && !t.void_blocked && !t.courier_run?.frozen && (
                             <Button size="small" color="error" onClick={() => voidTrip(t)}>Anular</Button>
                         )}
                     </Stack>
