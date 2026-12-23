@@ -111,7 +111,7 @@ export const OrderRefundsCard: FC<Props> = ({ order, canRegister, onChange }) =>
                     {closed.lines.map((line, i) => (
                         <Typography key={i} variant="body2" color="text.secondary">{paidLineText(line)} · {PAID_STATE[line.state].text}</Typography>
                     ))}
-                    {closed.remaining_usd > 0 && !closed.closed && <Typography variant="body2" sx={{ mt: 0.5 }}>Queda por devolver: <b>{dollars(closed.remaining_usd)}</b></Typography>}
+                    {closed.remaining_usd > 0 && !closed.closed && closed.sale !== 'charged' && <Typography variant="body2" sx={{ mt: 0.5 }}>Queda por devolver: <b>{dollars(closed.remaining_usd)}</b></Typography>}
                     {closed.closed
                         ? <Typography variant="body2" sx={{ mt: 0.5 }}><b>No hay más que devolver.</b> {closed.closed.reason}</Typography>
                         : closed.blocked && <Typography variant="body2" sx={{ mt: 0.5 }}>{closed.blocked}</Typography>}

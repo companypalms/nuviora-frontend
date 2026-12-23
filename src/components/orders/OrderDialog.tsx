@@ -701,7 +701,7 @@ export const OrderDialog: FC<OrderDialogProps> = ({ id, open, setOpen }) => {
                         )}
 
                         {/* 💸 REEMBOLSADA (devolución, tarea 3b) */}
-                        {Number(order.refunded_usd) > 0 && (
+                        {Number(order.refunded_usd) > 0 && !(closedUnpaid && order.undelivered_refund?.paid) && (
                             <Alert severity="warning" sx={{ mb: 3, borderRadius: 3 }}>
                                 <AlertTitle sx={{ fontWeight: 'bold' }}>💸 {closedUnpaid ? `Se le devolvieron ${dollars(Number(order.refunded_usd))} al cliente` : `Devolución: se reembolsaron ${fmtMoney(Number(order.refunded_usd), 'USD')}`}</AlertTitle>
                                 <Typography variant="body2">

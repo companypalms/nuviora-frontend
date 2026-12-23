@@ -448,7 +448,7 @@ export const LiteOrderDialog: FC<LiteOrderDialogProps> = ({ id, open, setOpen, o
                     </Alert>
                 )}
 
-                {closedUnpaid && Number(order.refunded_usd) > 0 && (
+                {closedUnpaid && Number(order.refunded_usd) > 0 && !order.undelivered_refund?.paid && (
                     <Alert severity="warning" sx={{ mb: 2, borderRadius: 2, maxWidth: '1000px', margin: '0 auto 16px auto' }}>
                         <Typography variant="body2" fontWeight="bold">Se le devolvieron {dollars(Number(order.refunded_usd))} al cliente</Typography>
                         <Typography variant="body2">El pedido no se entregó.</Typography>

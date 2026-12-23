@@ -20,8 +20,8 @@ export interface PaidLine {
     approve_problem?: string | null;
 }
 
-/** Lo que falta: owed, ese dinero llegó y hay que devolverlo; check, nadie ha comprobado que llegó. doubt_usd: además, lo que falta comprobar. */
-export interface RefundDebt { kind: "owed" | "check"; usd: number; doubt_usd: number }
+/** Lo que falta: owed, ese dinero llegó y hay que devolverlo; check, no se sabe si llegó (not_found: ya se buscó y no apareció). doubt_usd: además, lo que falta comprobar. */
+export interface RefundDebt { kind: "owed" | "check"; usd: number; doubt_usd: number; not_found?: boolean }
 
 export interface UndeliveredInfo {
     paid: boolean;
@@ -45,6 +45,8 @@ export interface UndeliveredInfo {
     payer_phone: string | null;
     /** versión 2: lo que falta, la fecha de la última devolución y «No hay más que devolver» */
     debt?: RefundDebt | null;
+    /** la venta se le cobró a la agencia, o el cliente dice que sí lo recibió y falta decidirlo */
+    sale?: "charged" | "undecided" | null;
     last_refund_on?: string | null;
     closed?: { at: string; by: string | null; reason: string } | null;
     can_close?: boolean;
@@ -84,15 +86,22 @@ export const moneyBox = (info: UndeliveredInfo, year?: number): { title: string;
             ...(back ? [`Dinero devuelto: ${back}.`] : []),
             `Lo cerró ${info.closed.by ?? "alguien"} el ${shortDay(info.closed.at, year)}: ${info.closed.reason}`] };
     }
+    if (info.sale) {
+        const given = back ? [`Ya se le devolvieron ${back}.`] : [];
+        return info.sale === "charged"
+            ? { title: "El cliente sí lo recibió", tone: "gray", lines: ["La venta se le cobró a la agencia: no queda dinero por devolver.", ...given] }
+            : { title: "El cliente dice que sí lo recibió", tone: "amber", lines: ["Decide primero la posible venta no reportada. Después se ve si hay que devolverle.", ...given] };
+    }
     if (info.debt?.kind === "owed") {
         return { title: `POR DEVOLVER: ${dollars(info.debt.usd)}`, tone: "amber", lines: [
             "El cliente pagó y el pedido no se entregó.",
             ...(back ? [`Ya se le devolvieron ${back}.`] : []),
-            ...(info.debt.doubt_usd > 0 ? [`Además dice que pagó ${dollars(info.debt.doubt_usd)} que nadie ha comprobado.`] : [])] };
+            ...(info.debt.doubt_usd > 0 ? [`Además dice que pagó ${dollars(info.debt.doubt_usd)}: falta saber si llegó.`] : [])] };
     }
     if (info.debt?.kind === "check") {
         return { title: `REVISA SI PAGÓ: ${dollars(info.debt.usd)}`, tone: "amber", lines: [
-            "El pedido no se entregó y nadie ha comprobado que ese dinero llegó. Si llegó, queda por devolver.",
+            info.debt.not_found ? "No apareció en el banco. El Admin lo resuelve primero en «Conciliación»."
+                : "El pedido no se entregó y nadie ha comprobado que ese dinero llegó. Si llegó, queda por devolver.",
             ...(back ? [`Ya se le devolvieron ${back}.`] : [])] };
     }
     if (back) return { title: `DINERO DEVUELTO: ${back}`, tone: "green", lines: ["El pedido no se entregó."] };
@@ -102,6 +111,9 @@ export const moneyBox = (info: UndeliveredInfo, year?: number): { title: string;
 /** El aviso de las ventanas de cancelar y rechazar. */
 export const clientPaidText = (debt?: RefundDebt | null): { title: string; detail: string } | null => {
     if (!debt) return null;
+    if (debt.kind === "check" && debt.not_found) {
+        return { title: `Este cliente dice que pagó ${dollars(debt.usd)}, y no apareció en el banco.`, detail: "El Admin lo resuelve en «Conciliación». Si llegó, queda por devolver." };
+    }
     return debt.kind === "owed"
         ? { title: `Este cliente ya pagó ${dollars(debt.usd)}. Queda por devolver.`, detail: "Si lo confirmas, el Admin o el Gerente le devuelven su dinero desde la ventana del pedido." }
         : { title: `Este cliente dice que pagó ${dollars(debt.usd)}, y nadie lo ha comprobado.`, detail: "Si ese dinero llegó, queda por devolver: el Admin o el Gerente lo revisan en el banco." };
