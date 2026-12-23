@@ -241,6 +241,8 @@ export interface StoreFormOrder {
     whatsapp: boolean;
     // .168
     payment: "cod" | "pago_movil" | "asesora";
+    /** Pagó por adelantado y pasó a efectivo: ya no está «Ya pagó», se cobra al entregar */
+    to_cash?: boolean;
     purchase_mode: "order" | "delivery";
     placed: string | null;
     purchase_sent_at: string | null;

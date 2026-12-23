@@ -59,3 +59,15 @@ export const loadErrorMessage = async (res: LoadResult): Promise<string> => {
         return UNREADABLE;
     }
 };
+
+/**
+ * Efectivo sin validar (paso 1, 17/12/2026): el motivo que el sistema escribió en español en una respuesta ya leída (un 403,
+ * 409 o 422 al guardar), o null si no hay o es un texto de Laravel en inglés: los de arriba o una validación («The selected
+ * payments.0.method is invalid.», que empiezan todas con «The »). Esos nunca se muestran tal cual: quien llama pone el suyo.
+ */
+export const ownMessage = (data: unknown): string | null => {
+    const raw = data && typeof data === "object" ? (data as { message?: unknown }).message : undefined;
+    const message = typeof raw === "string" ? raw.trim() : "";
+    if (!message || LARAVEL_DEFAULTS.includes(message) || /^The\s/.test(message)) return null;
+    return message;
+};

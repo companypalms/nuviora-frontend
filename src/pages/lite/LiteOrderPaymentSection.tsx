@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useRef } from "react";
 import {
     Box,
     Typography,
@@ -23,9 +23,12 @@ import { request } from "../../common/request";
 import { receiptUrl, orderPaymentReceiptUrl } from "../../common/receipts";
 import { toast } from "react-toastify";
 import { IResponse } from "../../interfaces/response-type";
-import { green, red, blue } from "@mui/material/colors";
-import { adminOnlyDeleteText, approvable, STATUS_META, useCanApprove, useReceiptChecks } from "../../components/orders/receipt-checks/receiptChecks";
+import { green, red, blue, grey } from "@mui/material/colors";
+import { adminOnlyDeleteText, approvable, notifyReceiptChecksChanged, receiptChecksKey, STATUS_META, useCanApprove, useReceiptChecks } from "../../components/orders/receipt-checks/receiptChecks";
 import { ReceiptChecksPanel } from "../../components/orders/receipt-checks/ReceiptCheckViews";
+import { canSavePayments, savePaymentsError } from "../../components/orders/payment_method/paymentRules";
+import { badForCourier, COURIER_PAY_NOTE, methodOptions } from "../../components/orders/payment_method/courierMethods";
+import { LOSES_PREPAID_ASK, losesPrepaid } from "../../components/orders/payment_method/prepaidToCash";
 import { PayerPhoneLine } from "../../components/orders/PayerPhoneLine";
 import { payerPhoneOf } from "../../lib/payerPhone";
 
@@ -68,9 +71,17 @@ export const LiteOrderPaymentSection: React.FC<OrderPaymentSectionProps> = ({ or
     const isAdmin = user.role?.description === 'Admin'; // .234: el candado de lo que solo borra el Admin
     // Revisión en pantalla (16/12/2026): una orden entregada solo la cambia el Admin (como el servidor y la ventana completa)
     const canEdit = order.status?.description !== 'Entregado' || isAdmin;
+    // Efectivo sin validar (paso 1, pregunta 2 del dueño, 17/12/2026): los pagos solo los guardan los roles que deja el
+    // servidor (Admin, Gerente, Master y Vendedor), como ya pasaba en la ventana completa con la Agencia. Los comprobantes
+    // los sigue subiendo todo el que puede cambiar la orden (canEdit): la agencia tiene que subir la foto del cobro.
+    const canEditPayments = canEdit && canSavePayments(user.role?.description);
     const canApprove = useCanApprove(); // revisión de la .234: el texto del candado
     const [rows, setRows] = useState<{ method: string, amount: string }[]>([]);
     const [uploading, setUploading] = useState(false);
+    // .266 (revisión en pantalla): «Guardar Pagos» espera al «Cambiar estado» del mismo pedido (el candado del servidor, hasta
+    // 20 segundos). Mientras espera, el botón dice «Guardando…» y se apaga: así se ve que el toque hizo algo y no se manda dos veces
+    const [saving, setSaving] = useState(false);
+    const savingRef = useRef(false);
 
     // Load initial payments
     useEffect(() => {
@@ -123,8 +134,11 @@ export const LiteOrderPaymentSection: React.FC<OrderPaymentSectionProps> = ({ or
                 };
             });
 
-        if (payments.length === 0) return;
+        if (payments.length === 0 || savingRef.current) return;
+        if (losesPrepaid(order, payments) && !window.confirm(LOSES_PREPAID_ASK)) return;
 
+        savingRef.current = true;
+        setSaving(true);
         try {
             const body = new URLSearchParams();
             payments.forEach((payment, index) => {
@@ -135,15 +149,22 @@ export const LiteOrderPaymentSection: React.FC<OrderPaymentSectionProps> = ({ or
                 }
             });
 
-            const { status } = await request(`/orders/${order.id}/payment`, "PUT", body);
+            const { status, response } = await request(`/orders/${order.id}/payment`, "PUT", body);
             if (status === 200) {
-                toast.success("Pagos guardados");
+                const data = await response.json().catch(() => null);
+                toast.success(data?.message || "Pagos guardados"); // también si el pedido dejó de estar «Ya pagó»
                 if (onUpdate) onUpdate();
+                notifyReceiptChecksChanged(); // efectivo sin validar (paso 1): la revisión se pone al día con los pagos nuevos
             } else {
-                toast.error("Error al guardar");
+                // .266: el mensaje del servidor (por ejemplo, «La orden se está actualizando. Intenta de nuevo en unos segundos.»)
+                const data = await response.json().catch(() => null);
+                toast.error(savePaymentsError(status, data)); // efectivo sin validar (paso 1): nunca un texto de Laravel en inglés
             }
         } catch (e) {
             console.error(e);
+        } finally {
+            savingRef.current = false;
+            setSaving(false);
         }
     };
 
@@ -204,11 +225,13 @@ export const LiteOrderPaymentSection: React.FC<OrderPaymentSectionProps> = ({ or
     };
 
     const receipts = getReceiptsList();
-    // Revisión de cada comprobante con IA (Fran, 2026-10-03)
-    const receiptChecks = useReceiptChecks(order.id, receipts.map((r) => r.id).join(","), receipts.length > 0 && order.receipt_checks_mode !== "off");
+    // Revisión de cada comprobante con IA (Fran, 2026-10-03); efectivo sin validar (paso 1): también se pone al día con los pagos
+    const receiptChecks = useReceiptChecks(order.id, receiptChecksKey(receipts.map((r) => r.id), order.payments), receipts.length > 0 && order.receipt_checks_mode !== "off");
     const borderFor = (id?: number) => {
         const c = receiptChecks.byReceipt(id);
         if (!c) return '1px solid #ddd';
+        // Efectivo sin validar (paso 1): en un pedido solo en efectivo la revisión solo informa: la marca va en gris
+        if (receiptChecks.cashOnly) return `3px solid ${grey[400]}`;
         const color = c.approved ? 'success' : STATUS_META[c.status].color;
         const hex = { success: green[700], warning: '#ed6c02', error: red[700], info: blue[600] }[color as string];
         return hex ? `3px solid ${hex}` : '1px solid #ddd';
@@ -243,6 +266,10 @@ export const LiteOrderPaymentSection: React.FC<OrderPaymentSectionProps> = ({ or
                 </Box>
             )}
 
+            {!!order.courier_shipment && canEditPayments && (
+                <Typography variant="body2" color={badForCourier(rows) ? "error.main" : "text.secondary"} sx={{ mb: 1 }}>{COURIER_PAY_NOTE}</Typography>
+            )}
+
             {/* List of Payments - Minimalist Table-like rows */}
             <Box sx={{ display: 'flex', flexDirection: 'column', gap: 1 }}>
                 {rows.map((row, index) => {
@@ -257,7 +284,7 @@ export const LiteOrderPaymentSection: React.FC<OrderPaymentSectionProps> = ({ or
                                     <SelectCustom
                                         fullWidth
                                         size="small"
-                                        disabled={!canEdit}
+                                        disabled={!canEditPayments}
                                         value={row.method}
                                         onChange={(e) => handleRowChange(index, "method", e.target.value as string)}
                                         displayEmpty
@@ -265,8 +292,8 @@ export const LiteOrderPaymentSection: React.FC<OrderPaymentSectionProps> = ({ or
                                         sx={{ '& .MuiSelect-select': { py: 0.5, fontSize: '0.9rem' } }}
                                     >
                                         <MenuItem value="" disabled>Método...</MenuItem>
-                                        {PAYMENT_OPTIONS.map(opt => (
-                                            <MenuItem key={opt.value} value={opt.value}>{opt.label}</MenuItem>
+                                        {methodOptions(PAYMENT_OPTIONS, !!order.courier_shipment, row.method).map(opt => (
+                                            <MenuItem key={opt.value} value={opt.value} disabled={opt.disabled}>{opt.label}</MenuItem>
                                         ))}
                                     </SelectCustom>
                                 </Grid>
@@ -275,7 +302,7 @@ export const LiteOrderPaymentSection: React.FC<OrderPaymentSectionProps> = ({ or
                                         fullWidth
                                         size="small"
                                         placeholder="0.00"
-                                        disabled={!canEdit}
+                                        disabled={!canEditPayments}
                                         value={row.amount}
                                         onChange={(e) => handleRowChange(index, "amount", e.target.value)}
                                         type="number"
@@ -287,7 +314,7 @@ export const LiteOrderPaymentSection: React.FC<OrderPaymentSectionProps> = ({ or
                                     />
                                 </Grid>
                                 <Grid size={{ xs: 1 }}>
-                                    {canEdit && (
+                                    {canEditPayments && (
                                         <IconButton size="small" onClick={() => handleRemoveRow(index)} sx={{ p: 0.5, color: 'text.disabled' }}>
                                             <DeleteOutlineIcon fontSize="small" />
                                         </IconButton>
@@ -322,7 +349,7 @@ export const LiteOrderPaymentSection: React.FC<OrderPaymentSectionProps> = ({ or
                                     <IconButton
                                         size="small"
                                         aria-label="Solo el Admin puede borrar este comprobante"
-                                        onClick={() => { const c = receiptChecks.byReceipt(r.id); toast.info(adminOnlyDeleteText(c, !!c && approvable(c) && canApprove(c))); }}
+                                        onClick={() => { const c = receiptChecks.byReceipt(r.id); toast.info(adminOnlyDeleteText(c, !receiptChecks.cashOnly && !!c && approvable(c) && canApprove(c), receiptChecks.cashOnly)); }}
                                         sx={{ position: 'absolute', top: -5, right: -5, bgcolor: 'rgba(255,255,255,0.9)', p: 0.2, boxShadow: 1, '&:hover': { bgcolor: 'white' } }}
                                     >
                                         <LockRounded sx={{ fontSize: 14 }} />
@@ -352,6 +379,7 @@ export const LiteOrderPaymentSection: React.FC<OrderPaymentSectionProps> = ({ or
                     checks={receiptChecks.checks}
                     block={receiptChecks.block}
                     mode={receiptChecks.mode}
+                    cashOnly={receiptChecks.cashOnly}
                     onChanged={() => { receiptChecks.reload(); onUpdate?.(); }}
                 />
 
@@ -360,7 +388,8 @@ export const LiteOrderPaymentSection: React.FC<OrderPaymentSectionProps> = ({ or
                         Orden entregada: los pagos ya no se cambian. Si hay un error, avísale al Admin.
                     </Typography>
                 ) : (
-                <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 1 }}>
+                    {canEditPayments ? (
                     <Typography
                         variant="caption"
                         color="primary"
@@ -369,6 +398,12 @@ export const LiteOrderPaymentSection: React.FC<OrderPaymentSectionProps> = ({ or
                     >
                         <AddCircleOutlineIcon fontSize="inherit" /> Agregar Otro
                     </Typography>
+                    ) : (
+                    // Efectivo sin validar (paso 1, pregunta 2): la Agencia ya no guarda pagos; sí sube la foto del cobro (a la derecha)
+                    <Typography variant="caption" color="text.secondary" sx={{ flex: 1, minWidth: 0 }}>
+                        Los pagos los corrige la vendedora. Si el cliente pagó distinto, reporta la novedad «Cambió método de pago».
+                    </Typography>
+                    )}
 
                     <Box sx={{ display: 'flex', gap: 1 }}>
                         <input
@@ -385,13 +420,17 @@ export const LiteOrderPaymentSection: React.FC<OrderPaymentSectionProps> = ({ or
                             </IconButton>
                         </label>
 
+                        {canEditPayments && (
                         <ButtonCustom
                             onClick={handleSave}
+                            disabled={saving}
+                            aria-busy={saving}
                             size="small"
                             sx={{ borderRadius: 4, px: 3, minHeight: 30 }}
                         >
-                            Guardar Pagos
+                            {saving ? "Guardando…" : "Guardar Pagos"}
                         </ButtonCustom>
+                        )}
                     </Box>
                 </Box>
                 )}
