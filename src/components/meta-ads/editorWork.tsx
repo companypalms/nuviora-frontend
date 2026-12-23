@@ -20,8 +20,8 @@ import {
 import { toast } from "react-toastify";
 import { api, dateTime } from "./metaAds";
 import {
-    BatchTask, DELIVERY_STYLES, Delivery, EditorOption, Iteration, OwnerNotes, REVIEW_REASONS, ReferenceLibraryData, ReferenceSource, ReviewContext, BatchDraft, CheckGroup, PieceDraft, PieceOrder, PointAnswer, Points,
-    clock, driveFileId, keptPoints, pointDone, referenceOption, referenceSide,
+    BatchTask, DELIVERY_STYLES, Delivery, EditorOption, Iteration, OTHER_ASK, OwnerNotes, ReferenceLibraryData, ReturnedPiece, ReferenceSource, ReviewContext, BatchDraft, CheckGroup, PieceDraft, PieceOrder, PointAnswer, Points,
+    driveFileId, keptPoints, pointDone, referenceOption, referenceSide,
 } from "./editorShared";
 import { UploadReferenceDialog } from "./references";
 import { ACCEPT, StoredFile, fileProblem, sendFile } from "./fileUpload";
@@ -30,6 +30,7 @@ import { CompareMedia } from "./compare";
 import { OwnerAsk, ReviewOrder } from "./briefView";
 import { OrderView } from "./pieceOrder";
 import { EditorAlerts, PieceChecklist } from "./pieceChecklist";
+import { FailurePicker, ReturnedPieceView, Touched } from "./pieceFailures";
 import { OwnerNotesView, OwnerPieceNotes } from "./ownerReview";
 import { geist, inkSx, lineSx, plural, tapSx, useTokens } from "../ui/design";
 import { Dot, TextAction } from "../ui/designParts";
@@ -235,12 +236,12 @@ export const DeliveriesList: React.FC<{ deliveries: Delivery[]; defaultOpen?: bo
 type Verdict = "ok" | "change";
 
 /**
- * Revisar la entrega pendiente pieza por pieza. En cada una "Está bien" o "Cambiar algo" (con lo que hay que cambiar en esa
- * pieza). Al final, aprobar (pasa a la banca) o devolver: el comentario se arma solo con el código de cada pieza ("C0144: …").
+ * Revisar la entrega pendiente pieza por pieza. En cada una "Está bien" o "Cambiar algo" (y toca lo que no cumple: los mismos
+ * puntos de la checklist del editor, pieceFailures.tsx). Al final, aprobar (pasa a la banca) o devolver: el servidor arma el
+ * mensaje con el código de cada pieza y guarda cada punto.
  * `.93` (dueño: "del lado izquierdo la referencia que se utilizó en el video y del lado derecho el video que acaba de hacer el
  * editor… y también la hipótesis que se quiere probar y lo que se le pidió al editor"): arriba "Lo que se busca"; por pieza,
- * lo que se pidió y la referencia al lado de lo entregado, "Ver los dos juntos" y "Marcar este segundo"; motivos rápidos al
- * pedir un cambio; y al terminar, el siguiente por revisar ("next"; sin "next", se cierra como antes).
+ * lo que se pidió y la referencia al lado de lo entregado, "Ver los dos juntos" y "Marcar este segundo"; y al terminar, el siguiente por revisar ("next"; sin "next", se cierra como antes).
  */
 export const ReviewDialog = <B,>({ open, title, delivery, url, context, detail, next, ownerNotes, onClose, onDone }: {
     open: boolean; title: string; delivery: Delivery | null; url: string;
@@ -257,31 +258,28 @@ export const ReviewDialog = <B,>({ open, title, delivery, url, context, detail, 
     const pieces = delivery?.pieces ?? [];
     const [idx, setIdx] = useState(0);
     const [verdicts, setVerdicts] = useState<Record<number, Verdict>>({});
-    const [notes, setNotes] = useState<Record<number, string>>({});
-    const [reasons, setReasons] = useState<Record<number, string[]>>({});
+    /** Lo que tocó en cada pieza, y el segundo que marcó antes de decir qué pasa ahí. */
+    const [touched, setTouched] = useState<Record<number, Touched>>({});
+    const [held, setHeld] = useState<{ piece: number; at: number } | null>(null);
     const [general, setGeneral] = useState("");
     const [showGeneral, setShowGeneral] = useState(false);
     const [busy, setBusy] = useState(false);
     const [finished, setFinished] = useState<string | null>(null);
     const [seek, setSeek] = useState<{ at: number; n: number } | null>(null);
-    const noteRef = useRef<HTMLTextAreaElement | null>(null);
+    const time = useRef<(() => number | null) | null>(null);
     const [wasOpen, setWasOpen] = useState(open);
     if (open !== wasOpen) {
         setWasOpen(open);
-        if (open) { setIdx(0); setVerdicts({}); setNotes({}); setReasons({}); setGeneral(""); setShowGeneral(false); setFinished(null); }
+        if (open) { setIdx(0); setVerdicts({}); setTouched({}); setHeld(null); setGeneral(""); setShowGeneral(false); setFinished(null); }
     }
 
     const p = pieces[Math.min(idx, Math.max(pieces.length - 1, 0))];
-    const noteOf = (id: number) => (notes[id] ?? "").trim();
-    const reasonsOf = (id: number) => reasons[id] ?? [];
-    const changes = pieces.filter((x) => verdicts[x.piece_id] === "change" && (reasonsOf(x.piece_id).length > 0 || noteOf(x.piece_id) !== ""));
-    // "C0146: Hook flojo, Texto mal puesto. seg. 0:03: el texto tapa la cara"
-    const comment = [
-        ...changes.map((x) => `${x.code ?? "Pieza"}: ${[reasonsOf(x.piece_id).join(", "), noteOf(x.piece_id)].filter(Boolean).join(". ")}`),
-        general.trim(),
-    ].filter(Boolean).join("\n");
+    const touchedOf = (id: number) => touched[id] ?? [];
+    const changes = pieces.filter((x) => verdicts[x.piece_id] === "change" && touchedOf(x.piece_id).length > 0);
+    // «Otra cosa» no dice nada sola: hay que escribirla
+    const unsaid = changes.find((x) => touchedOf(x.piece_id).some((a) => a.ask === OTHER_ASK && a.note.trim().length < 3));
     const seen = pieces.filter((x) => verdicts[x.piece_id]).length;
-    const canReturn = comment.length >= 10;
+    const canReturn = changes.length > 0 && !unsaid;
 
     const choose = (v: Verdict) => {
         if (!p) return;
@@ -292,34 +290,26 @@ export const ReviewDialog = <B,>({ open, title, delivery, url, context, detail, 
             if (nextPiece >= 0) setIdx(nextPiece);
         }
     };
-    const toggleReason = (r: string) => {
-        if (!p) return;
-        setReasons((s) => {
-            const cur = s[p.piece_id] ?? [];
-            return { ...s, [p.piece_id]: cur.includes(r) ? cur.filter((x) => x !== r) : [...cur, r] };
-        });
-    };
-    /** "Marcar este segundo": la pieza pasa a "Cambiar algo" y la nota suma "seg. 0:03: ". */
+    /** "Marcar este segundo": la pieza pasa a "Cambiar algo" y lo próximo que toque queda en ese segundo. */
     const mark = (seconds: number) => {
         if (!p) return;
-        const id = p.piece_id;
-        setVerdicts((s) => ({ ...s, [id]: "change" }));
-        setNotes((s) => {
-            const cur = (s[id] ?? "").trimEnd();
-            return { ...s, [id]: `${cur ? `${cur}\n` : ""}seg. ${clock(seconds)}: ` };
-        });
-        window.setTimeout(() => { const el = noteRef.current; if (el) { el.focus(); el.setSelectionRange(el.value.length, el.value.length); } }, 50);
+        setVerdicts((s) => ({ ...s, [p.piece_id]: "change" }));
+        setHeld({ piece: p.piece_id, at: Math.round(seconds * 10) / 10 });
+        window.setTimeout(() => document.querySelector(`[data-guide="revisar-puntos"]`)?.scrollIntoView({ block: "nearest", behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" }), 50);
     };
     const send = async (approve: boolean) => {
-        if (approve && changes.length > 0 && !window.confirm(`Marcaste cambios en ${changes.length === 1 ? "1 pieza" : `${changes.length} piezas`}. ¿Aprobar igual? (Tus notas quedan como comentario.)`)) return;
+        if (approve && changes.length > 0 && !window.confirm(`Marcaste cambios en ${changes.length === 1 ? "1 pieza" : `${changes.length} piezas`}. ¿Aprobar igual? (Lo que tocaste queda como comentario.)`)) return;
         setBusy(true);
         try {
-            const r = await api<{ batch: B }>(url, "POST", { approve, comment: comment || null });
-            const done = approve ? `${title} aprobado: pasa a la banca.` : `${title} devuelto${delivery?.editor ? ` a ${delivery.editor}` : ""} con ${changes.length === 1 ? "1 cambio" : `${changes.length || 1} cambios`}.`;
+            const r = await api<{ batch: B }>(url, "POST", { approve, comment: general.trim() || null,
+                failures: changes.flatMap((x) => touchedOf(x.piece_id).map((a) => ({ ...a, note: a.note.trim() || null, piece_id: x.piece_id }))) });
+            const done = approve ? `${title} aprobado: pasa a la banca.` : `${title} devuelto${delivery?.editor ? ` a ${delivery.editor}` : ""} con ${plural(count, "cambio", "cambios")}.`;
             onDone(r.batch);
             if (next === undefined) { toast.success(done); onClose(); } else setFinished(done);
         } catch (e) { toast.error((e as Error).message); } finally { setBusy(false); }
     };
+
+    const count = changes.reduce((n, x) => n + touchedOf(x.piece_id).length, 0);
 
     const pick = (v: Verdict, label: string, icon: React.ReactNode) => {
         const on = p && verdicts[p.piece_id] === v;
@@ -397,7 +387,7 @@ export const ReviewDialog = <B,>({ open, title, delivery, url, context, detail, 
                             <OwnerPieceNotes p={ownerPiece} showCode={false} onSeek={(at) => setSeek({ at, n: Date.now() })} />
                         </Box>
                     )}
-                    <CompareMedia key={`comparar-${p.piece_id}`} onMark={mark} seek={seek}
+                    <CompareMedia key={`comparar-${p.piece_id}`} onMark={mark} seek={seek} timeRef={time}
                         left={referenceSide(p.source, p.reference, context?.iteration)}
                         right={{
                             label: `Lo entregado · ${p.code ?? "la pieza"}`, file: p.file,
@@ -409,31 +399,17 @@ export const ReviewDialog = <B,>({ open, title, delivery, url, context, detail, 
                         {pick("ok", "Está bien", <CheckRounded />)}
                         {pick("change", "Cambiar algo", <EditRounded />)}
                     </Stack>
-                    {verdicts[p.piece_id] === "change" && (
-                        <Box key={`cambiar-${p.piece_id}`} sx={{ mt: 1.5 }}>
-                            <Typography sx={{ fontSize: 13, color: t.muted }}>Qué cambiar en {p.code ?? "esta pieza"} (toca uno o varios)</Typography>
-                            <Stack direction="row" flexWrap="wrap" useFlexGap gap={0.75} sx={{ mt: 0.5 }}>
-                                {REVIEW_REASONS.map((r) => {
-                                    const on = reasonsOf(p.piece_id).includes(r);
-                                    return (
-                                        <ButtonBase key={r} onClick={() => toggleReason(r)} aria-pressed={on}
-                                            sx={{ px: 1.5, minHeight: { xs: 40, sm: 34 }, borderRadius: "999px", fontSize: 13, border: `1px solid ${on ? t.ink : t.line}`,
-                                                bgcolor: on ? t.ink : "transparent", color: on ? t.onInk : t.ink, gap: 0.5, "&.Mui-focusVisible": { outline: `2px solid ${t.ink}`, outlineOffset: 2 } }}>
-                                            {on && <CheckRounded sx={{ fontSize: 16 }} />}{r}
-                                        </ButtonBase>
-                                    );
-                                })}
-                            </Stack>
-                            <TextField inputRef={noteRef} label="Nota (opcional)" placeholder="Algo que se vea: el segundo, el texto o la imagen (seg. 0:03: el texto tapa la cara)"
-                                value={notes[p.piece_id] ?? ""} onChange={(e) => setNotes((s) => ({ ...s, [p.piece_id]: e.target.value }))} fullWidth multiline minRows={2}
-                                sx={{ mt: 1.25 }} inputProps={{ maxLength: 600 }} />
-                        </Box>
-                    )}
+                    {verdicts[p.piece_id] === "change" && (p.asks?.length ? (
+                        <FailurePicker key={`cambiar-${p.piece_id}`} groups={p.asks} touched={touchedOf(p.piece_id)} code={p.code ?? "esta pieza"} video={p.file?.type === "video"} time={() => time.current?.() ?? null}
+                            held={held?.piece === p.piece_id ? held.at : null} onSeek={(at) => setSeek({ at, n: Date.now() })}
+                            onChange={(next, usedHeld) => { setTouched((s) => ({ ...s, [p.piece_id]: next })); if (usedHeld) setHeld(null); }} />
+                    ) : <Typography role="alert" sx={{ fontSize: 14, color: t.red, mt: 1.5 }}>Recarga la página para ver qué puedes tocar.</Typography>)}
                     <Stack direction="row" justifyContent="space-between" sx={{ mt: 1.5, fontSize: 14 }}>
                         <TextAction onClick={() => setIdx((i) => Math.max(0, i - 1))} disabled={idx === 0}>← Anterior</TextAction>
                         <TextAction onClick={() => setIdx((i) => Math.min(pieces.length - 1, i + 1))} disabled={idx >= pieces.length - 1}>Siguiente →</TextAction>
                     </Stack>
                     <Box sx={{ mt: 2, fontSize: 14 }}>
+                        {/* Lo de todo el encargo: no alcanza para devolver, porque no dice qué pieza corregir */}
                         {showGeneral ? (
                             <TextField label="Comentario general (opcional)" value={general} onChange={(e) => setGeneral(e.target.value)} fullWidth multiline minRows={2} inputProps={{ maxLength: 800 }} />
                         ) : <TextAction onClick={() => setShowGeneral(true)} sx={{ color: t.muted }}>Agregar un comentario general</TextAction>}
@@ -443,12 +419,12 @@ export const ReviewDialog = <B,>({ open, title, delivery, url, context, detail, 
             <DialogActions sx={{ flexDirection: "column", alignItems: "stretch", gap: 1, p: 2 }}>
                 <Typography role="status" sx={{ fontSize: 13, color: t.muted }}>
                     {seen < pieces.length ? `Miraste ${seen} de ${pieces.length}. ` : "Miraste todas. "}
-                    {changes.length > 0 ? `Para cambiar: ${changes.map((x) => x.code).join(", ")}.` : canReturn ? "" : "Para devolver, toca «Cambiar algo» en la pieza y elige qué cambiar."}
+                    {changes.length > 0 ? `Para cambiar: ${changes.map((x) => x.code).join(", ")}.${unsaid ? ` Escribe qué es la «Otra cosa» de ${unsaid.code}.` : ""}` : "Para devolver, toca «Cambiar algo» en la pieza y lo que no cumple."}
                 </Typography>
                 <Stack data-guide="revisar-cerrar" direction="row" spacing={1} justifyContent="flex-end" sx={{ alignSelf: { sm: "flex-end" } }}>
                     <Button variant="outlined" disabled={busy || !canReturn} onClick={() => send(false)}
                         sx={{ ...lineSx(t), ...tapSx, flex: { xs: 1, sm: "none" }, color: t.red, borderColor: t.red, "&:hover": { borderColor: t.red, bgcolor: "transparent" } }}>
-                        {phone ? "Devolver" : changes.length > 1 ? `Devolver con ${changes.length} cambios` : "Devolver con el cambio"}
+                        {phone || count === 0 ? "Devolver" : `Devolver con ${plural(count, "cambio", "cambios")}`}
                     </Button>
                     <Button variant="contained" disableElevation disabled={busy} onClick={() => send(true)} startIcon={<CheckCircleRounded />}
                         sx={{ ...inkSx(t), ...tapSx, flex: { xs: 1, sm: "none" } }}>
@@ -456,7 +432,7 @@ export const ReviewDialog = <B,>({ open, title, delivery, url, context, detail, 
                     </Button>
                 </Stack>
             </DialogActions>
-            <Guide guide="revisar" moment={p?.piece_id} />
+            <Guide guide="revisar" moment={p ? `${p.piece_id}:${verdicts[p.piece_id] ?? ""}` : undefined} />
         </Dialog>
     );
 };
@@ -480,7 +456,7 @@ type Missing = { piece: number | null; text: string; field: string };
  * Va pieza por pieza, cada una con su checklist (pieceChecklist.tsx): el botón de abajo dice qué falta y lleva ahí, y se enciende
  * cuando está todo. Lo del encargo entero (el concepto, el ángulo, la nota) va con la última pieza.
  */
-export const DeliverDialog = <B,>({ open, code, product, pieces, angle, concept, url, uploads, own, batchId, productId, angleCode, iterationOf, iteration, suggestedRef, styles, photos = [], draft, onDraft, onClose, onDone }: {
+export const DeliverDialog = <B,>({ open, code, product, pieces, angle, concept, url, uploads, own, batchId, productId, angleCode, iterationOf, iteration, suggestedRef, styles, photos = [], returned = [], draft, onDraft, onClose, onDone }: {
     open: boolean; code: string; product?: string; pieces: DeliverPiece[]; angle: string; concept: string; url: string; uploads: boolean; own?: boolean; batchId: number;
     /** .133: los formatos para elegir en cada pieza (testimonio, UGC, venta directa…). */
     styles?: Record<string, string>;
@@ -492,6 +468,8 @@ export const DeliverDialog = <B,>({ open, code, product, pieces, angle, concept,
     suggestedRef?: number | null;
     /** Las fotos del producto, para compararlo al contestar su punto. */
     photos?: StoredFile[];
+    /** Lo que hay que corregir de cada pieza devuelta: la que pide archivo nuevo no se entrega con el de antes. */
+    returned?: ReturnedPiece[];
     /** Lo que ya había escrito del encargo entero (la nota…), y avisar a la pantalla de lo que se va guardando. */
     draft?: BatchDraft | null; onDraft?: (pieces: Record<number, Partial<PieceDraft>>, general?: BatchDraft) => void;
     onClose: () => void; onDone: (b: B) => void;
@@ -594,7 +572,10 @@ export const DeliverDialog = <B,>({ open, code, product, pieces, angle, concept,
     }, []);
 
     const linkError = (link: string) => (link.trim() === "" ? "Falta el enlace." : driveFileId(link) ? null : linkProblem(link));
-    const hasFile = (p: FormPiece) => (uploads ? !!p.file && p.progress === null : !linkError(p.link));
+    const fixOf = (p: FormPiece) => returned.find((x) => x.piece_id === p.id);
+    /** Se la devolvieron y todavía tiene el mismo archivo. */
+    const stale = (p: FormPiece) => !!fixOf(p)?.new_file && (uploads ? p.file?.id === original(p)?.file?.id : p.link.trim() === (original(p)?.link ?? "").trim());
+    const hasFile = (p: FormPiece) => (uploads ? !!p.file && p.progress === null : !linkError(p.link)) && !stale(p);
     const sourced = (p: FormPiece) => !!p.source && (p.source !== "reference" || !!p.ref);
     /** Su lista: solo la lleva un archivo nuevo (el que ya se había entregado, o el de antes de la checklist, no). */
     const groupsOf = (p: FormPiece): CheckGroup[] => {
@@ -610,7 +591,7 @@ export const DeliverDialog = <B,>({ open, code, product, pieces, angle, concept,
         const name = p.code ?? `la pieza ${i + 1}`;
         const left = pointsOf(p).filter((x) => !pointDone(p.points[x.key]));
         return [
-            !hasFile(p) && p.progress === null && { piece: i, field: "file", text: `Falta ${uploads ? "el archivo" : "el enlace"} de ${name}` },
+            !hasFile(p) && p.progress === null && { piece: i, field: "file", text: stale(p) ? `Falta corregir ${name}` : `Falta ${uploads ? "el archivo" : "el enlace"} de ${name}` },
             !sourced(p) && { piece: i, field: "source", text: `Falta decir de dónde salió ${name}` },
             p.style === "" && { piece: i, field: "style", text: `Falta el formato de ${name}` },
             left.length > 0 && { piece: i, field: `point:${left[0].key}`, text: `${left.length === 1 ? "Falta 1 punto" : `Faltan ${left.length} puntos`} de ${name}` },
@@ -697,7 +678,7 @@ export const DeliverDialog = <B,>({ open, code, product, pieces, angle, concept,
 
     const p = form.pieces[idx];
     const groups = p ? groupsOf(p) : [];
-    const err = !p ? null : p.error ?? (tried && !hasFile(p) && p.progress === null ? (uploads ? "Falta el video o la imagen." : linkError(p.link)) : null);
+    const err = !p ? null : p.error ?? (tried && !hasFile(p) && p.progress === null ? (stale(p) ? (uploads ? "Sube el archivo corregido." : "Pega el enlace del archivo corregido.") : uploads ? "Falta el video o la imagen." : linkError(p.link)) : null);
     return (
         <Dialog open={open} onClose={close} fullScreen={phone} fullWidth maxWidth="sm" PaperProps={{ sx: { ...geist, borderRadius: phone ? 0 : "12px" } }}>
             <DialogHelp guide="entregar" sx={{ right: 16, top: 10 }} />
@@ -742,6 +723,7 @@ export const DeliverDialog = <B,>({ open, code, product, pieces, angle, concept,
                             </Typography>
                         </Stack>
                         {original(p)?.order && <OrderView o={original(p)!.order!} />}
+                        {fixOf(p) && <ReturnedPieceView p={fixOf(p)!} own guide title="Qué corregir" />}
                     {uploads ? (
                         <Box data-guide="entregar-subir" data-field="file" sx={{ mt: 1.5 }}>
                             {p.progress !== null ? (
@@ -749,7 +731,7 @@ export const DeliverDialog = <B,>({ open, code, product, pieces, angle, concept,
                                     <LinearProgress variant="determinate" value={p.progress} sx={{ height: 6, borderRadius: 3, "& .MuiLinearProgress-bar": { bgcolor: t.ink } }} />
                                     <Typography sx={{ fontSize: 13, color: t.muted, mt: 0.75 }}>Subiendo… {p.progress} % · no cierres hasta que termine</Typography>
                                 </Box>
-                            ) : p.file ? (
+                            ) : p.file && !stale(p) ? (
                                 <>
                                     <FileView file={p.file} height={200} />
                                     <ButtonBase component="label" sx={{ fontSize: 14, color: t.ink, textDecoration: "underline", textUnderlineOffset: 3, mt: 0.5, minHeight: 32, borderRadius: 1,
@@ -766,7 +748,7 @@ export const DeliverDialog = <B,>({ open, code, product, pieces, angle, concept,
                                         bgcolor: dragging === idx ? t.soft : "transparent", display: "flex", flexDirection: "column", gap: 0.5, textAlign: "center",
                                         "&:hover": { bgcolor: t.soft }, "&:focus-within": { outline: `2px solid ${t.ink}`, outlineOffset: 2 } }}>
                                     <UploadFileRounded sx={{ color: t.muted }} />
-                                    <Typography sx={{ fontSize: 15, fontWeight: 500 }}>{phone ? "Toca para elegir el video" : "Toca para elegir el video o suéltalo aquí"}</Typography>
+                                    <Typography sx={{ fontSize: 15, fontWeight: 500 }}>{stale(p) ? (p.file?.type === "image" ? "Subir la imagen corregida" : "Subir el video corregido") : phone ? "Toca para elegir el video" : "Toca para elegir el video o suéltalo aquí"}</Typography>
                                     <Typography sx={{ fontSize: 12, color: t.muted }}>mp4, mov o webm (hasta 1 GB), o una imagen. Se nombra solo.</Typography>
                                     <input hidden type="file" accept={ACCEPT.piece} onChange={(e) => { upload(idx, e.target.files?.[0]); e.target.value = ""; }} />
                                 </ButtonBase>
