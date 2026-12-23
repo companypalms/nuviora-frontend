@@ -742,7 +742,7 @@ export const OrderDialog: FC<OrderDialogProps> = ({ id, open, setOpen }) => {
                                         Atendida en día{order.reset_count > 1 ? 's' : ''} anterior{order.reset_count > 1 ? 'es' : ''} ({order.reset_count}x)
                                     </Typography>
                                     <Typography variant="body2" sx={{ opacity: 0.8 }}>
-                                        Esta orden fue reseteada a "Nuevo" al cerrar la tienda {order.reset_count} {order.reset_count === 1 ? 'vez' : 'veces'} porque no fue concretada. Si se cierra la tienda sin concretarla nuevamente, será cancelada automáticamente.
+                                        Esta orden fue reseteada a "Nuevo" al cerrar la tienda {order.reset_count} {order.reset_count === 1 ? 'vez' : 'veces'} porque no fue concretada.{!order.prepaid_at && !order.received_at && " Si se cierra la tienda sin concretarla nuevamente, será cancelada automáticamente."}
                                     </Typography>
                                 </Box>
                             </Paper>

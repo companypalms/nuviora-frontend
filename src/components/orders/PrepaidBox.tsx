@@ -8,6 +8,8 @@
 // .234 (dueño, 14/12/2026: «Que no se entregue sin mi aprobación»; 15/12/2026: «Solo yo… soy el único que tiene ese
 // poder»): con la tasa rara no se puede marcar «Entregado» hasta que el Admin apruebe el pago: el Admin tiene aquí «Aprobar el
 // pago» (botón en tinta); los demás leen que lo aprueba el Admin. Ya entregado: «delivered» («no hace falta escribirle»).
+// .286 (dueño, 23/12/2026, «Sí, apruebo la ficha»): sin mercancía no se le promete el envío. "no_stock" (el sistema le escribe solo
+// cuando llegue), "no_stock_sent" (ya se le dijo que preparábamos su envío) y "no_stock_seller" (le escribe la vendedora).
 import React, { useState } from "react";
 import { Box, Button, Dialog, DialogActions, DialogContent, DialogTitle, Stack, TextField, Typography } from "@mui/material";
 import { alpha } from "@mui/material/styles";
@@ -20,7 +22,7 @@ import { notifyReceiptChecksChanged } from "./receipt-checks/receiptChecks";
 
 export interface PrepaidInfo {
     at: string;
-    state: "validating" | "validated" | "confirmed" | "seller" | "review" | "rate" | "rate_manual" | "delivered" | string;
+    state: "validating" | "validated" | "confirmed" | "seller" | "review" | "rate" | "rate_manual" | "delivered" | "no_stock" | "no_stock_sent" | "no_stock_seller" | string;
     confirm_sent_at?: string | null;
     /** .173: "form" = el pago móvil del formulario; "seller" = el pago que registró la vendedora en una encomienda */
     source?: "form" | "seller" | string;
@@ -42,6 +44,10 @@ const STATE_TEXT: Record<string, { text: string; warn?: boolean }> = {
     rate_manual: { text: "Revisar pago: la tasa con que pagó el cliente no cuadra con la Binance del sistema (o no se pudo comparar; cuántos Bs serían con la del sistema está en el historial). No le confirmes el pago: todavía no se puede marcar «Entregado» hasta que el Admin apruebe el pago.", warn: true },
     // .234: ya entregado y sin problema en el comprobante
     delivered: { text: "El pedido ya se entregó: no hace falta escribirle que ya confirmamos su pago." },
+    // .286: pagado y sin stock
+    no_stock: { text: "Pago validado, pero no hay stock. Al cliente todavía no le dijimos que preparamos su envío: escríbele y ofrécele esperar o devolverle el dinero. Si llega el stock, el sistema le avisa solo.", warn: true },
+    no_stock_sent: { text: "Ya le confirmamos el pago y le dijimos que preparábamos su envío, pero ahora no hay stock: escríbele y ofrécele esperar o devolverle el dinero.", warn: true },
+    no_stock_seller: { text: "Ya pagó, pero no hay stock. Revisa su pago y escríbele: ofrécele esperar o devolverle el dinero. Cuando llegue el stock, avísale tú: el sistema no le escribe solo.", warn: true },
     registered: { text: "La vendedora registró el pago completo de la encomienda." },
 };
 
