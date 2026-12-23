@@ -15,6 +15,7 @@ import {
 } from "../../common/courierPayments";
 import { UNREADABLE, loadErrorMessage, readJson } from "../../common/loadError";
 import { request } from "../../common/request";
+import { useOrdersStore } from "../../store/orders/OrdersStore";
 import { OrderDialog } from "../orders/OrderDialog";
 import { LoadError } from "../ui/LoadError";
 import { cardSx, geist, inkSx, lineSx, tapSx, useTokens } from "../ui/design";
@@ -47,6 +48,22 @@ const Row: FC<{ alert?: boolean; children: ReactNode; action?: ReactNode }> = ({
 const RowButton: FC<{ label: string; onClick: () => void; children: ReactNode }> = ({ label, onClick, children }) => {
     const t = useTokens();
     return <Button variant="outlined" onClick={onClick} aria-label={label} sx={{ ...lineSx(t), ...tapSx, flex: "none" }}>{children}</Button>;
+};
+
+/**
+ * El botón que abre un pedido. Mientras llega (opening), dice «Abriendo…» y los demás esperan. Se apagan con aria-disabled y no con
+ * disabled, para no perder el lugar del teclado al cerrar el pedido.
+ */
+const OrderButton: FC<{ order: string; label: string; id: number; opening: number | null; onOpen: (id: number) => void; children: ReactNode }> = ({ order, label, id, opening, onOpen, children }) => {
+    const t = useTokens();
+    const mine = opening === id;
+    const wait = opening !== null;
+    return (
+        <Button variant="outlined" onClick={() => { if (!wait) onOpen(id); }} aria-disabled={wait || undefined} aria-busy={mine || undefined}
+            aria-label={mine ? `Abriendo el pedido ${order}…` : `${label} ${order}`} sx={{ ...lineSx(t), ...tapSx, flex: "none", ...(wait && { opacity: 0.55, cursor: "default" }) }}>
+            {mine ? "Abriendo…" : children}
+        </Button>
+    );
 };
 
 /** «Registrar pago a MRW»: de qué cuenta salió. gone: esas guías ya no están por registrar (se pagaron en otra pestaña o cambiaron). */
@@ -183,7 +200,7 @@ const RefreshDialog: FC<{ payment: ChangedPayment; gone: boolean; onClose: () =>
 };
 
 /** «Guías por revisar»: por qué cada una no sale de la caja, y su pedido para corregirla. */
-const HeldDialog: FC<{ held: HeldGuide[]; onOpenOrder: (id: number) => void; onClose: () => void }> = ({ held, onOpenOrder, onClose }) => {
+const HeldDialog: FC<{ held: HeldGuide[]; opening: number | null; onOpenOrder: (id: number) => void; onClose: () => void }> = ({ held, opening, onOpenOrder, onClose }) => {
     const t = useTokens();
     const phone = usePhone();
     return (
@@ -192,10 +209,10 @@ const HeldDialog: FC<{ held: HeldGuide[]; onOpenOrder: (id: number) => void; onC
             <DialogContent>
                 {held.length === 0 ? <Typography role="status" sx={{ fontSize: 14 }}>Ya no queda ninguna por revisar.</Typography> : (
                     <>
-                        <Typography sx={{ fontSize: 14, color: t.muted }}>No salen de la caja hasta que se corrijan. Abre el pedido y, en «Finanzas», toca «Corregir».</Typography>
+                        <Typography sx={{ fontSize: 14, color: t.muted }}>No salen de la caja hasta que se arreglen. Abre el pedido y arréglalo ahí: el monto se corrige en «Finanzas» › «Corregir».</Typography>
                         <Box component="ul" aria-label="Guías por revisar" sx={{ m: 0, mt: 1, p: 0, listStyle: "none" }}>
                             {held.map((h) => (
-                                <Row key={h.order_id} action={<RowButton label={`Abrir el pedido ${h.order}`} onClick={() => onOpenOrder(h.order_id)}>Abrir el pedido</RowButton>}>
+                                <Row key={h.order_id} action={<OrderButton label="Abrir el pedido" order={h.order} id={h.order_id} opening={opening} onOpen={onOpenOrder}>Abrir el pedido</OrderButton>}>
                                     <b>{heldTitle(h)}</b>
                                     <Box sx={{ fontSize: 13 }}>{h.text}</Box>
                                     {!!h.profit_usd && <Box sx={{ fontSize: 13, color: t.muted }}>En la ganancia cuenta {money(h.profit_usd)}</Box>}
@@ -217,8 +234,8 @@ type Props = {
     /** Cambia cuando cambia la caja: se vuelve a pedir. */
     refreshKey: number;
     onChanged: () => void;
-    /** «Ver los pagos»: los muestra en «Movimientos». */
-    onShowPayments: () => void;
+    /** «Ver los pagos»: los muestra en «Movimientos». start: desde qué día se registran. */
+    onShowPayments: (start: string) => void;
 };
 
 export const CourierPaymentsCard: FC<Props> = ({ options, refreshKey, onChanged, onShowPayments }) => {
@@ -234,6 +251,9 @@ export const CourierPaymentsCard: FC<Props> = ({ options, refreshKey, onChanged,
     const [updating, setUpdating] = useState<ChangedPayment | null>(null);
     const [reviewing, setReviewing] = useState(false);
     const [orderId, setOrderId] = useState<number | null>(null);
+    // OrderDialog no dibuja nada hasta que llega el pedido: mientras tanto, su botón lo dice
+    const shownId = useOrdersStore((s) => s.selectedOrder?.id ?? null);
+    const opening = orderId !== shownId ? orderId : null;
     const last = useRef(0);
 
     const load = useCallback(async () => {
@@ -307,7 +327,7 @@ export const CourierPaymentsCard: FC<Props> = ({ options, refreshKey, onChanged,
                         <Box component="ul" aria-label="Pagos que ya no coinciden" sx={{ m: 0, mt: 1, p: 0, listStyle: "none" }}>
                             {changed.flatMap((c) => changedLines(c).map((line) => (
                                 <Row key={`${c.id}-${line.order_id ?? "suma"}`} alert action={line.order_id !== null
-                                    ? <RowButton label={`Ver el pedido ${line.order}`} onClick={() => setOrderId(line.order_id)}>Ver</RowButton>
+                                    ? <OrderButton label="Ver el pedido" order={line.order ?? ""} id={line.order_id} opening={opening} onOpen={setOrderId}>Ver</OrderButton>
                                     : <RowButton label={`Actualizar la caja: ${c.company}, ${dayMonth(c.day)}`} onClick={() => setUpdating(c)}>Actualizar la caja</RowButton>}>
                                     {line.text}
                                 </Row>
@@ -325,7 +345,7 @@ export const CourierPaymentsCard: FC<Props> = ({ options, refreshKey, onChanged,
                     {groups.length + changed.length + review.length + reading === 0 && (
                         <Typography sx={{ fontSize: 14, mt: 1 }}>Nada por registrar. Las guías salen aquí cuando se sube su foto.</Typography>
                     )}
-                    <Box sx={{ mt: 0.5 }}><TextAction onClick={onShowPayments} sx={{ ...tapSx, fontSize: 13, color: t.muted }}>Ver los pagos</TextAction></Box>
+                    <Box sx={{ mt: 0.5 }}><TextAction onClick={() => onShowPayments(data.start)} sx={{ ...tapSx, fontSize: 13, color: t.muted }}>Ver los pagos</TextAction></Box>
                 </>
             )}
 
@@ -338,7 +358,7 @@ export const CourierPaymentsCard: FC<Props> = ({ options, refreshKey, onChanged,
                 <RefreshDialog payment={updatingNow ?? updating} gone={!updatingNow} onClose={() => setUpdating(null)} onFailed={load}
                     onDone={() => { setData({ ...data, changed: changed.filter((c) => c.id !== updating.id) }); setUpdating(null); onChanged(); }} />
             )}
-            {reviewing && <HeldDialog held={review} onOpenOrder={setOrderId} onClose={() => setReviewing(false)} />}
+            {reviewing && <HeldDialog held={review} opening={opening} onOpenOrder={setOrderId} onClose={() => setReviewing(false)} />}
             {/* El pedido, encima de todo y sin salir de Finanzas: al cerrarlo, la guía pudo cambiar */}
             {orderId !== null && (
                 <OrderDialog id={orderId} open setOpen={(open) => { if (!open) { setOrderId(null); onChanged(); } }} />

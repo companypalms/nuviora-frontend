@@ -12,7 +12,7 @@ import {
     TableCell, TableContainer, TableHead, TableRow, TextField, Tooltip, Typography,
 } from "@mui/material";
 import { toast } from "react-toastify";
-import { COURIER_PAYMENT } from "../../common/courierPayments";
+import { COURIER_PAYMENT, paymentsPeriod } from "../../common/courierPayments";
 import { Panel, PanelHeader } from "../ui/surface/Panel";
 import { AuditHistoryDialog } from "./AuditHistoryDialog";
 import { CashAccountDialog } from "./CashAccountDialog";
@@ -28,7 +28,7 @@ import { OpeningBalancesDialog } from "./OpeningBalancesDialog";
 import { OrderEconomicsDialog } from "./OrderEconomicsDialog";
 import { PeriodPicker } from "./PeriodPicker";
 import {
-    CashAccount, CashResponse, CashTransaction, CashTransactionsResponse, FinanceOptions, api, cashAmount, day, download, errorMessage, money, monthRange,
+    CashAccount, CashResponse, CashTransaction, CashTransactionsResponse, FinanceOptions, api, cashAmount, day, download, errorMessage, money, monthRange, todayCaracas,
 } from "./finance";
 
 const Stat: React.FC<{ label: string; value: React.ReactNode; hint: string; warn?: boolean }> = ({ label, value, hint, warn }) => (
@@ -159,11 +159,13 @@ export const CashTab: React.FC<{ options: FinanceOptions }> = ({ options }) => {
     useEffect(() => { loadTxs(); }, [loadTxs]);
 
     const refresh = () => { load(); loadTxs(); setVersion((v) => v + 1); };
-    /** «Ver los pagos» a MRW y Zoom: «Movimientos» con ese tipo, desde la primera página y de todas las cuentas. */
-    const showCourierPayments = () => {
+    /** «Ver los pagos» a MRW y Zoom: «Movimientos» con ese tipo, todos desde que se registran, de todas las cuentas y desde la primera página. */
+    const showCourierPayments = (start: string) => {
+        setRange(paymentsPeriod(start, todayCaracas()));
         setKind(COURIER_PAYMENT);
         setAccountId("");
         setPage(1);
+        movements.current?.focus({ preventScroll: true }); // el teclado y el lector de pantalla también bajan
         movements.current?.scrollIntoView({ behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth", block: "start" });
     };
     const link = async (companyAccountId: number, financialAccountId: string) => {
@@ -237,7 +239,7 @@ export const CashTab: React.FC<{ options: FinanceOptions }> = ({ options }) => {
                 </Panel>
             )}
 
-            <Panel ref={movements} sx={{ scrollMarginTop: 16 }}>
+            <Panel ref={movements} role="region" aria-label="Movimientos" tabIndex={-1} sx={{ scrollMarginTop: 16 }}>
                 <PanelHeader title="Movimientos" subtitle={txs ? `Entró ${money(txs.inflow_usd)} y salió ${money(Math.abs(txs.outflow_usd))} (en USD, sin lo anulado ni lo no encontrado).` : undefined} />
                 <Stack spacing={1.5}>
                     <PeriodPicker value={[from, to]} onChange={(v) => { setRange(v); setPage(1); }}>

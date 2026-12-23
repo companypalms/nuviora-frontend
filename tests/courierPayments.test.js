@@ -4,7 +4,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  amountFrom, changedLines, dayText, expenseHint, guideText, guidesText, heldText, heldTitle, outText, payAccounts, payNotes, readingText, refreshText, sameGroup, splitHeld,
+  amountFrom, changedLines, dayText, expenseHint, guideText, guidesText, heldText, heldTitle, outText, payAccounts, payNotes, paymentsPeriod, readingText, refreshText, sameGroup, splitHeld,
 } from '../src/common/courierPayments.ts';
 
 const guide = (n, x = {}) => ({ order_id: n, order: `#${n}`, guide_number: '0012345', usd: 6.5, ves: 1300, source_label: 'Leído de la guía', counts: 'yes', same_guide_as: null, ...x });
@@ -19,6 +19,12 @@ test('la fila: hoy o su día, y una guía o varias', () => {
   assert.equal(sameGroup(group(), { company: 'MRW', day: '2026-12-23' }), true);
   assert.equal(sameGroup(group(), { company: 'Zoom', day: '2026-12-23' }), false);
   assert.equal(sameGroup(group(), { company: 'MRW', day: '2026-12-22' }), false);
+});
+
+test('«Ver los pagos» alcanza los de las guías de otro mes', () => {
+  assert.deepEqual(paymentsPeriod('2026-12-23', '2026-12-23'), ['2026-11-01', '2026-12-23']);
+  assert.deepEqual(paymentsPeriod('2026-12-23', '2027-01-02'), ['2026-12-01', '2027-01-02']); // el 1 o 2 de enero, las del 31/12
+  assert.deepEqual(paymentsPeriod('2026-12-23', '2027-03-05'), ['2026-12-23', '2027-03-05']); // y un día más viejo que el mes pasado
 });
 
 test('puede salir de Bs, dólares o USDT, nunca de euros; sin la tasa de ese día, solo en dólares', () => {

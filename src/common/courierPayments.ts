@@ -42,6 +42,15 @@ const list = (names: string[]) => (names.length < 2 ? names.join("") : `${names.
 export const guidesText = (n: number) => `${n} ${n === 1 ? "guía" : "guías"}`;
 /** «hoy» o «22/12». */
 export const dayText = (day: string, today: string) => (day === today ? "hoy" : dm(day));
+/**
+ * El período de «Ver los pagos»: desde que se empezaron a registrar (o el mes pasado, si fue hace poco) hasta hoy. El pago lleva la fecha de
+ * sus guías, que puede ser de otro mes: con solo el mes actual parecería que no se guardó.
+ */
+export const paymentsPeriod = (start: string, today: string): [string, string] => {
+    const [y, m] = today.split("-").map(Number);
+    const lastMonth = m === 1 ? `${y - 1}-12-01` : `${y}-${String(m - 1).padStart(2, "0")}-01`;
+    return [start < lastMonth ? start : lastMonth, today];
+};
 export const sameGroup = (a: { company: string; day: string }, b: { company: string; day: string }) => a.company === b.company && a.day === b.day;
 
 /** Las cuentas de la caja de las que puede salir: en Bs, dólares o USDT; en Bs, solo si se sabe cuántos bolívares son. */
