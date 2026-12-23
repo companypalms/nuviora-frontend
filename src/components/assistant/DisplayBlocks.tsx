@@ -12,13 +12,14 @@ import { formatValue, MetricFormat } from "../owner-panel/ownerPanel";
 import { ActionCardView } from "./ActionCardView";
 import { AssistantChart } from "./AssistantChart";
 import { DisplayBlock } from "./assistant";
+import { euros } from "../../lib/money";
 
 /** Las filas que se ven de una tabla antes de "Ver todas". */
 const TABLE_ROWS = 10;
 
-/** Una celda de tabla: los formatos del panel, o bolívares ("Bs 1.234,56", el efectivo de las agencias). */
-const cell = (v: number | null, format: MetricFormat | "bs") =>
-    format !== "bs" ? formatValue(v, format) : v === null ? "—" : `Bs ${v.toLocaleString("es-VE", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+/** Una celda de tabla: los formatos del panel, o bolívares ("Bs 1.234,56") y euros ("€40,00"), del efectivo de las agencias. */
+const cell = (v: number | null, format: MetricFormat | "bs" | "eur") =>
+    format === "eur" ? (v === null ? "—" : euros(v)) : format !== "bs" ? formatValue(v, format) : v === null ? "—" : `Bs ${v.toLocaleString("es-VE", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 
 const LEVEL_COLOR: Record<string, string> = { red: "error.main", orange: "warning.dark", yellow: "warning.main", green: "success.main", pending: "text.disabled" };
 

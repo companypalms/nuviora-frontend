@@ -52,7 +52,7 @@ export const CashDashboardPanel: React.FC<Props> = ({ from, to, compact, onOpenC
     return (
         <Panel>
             <PanelHeader title="Liquidez"
-                subtitle={`Cuánto dinero hay, dónde está y qué viene. Entradas y salidas del ${day(from)} al ${day(to)}. Los Bs se pasan a USD con la tasa de Binance: es aproximado.`}
+                subtitle={`Cuánto dinero hay, dónde está y qué viene. Entradas y salidas del ${day(from)} al ${day(to)}. Los saldos en Bs se pasan a USD con la tasa de Binance y los de euros con la del BCV: es aproximado.`}
                 action={compact && onOpenCash ? <Button size="small" variant="outlined" onClick={onOpenCash}>Ver la caja</Button> : undefined} />
             {!data ? <Typography color="text.secondary">Cargando…</Typography> : (
                 <Stack spacing={2}>

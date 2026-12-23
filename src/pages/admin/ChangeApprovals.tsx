@@ -15,7 +15,7 @@ import { OrderDialog } from "../../components/orders/OrderDialog";
 import { request } from "../../common/request";
 import { IResponse } from "../../interfaces/response-type";
 import { useValidateSession } from "../../hooks/useValidateSession";
-import { fmtMoney } from "../../lib/money";
+import { euros, fmtMoney, isEuros } from "../../lib/money";
 import { orderNo } from "../../lib/functions";
 
 interface Pending {
@@ -164,7 +164,7 @@ export const ChangeApprovals: React.FC<{ isEmbedded?: boolean }> = ({ isEmbedded
                                                     <Row
                                                         key={i}
                                                         label={<>{p.is_cash ? "💵" : "📱"} {methodLabel(p.method)}</>}
-                                                        value={fmtMoney(p.amount, "USD")}
+                                                        value={isEuros(p.method) ? euros(p.amount) : fmtMoney(p.amount, "USD")}
                                                     />
                                                 ))}
                                                 <Row label="Pagó de más" value={fmtMoney(overpaid, "USD")} />

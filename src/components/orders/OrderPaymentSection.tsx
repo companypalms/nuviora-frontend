@@ -14,6 +14,7 @@ import LockRounded from "@mui/icons-material/LockRounded";
 import PaymentMethodsSelector, { PaymentMethod } from "./payment_method/PaymentMethod";
 import { canSavePayments, savePaymentsError } from "./payment_method/paymentRules";
 import { LOSES_PREPAID_ASK, losesPrepaid } from "./payment_method/prepaidToCash";
+import { euros, isEuros } from "../../lib/money";
 import { request } from "../../common/request";
 import { receiptUrl, orderPaymentReceiptUrl } from "../../common/receipts";
 import { toast } from "react-toastify";
@@ -137,7 +138,7 @@ export const OrderPaymentSection: React.FC<OrderPaymentSectionProps> = ({ order,
     const receipts = getReceiptsList();
     const currentImage = receipts[viewerIndex]?.url;
     // Revisión de cada comprobante con IA (Fran, 2026-10-03); efectivo sin validar (paso 1): también se pone al día con los pagos
-    const receiptChecks = useReceiptChecks(order.id, receiptChecksKey(receipts.map((r) => r.id), order.payments), receipts.length > 0 && order.receipt_checks_mode !== "off");
+    const receiptChecks = useReceiptChecks(order.id, receiptChecksKey(receipts.map((r) => r.id), order.payments, order.agency_id), receipts.length > 0 && order.receipt_checks_mode !== "off");
 
     const handleReceiptUpload = async (event: React.ChangeEvent<HTMLInputElement>) => {
         const files = event.target.files;
@@ -336,6 +337,7 @@ export const OrderPaymentSection: React.FC<OrderPaymentSectionProps> = ({ order,
                                     </Typography>
                                     {(() => {
                                         const isVes = ["BOLIVARES_EFECTIVO", "PAGOMOVIL", "TRANSFERENCIA_BANCARIA_BOLIVARES"].includes(p.method);
+                                        if (isEuros(p.method)) return null; // los euros no llevan tasa: €1 por $1
                                         const displayRate = isVes ? (p.rate || Number(order.binance_rate)) : (p.usd_rate || p.rate);
 
                                         if (!displayRate) return null;
@@ -357,7 +359,7 @@ export const OrderPaymentSection: React.FC<OrderPaymentSectionProps> = ({ order,
                                     <PayerPhoneLine phone={p.payer_phone} />
                                 </Box>
                                 <Typography variant="body2" fontWeight="black" color="success.main">
-                                    {Number(p.amount).toLocaleString('en-US', { style: 'currency', currency: 'USD' })}
+                                    {isEuros(p.method) ? euros(p.amount) : Number(p.amount).toLocaleString('en-US', { style: 'currency', currency: 'USD' })}
                                 </Typography>
                             </Box>
                         ))}

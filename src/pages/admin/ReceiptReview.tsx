@@ -190,7 +190,7 @@ export const ReceiptReview: React.FC<{ isEmbedded?: boolean }> = ({ isEmbedded }
                         />
                         {/* Efectivo sin validar (paso 1, regla 106 de secciones/dinero): la línea gris bajo el título */}
                         <Typography sx={{ fontSize: 13, color: t.muted, mt: -1.5, mb: 2 }}>
-                            Los pedidos pagados solo en dólares o bolívares en efectivo no pasan por aquí.
+                            Los pedidos pagados solo en dólares o bolívares en efectivo no pasan por aquí. Los de euros en efectivo, tampoco, si los lleva una agencia.
                         </Typography>
                     </Box>
                     <Button startIcon={<RefreshRounded />} onClick={load} disabled={loading} sx={{ textTransform: "none", flexShrink: 0 }}>

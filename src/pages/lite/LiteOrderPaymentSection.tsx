@@ -29,6 +29,7 @@ import { ReceiptChecksPanel } from "../../components/orders/receipt-checks/Recei
 import { canSavePayments, savePaymentsError } from "../../components/orders/payment_method/paymentRules";
 import { badForCourier, COURIER_PAY_NOTE, methodOptions } from "../../components/orders/payment_method/courierMethods";
 import { LOSES_PREPAID_ASK, losesPrepaid } from "../../components/orders/payment_method/prepaidToCash";
+import { isEuros } from "../../lib/money";
 import { PayerPhoneLine } from "../../components/orders/PayerPhoneLine";
 import { payerPhoneOf } from "../../lib/payerPhone";
 
@@ -226,7 +227,7 @@ export const LiteOrderPaymentSection: React.FC<OrderPaymentSectionProps> = ({ or
 
     const receipts = getReceiptsList();
     // Revisión de cada comprobante con IA (Fran, 2026-10-03); efectivo sin validar (paso 1): también se pone al día con los pagos
-    const receiptChecks = useReceiptChecks(order.id, receiptChecksKey(receipts.map((r) => r.id), order.payments), receipts.length > 0 && order.receipt_checks_mode !== "off");
+    const receiptChecks = useReceiptChecks(order.id, receiptChecksKey(receipts.map((r) => r.id), order.payments, order.agency_id), receipts.length > 0 && order.receipt_checks_mode !== "off");
     const borderFor = (id?: number) => {
         const c = receiptChecks.byReceipt(id);
         if (!c) return '1px solid #ddd';
@@ -308,7 +309,7 @@ export const LiteOrderPaymentSection: React.FC<OrderPaymentSectionProps> = ({ or
                                         type="number"
                                         variant="standard"
                                         InputProps={{
-                                            startAdornment: <InputAdornment position="start"><Typography variant="caption">$</Typography></InputAdornment>,
+                                            startAdornment: <InputAdornment position="start"><Typography variant="caption">{isEuros(row.method) ? "€" : "$"}</Typography></InputAdornment>,
                                             sx: { fontSize: '0.9rem' }
                                         }}
                                     />

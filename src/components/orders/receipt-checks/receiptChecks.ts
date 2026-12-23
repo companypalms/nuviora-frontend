@@ -86,10 +86,11 @@ export const notifyReceiptChecksChanged = () => window.dispatchEvent(new Event(C
 /**
  * Efectivo sin validar (paso 1): la llave con la que el panel vuelve a pedir la revisión. Cambia con los comprobantes y,
  * desde ahora, también con los pagos (método y monto): qué frena y si el pedido es solo en efectivo salen de los pagos de
- * ahora, así que un cambio de pagos hecho por otra persona (al recargar el pedido) también pone al día la revisión.
+ * ahora, así que un cambio de pagos hecho por otra persona (al recargar el pedido) también pone al día la revisión. Y con la
+ * agencia: los euros en efectivo solo quedan sin validar si el pedido lleva una (23/12/2026).
  */
-export const receiptChecksKey = (receiptIds: (number | undefined)[], payments: { method?: string; amount?: number | string }[] | null | undefined) =>
-    `${receiptIds.join(",")}|${(payments ?? []).map((p) => `${p.method}:${Number(p.amount)}`).join(",")}`;
+export const receiptChecksKey = (receiptIds: (number | undefined)[], payments: { method?: string; amount?: number | string }[] | null | undefined, agencyId?: number | null) =>
+    `${agencyId ?? ""}|${receiptIds.join(",")}|${(payments ?? []).map((p) => `${p.method}:${Number(p.amount)}`).join(",")}`;
 
 const POLL_MS = 4000;
 const MAX_POLLS = 30;
