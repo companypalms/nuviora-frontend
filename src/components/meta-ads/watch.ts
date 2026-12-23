@@ -26,8 +26,10 @@ export type Watch = {
     left: number; next: number;
     /** Por qué no está sumando ahora mismo. */
     hint: string | null;
-    /** El navegador no puede mostrar este video. */
+    /** El video no abrió: el navegador no conoce su formato, o se cortó internet o venció su enlace (desde aquí no se distinguen). */
     broken: boolean;
+    /** Intentarlo otra vez. */
+    retry: () => void;
     video: Pick<React.VideoHTMLAttributes<HTMLVideoElement>, "onTimeUpdate" | "onPlay" | "onPause" | "onSeeking" | "onSeeked" | "onEnded" | "onError" | "onLoadedMetadata" | "onVolumeChange" | "onRateChange">;
 };
 
@@ -46,21 +48,27 @@ export const useWatch = (id: number | null, onDone?: (pct: number) => void): Wat
         if (id === null) return;
         const hide = () => { if (document.hidden) el.current?.pause(); };
         document.addEventListener("visibilitychange", hide);
-        return () => { document.removeEventListener("visibilitychange", hide); last.current = null; };
+        return () => { document.removeEventListener("visibilitychange", hide); last.current = null; told.current = null; };
     }, [id]);
 
     const video = useMemo<Watch["video"]>(() => {
         if (id === null) return {};
         const hintOf = (v: HTMLVideoElement) => (v.muted || v.volume === 0 ? "Súbele el sonido: sin sonido no cuenta." : v.playbackRate > MAX_RATE ? "A esa velocidad no cuenta: ponlo en 1,5 o menos." : null);
         const count = (v: HTMLVideoElement, extend = false) => {
-            const total = v.duration;
-            if (!Number.isFinite(total) || total <= 0) return;
+            // Lo grabado en el navegador (webm) no dice cuánto dura hasta que termina: lo que se va viendo se guarda igual
+            const known = Number.isFinite(v.duration) && v.duration > 0;
+            const total = known ? v.duration : v.currentTime;
             let ranges = memory.get(id) ?? [];
             const now = extend ? total : v.currentTime;
             const good = !hintOf(v) && !document.hidden;
             if (good && last.current !== null && now > last.current && now - last.current < 2) ranges = add(ranges, last.current, now);
             memory.set(id, ranges);
             last.current = good && !v.paused ? now : null;
+            if (total <= 0 || (!known && !extend)) {
+                const hint = v.paused ? null : hintOf(v);
+                setState((s) => (s.id === id && s.hint === hint && !s.broken ? s : { ...s, id, hint, broken: false }));
+                return;
+            }
             const seen = ranges.reduce((n, [a, b]) => n + b - a, 0);
             const pct = Math.min(100, Math.floor((seen / total) * 100 + 0.01));
             const left = Math.max(0, Math.ceil((total * SEEN_MIN) / 100 - seen));
@@ -85,5 +93,7 @@ export const useWatch = (id: number | null, onDone?: (pct: number) => void): Wat
         };
     }, [id]);
 
-    return { ...state, done: state.pct >= SEEN_MIN, video };
+    const retry = () => { setState((s) => ({ ...s, broken: false })); el.current?.load(); };
+
+    return { ...state, done: state.pct >= SEEN_MIN, video, retry };
 };

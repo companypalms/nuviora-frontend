@@ -106,11 +106,16 @@ export const CompareMedia: React.FC<{
 
     // .219: tocar un segundo marcado lleva el video ahí
     const jump = (at: number) => {
-        const v = rightRef.current;
-        if (!v) return;
-        setBig((b) => (b === "left" ? null : b));
-        v.currentTime = at;
-        v.play().catch(() => undefined);
+        const go = () => {
+            const v = rightRef.current;
+            if (!v) return;
+            v.currentTime = at;
+            v.play().catch(() => undefined);
+        };
+        // Con el otro agrandado (teléfono), este no está en la pantalla: vuelve y después salta
+        if (rightRef.current) { go(); return; }
+        setBig(null);
+        window.setTimeout(go, 50);
     };
     useEffect(() => { if (seek) jump(seek.at); }, [seek]);
     useEffect(() => {

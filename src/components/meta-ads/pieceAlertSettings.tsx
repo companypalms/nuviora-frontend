@@ -19,8 +19,10 @@ export const PieceAlertSettings: React.FC<{ values: Record<string, unknown>; onS
     const [data, setData] = useState<Data | null>(null);
     const [open, setOpen] = useState(false);
     const [busy, setBusy] = useState<string | null>(null);
-    const load = useCallback(() => { api<Data>("/meta/piece-alerts").then(setData).catch((e) => toast.error((e as Error).message)); }, []);
+    const [failed, setFailed] = useState(false);
+    const load = useCallback(() => { api<Data>("/meta/piece-alerts").then((d) => { setData(d); setFailed(false); }).catch(() => setFailed(true)); }, []);
     useEffect(() => { load(); }, [load]);
+    if (!data && failed) return <Typography role="alert" sx={{ fontSize: 14, color: t.red, mt: 1 }}>No se pudieron cargar los avisos. <TextAction onClick={() => { setFailed(false); load(); }} sx={{ fontSize: 14 }}>Prueba otra vez</TextAction></Typography>;
     if (!data) return <Typography sx={{ fontSize: 14, color: t.muted, mt: 1 }}>Cargando…</Typography>;
     const on = { measure: !!values.piece_measure, ai: !!values.piece_ai, editor: !!values.piece_ai_editor };
     const set = async (code: string, body: Partial<Pick<Row, "show" | "red">>) => {

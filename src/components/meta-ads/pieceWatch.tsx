@@ -8,7 +8,7 @@ import { Box, Button, ButtonBase, CircularProgress, Stack, TextField, Typography
 import { CheckRounded } from "@mui/icons-material";
 import { REASON_MIN, Span, TrialAlert, WatchAlert, WatchData, clock } from "./editorShared";
 import { FileView } from "./fileView";
-import type { StoredFile } from "./fileUpload";
+import { openWithKeys, type StoredFile } from "./fileUpload";
 import { api } from "./metaAds";
 import { inkSx, lineSx, plural, tapSx, useTokens } from "../ui/design";
 import { Dot, TextAction } from "../ui/designParts";
@@ -72,7 +72,7 @@ const AlertRow: React.FC<{ a: WatchAlert; tried: boolean; image: boolean; onSeek
             ) : (
                 <Stack direction="row" columnGap={1.5} rowGap={0.5} alignItems="center" flexWrap="wrap" sx={{ mt: 1 }}>
                     {ask ? <Button variant="contained" disableElevation disabled={busy} onClick={() => send({ answer: "asked" })} sx={{ ...inkSx(t), ...tapSx }}>Hay que corregirlo</Button> : onFile && (
-                        <Button component="label" variant="contained" disableElevation sx={{ ...inkSx(t), ...tapSx }}>
+                        <Button component="label" onKeyDown={openWithKeys} variant="contained" disableElevation sx={{ ...inkSx(t), ...tapSx }}>
                             {image ? "Subir la imagen corregida" : "Subir el video corregido"}
                             <input hidden type="file" accept={accept} onChange={(e) => { onFile(e.target.files?.[0]); e.target.value = ""; }} />
                         </Button>

@@ -77,7 +77,7 @@ export const ReviewDialog = <B,>({ open, title, delivery, url, batchId, context,
     const [wasOpen, setWasOpen] = useState(open);
     if (open !== wasOpen) {
         setWasOpen(open);
-        if (open) { setIdx(first); setFine([]); setTouched({}); setHeld(null); setDecided({}); setWatched([]); setProven({}); setGeneral(""); setShowGeneral(false); setFinished(null); }
+        if (open) { setSeek(null); setIdx(first); setFine([]); setTouched({}); setHeld(null); setDecided({}); setWatched([]); setProven({}); setGeneral(""); setShowGeneral(false); setFinished(null); }
     }
 
     const p: Piece | undefined = pieces[Math.min(idx, Math.max(pieces.length - 1, 0))];
@@ -95,13 +95,14 @@ export const ReviewDialog = <B,>({ open, title, delivery, url, batchId, context,
     const count = changes.reduce((n, x) => n + changesOf(x), 0);
     const toFix = pieces.some((x) => x.alerts?.some((a) => decisionOf(a) === "fix")) || pieces.some((x) => falseOf(x) > 0);
 
+    const unsaved = useRef(new Map<number, () => Promise<void>>());
     /** Terminó de ver una pieza: queda guardado en ese archivo, y no se le pide otra vez. */
     const saveSeen = (x: Piece, pct: number, byHand = false) => {
         setWatched((w) => (w.includes(x.piece_id) ? w : [...w, x.piece_id]));
-        api(url.replace(/\/review$/, `/pieces/${x.piece_id}/seen`), "POST", { pct, by_hand: byHand }).catch((e) => {
-            setWatched((w) => w.filter((id) => id !== x.piece_id));
-            toast.error(`No se guardó que ya la viste: ${(e as Error).message}`);
-        });
+        const save = () => api(url.replace(/\/review$/, `/pieces/${x.piece_id}/seen`), "POST", { pct, by_hand: byHand }).then(() => { unsaved.current.delete(x.piece_id); });
+        unsaved.current.set(x.piece_id, save);
+        // Si se cortó internet no se le pide verla otra vez: se guarda al aprobar o devolver
+        save().catch(() => undefined);
     };
     const mustSee = (x: Piece) => leader && !!x.seen?.needed && !x.seen.done && !watched.includes(x.piece_id)
         // La que se rehace entera no hace falta terminar de verla
@@ -131,7 +132,7 @@ export const ReviewDialog = <B,>({ open, title, delivery, url, batchId, context,
     const done = (x: Piece) => !missing(x) && (hasChange(x) || fine.includes(x.piece_id) || !!x.skip);
     const others = p ? pieces.filter((x) => x !== p && !done(x)) : [];
 
-    const show = (i: number) => { setIdx(i); setHeld(null); window.setTimeout(() => content.current?.scrollTo({ top: 0 }), 0); };
+    const show = (i: number) => { setIdx(i); setHeld(null); setSeek(null); window.setTimeout(() => content.current?.scrollTo({ top: 0 }), 0); };
     /** "Marcar este segundo": lo próximo que toque queda en ese segundo. */
     const mark = (seconds: number) => {
         if (!p) return;
@@ -142,6 +143,7 @@ export const ReviewDialog = <B,>({ open, title, delivery, url, batchId, context,
         if (approve && changes.length > 0 && !window.confirm(`Marcaste cambios en ${changes.length === 1 ? "1 pieza" : `${changes.length} piezas`}. ¿Aprobar igual? (Lo que tocaste queda como comentario.)`)) return;
         setBusy(true);
         try {
+            for (const save of [...unsaved.current.values()]) await save();
             const r = await api<{ batch: B }>(url, "POST", { approve, comment: general.trim() || null,
                 verdicts: Object.entries(decided).map(([id, verdict]) => ({ alert_id: Number(id), verdict })),
                 failures: changes.flatMap((x) => touchedOf(x).map((a) => ({ ...a, note: a.note.trim() || null, piece_id: x.piece_id }))) });
@@ -149,6 +151,14 @@ export const ReviewDialog = <B,>({ open, title, delivery, url, batchId, context,
             onDone(r.batch);
             if (next === undefined) { toast.success(text); onClose(); } else setFinished(text);
         } catch (e) { toast.error((e as Error).message); } finally { setBusy(false); }
+    };
+
+    /** Lo que tocó no queda guardado hasta aprobar o devolver: no se pierde por un toque afuera. */
+    const close = () => {
+        if (busy) return;
+        const marked = Object.values(touched).some((x) => x.length > 0) || Object.keys(decided).length > 0 || general.trim() !== "";
+        if (marked && !window.confirm("Todavía no lo has devuelto ni aprobado. Si cierras, se pierde lo que marcaste. ¿Cerrar igual?")) return;
+        onClose();
     };
 
     /** El botón de abajo: primero lo que falta en esta pieza, después la que sigue y al final aprobar o devolver. */
@@ -199,10 +209,10 @@ export const ReviewDialog = <B,>({ open, title, delivery, url, batchId, context,
         : pending > 0 ? `${pending === 1 ? "Queda 1 pieza" : `Quedan ${pending} piezas`} por revisar después de esta.` : "Si algo no cumple, tócalo arriba.";
 
     return (
-        <Dialog open={open} onClose={busy ? undefined : onClose} fullScreen={phone} fullWidth maxWidth="lg" PaperProps={{ sx: { ...geist, borderRadius: phone ? 0 : "12px" } }}>
+        <Dialog open={open} onClose={close} fullScreen={phone} fullWidth maxWidth="lg" PaperProps={{ sx: { ...geist, borderRadius: phone ? 0 : "12px" } }}>
             <DialogHelp guide="revisar" sx={{ right: 56, top: 8 }} />
             <DialogTitle sx={{ pb: 1, pr: 7, position: "relative" }}>
-                <IconButton aria-label="Cerrar sin revisar" onClick={onClose} disabled={busy} sx={{ position: "absolute", right: 8, top: 8, width: 44, height: 44, color: t.muted }}>
+                <IconButton aria-label="Cerrar sin revisar" onClick={close} disabled={busy} sx={{ position: "absolute", right: 8, top: 8, width: 44, height: 44, color: t.muted }}>
                     <CloseRounded />
                 </IconButton>
                 <Typography component="span" sx={{ display: "block", fontSize: 20, fontWeight: 600, pr: 11 }}>Revisar {title}{delivery ? ` · ${delivery.version}` : ""}</Typography>
@@ -265,7 +275,9 @@ export const ReviewDialog = <B,>({ open, title, delivery, url, batchId, context,
                         </Typography>
                     ) : (
                         <Box data-seen sx={{ mt: 1 }}>
-                            <Typography sx={{ fontSize: 14, mb: 0.75 }}>{p.file ? "Tu navegador no puede mostrar este video. Bájalo y míralo en tu programa." : "Este video está en Drive: ábrelo y míralo completo."}</Typography>
+                            <Typography component="div" sx={{ fontSize: 14, mb: 0.75 }}>
+                                {p.file ? <>El video no abrió. Revisa tu internet y <TextAction onClick={watch.retry} sx={{ fontSize: 14 }}>prueba otra vez</TextAction>. Si sigue igual, bájalo y míralo en tu programa.</> : "Este video está en Drive: ábrelo y míralo completo."}
+                            </Typography>
                             <Button variant="outlined" startIcon={<CheckRounded />} onClick={() => saveSeen(p, 0, true)} sx={{ ...lineSx(t), ...tapSx }}>Lo vi completo en mi programa</Button>
                         </Box>
                     ))}

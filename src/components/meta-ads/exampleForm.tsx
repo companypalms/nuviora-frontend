@@ -7,7 +7,7 @@ import { UploadFileRounded } from "@mui/icons-material";
 import { toast } from "react-toastify";
 import { api } from "./metaAds";
 import { ExampleClip, PointExample, fieldErrors } from "./editorShared";
-import { ACCEPT, StoredFile, fileProblem, sendFile } from "./fileUpload";
+import { ACCEPT, StoredFile, fileProblem, openWithKeys, sendFile } from "./fileUpload";
 import { Choice } from "./references";
 import { ExamplePair } from "./pointExamples";
 import { lineSx, tapSx, useTokens } from "../ui/design";
@@ -151,7 +151,7 @@ const ExamplesPanel: React.FC = () => {
                                             <Stack direction="row" spacing={2} sx={{ mt: 1 }}>
                                                 {(["good", "bad"] as Side[]).map((s) => (
                                                     <Stack key={s} direction="row" gap={1.5} flexWrap="wrap" sx={{ flex: 1, fontSize: 13 }}>
-                                                        <ButtonBase component="label" role="button" tabIndex={0} sx={{ fontSize: 13, minHeight: 36, gap: 0.5, textDecoration: "underline", textUnderlineOffset: 3, "&:focus-within, &.Mui-focusVisible": { outline: `2px solid ${t.ink}` } }}>
+                                                        <ButtonBase component="label" role="button" tabIndex={0} onKeyDown={openWithKeys} sx={{ fontSize: 13, minHeight: 36, gap: 0.5, textDecoration: "underline", textUnderlineOffset: 3, "&:focus-within, &.Mui-focusVisible": { outline: `2px solid ${t.ink}` } }}>
                                                             <UploadFileRounded sx={{ fontSize: 16 }} />Subir uno
                                                             <input hidden type="file" accept={ACCEPT.piece} onChange={(e) => { upload(e.target.files?.[0], p.point, s); e.target.value = ""; }} />
                                                         </ButtonBase>

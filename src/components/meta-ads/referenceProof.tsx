@@ -40,6 +40,8 @@ export const ProofState: React.FC<{ p: Pick<ReferenceProofData, "level" | "title
     );
 };
 
+const SHOWN = ["origin", "link", "started_on", "copies", "views", "proof", "reason"];
+
 /** Las dos preguntas: de dónde lo sacó y por qué dice que es un ganador. Se guarda con su botón y queda para siempre. */
 export const ProofForm: React.FC<{ r: Provable; base: string; onSaved: (r: Proven) => void; onCancel?: () => void }> = ({ r, base, onSaved, onCancel }) => {
     const t = useTokens();
@@ -68,7 +70,9 @@ export const ProofForm: React.FC<{ r: Provable; base: string; onSaved: (r: Prove
             onSaved(x.reference);
         } catch (e) {
             const errs = fieldErrors(e);
-            if (errs) setErrors(errs); else toast.error((e as Error).message);
+            if (errs) setErrors(errs);
+            // Lo que no tiene su casilla a la vista también se dice
+            if (!errs || !Object.keys(errs).some((k) => SHOWN.includes(k))) toast.error((e as Error).message);
         } finally { setBusy(false); }
     };
     const fail = (text?: string) => (text ? <Typography role="alert" sx={{ fontSize: 13, color: t.red, mt: 0.5 }}>{text}</Typography> : null);
@@ -98,10 +102,10 @@ export const ProofForm: React.FC<{ r: Provable; base: string; onSaved: (r: Prove
             <Stack direction={{ xs: "column", sm: "row" }} spacing={1.25} sx={{ mt: 1.25 }}>
                 <TextField type="date" label="Activo desde" value={form.started_on} onChange={(e) => edit({ started_on: e.target.value })} disabled={busy} fullWidth InputLabelProps={{ shrink: true }}
                     inputProps={{ max: localToday() }} error={!!errors.started_on} />
-                <TextField label="Cuántos anuncios" placeholder="8" value={form.copies} onChange={(e) => edit({ copies: whole(e.target.value) })} disabled={busy} fullWidth InputLabelProps={{ shrink: true }} inputProps={{ inputMode: "numeric" }} />
-                <TextField label="Vistas" placeholder="600000" value={form.views} onChange={(e) => edit({ views: whole(e.target.value) })} disabled={busy} fullWidth InputLabelProps={{ shrink: true }} inputProps={{ inputMode: "numeric" }} />
+                <TextField label="Cuántos anuncios" placeholder="8" value={form.copies} onChange={(e) => edit({ copies: whole(e.target.value) })} disabled={busy} fullWidth InputLabelProps={{ shrink: true }} inputProps={{ inputMode: "numeric" }} error={!!errors.copies} />
+                <TextField label="Vistas" placeholder="600000" value={form.views} onChange={(e) => edit({ views: whole(e.target.value) })} disabled={busy} fullWidth InputLabelProps={{ shrink: true }} inputProps={{ inputMode: "numeric" }} error={!!errors.views} />
             </Stack>
-            {fail(errors.started_on ?? errors.proof)}
+            {fail(errors.started_on ?? errors.copies ?? errors.views ?? errors.proof)}
             {result && <Box role="status" sx={{ mt: 1.25 }}><ProofState p={result} /></Box>}
             {(result?.level === "red" || errors.reason) && (
                 <TextField label="¿Por qué usas este?" value={form.reason} onChange={(e) => edit({ reason: e.target.value })} fullWidth multiline disabled={busy} sx={{ mt: 1.25 }} error={!!errors.reason}

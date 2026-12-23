@@ -217,13 +217,15 @@ const BatchReview: React.FC<{
     const seen = pieces.filter((x) => of(x.piece_id).verdict).length;
     const canReturn = changes.length > 0 && missing.length === 0;
 
+    /** Otra pieza: su video empieza desde el principio, no en el segundo de la anterior. */
+    const show = (i: number) => { setIdx(i); setSeek(null); };
     const choose = (v: Verdict) => {
         if (!p) return;
         set(p.piece_id, { verdict: v });
         // "Está bien" pasa sola a la siguiente pieza que falta mirar
         if (v === "ok") {
             const next = pieces.findIndex((x, i) => i > idx && !of(x.piece_id).verdict);
-            if (next >= 0) setIdx(next);
+            if (next >= 0) show(next);
         }
     };
     /** Un segundo (o de un segundo a otro): la pieza pasa a «Cambiar algo». */
@@ -295,7 +297,7 @@ const BatchReview: React.FC<{
                         {pieces.map((x, i) => {
                             const v = of(x.piece_id).verdict;
                             return (
-                                <ButtonBase key={x.piece_id} onClick={() => setIdx(i)} aria-label={`${x.code ?? `Pieza ${i + 1}`}: ${v === "ok" ? "está bien" : v === "change" ? "con cambios" : "sin mirar"}`}
+                                <ButtonBase key={x.piece_id} onClick={() => show(i)} aria-label={`${x.code ?? `Pieza ${i + 1}`}: ${v === "ok" ? "está bien" : v === "change" ? "con cambios" : "sin mirar"}`}
                                     sx={{ px: 1.25, minHeight: 36, borderRadius: "8px", fontSize: 13, gap: 0.5, border: `1px solid ${i === idx ? t.ink : t.line}`, "&.Mui-focusVisible": { outline: `2px solid ${t.ink}` } }}>
                                     <Dot color={v === "ok" ? t.green : v === "change" ? t.amber : t.gray} size={8} />{x.code ?? i + 1}{x.alerts?.length ? ` · ${plural(x.alerts.length, "aviso", "avisos")}` : ""}
                                 </ButtonBase>

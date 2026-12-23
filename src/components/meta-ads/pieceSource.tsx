@@ -8,15 +8,17 @@ import { CheckCircleRounded, UploadFileRounded } from "@mui/icons-material";
 import { toast } from "react-toastify";
 import { api } from "./metaAds";
 import { Iteration, ReferenceItem, ReferenceSource, referenceOption, unproven } from "./editorShared";
-import { ACCEPT, StoredFile, fileProblem, sendFile } from "./fileUpload";
+import { ACCEPT, StoredFile, fileProblem, openWithKeys, sendFile } from "./fileUpload";
 import { Choice } from "./references";
 import { ProofForm, ProofState, Proven } from "./referenceProof";
 import { lineSx, tapSx, useTokens } from "../ui/design";
 import { TextAction } from "../ui/designParts";
 
-export type SourceChoice = { source: ReferenceSource | ""; ref: number | null; hookRef: number | null };
+export type SourceChoice = { source: ReferenceSource | ""; ref: number | null; hookRef: number | null; /** Dijo que el hook es de otro video (y todavía puede faltar cuál). */ hookOther: boolean };
+/** Cómo va la biblioteca: sin ella no se puede elegir, y no es lo mismo que esté vacía. */
+export type LibraryState = "loading" | "error" | "ready";
 
-const RefPicker: React.FC<{ label: string; field: string; library: ReferenceItem[]; value: string; own?: boolean; error?: string; onPick: (v: string) => void; onProven: (r: Proven) => void }> = ({ label, field, library, value, own, error, onPick, onProven }) => {
+const RefPicker: React.FC<{ label: string; field: string; library: ReferenceItem[]; state: LibraryState; value: string; own?: boolean; error?: string; onPick: (v: string) => void; onProven: (r: Proven) => void }> = ({ label, field, library, state, value, own, error, onPick, onProven }) => {
     const t = useTokens();
     const [editing, setEditing] = useState(false);
     const r = library.find((x) => `ref:${x.id}` === value);
@@ -25,7 +27,7 @@ const RefPicker: React.FC<{ label: string; field: string; library: ReferenceItem
             <TextField select label={label} fullWidth sx={{ mt: 1.5 }} value={r || value === "own" ? value : ""} onChange={(e) => { setEditing(false); onPick(e.target.value); }} error={!!error} helperText={error}>
                 {own && <MenuItem value="own">Idea propia</MenuItem>}
                 {library.map((x) => <MenuItem key={x.id} value={`ref:${x.id}`} sx={{ whiteSpace: "normal" }}>{referenceOption(x)}</MenuItem>)}
-                {library.length === 0 && <MenuItem disabled value="">Todavía no hay referencias: sube la primera</MenuItem>}
+                {library.length === 0 && <MenuItem disabled value="">{state === "loading" ? "Cargando las referencias…" : state === "error" ? "No se pudieron cargar" : "Todavía no hay referencias: sube la primera"}</MenuItem>}
             </TextField>
             {r?.proof && (unproven(r) || editing ? <ProofForm key={r.id} r={r} base="/editor" onSaved={(x) => { setEditing(false); onProven(x); }} onCancel={editing ? () => setEditing(false) : undefined} /> : (
                 <Box sx={{ mt: 0.75 }}>
@@ -38,7 +40,7 @@ const RefPicker: React.FC<{ label: string; field: string; library: ReferenceItem
 };
 
 export const PieceSource: React.FC<{
-    value: SourceChoice; library: ReferenceItem[]; image: boolean; iterationOf?: string | null;
+    value: SourceChoice; library: ReferenceItem[]; state: LibraryState; onRetry: () => void; image: boolean; iterationOf?: string | null;
     /** Una variación de hook: dice de dónde sacó el hook nuevo. */
     asksHook: boolean;
     /** El sistema ya guarda de dónde salió el hook (si no, no se pregunta). */
@@ -46,19 +48,22 @@ export const PieceSource: React.FC<{
     /** Ya se había entregado como idea propia, antes de que un video saliera siempre de una referencia. */
     wasOwn: boolean; tried: boolean; canUpload: boolean;
     onChange: (v: SourceChoice) => void; onProven: (r: Proven) => void; onUpload: (forHook: boolean) => void;
-}> = ({ value, library, image, iterationOf, asksHook, canHook, wasOwn, tried, canUpload, onChange, onProven, onUpload }) => {
+}> = ({ value, library, state, onRetry, image, iterationOf, asksHook, canHook, wasOwn, tried, canUpload, onChange, onProven, onUpload }) => {
     const t = useTokens();
-    const [other, setOther] = useState(value.hookRef !== null);
+    const other = value.hookOther;
     const upload = (hook: boolean) => canUpload && <TextAction onClick={() => onUpload(hook)} sx={{ fontSize: 13, color: t.muted, mt: 0.5 }}>¿No está en la biblioteca? Súbela</TextAction>;
     const hookPicker = (label: string, need: string) => (
         <>
-            <RefPicker label={label} field="hook_reference" library={library.filter((r) => r.format !== "image")} value={value.hookRef ? `ref:${value.hookRef}` : ""} error={tried && !value.hookRef ? need : undefined}
+            <RefPicker label={label} field="hook_reference" state={state} library={library.filter((r) => r.format !== "image")} value={value.hookRef ? `ref:${value.hookRef}` : ""} error={tried && !value.hookRef ? need : undefined}
                 onPick={(v) => onChange({ ...value, hookRef: Number(v.slice(4)) || null })} onProven={onProven} />
             {upload(true)}
         </>
     );
     return (
         <Box data-guide="entregar-origen">
+            {state === "error" && (
+                <Typography role="alert" sx={{ fontSize: 14, color: t.red, mt: 1.5 }}>No se pudieron cargar las referencias. Revisa tu internet y <TextAction onClick={onRetry} sx={{ fontSize: 14 }}>prueba otra vez</TextAction>.</Typography>
+            )}
             {iterationOf ? (
                 <Box sx={{ mt: 1.5, p: "10px 12px", borderRadius: "10px", bgcolor: t.soft }}>
                     <Typography sx={{ fontSize: 13, color: t.muted }}>¿De dónde salió?</Typography>
@@ -67,9 +72,9 @@ export const PieceSource: React.FC<{
                 </Box>
             ) : (
                 <>
-                    <RefPicker label="¿De dónde salió?" field="source" library={library} own={image || wasOwn || !canHook} value={value.source === "reference" && value.ref ? `ref:${value.ref}` : value.source}
+                    <RefPicker label="¿De dónde salió?" field="source" state={state} library={library} own={image || wasOwn || !canHook} value={value.source === "reference" && value.ref ? `ref:${value.ref}` : value.source}
                         error={tried && (!value.source || (value.source === "reference" && !value.ref)) ? "Elige la referencia de la que salió." : undefined}
-                        onPick={(v) => onChange(v.startsWith("ref:") ? { ...value, source: "reference", ref: Number(v.slice(4)) } : { source: "own", ref: null, hookRef: null })} onProven={onProven} />
+                        onPick={(v) => onChange(v.startsWith("ref:") ? { ...value, source: "reference", ref: Number(v.slice(4)) } : { source: "own", ref: null, hookRef: null, hookOther: false })} onProven={onProven} />
                     {upload(false)}
                 </>
             )}
@@ -78,8 +83,8 @@ export const PieceSource: React.FC<{
                 <Box sx={{ mt: 1.5 }}>
                     <Typography sx={{ fontSize: 14, mb: 0.75 }}>¿El hook también sale de este video?</Typography>
                     <Stack direction="row" gap={1} role="group" aria-label="El hook también sale de este video">
-                        <Choice selected={!other} onClick={() => { setOther(false); onChange({ ...value, hookRef: null }); }}>Sí</Choice>
-                        <Choice selected={other} onClick={() => setOther(true)}>No, de otro</Choice>
+                        <Choice selected={!other} onClick={() => onChange({ ...value, hookRef: null, hookOther: false })}>Sí</Choice>
+                        <Choice selected={other} onClick={() => onChange({ ...value, hookOther: true })}>No, de otro</Choice>
                     </Stack>
                     {other && hookPicker("¿De qué video sale el hook?", "Elige de qué video sale, o toca «Sí».")}
                 </Box>
@@ -136,7 +141,7 @@ export const OriginalBox: React.FC<{ iteration: Iteration; batchId: number; trie
                 </Box>
             ) : (
                 <Stack direction="row" gap={1.5} alignItems="center" flexWrap="wrap" sx={{ mt: 1.25 }}>
-                    <ButtonBase component="label" role="button" tabIndex={0} sx={{ px: 2, minHeight: 44, borderRadius: "8px", border: `1px solid ${t.line}`, fontSize: 14, fontWeight: 500, gap: 1, "&:hover": { bgcolor: t.soft }, "&:focus-within, &.Mui-focusVisible": { outline: `2px solid ${t.ink}`, outlineOffset: 2 } }}>
+                    <ButtonBase component="label" role="button" tabIndex={0} onKeyDown={openWithKeys} sx={{ px: 2, minHeight: 44, borderRadius: "8px", border: `1px solid ${t.line}`, fontSize: 14, fontWeight: 500, gap: 1, "&:hover": { bgcolor: t.soft }, "&:focus-within, &.Mui-focusVisible": { outline: `2px solid ${t.ink}`, outlineOffset: 2 } }}>
                         <UploadFileRounded sx={{ fontSize: 18 }} />Subir el original
                         <input hidden type="file" accept={ACCEPT.piece} onChange={(e) => { upload(e.target.files?.[0]); e.target.value = ""; }} />
                     </ButtonBase>

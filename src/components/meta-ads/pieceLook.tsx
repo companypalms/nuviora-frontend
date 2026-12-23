@@ -47,10 +47,13 @@ export const PieceLook: React.FC<{ file: StoredFile | null; look: Look; onChange
         if (part) all[key] = part; else delete all[key];
         onChange({ aida: all });
     };
+    // Un toque doble no marca dos partes en el mismo segundo
+    const tapped = useRef(0);
     const mark = () => {
         const v = video.current;
-        if (!v || !next) return;
+        if (!v || !next || Date.now() - tapped.current < 800) return;
         if (v.paused) { v.play().catch(() => undefined); return; }
+        tapped.current = Date.now();
         set(next.key, { at: Math.max(0.1, round(v.currentTime)) });
     };
     const go = (at: number) => { const v = video.current; if (v) { v.currentTime = Math.max(0, at - 0.5); v.play().catch(() => undefined); } };
@@ -107,6 +110,9 @@ export const PieceLook: React.FC<{ file: StoredFile | null; look: Look; onChange
                     <Typography role="status" sx={{ fontSize: 13, color: watch.hint ? t.red : seen ? t.green : tried ? t.red : t.muted, mt: 0.75 }}>
                         {watch.hint ?? (seen ? "Lo viste completo." : watch.pct > 0 ? `Viste el ${watch.pct} %. Te faltan ${watch.left} segundos.` : "Todavía no lo has visto completo.")}
                     </Typography>
+                    {!seen && !playing && watch.pct > 0 && watch.left > 0 && (
+                        <TextAction onClick={() => { const v = video.current; if (v) { v.currentTime = watch.next; v.play().catch(() => undefined); } }} sx={{ fontSize: 14 }}>Ver desde {clock(watch.next)}</TextAction>
+                    )}
                     {next && !look.seen_by_hand && (
                         <Box sx={{ mt: 1 }}>
                             <Button fullWidth variant={playing ? "contained" : "outlined"} disableElevation onClick={mark} startIcon={playing ? undefined : <PlayArrowRounded />}
@@ -124,7 +130,11 @@ export const PieceLook: React.FC<{ file: StoredFile | null; look: Look; onChange
             )}
             {manual && !look.seen_by_hand && (
                 <Box sx={{ mt: 1.25 }}>
-                    {file && <Typography sx={{ fontSize: 14, mb: 1 }}>Tu navegador no puede mostrar este video. Lo mejor es exportarlo en mp4 y subirlo otra vez. Si no puedes, míralo en tu programa.</Typography>}
+                    {file && (
+                        <Typography component="div" sx={{ fontSize: 14, mb: 1 }}>
+                            El video no abrió. Revisa tu internet y <TextAction onClick={watch.retry} sx={{ fontSize: 14 }}>prueba otra vez</TextAction>. Si llevas horas con esta página abierta, recárgala: lo que hiciste queda guardado. Si sigue igual, expórtalo en mp4 y súbelo de nuevo, o míralo en tu programa.
+                        </Typography>
+                    )}
                     <Button variant="outlined" startIcon={<CheckRounded />} onClick={() => onChange({ seen_by_hand: true })} sx={{ ...lineSx(t), ...tapSx }}>Lo vi completo en mi programa</Button>
                 </Box>
             )}
