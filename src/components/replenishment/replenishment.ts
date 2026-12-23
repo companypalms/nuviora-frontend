@@ -89,6 +89,8 @@ export const ACTION_LABELS: Record<string, string> = {
     // tienda-11 y tienda-12: los recordatorios del vigilante de la tienda, encendidos al publicar (va aquí y no al final para no
     // chocar con las versiones que agregan la suya al final)
     calendar_rule_on: "Encendió un recordatorio fijo de «Tu día»",
+    // el permiso de Shopify de un dominio (nunca lleva la firma: solo el dominio y hasta cuándo sirve)
+    storefront_shopify_permit: "Cambió el permiso de Shopify de un dominio",
     plan_approved: "Aprobó un plan de inventario",
     plan_evaluated: "Se evaluó un plan de inventario",
     // .234: el modo de la revisión de comprobantes (frena, solo avisa o apagada), al publicar o desde «Por aprobar»

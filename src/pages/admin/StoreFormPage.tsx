@@ -40,8 +40,10 @@
 // Nunca «Agotado» (dueño, 22/12/2026; ficha guias/trabajo/PLAN-FORMULARIO-NUNCA-AGOTADO.md): en «Ajustes», el interruptor «Nunca
 // decir «Agotado»»; debajo de «Las encomiendas salen de», qué ciudades pueden mandarlas; y en «Ofertas», «Hoy sale en» dice dónde
 // va a domicilio, dónde por encomienda, dónde entra a «Sin Stock» y si el resto del país está fuera.
+// «Permiso de Shopify» (dueño, 23/12/2026): en «Ajustes», la firma de cada dominio para que Shopify no frene al vigilante ni al chat
+// (components/store-form/PermitCard.tsx).
 import React, { useCallback, useEffect, useRef, useState } from "react";
-import { useSearchParams } from "react-router-dom";
+import { useLocation, useSearchParams } from "react-router-dom";
 import {
     Autocomplete, Box, Button, Checkbox, Dialog, FormControlLabel, MenuItem, Skeleton, Stack, Switch, Tab, Tabs, TextField, Theme, ToggleButton, ToggleButtonGroup, Typography,
     useMediaQuery,
@@ -59,6 +61,7 @@ import {
     StoreFormAbandoned, StoreFormAbandonedWhatsapp, usdPrice,
     formOf, MAX_STORES, productNames, promotedStore, savedMeta, settingsChanged, settingsPayload, shopName, StoreFormForm, StoreFormStore, storeMetaMissing, storesProblem, toggleCourierCity, withOrigin, withShop,
 } from "../../components/store-form/storeForm";
+import { PermitCard } from "../../components/store-form/PermitCard";
 import { DesignSaveBar, DesignTab, PreviewPane, ProductChip, TextsTab } from "../../components/store-form/ProductEditor";
 
 const stateColor = (t: Tokens, s: StoreFormKpi["state"]) => ({ ok: t.green, bad: t.red, wait: t.gray, info: t.faint }[s]);
@@ -1199,6 +1202,10 @@ export const StoreFormPage: React.FC = () => {
         api<Data>("/store-form").then((d) => { setData(d); setForm(formOf(d.settings)); }).catch((e) => setError((e as Error).message));
     }, []);
     useEffect(() => { if (isValid) load(); }, [isValid, load]);
+    // «Ir a «Permiso de Shopify»» de «Tu día» (#permiso-de-shopify): baja cuando la pantalla ya cargó
+    const { hash } = useLocation();
+    const loaded = !!data;
+    useEffect(() => { if (loaded && hash) goTo(hash.slice(1)); }, [loaded, hash]);
 
     const changed = !!data && !!form && settingsChanged(form, data.settings);
     const save = async () => {
@@ -1356,6 +1363,7 @@ export const StoreFormPage: React.FC = () => {
                                     <GeneralCard data={data} form={form} set={(f) => setForm({ ...form, ...f })} t={t} />
                                     {saveBar}
                                 </Box>
+                                {data.shopify_permits && <PermitCard list={data.shopify_permits} onList={(list) => setData((d) => (d ? { ...d, shopify_permits: list } : d))} />}
                             </Section>
 
                             <Section dot={data.rate_check.off || data.store_rate_checks?.some((x) => x.off) ? t.red : undefined} name="La tasa de hoy" hint="Tu landing contra la del sistema">
