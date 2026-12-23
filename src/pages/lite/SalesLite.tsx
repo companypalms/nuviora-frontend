@@ -45,6 +45,7 @@ import { DailyRatesDialog } from '../../components/orders/DailyRatesDialog';
 import { PhoneActionMenu } from '../../components/orders/PhoneActionMenu';
 import { useOrdersStore } from '../../store/orders/OrdersStore';
 import { withPrepaidBox } from '../../components/orders/payment_method/prepaidToCash';
+import { keepPayerPhones } from '../../lib/payerPhone';
 import { LeaderViewSelect } from '../my-group/LeaderViewSelect';
 import { LeaderView, MY_ORDERS, appendLeaderView } from '../my-group/leaderView';
 import { orderNo } from "../../lib/functions";
@@ -331,7 +332,8 @@ const LiteOrderTable = ({ statusTitle, searchTerm, onRefresh, onDataUpdate, lead
                     applyLiveOrder(order);
                     // «Ya pagó» (si se cobra o no) también en la ventana abierta de ese pedido
                     useOrdersStore.setState(({ selectedOrder }) => selectedOrder?.id === order.id && "prepaid_at" in order
-                        ? { selectedOrder: { ...selectedOrder, ...withPrepaidBox(selectedOrder, { prepaid_at: order.prepaid_at as string | null }) } } : {});
+                        ? { selectedOrder: { ...selectedOrder, ...withPrepaidBox(selectedOrder, keepPayerPhones(selectedOrder, {
+                            prepaid_at: order.prepaid_at as string | null, ...("payments" in order ? { payments: order.payments } : {}) })) } } : {});
                     if (onDataUpdate) onDataUpdate();
                 }}
                 onWhatsappMessage={bumpUnread}

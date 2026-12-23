@@ -6,6 +6,7 @@ import React, { useState } from "react";
 import { Box, Button, Checkbox, FormControlLabel, MenuItem, Stack, TextField, Typography } from "@mui/material";
 import { toast } from "react-toastify";
 import { request } from "../../common/request";
+import { LOSES_PREPAID_ASK_COURIER, losesPrepaid } from "./payment_method/prepaidToCash";
 import { COURIER_COMPANIES, COURIER_EDITORS as EDITORS } from "../../lib/courier";
 
 type CourierOrder = {
@@ -16,6 +17,8 @@ type CourierOrder = {
     courier_recipient_phone?: string | null;
     courier_company?: string | null;
     courier_office?: string | null;
+    prepaid?: { source?: string } | null;
+    payments?: { method: string }[] | null;
     client?: { first_name?: string | null; last_name?: string | null; phone?: string | null } | null;
 };
 
@@ -70,6 +73,9 @@ const CourierShipmentForm: React.FC<Props> = ({ order, user, onSaved, dense }) =
         <Box>
             <FormControlLabel
                 control={<Checkbox checked={checked} disabled={saving} onChange={(e) => {
+                    // con los pagos en efectivo, a domicilio deja de estar «Ya pagó»: se pregunta antes, como en «Guardar Pagos»
+                    if (!e.target.checked && order.courier_shipment && losesPrepaid({ ...order, courier_shipment: false }, order.payments ?? [])
+                        && !window.confirm(LOSES_PREPAID_ASK_COURIER)) return;
                     setChecked(e.target.checked);
                     if (!e.target.checked && order.courier_shipment) save(false);
                 }} />}

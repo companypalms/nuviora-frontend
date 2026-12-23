@@ -27,5 +27,6 @@ test('el aviso en vivo pone al día el recuadro «NO COBRAR» de la ventana abie
   assert.equal(withPrepaidBox({ prepaid: box }, { id: 1, prepaid_at: null }).prepaid, null);
   assert.equal(withPrepaidBox({ prepaid: null }, { id: 1, prepaid_at: '2026-12-23 05:00:00' }).prepaid.source, 'form');
   assert.equal('prepaid' in withPrepaidBox({ prepaid: box }, { id: 1, prepaid_at: '2026-12-23 05:00:00' }), false); // se queda el que tenía
+  assert.equal(withPrepaidBox({ courier_shipment: true }, { prepaid_at: '2026-12-23 05:00:00' }).prepaid.source, 'seller'); // la cobró la vendedora
   assert.equal('prepaid' in withPrepaidBox({ prepaid: box }, { id: 1 }), false); // un aviso parcial no toca nada
 });
