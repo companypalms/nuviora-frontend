@@ -9,6 +9,7 @@ import { Panel } from "../ui/surface/Panel";
 import { useGoalColor } from "./goalColor";
 import { MetricCard } from "./MetricCard";
 import { TeamPersonDialog } from "./TeamPersonDialog";
+import { EditorQuality } from "./EditorQuality";
 import { TeamTable } from "./TeamTable";
 import { BoxTitle, Empty, SectionTitle } from "./parts";
 import { Filters, TeamResponse, TeamRoleData, TeamRow, count, formatValue, sortTeam } from "./ownerPanel";
@@ -129,6 +130,8 @@ export const TeamSection: FC<{
                 lg: data.cards.length >= 6 ? "repeat(6, minmax(0, 1fr))" : "repeat(5, minmax(0, 1fr))" }, gap: { xs: 1, sm: 1.5 } }}>
                 {data.cards.map((c) => <MetricCard key={c.key} card={c} compareLabel={data.previous.label} />)}
             </Box>
+
+            {r.key === "editors" && <EditorQuality filters={filters} />}
 
             {r.rows.length === 0 ? (
                 <Panel><Empty text={`Nadie de ${r.label.toLowerCase()} tuvo actividad en este período.`} /></Panel>

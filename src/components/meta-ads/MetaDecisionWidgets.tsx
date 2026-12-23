@@ -5,6 +5,8 @@
 import React, { useCallback, useEffect, useState } from "react";
 import { Alert, Box, Chip, FormControlLabel, InputAdornment, Paper, Stack, Switch, TextField, Tooltip, Typography } from "@mui/material";
 import { toast } from "react-toastify";
+import { ExamplesToggle } from "./exampleForm";
+import { PieceAlertSettings } from "./pieceAlertSettings";
 import { api, fmt } from "./metaAds";
 
 export type Verdict = {
@@ -302,6 +304,22 @@ const GROUPS: { title: string; help?: string; fields: [string, string, string?][
             ["landing_test_win_pct", "Gana o pierde si la compra cambia", "%"], ["landing_proposals_max", "Encargos que proponen las reglas por día", "encargos"],
         ],
     },
+    {
+        title: "Cómo aprenden los editores", help: "Cuando el mismo punto se repite, ve un ejemplo antes de su próximo encargo y al líder le sale con quién hablar. Con varias piezas limpias seguidas, su lista es más corta.", fields: [
+            ["piece_repeat", "Se le repite: el mismo punto en", "piezas"], ["piece_repeat_window", "De sus últimas", "piezas"], ["piece_short_after", "Lista corta: limpias seguidas", "piezas"],
+        ],
+    },
+    {
+        title: "Avisos de cada creativo", help: "El sistema mira cada archivo recién subido y avisa lo que ve. Empiezan en prueba: solo los ven el líder y tú, no frenan nada, y ustedes dicen si acertaron.", fields: [
+            ["piece_shot_max", "La misma toma dura como mucho", "segundos"], ["piece_gap_max", "Espacio sin voz, como mucho", "segundos"], ["piece_wait_min", "El editor espera los avisos como mucho", "minutos"],
+            ["piece_alerts_max", "Avisos por pieza, como mucho", "avisos"], ["piece_ai_month_usd", "Lo más que gasta la IA en un mes", "$"],
+        ],
+    },
+    {
+        title: "Cuándo una referencia está probada", help: "Con los días y las copias queda «Probado». Con una sola señal, «Probado a medias». Sin ninguna, el editor cuenta por qué la usa.", fields: [
+            ["ref_days", "Días activa, al menos", "días"], ["ref_copies", "Anuncios que la usan, al menos", "copias"], ["ref_views", "O estas vistas", "vistas"],
+        ],
+    },
 ];
 
 // Revisión en pantalla (16/12/2026): un número fuera de rango se dice en español con su rango y el campo vuelve a lo guardado (antes
@@ -371,6 +389,8 @@ export const MetaDecisionSettings: React.FC = () => {
                         <FormControlLabel sx={{ mt: 1, display: "flex" }} control={<Switch checked={data.values.piece_checklist !== false} onChange={(e) => save("piece_checklist", e.target.checked)} />}
                             label={data.values.piece_checklist !== false ? "La lista antes de entregar: encendida (el editor revisa cada pieza punto por punto; lo que avisa te sale al revisar)" : "La lista antes de entregar: apagada (se entrega sin ella)"} />
                     )}
+                    {g.title === "Cómo aprenden los editores" && <ExamplesToggle />}
+                    {g.title === "Avisos de cada creativo" && <PieceAlertSettings values={data.values} onSave={save} />}
                     <Stack direction="row" flexWrap="wrap" useFlexGap gap={1.5} sx={{ mt: 1.5 }}>
                         {g.fields.map(([k, label, unit]) => (
                             <NumberField key={k} k={k} label={label} unit={unit} value={Number(data.values[k])} initial={Number(data.defaults[k])} limits={data.limits?.[k]} onSave={save} />

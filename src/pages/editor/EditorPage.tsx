@@ -25,10 +25,13 @@ import { Link as RouterLink } from "react-router-dom";
 import { Layout } from "../../components/ui/Layout";
 import { useValidateSession } from "../../hooks/useValidateSession";
 import { api, dateTime } from "../../components/meta-ads/metaAds";
-import { AssignButton, CopyBrief, DeliverDialog, DeliveriesList, ReviewDialog } from "../../components/meta-ads/editorWork";
+import { AssignButton, CopyBrief, DeliverDialog, DeliveriesList } from "../../components/meta-ads/editorWork";
+import { ReviewDialog } from "../../components/meta-ads/reviewDialog";
 import { EditorBatch, EditorGameData, EditorOption, dueLabel, notifyEditorChanged, reviewContext, todayVe, whenLabel } from "../../components/meta-ads/editorShared";
 import { Forecast, ForecastCard, NeedsList, Unfilled } from "../../components/meta-ads/editorDemand";
 import { BriefDetail, SuggestedRef } from "../../components/meta-ads/briefView";
+import { CareBox, TalkList } from "../../components/meta-ads/pointExamples";
+import { LateAlert, LateAlerts } from "../../components/meta-ads/pieceWatch";
 import { OrderList } from "../../components/meta-ads/pieceOrder";
 import { OwnerNotesView } from "../../components/meta-ads/ownerReview";
 import { ReturnedPieceView } from "../../components/meta-ads/pieceFailures";
@@ -52,6 +55,10 @@ type Data = {
     /** .99: para el líder, los encargos en espera porque el dueño paró su producto (en pausa, en liquidación o abandonado). */
     on_hold?: { product_id: number; product: string | null; mode_label: string; codes: string[] }[];
     /** .175: la meta, cómo va quien mira hoy y, para el líder, su equipo y lo que se puede adelantar. */
+    /** A quién se le repitió el mismo punto (solo el líder). */
+    /** Avisos que llegaron cuando lo suyo ya estaba en la banca. */
+    late_alerts?: LateAlert[];
+    talks?: { id: number; name: string; point: string; times: number; nth: number }[];
     goal?: number; me_today?: EditorToday | null; team?: TeamMember[]; advance?: AdvanceItem[]; queued?: number;
 };
 
@@ -120,18 +127,19 @@ const Returned: React.FC<{ b: EditorBatch }> = ({ b }) => {
     const failures = b.returned.failures;
     return (
         <>
-            {failures ? (
+            {/* Lo del dueño va entero abajo: sus puntos, sus segundos, su nota y su voz */}
+            {fromOwner && b.owner_notes ? null : failures ? (
                 <>
                     {failures.pieces.map((p) => <ReturnedPieceView key={p.piece_id} p={p} own={b.can.deliver} title={`Qué corregir en ${p.code} · lo pidió ${b.returned?.by ?? "el líder"}`} />)}
                     {failures.general && <Typography sx={{ fontSize: 14, lineHeight: 1.5, mt: 1, whiteSpace: "pre-line", overflowWrap: "anywhere" }}>{failures.general}</Typography>}
                 </>
-            ) : !(fromOwner && b.owner_notes) && (
+            ) : (
                 <Box sx={{ mt: 1.25, p: "10px 12px", borderRadius: "8px", bgcolor: t.soft, borderLeft: `3px solid ${t.amber}` }}>
                     <Typography sx={{ fontSize: 13, color: t.muted }}>Lo que pidió {b.returned.by ?? "el líder"} ({b.returned.version})</Typography>
                     <Typography sx={{ fontSize: 14, lineHeight: 1.5, whiteSpace: "pre-line", overflowWrap: "anywhere" }}>{b.returned.comment}</Typography>
                 </Box>
             )}
-            {b.owner_notes && <OwnerNotesView notes={b.owner_notes} />}
+            {b.owner_notes && <OwnerNotesView notes={b.owner_notes} own={b.can.deliver} />}
         </>
     );
 };
@@ -332,11 +340,14 @@ export const EditorPage: React.FC<{ team?: boolean }> = ({ team = false }) => {
             {deliverBatch && (
                 <DeliverDialog<EditorBatch> open={!!deliverBatch} code={deliverBatch.code ?? "el encargo"} product={`${deliverBatch.product}${angleOf(deliverBatch) ? ` · ${angleOf(deliverBatch)}` : ""}`}
                     pieces={deliverBatch.pieces} url={`/editor/queue/${deliverBatch.id}/deliver`} uploads={!!(data.uploads ?? deliverBatch.uploads)} own={leader} batchId={deliverBatch.id}
-                    productId={deliverBatch.product_id} angleCode={deliverBatch.angle_code} iterationOf={deliverBatch.iteration_of} iteration={deliverBatch.iteration} photos={deliverBatch.photos} returned={deliverBatch.returned?.failures?.pieces}
+                    productId={deliverBatch.product_id} angleCode={deliverBatch.angle_code} iterationOf={deliverBatch.iteration_of} iteration={deliverBatch.iteration} photos={deliverBatch.photos} returned={deliverBatch.returned?.failures?.pieces} ownerNotes={deliverBatch.owner_notes}
                     suggestedRef={deliverBatch.suggested_reference?.id ?? null} styles={data.styles}
                     concept={deliverBatch.deliveries[0]?.concept ?? deliverBatch.concept ?? ""}
                     angle={deliverBatch.deliveries[0]?.angle ?? [deliverBatch.angle_code, deliverBatch.angle_name].filter(Boolean).join(" — ")}
                     draft={deliverBatch.draft} onDraft={(pieces, general) => keepDraft(deliverBatch.id, pieces, general)}
+                    onIteration={(iteration) => setData((d) => d && { ...d, batches: d.batches.map((b) => (b.id === deliverBatch.id ? { ...b, iteration } : b)) })}
+                    care={deliverBatch.care} lesson={deliverBatch.lesson}
+                    onLesson={() => setData((d) => d && { ...d, batches: d.batches.map((b) => (b.lesson?.id === deliverBatch.lesson?.id ? { ...b, lesson: null } : b)) })}
                     onClose={() => setDeliverId(null)}
                     onDone={(r) => changed(r?.status === "bank" ? `${deliverBatch.code} entregado: pasa directo a la banca.` : `${deliverBatch.code} entregado: va a revisión del líder.`)} />
             )}
@@ -347,7 +358,7 @@ export const EditorPage: React.FC<{ team?: boolean }> = ({ team = false }) => {
             {reviewBatch && (
                 <ReviewDialog<EditorBatch> key={reviewBatch.id} open={!!reviewBatch} title={reviewBatch.code ?? "el encargo"}
                     delivery={reviewBatch.deliveries.find((d) => d.review === "pending") ?? null}
-                    context={reviewContext(reviewBatch)} detail={<BriefDetail b={reviewBatch} hideOrder />} ownerNotes={reviewBatch.owner_notes}
+                    batchId={reviewBatch.id} context={reviewContext(reviewBatch)} detail={<BriefDetail b={reviewBatch} hideOrder />} ownerNotes={reviewBatch.owner_notes}
                     next={after[0] ? { code: after[0].code ?? "el siguiente", left: after.length, onOpen: () => setReviewId(after[0].id) } : null}
                     url={`/editor/queue/${reviewBatch.id}/review`} onClose={() => setReviewId(null)}
                     onDone={(r) => changed(r?.status === "bank" ? `${reviewBatch.code} aprobado: pasa a la banca.` : `${reviewBatch.code} devuelto: le llega al editor con tus cambios.`)} />
@@ -386,6 +397,8 @@ export const EditorPage: React.FC<{ team?: boolean }> = ({ team = false }) => {
                         { text: `Ganadores del equipo: ${data.game.team.winners}`, help: "Creativos del equipo que ganaron en Meta este mes." },
                     ]} link={<Link component={RouterLink} to="/editor/resultados" sx={{ color: t.ink }}>Ver el equipo</Link>} />
                 )}
+                <TalkList talks={data.talks} onTalked={load} />
+                <LateAlerts alerts={data.late_alerts} onChange={(late_alerts) => setData((d) => d && { ...d, late_alerts })} />
                 {/* .99: lo que está en espera porque el dueño paró su producto (no sale en ninguna lista) */}
                 {(data.on_hold ?? []).map((h) => (
                     <Stack key={h.product_id} direction="row" spacing={0.75} alignItems="flex-start" sx={{ mt: 1 }}>
@@ -573,6 +586,7 @@ export const EditorPage: React.FC<{ team?: boolean }> = ({ team = false }) => {
                         : <OrderList pieces={mission.pieces} format={mission.format} />}
                     <Returned b={mission} />
                     {mission.suggested_reference && <SuggestedRef r={mission.suggested_reference} />}
+                    <CareBox care={mission.care} />
                     <NumberedSteps label="Pasos para entregar" steps={missionSteps(mission)} />
                     {mission.goal && <Typography sx={{ fontSize: 14, mt: 1, overflowWrap: "anywhere" }}><b style={{ fontWeight: 600 }}>Lo que buscamos:</b> {mission.goal}</Typography>}
                     {draftOf(mission) && <Typography role="status" sx={{ fontSize: 14, fontWeight: 600, mt: 2 }}>{draftOf(mission)?.text}</Typography>}

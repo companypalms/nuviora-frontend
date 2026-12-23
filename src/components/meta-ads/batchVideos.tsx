@@ -3,16 +3,13 @@
 // ventana"): los videos de los batches que lanza una misión del Análisis del día, con su nombre de Meta, para verlos y
 // bajarlos ahí mismo. Los enlaces se piden al abrir la misión (vencen a las 6 horas; el análisis se hizo a las 00:30).
 // .148 (dueño, 2026-11-16: "los videos estaban malos… no era el producto indicado"): "Devolver al líder" un batch de la
-// banca, con una nota y las piezas que están mal.
+// banca: abre la misma ventana de «Revisa los batches nuevos», con lo que se pidió, los videos y los puntos que no cumplen.
 import React, { useEffect, useState } from "react";
-import {
-    Box, Button, Checkbox, CircularProgress, Dialog, DialogActions, DialogContent, DialogTitle, FormControlLabel, Link, Stack, TextField, Typography,
-    useMediaQuery, useTheme,
-} from "@mui/material";
-import { DownloadRounded, UndoRounded } from "@mui/icons-material";
-import { toast } from "react-toastify";
+import { Box, Button, Link, Stack, Typography } from "@mui/material";
+import { DownloadRounded } from "@mui/icons-material";
 import { api } from "./metaAds";
-import { geist, inkSx, tapSx, useTokens } from "../ui/design";
+import { OwnerReviewDialog } from "./ownerReview";
+import { useTokens } from "../ui/design";
 import { TextAction } from "../ui/designParts";
 
 type VideoFile = { id: number; name: string; size: number; type: string; url: string | null; download_url: string | null };
@@ -30,70 +27,6 @@ const download = (url: string) => {
     document.body.appendChild(a);
     a.click();
     a.remove();
-};
-
-/** .148: la nota y las piezas que están mal; el batch vuelve al líder, sin asignar, y la misión de lanzarlo se quita. */
-const SendBackDialog: React.FC<{ batch: Batch | null; onClose: () => void; onDone: () => void }> = ({ batch, onClose, onDone }) => {
-    const t = useTokens();
-    const phone = useMediaQuery(useTheme().breakpoints.down("sm"));
-    const [picked, setPicked] = useState<number[]>([]);
-    const [note, setNote] = useState("");
-    const [busy, setBusy] = useState(false);
-    const [error, setError] = useState<string | null>(null);
-    const [shown, setShown] = useState<number | null>(null);
-    if ((batch?.id ?? null) !== shown) {
-        setShown(batch?.id ?? null);
-        setPicked([]);
-        setNote("");
-        setError(null);
-    }
-    const short = note.trim().length < 10;
-    const send = async () => {
-        if (!batch) return;
-        setBusy(true);
-        setError(null);
-        try {
-            await api(`/meta/queue/${batch.id}/send-back`, "POST", { note: note.trim(), pieces: picked });
-            toast.success(`${batch.code} volvió al líder con tu nota. La misión de lanzarlo vuelve sola cuando esté corregido.`);
-            onDone();
-        } catch (e) {
-            setError((e as Error).message);
-        } finally {
-            setBusy(false);
-        }
-    };
-
-    return (
-        <Dialog open={!!batch} onClose={busy ? undefined : onClose} fullScreen={phone} fullWidth maxWidth="sm" PaperProps={{ sx: { ...geist, borderRadius: phone ? 0 : "12px" } }}>
-            <DialogTitle sx={{ pb: 1 }}>
-                <Typography component="span" sx={{ display: "block", fontSize: 20, fontWeight: 600 }}>Devolver {batch?.code} al líder</Typography>
-                <Typography component="span" sx={{ display: "block", fontSize: 13, color: t.muted, mt: 0.5 }}>
-                    El líder elige quién lo corrige (el mismo editor u otro). Tiene 2 días. Cuando vuelva corregido a la banca, te sale otra vez la misión de lanzarlo.
-                </Typography>
-            </DialogTitle>
-            <DialogContent dividers sx={{ borderColor: t.line }}>
-                <Typography sx={{ fontSize: 14, fontWeight: 600 }}>¿Qué piezas están mal?</Typography>
-                <Stack sx={{ mt: 0.5 }}>
-                    {(batch?.pieces ?? []).map((p) => (
-                        <FormControlLabel key={p.id} sx={{ minHeight: 44, mr: 0 }}
-                            control={<Checkbox checked={picked.includes(p.id)} onChange={(e) => setPicked((x) => (e.target.checked ? [...x, p.id] : x.filter((i) => i !== p.id)))} />}
-                            label={<Box component="span" sx={{ fontFamily: "ui-monospace, Consolas, monospace", fontSize: 14 }}>{p.name ?? p.code ?? "sin nombre"}</Box>} />
-                    ))}
-                </Stack>
-                <TextField label="¿Qué está mal?" value={note} onChange={(e) => setNote(e.target.value)} fullWidth multiline minRows={3} sx={{ mt: 2 }}
-                    inputProps={{ maxLength: 2000 }} placeholder="Por ejemplo: los videos muestran otro producto, no el que estamos vendiendo."
-                    helperText="La ven el líder y el editor que lo corrija." />
-                {error && <Typography role="alert" sx={{ fontSize: 14, color: t.red, mt: 1.5 }}>{error}</Typography>}
-            </DialogContent>
-            <DialogActions sx={{ p: 2, gap: 1, flexWrap: "wrap" }}>
-                <Button onClick={onClose} disabled={busy} sx={{ color: t.muted, ...tapSx }}>Cancelar</Button>
-                <Button variant="contained" disableElevation disabled={busy || short || picked.length === 0} onClick={send}
-                    startIcon={busy ? <CircularProgress size={14} sx={{ color: "inherit" }} /> : <UndoRounded />} sx={{ ...inkSx(t), ...tapSx, flex: { xs: 1, sm: "none" } }}>
-                    {picked.length === 0 ? "Marca las piezas" : short ? "Escribe qué está mal" : `Devolver ${picked.length === 1 ? "1 pieza" : `${picked.length} piezas`}`}
-                </Button>
-            </DialogActions>
-        </Dialog>
-    );
 };
 
 export const BatchVideos: React.FC<{ codes: string[]; onSentBack?: () => void }> = ({ codes, onSentBack }) => {
@@ -168,7 +101,7 @@ export const BatchVideos: React.FC<{ codes: string[]; onSentBack?: () => void }>
                     <Typography sx={{ fontSize: 12, color: t.muted }}>Si Chrome pregunta, toca «Permitir».</Typography>
                 </Stack>
             )}
-            <SendBackDialog batch={sending} onClose={() => setSending(null)} onDone={() => { setSending(null); setReload((n) => n + 1); onSentBack?.(); }} />
+            {sending && <OwnerReviewDialog open batchId={sending.id} onClose={() => setSending(null)} onDone={(approved) => { setSending(null); setReload((n) => n + 1); if (!approved) onSentBack?.(); }} />}
         </Box>
     );
 };

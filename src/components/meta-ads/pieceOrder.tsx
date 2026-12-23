@@ -4,7 +4,7 @@
 // gris lo que queda igual: es un dibujo de las partes, no la medida del video.
 import React from "react";
 import { Box, Stack, Typography } from "@mui/material";
-import { ordersAreSame, PieceOrder } from "./editorShared";
+import { VideoParts, clock, ordersAreSame, PieceOrder } from "./editorShared";
 import { useTokens } from "../ui/design";
 
 const FORMATS: Record<string, string> = { video: "video", image: "imagen", mixed: "video e imagen" };
@@ -13,10 +13,15 @@ const FORMATS: Record<string, string> = { video: "video", image: "imagen", mixed
 const SEGMENTS = [["hook", 14], ["middle", 62], ["close", 24]] as const;
 const CHANGES: Record<string, string[]> = { hook: ["hook"], after_hook: ["middle", "close"], middle: ["middle"], close: ["close"] };
 
-/** Una orden: la frase, el porqué, lo que escribió el dueño y la parte que cambia. */
-export const OrderView: React.FC<{ o: PieceOrder }> = ({ o }) => {
+/** La misma frase con los segundos de verdad, cuando se sabe dónde empieza el cierre. */
+const partText = (o: PieceOrder, close?: number | null) => (close && o.part === "middle" ? `Cambia de 0:03 a ${clock(close)}; el inicio queda igual`
+    : close && o.part === "close" ? `Cambia de ${clock(close)} al final; lo de antes queda igual` : o.part_label);
+
+/** Una orden: la frase, el porqué, lo que escribió el dueño y la parte que cambia. "parts": las marcas del video, para que la barra sea la de verdad. */
+export const OrderView: React.FC<{ o: PieceOrder; parts?: VideoParts | null }> = ({ o, parts }) => {
     const t = useTokens();
     const changes = o.part ? CHANGES[o.part] : undefined;
+    const real = parts?.close && parts.total && parts.close > 3 && parts.total > parts.close ? { hook: 3, middle: parts.close - 3, close: parts.total - parts.close } : null;
     return (
         <Box sx={{ minWidth: 0 }}>
             <Typography sx={{ fontSize: 15, fontWeight: 600, lineHeight: 1.4, overflowWrap: "anywhere" }}>{o.title}</Typography>
@@ -24,10 +29,10 @@ export const OrderView: React.FC<{ o: PieceOrder }> = ({ o }) => {
             {o.why && <Typography sx={{ fontSize: 13, lineHeight: 1.5, color: t.muted, mt: 0.25, overflowWrap: "anywhere" }}>{o.why}</Typography>}
             {changes && (
                 <Stack direction="row" spacing="3px" aria-hidden sx={{ mt: 1 }}>
-                    {SEGMENTS.map(([k, w]) => <Box key={k} sx={{ flex: `${w} 0 0`, height: 6, borderRadius: "3px", bgcolor: changes.includes(k) ? t.ink : t.gray }} />)}
+                    {SEGMENTS.map(([k, w]) => <Box key={k} sx={{ flex: `${real?.[k] ?? w} 0 0`, height: 6, borderRadius: "3px", bgcolor: changes.includes(k) ? t.ink : t.gray }} />)}
                 </Stack>
             )}
-            {o.part_label && <Typography sx={{ fontSize: 13, mt: changes ? 0.5 : 0.25, color: changes ? t.ink : t.muted }}>{o.part_label}.</Typography>}
+            {o.part_label && <Typography sx={{ fontSize: 13, mt: changes ? 0.5 : 0.25, color: changes ? t.ink : t.muted }}>{partText(o, parts?.close)}.</Typography>}
         </Box>
     );
 };
