@@ -69,8 +69,8 @@ const PointRow: React.FC<{
 
 /** La lista de una pieza. Cada punto se contesta por separado: no hay «marcar todo». */
 export const PieceChecklist: React.FC<{
-    groups: CheckGroup[]; points: Points; onAnswer: (key: string, a: PointAnswer | null) => void; own: boolean; tried: boolean; photos: StoredFile[]; file: StoredFile | null;
-}> = ({ groups, points, onAnswer, own, tried, photos, file }) => {
+    groups: CheckGroup[]; points: Points; onAnswer: (key: string, a: PointAnswer | null) => void; own: boolean; tried: boolean; photos: StoredFile[]; file: StoredFile | null; short?: boolean;
+}> = ({ groups, points, onAnswer, own, tried, photos, file, short }) => {
     const t = useTokens();
     const all = groups.flatMap((g) => g.points);
     const done = all.filter((p) => pointDone(points[p.key])).length;
@@ -81,7 +81,7 @@ export const PieceChecklist: React.FC<{
                     <Typography component="h3" sx={{ fontSize: 16, fontWeight: 600 }}>Revísala antes de entregar</Typography>
                     <Typography role="status" sx={{ fontSize: 13, color: done === all.length ? t.green : t.muted, whiteSpace: "nowrap" }}>{done} de {all.length}</Typography>
                 </Stack>
-                <Typography sx={{ fontSize: 13, color: t.muted }}>Toca cada punto cuando lo hayas revisado.</Typography>
+                <Typography sx={{ fontSize: 13, color: short ? t.green : t.muted }}>{short ? "Tu lista es más corta: llevas muchas piezas limpias seguidas." : "Toca cada punto cuando lo hayas revisado."}</Typography>
             </Box>
             {groups.map((g, i) => (
                 <Box key={g.title ?? i} sx={{ mt: 2 }}>

@@ -161,7 +161,7 @@ export type Decision = "keep" | "fix" | "ai_wrong";
  * Lo que toca quien revisa cuando una pieza no cumple: los mismos puntos de la checklist, dichos al revés (PieceCatalog::asks).
  * "text": lo que lee el editor; "options": si hay que decir cuál (las partes de AIDA).
  */
-export type AskItem = { key: string; point: string; label: string; text: string | null; grave: boolean; options: { key: string; label: string; text: string }[] };
+export type AskItem = { key: string; point: string; /** El nombre corto del punto. */ name?: string; label: string; text: string | null; grave: boolean; options: { key: string; label: string; text: string }[] };
 export type AskGroup = { title: string | null; asks: AskItem[] };
 export const OTHER_ASK = "otra";
 export type FailureInput = { piece_id: number; ask: string; note: string; marks: OwnerMark[] };
@@ -182,7 +182,14 @@ export type PieceDraft = { file: StoredFile | null; link: string | null; style: 
 export type BatchDraft = { notes?: string | null; concept?: string | null; angle?: string | null };
 /** .81: test_label y hypothesis = qué prueba la pieza y su hipótesis. .90: file = su archivo en el sistema. */
 /** "look": un video lleva además la última mirada. */
-export type PieceLists = { video: CheckGroup[]; image: CheckGroup[]; look?: boolean };
+export type PieceLists = { video: CheckGroup[]; image: CheckGroup[]; look?: boolean; /** La lista corta: lleva muchas limpias seguidas. */ short?: boolean };
+/** Un pedazo de una pieza de verdad (sin su nombre ni de quién es). */
+export type ExampleClip = { type: string; url: string; from: number | null; to: number | null };
+/** Un punto con su «Así sí» y su «Así no»; sin clip, la pantalla hace el dibujo. */
+export type PointExample = { point: string; name: string; kind: string; good: { caption: string; clip: ExampleClip | null }; bad: { caption: string; clip: ExampleClip | null } };
+export type PointLesson = PointExample & { id: number; times: number };
+/** Los puntos de esa pieza, para decir qué enseña un ejemplo. */
+export const pointsOfAsks = (asks?: AskGroup[] | null) => [...new Map((asks ?? []).flatMap((g) => g.asks).filter((a) => a.point !== OTHER_ASK && a.name).map((a) => [a.point, { key: a.point, name: a.name as string }])).values()];
 export type EditorPiece = { id: number; code: string | null; change: string | null; format: string | null; link: string | null; hook: string | null; style?: string | null;
     test_label?: string | null; style_label?: string | null; hypothesis?: string | null; file?: StoredFile | null;
     source?: ReferenceSource | null; reference_id?: number | null; order?: PieceOrder | null; draft?: PieceDraft | null;
@@ -201,6 +208,8 @@ export type EditorBatch = EditorFields & {
     product_info?: ProductInfo | null; persona?: PersonaInfo | null; personas?: PersonaInfo[]; angles?: AngleInfo[]; photos?: StoredFile[];
     /** .180: los PDF de estrategia del dueño (los ven el líder y los editores). */
     strategy?: StoredFile[];
+    /** Lo que más le conviene cuidar a quien lo va a entregar, y lo que tiene que mirar antes de subir el primer archivo. */
+    care?: PointExample[] | null; lesson?: PointLesson | null;
     style_label?: string | null;
     reference: string | null; reference_thumbnail: string | null; reference_texts: string[];
     reference_script?: { hook: string | null; text: string | null } | null; format: string | null; keep: string | null;

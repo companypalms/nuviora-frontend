@@ -10,13 +10,14 @@ import {
 import { CheckCircleRounded, CheckRounded, CloseRounded, RateReviewRounded } from "@mui/icons-material";
 import { toast } from "react-toastify";
 import { api } from "./metaAds";
-import { CompareSide, Decision, Delivery, OTHER_ASK, OwnerNotes, PieceAlert, ReviewContext, clock, refsOf, sourceSides } from "./editorShared";
+import { CompareSide, Decision, Delivery, OTHER_ASK, OwnerNotes, PieceAlert, ReviewContext, clock, pointsOfAsks, refsOf, sourceSides } from "./editorShared";
 import { CompareMedia } from "./compare";
 import { OwnerAsk, ReviewOrder } from "./briefView";
 import { EditorAlerts } from "./pieceChecklist";
 import { FailurePicker, ReturnedPieceView, Touched } from "./pieceFailures";
 import { OwnerNotesView, OwnerPieceNotes } from "./ownerReview";
 import { ProofCheck, Proven } from "./referenceProof";
+import { UseAsExample } from "./exampleForm";
 import { useWatch } from "./watch";
 import { useUserStore } from "../../store/user/UserStore";
 import { geist, inkSx, lineSx, plural, tapSx, useTokens } from "../ui/design";
@@ -36,8 +37,10 @@ const beforeSide = (p: Piece): CompareSide | null => (!p.before || p.before.same
 /** "18 s" o "1:05": lo que falta por ver. */
 const leftText = (s: number) => (s >= 60 ? clock(s) : `${s} s`);
 
-export const ReviewDialog = <B,>({ open, title, delivery, url, context, detail, next, ownerNotes, onClose, onDone }: {
+export const ReviewDialog = <B,>({ open, title, delivery, url, batchId, context, detail, next, ownerNotes, onClose, onDone }: {
     open: boolean; title: string; delivery: Delivery | null; url: string;
+    /** De qué encargo es, para proponer un ejemplo. */
+    batchId?: number;
     /** .93: lo que se busca y lo que se pidió en cada pieza; "detail": todo el encargo, plegado. */
     context?: ReviewContext | null; detail?: React.ReactNode;
     /** .219: lo que dijo el dueño al devolverlo (para comprobar que se corrigió; sus segundos llevan el video ahí). */
@@ -272,6 +275,7 @@ export const ReviewDialog = <B,>({ open, title, delivery, url, context, detail, 
                             held={held?.piece === p.piece_id ? [{ from: held.at, to: null }] : []} onSeek={toSeek}
                             onChange={(list, usedHeld) => { setTouched((s) => ({ ...s, [p.piece_id]: list })); if (usedHeld) setHeld(null); }} />
                     ) : <Typography role="alert" sx={{ fontSize: 14, color: t.red, mt: 1.5 }}>Recarga la página para ver qué puedes tocar.</Typography>}
+                    {batchId && <UseAsExample key={`ejemplo-${p.piece_id}`} base={leader ? "/editor" : "/meta"} batchId={batchId} file={p.file} points={pointsOfAsks(p.asks)} time={() => time.current?.() ?? null} />}
                     <Box sx={{ mt: 2 }}><EditorAlerts alerts={p.alerts?.filter((a) => !a.grave)} title="También te avisó el editor" decided={decided} onDecide={(a, d) => setDecided((s) => ({ ...s, [a.id]: d }))} /></Box>
                     {pieces.length > 1 && (
                         <Stack direction="row" justifyContent="space-between" sx={{ mt: 1.5, fontSize: 14 }}>

@@ -30,6 +30,7 @@ import { ReviewDialog } from "../../components/meta-ads/reviewDialog";
 import { EditorBatch, EditorGameData, EditorOption, dueLabel, notifyEditorChanged, reviewContext, todayVe, whenLabel } from "../../components/meta-ads/editorShared";
 import { Forecast, ForecastCard, NeedsList, Unfilled } from "../../components/meta-ads/editorDemand";
 import { BriefDetail, SuggestedRef } from "../../components/meta-ads/briefView";
+import { CareBox, TalkList } from "../../components/meta-ads/pointExamples";
 import { OrderList } from "../../components/meta-ads/pieceOrder";
 import { OwnerNotesView } from "../../components/meta-ads/ownerReview";
 import { ReturnedPieceView } from "../../components/meta-ads/pieceFailures";
@@ -53,6 +54,8 @@ type Data = {
     /** .99: para el líder, los encargos en espera porque el dueño paró su producto (en pausa, en liquidación o abandonado). */
     on_hold?: { product_id: number; product: string | null; mode_label: string; codes: string[] }[];
     /** .175: la meta, cómo va quien mira hoy y, para el líder, su equipo y lo que se puede adelantar. */
+    /** A quién se le repitió el mismo punto (solo el líder). */
+    talks?: { id: number; name: string; point: string; times: number; nth: number }[];
     goal?: number; me_today?: EditorToday | null; team?: TeamMember[]; advance?: AdvanceItem[]; queued?: number;
 };
 
@@ -340,6 +343,8 @@ export const EditorPage: React.FC<{ team?: boolean }> = ({ team = false }) => {
                     angle={deliverBatch.deliveries[0]?.angle ?? [deliverBatch.angle_code, deliverBatch.angle_name].filter(Boolean).join(" — ")}
                     draft={deliverBatch.draft} onDraft={(pieces, general) => keepDraft(deliverBatch.id, pieces, general)}
                     onIteration={(iteration) => setData((d) => d && { ...d, batches: d.batches.map((b) => (b.id === deliverBatch.id ? { ...b, iteration } : b)) })}
+                    care={deliverBatch.care} lesson={deliverBatch.lesson}
+                    onLesson={() => setData((d) => d && { ...d, batches: d.batches.map((b) => (b.lesson?.id === deliverBatch.lesson?.id ? { ...b, lesson: null } : b)) })}
                     onClose={() => setDeliverId(null)}
                     onDone={(r) => changed(r?.status === "bank" ? `${deliverBatch.code} entregado: pasa directo a la banca.` : `${deliverBatch.code} entregado: va a revisión del líder.`)} />
             )}
@@ -350,7 +355,7 @@ export const EditorPage: React.FC<{ team?: boolean }> = ({ team = false }) => {
             {reviewBatch && (
                 <ReviewDialog<EditorBatch> key={reviewBatch.id} open={!!reviewBatch} title={reviewBatch.code ?? "el encargo"}
                     delivery={reviewBatch.deliveries.find((d) => d.review === "pending") ?? null}
-                    context={reviewContext(reviewBatch)} detail={<BriefDetail b={reviewBatch} hideOrder />} ownerNotes={reviewBatch.owner_notes}
+                    batchId={reviewBatch.id} context={reviewContext(reviewBatch)} detail={<BriefDetail b={reviewBatch} hideOrder />} ownerNotes={reviewBatch.owner_notes}
                     next={after[0] ? { code: after[0].code ?? "el siguiente", left: after.length, onOpen: () => setReviewId(after[0].id) } : null}
                     url={`/editor/queue/${reviewBatch.id}/review`} onClose={() => setReviewId(null)}
                     onDone={(r) => changed(r?.status === "bank" ? `${reviewBatch.code} aprobado: pasa a la banca.` : `${reviewBatch.code} devuelto: le llega al editor con tus cambios.`)} />
@@ -389,6 +394,7 @@ export const EditorPage: React.FC<{ team?: boolean }> = ({ team = false }) => {
                         { text: `Ganadores del equipo: ${data.game.team.winners}`, help: "Creativos del equipo que ganaron en Meta este mes." },
                     ]} link={<Link component={RouterLink} to="/editor/resultados" sx={{ color: t.ink }}>Ver el equipo</Link>} />
                 )}
+                <TalkList talks={data.talks} onTalked={load} />
                 {/* .99: lo que está en espera porque el dueño paró su producto (no sale en ninguna lista) */}
                 {(data.on_hold ?? []).map((h) => (
                     <Stack key={h.product_id} direction="row" spacing={0.75} alignItems="flex-start" sx={{ mt: 1 }}>
@@ -576,6 +582,7 @@ export const EditorPage: React.FC<{ team?: boolean }> = ({ team = false }) => {
                         : <OrderList pieces={mission.pieces} format={mission.format} />}
                     <Returned b={mission} />
                     {mission.suggested_reference && <SuggestedRef r={mission.suggested_reference} />}
+                    <CareBox care={mission.care} />
                     <NumberedSteps label="Pasos para entregar" steps={missionSteps(mission)} />
                     {mission.goal && <Typography sx={{ fontSize: 14, mt: 1, overflowWrap: "anywhere" }}><b style={{ fontWeight: 600 }}>Lo que buscamos:</b> {mission.goal}</Typography>}
                     {draftOf(mission) && <Typography role="status" sx={{ fontSize: 14, fontWeight: 600, mt: 2 }}>{draftOf(mission)?.text}</Typography>}

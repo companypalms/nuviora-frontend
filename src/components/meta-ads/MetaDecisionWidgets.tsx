@@ -5,6 +5,7 @@
 import React, { useCallback, useEffect, useState } from "react";
 import { Alert, Box, Chip, FormControlLabel, InputAdornment, Paper, Stack, Switch, TextField, Tooltip, Typography } from "@mui/material";
 import { toast } from "react-toastify";
+import { ExamplesToggle } from "./exampleForm";
 import { api, fmt } from "./metaAds";
 
 export type Verdict = {
@@ -303,6 +304,11 @@ const GROUPS: { title: string; help?: string; fields: [string, string, string?][
         ],
     },
     {
+        title: "Cómo aprenden los editores", help: "Cuando el mismo punto se repite, ve un ejemplo antes de su próximo encargo y al líder le sale con quién hablar. Con varias piezas limpias seguidas, su lista es más corta.", fields: [
+            ["piece_repeat", "Se le repite: el mismo punto en", "piezas"], ["piece_repeat_window", "De sus últimas", "piezas"], ["piece_short_after", "Lista corta: limpias seguidas", "piezas"],
+        ],
+    },
+    {
         title: "Cuándo una referencia está probada", help: "Con los días y las copias queda «Probado». Con una sola señal, «Probado a medias». Sin ninguna, el editor cuenta por qué la usa.", fields: [
             ["ref_days", "Días activa, al menos", "días"], ["ref_copies", "Anuncios que la usan, al menos", "copias"], ["ref_views", "O estas vistas", "vistas"],
         ],
@@ -376,6 +382,7 @@ export const MetaDecisionSettings: React.FC = () => {
                         <FormControlLabel sx={{ mt: 1, display: "flex" }} control={<Switch checked={data.values.piece_checklist !== false} onChange={(e) => save("piece_checklist", e.target.checked)} />}
                             label={data.values.piece_checklist !== false ? "La lista antes de entregar: encendida (el editor revisa cada pieza punto por punto; lo que avisa te sale al revisar)" : "La lista antes de entregar: apagada (se entrega sin ella)"} />
                     )}
+                    {g.title === "Cómo aprenden los editores" && <ExamplesToggle />}
                     <Stack direction="row" flexWrap="wrap" useFlexGap gap={1.5} sx={{ mt: 1.5 }}>
                         {g.fields.map(([k, label, unit]) => (
                             <NumberField key={k} k={k} label={label} unit={unit} value={Number(data.values[k])} initial={Number(data.defaults[k])} limits={data.limits?.[k]} onSave={save} />

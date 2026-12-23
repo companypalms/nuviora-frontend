@@ -17,12 +17,13 @@ import { toast } from "react-toastify";
 import { api } from "./metaAds";
 import { StoredFile, sendFile } from "./fileUpload";
 import { CompareMedia } from "./compare";
+import { UseAsExample } from "./exampleForm";
 import { ProofCheck, Proven } from "./referenceProof";
 import { BriefDetail, OwnerAsk, ReviewOrder } from "./briefView";
 import { EditorAlerts } from "./pieceChecklist";
 import { FailurePicker, FailureRow, Touched } from "./pieceFailures";
 import {
-    Audience, Delivery, EditorBatch, OwnerMark, OwnerNotePiece, OwnerNotes, OwnerVoice, clock, markLabel, refsOf, reviewContext, sourceSides,
+    Audience, Delivery, EditorBatch, OwnerMark, OwnerNotePiece, OwnerNotes, OwnerVoice, clock, markLabel, pointsOfAsks, refsOf, reviewContext, sourceSides,
 } from "./editorShared";
 import { useVoiceRecorder } from "../internal-chat/chat/useVoiceRecorder";
 import { geist, inkSx, lineSx, plural, tapSx, useTokens } from "../ui/design";
@@ -329,6 +330,7 @@ const BatchReview: React.FC<{
                             ))}
                         </Stack>
                     )}
+                    <UseAsExample key={`ejemplo-${p.piece_id}`} base="/meta" batchId={b.id} file={p.file} points={pointsOfAsks(p.asks)} time={() => time.current?.() ?? null} />
                     <Stack direction="row" spacing={1} sx={{ mt: 1.5 }}>
                         {pick("ok", "Está bien", <CheckRounded />)}
                         {pick("change", "Cambiar algo", <EditRounded />)}

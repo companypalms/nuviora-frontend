@@ -17,6 +17,7 @@ const stop = (target: string, text: string, leader?: string): GuideStop => ({ ke
 export const GUIDES: Record<GuideName, GuideStop[]> = {
     entregar: [
         stop("entregar-corregir", "Aquí ves qué corregir. Toca el segundo y tu video se abre ahí."),
+        stop("entregar-cuida", "Esto es lo que más te conviene cuidar. Toca uno y mira un ejemplo."),
         stop("entregar-subir", "Sube aquí tu video. Se guarda solo: puedes cerrar y seguir después."),
         stop("entregar-origen", "Cuéntanos de dónde salió la idea y qué formato es. Así sabemos qué funciona."),
         stop("entregar-mirar", "Míralo completo, con sonido. Toca el botón grande cuando empiece cada parte: así tú mismo ves si falta una."),

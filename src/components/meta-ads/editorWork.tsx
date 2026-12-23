@@ -21,7 +21,7 @@ import { toast } from "react-toastify";
 import { api, dateTime } from "./metaAds";
 import {
     BatchTask, DELIVERY_STYLES, Delivery, EditorOption, Iteration, OwnerNotes, ReferenceLibraryData, ReturnedPiece, ReferenceSource, BatchDraft, CheckGroup, PieceDraft, PieceOrder, PointAnswer, Points,
-    EMPTY_LOOK, LOOK_PARTS, unproven, Look, PieceLists, lookPartDone, driveFileId, keptPoints, pointDone, referenceOption, referenceSide,
+    EMPTY_LOOK, LOOK_PARTS, PointExample, PointLesson, unproven, Look, PieceLists, lookPartDone, driveFileId, keptPoints, pointDone, referenceOption, referenceSide,
 } from "./editorShared";
 import { UploadReferenceDialog } from "./references";
 import { ACCEPT, StoredFile, fileProblem, sendFile } from "./fileUpload";
@@ -31,6 +31,7 @@ import { OrderView } from "./pieceOrder";
 import { PieceChecklist } from "./pieceChecklist";
 import { PieceLook } from "./pieceLook";
 import { OriginalBox, PieceSource } from "./pieceSource";
+import { CareBox, LessonGate } from "./pointExamples";
 import { ReturnedPieceView } from "./pieceFailures";
 import { OwnerPieceNotes } from "./ownerReview";
 import { geist, inkSx, lineSx, plural, tapSx, useTokens } from "../ui/design";
@@ -257,7 +258,7 @@ type Missing = { piece: number | null; text: string; field: string };
  * Va pieza por pieza, cada una con su checklist (pieceChecklist.tsx): el botón de abajo dice qué falta y lleva ahí, y se enciende
  * cuando está todo. Lo del encargo entero (el concepto, el ángulo, la nota) va con la última pieza.
  */
-export const DeliverDialog = <B,>({ open, code, product, pieces, angle, concept, url, uploads, own, batchId, productId, angleCode, iterationOf, iteration, suggestedRef, styles, photos = [], returned = [], ownerNotes, draft, onDraft, onIteration, onClose, onDone }: {
+export const DeliverDialog = <B,>({ open, code, product, pieces, angle, concept, url, uploads, own, batchId, productId, angleCode, iterationOf, iteration, suggestedRef, styles, photos = [], returned = [], ownerNotes, draft, onDraft, onIteration, care, lesson, onLesson, onClose, onDone }: {
     open: boolean; code: string; product?: string; pieces: DeliverPiece[]; angle: string; concept: string; url: string; uploads: boolean; own?: boolean; batchId: number;
     /** .133: los formatos para elegir en cada pieza (testimonio, UGC, venta directa…). */
     styles?: Record<string, string>;
@@ -277,6 +278,8 @@ export const DeliverDialog = <B,>({ open, code, product, pieces, angle, concept,
     draft?: BatchDraft | null; onDraft?: (pieces: Record<number, Partial<PieceDraft>>, general?: BatchDraft) => void;
     /** Subió el original que se varía, o dijo que no aparece. */
     onIteration?: (i: Iteration) => void;
+    /** Lo que más le conviene cuidar, y los ejemplos que mira antes de subir el primer archivo. */
+    care?: PointExample[] | null; lesson?: PointLesson | null; onLesson?: () => void;
     onClose: () => void; onDone: (b: B) => void;
 }) => {
     const t = useTokens();
@@ -529,6 +532,7 @@ export const DeliverDialog = <B,>({ open, code, product, pieces, angle, concept,
                 </Stack>
             </DialogTitle>
             <DialogContent ref={content} dividers sx={{ borderColor: t.line }}>
+                {lesson ? <LessonGate lesson={lesson} onPassed={() => onLesson?.()} /> : <>
                 {!uploads && (
                     <Typography sx={{ fontSize: 13, color: t.muted, mb: 1.5 }}>
                         Sube cada video a Drive y pega el enlace <b>de cada archivo</b> (no de la carpeta). Dale acceso al dueño. Ponle a cada archivo su número (por ejemplo, C0457).
@@ -567,6 +571,7 @@ export const DeliverDialog = <B,>({ open, code, product, pieces, angle, concept,
                                 {ownerOf(p)}
                             </Box>
                         )}
+                        <CareBox care={care} guide />
                     {uploads ? (
                         <Box data-guide="entregar-subir" data-field="file" sx={{ mt: 1.5 }}>
                             {p.progress !== null ? (
@@ -632,7 +637,7 @@ export const DeliverDialog = <B,>({ open, code, product, pieces, angle, concept,
                         {looks(p) && <PieceLook key={`mirar-${p.file?.id ?? p.id}`} file={uploads ? p.file : null} look={p.look} tried={tried}
                             onChange={(l) => setForm((f) => ({ ...f, pieces: f.pieces.map((x) => (x.id === p.id ? { ...x, look: { ...x.look, ...l } } : x)) }))} />}
                         {groups.length > 0 && (
-                            <PieceChecklist groups={groups} points={p.points} onAnswer={(key, a) => answer(idx, key, a)} own={!!own} tried={tried} photos={photos} file={p.file} />
+                            <PieceChecklist groups={groups} points={p.points} onAnswer={(key, a) => answer(idx, key, a)} own={!!own} tried={tried} photos={photos} file={p.file} short={!!original(p)?.checklist?.short} />
                         )}
                     </Box>
                 )}
@@ -662,6 +667,7 @@ export const DeliverDialog = <B,>({ open, code, product, pieces, angle, concept,
                         )}
                     </Box>
                 </Box>}
+                </>}
             </DialogContent>
             <DialogActions disableSpacing sx={{ flexDirection: "column", alignItems: "stretch", gap: 1, p: 2 }}>
                 <Typography sx={{ fontSize: 13, color: t.muted }}>{own ? "Al entregar: pasa directo a la banca, a tu nombre." : "Al entregar: va a revisión del líder."}</Typography>
@@ -671,14 +677,14 @@ export const DeliverDialog = <B,>({ open, code, product, pieces, angle, concept,
                 <Stack direction="row" spacing={1} justifyContent="flex-end">
                     <Button onClick={close} disabled={busy} sx={{ color: t.muted, ...tapSx }}>Cerrar</Button>
                     {/* Mientras falte algo dice qué y lleva ahí; con todo listo se enciende */}
-                    <Button data-guide="entregar-boton" variant={next ? "outlined" : "contained"} disableElevation disabled={busy || (uploading && !next)} onClick={send}
+                    {!lesson && <Button data-guide="entregar-boton" variant={next ? "outlined" : "contained"} disableElevation disabled={busy || (uploading && !next)} onClick={send}
                         sx={{ ...(next ? lineSx(t) : inkSx(t)), ...tapSx, flex: { xs: 1, sm: "none" } }} startIcon={busy ? <CircularProgress size={14} sx={{ color: "inherit" }} /> : undefined}>
                         {busy ? "Entregando…" : next ? next.text : uploading ? "Esperando la subida…"
                             : notesCount > 0 ? `Entregar con ${plural(notesCount, "nota", "notas")} para ${own ? "el dueño" : "tu líder"}` : `Entregar ${code}`}
-                    </Button>
+                    </Button>}
                 </Stack>
             </DialogActions>
-            <Guide guide="entregar" moment={`${idx}-${groups.length > 0}`} />
+            {!lesson && <Guide guide="entregar" moment={`${idx}-${groups.length > 0}`} />}
             {lib && (
                 <UploadReferenceDialog open={!!uploadFor} products={lib.products} types={lib.types} productId={productId} angleCode={angleCode}
                     onClose={() => setUploadFor(null)}
