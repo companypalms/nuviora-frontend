@@ -27,6 +27,8 @@ import { Guide } from "../guide/Guide";
 import { DialogHelp } from "../help/HelpChat";
 
 type Piece = Delivery["pieces"][number];
+/** Un archivo, o la pieza (en negativo) si solo tiene un enlace. */
+const seenKey = (x: Piece) => x.file?.id ?? -x.piece_id;
 const calm = () => (window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth") as ScrollBehavior;
 
 /** El archivo de la vez pasada, para ponerlo al lado del nuevo. */
@@ -63,7 +65,7 @@ export const ReviewDialog = <B,>({ open, title, delivery, url, batchId, context,
     const [held, setHeld] = useState<{ piece: number; at: number } | null>(null);
     /** Qué se hace con cada aviso. El líder no aprueba con algo grave sin decidir (el servidor también lo comprueba). */
     const [decided, setDecided] = useState<Record<number, Decision>>({});
-    /** Las que terminó de ver en esta ventana. */
+    /** Los archivos que terminó de ver (seenKey): se acuerda aunque cierre y vuelva a abrir. */
     const [watched, setWatched] = useState<number[]>([]);
     /** Las referencias que comprobó en esta ventana. */
     const [proven, setProven] = useState<Record<number, Proven>>({});
@@ -77,7 +79,7 @@ export const ReviewDialog = <B,>({ open, title, delivery, url, batchId, context,
     const [wasOpen, setWasOpen] = useState(open);
     if (open !== wasOpen) {
         setWasOpen(open);
-        if (open) { setSeek(null); setIdx(first); setFine([]); setTouched({}); setHeld(null); setDecided({}); setWatched([]); setProven({}); setGeneral(""); setShowGeneral(false); setFinished(null); }
+        if (open) { setSeek(null); setIdx(first); setFine([]); setTouched({}); setHeld(null); setDecided({}); setWatched((w) => w.filter((k) => k > 0)); setProven({}); setGeneral(""); setShowGeneral(false); setFinished(null); }
     }
 
     const p: Piece | undefined = pieces[Math.min(idx, Math.max(pieces.length - 1, 0))];
@@ -98,13 +100,14 @@ export const ReviewDialog = <B,>({ open, title, delivery, url, batchId, context,
     const unsaved = useRef(new Map<number, () => Promise<void>>());
     /** Terminó de ver una pieza: queda guardado en ese archivo, y no se le pide otra vez. */
     const saveSeen = (x: Piece, pct: number, byHand = false) => {
-        setWatched((w) => (w.includes(x.piece_id) ? w : [...w, x.piece_id]));
-        const save = () => api(url.replace(/\/review$/, `/pieces/${x.piece_id}/seen`), "POST", { pct, by_hand: byHand }).then(() => { unsaved.current.delete(x.piece_id); });
-        unsaved.current.set(x.piece_id, save);
+        const key = seenKey(x);
+        setWatched((w) => (w.includes(key) ? w : [...w, key]));
+        const save = () => api(url.replace(/\/review$/, `/pieces/${x.piece_id}/seen`), "POST", { pct, by_hand: byHand }).then(() => { unsaved.current.delete(key); });
+        unsaved.current.set(key, save);
         // Si se cortó internet no se le pide verla otra vez: se guarda al aprobar o devolver
         save().catch(() => undefined);
     };
-    const mustSee = (x: Piece) => leader && !!x.seen?.needed && !x.seen.done && !watched.includes(x.piece_id)
+    const mustSee = (x: Piece) => leader && !!x.seen?.needed && !x.seen.done && !watched.includes(seenKey(x))
         // La que se rehace entera no hace falta terminar de verla
         && ![...touchedOf(x).map((k) => pointOf(x, k.ask)), ...fixesOf(x).map((a) => a.point)].some((k) => k === "orden" || k === "producto");
     const watching = !!p && open && !finished && mustSee(p);
@@ -143,7 +146,7 @@ export const ReviewDialog = <B,>({ open, title, delivery, url, batchId, context,
         if (approve && changes.length > 0 && !window.confirm(`Marcaste cambios en ${changes.length === 1 ? "1 pieza" : `${changes.length} piezas`}. ¿Aprobar igual? (Lo que tocaste queda como comentario.)`)) return;
         setBusy(true);
         try {
-            for (const save of [...unsaved.current.values()]) await save();
+            for (const x of pieces) await unsaved.current.get(seenKey(x))?.();
             const r = await api<{ batch: B }>(url, "POST", { approve, comment: general.trim() || null,
                 verdicts: Object.entries(decided).map(([id, verdict]) => ({ alert_id: Number(id), verdict })),
                 failures: changes.flatMap((x) => touchedOf(x).map((a) => ({ ...a, note: a.note.trim() || null, piece_id: x.piece_id }))) });
