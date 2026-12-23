@@ -1,4 +1,4 @@
-import { AppBar, Box, Dialog, DialogActions, Divider, IconButton, Toolbar, Typography, useTheme, DialogContent, Tab, Tabs, Grid, Paper, Tooltip, Zoom, Fab, Menu, MenuItem, ListItemIcon, ListItemText, TextField, Button, Alert, AlertTitle, Badge, Chip } from "@mui/material";
+import { AppBar, Box, Dialog, DialogActions, Divider, IconButton, Toolbar, Typography, useTheme, DialogContent, Tab, Tabs, Grid, Paper, Tooltip, Zoom, Fab, Menu, MenuItem, ListItemIcon, ListItemText, TextField, Button, Alert, AlertTitle, Badge, Chip, type TabsActions } from "@mui/material";
 import ForumRoundedIcon from "@mui/icons-material/ForumRounded";
 import CloseRoundedIcon from "@mui/icons-material/CloseRounded";
 import React, { FC, useState, useEffect } from "react";
@@ -81,6 +81,16 @@ export const OrderDialog: FC<OrderDialogProps> = ({ id, open, setOpen }) => {
     const isDark = theme.palette.mode === "dark";
     const [activeTabId, setActiveTabId] = useState('detail');
     const [anchorEl, setAnchorEl] = useState<null | HTMLElement>(null);
+    // Fallas viejas 17/12, 8: la barra de pestañas mide dónde va la rayita al dibujarse, y la ventana se abre con «zoom»: si
+    // mide mientras todavía se está abriendo (achicada), la rayita queda corrida o sin ancho y nada la vuelve a medir (el
+    // tamaño de las pestañas no cambia). Se vuelve a medir cuando la ventana termina de abrirse (onEntered) y, si el navegador
+    // va lento y el «zoom» sigue un momento más, otra vez cuando termina de verdad.
+    const tabsActions = React.useRef<TabsActions>(null);
+    const remeasureTabs = (node: HTMLElement) => {
+        const measure = () => tabsActions.current?.updateIndicator();
+        measure();
+        Promise.all((node.getAnimations?.() ?? []).map((a) => a.finished)).then(measure, () => undefined);
+    };
 
     const {
         selectedOrder: order,
@@ -355,6 +365,7 @@ export const OrderDialog: FC<OrderDialogProps> = ({ id, open, setOpen }) => {
                 onClose={handleClose}
                 open={open}
                 TransitionComponent={Zoom}
+                TransitionProps={{ onEntered: remeasureTabs }}
                 PaperProps={{
                     sx: {
                         background: isDark ? darken(user.color, 0.96) : '#f8fafc',
@@ -530,6 +541,7 @@ export const OrderDialog: FC<OrderDialogProps> = ({ id, open, setOpen }) => {
                         <Tabs
                             value={activeTabId}
                             onChange={handleTabChange}
+                            action={tabsActions}
                             textColor="inherit"
                             indicatorColor="secondary"
                             variant="scrollable"

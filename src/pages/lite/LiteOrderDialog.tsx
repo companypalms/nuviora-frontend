@@ -20,8 +20,10 @@ import {
     Chip,
     Alert,
     AlertTitle,
-    MenuItem
+    MenuItem,
+    ButtonBase
 } from "@mui/material";
+import { useTokens } from "../../components/ui/design";
 import { statusColors } from "../../components/orders/OrderItem";
 import CloseRoundedIcon from "@mui/icons-material/CloseRounded";
 import { useOrderDialogLogic } from "../../hooks/useOrderDialogLogic";
@@ -151,6 +153,9 @@ export const LiteOrderDialog: FC<LiteOrderDialogProps> = ({ id, open, setOpen, o
     const [upsellCandidate, setUpsellCandidate] = useState<any>(null);
 
     const [showUpdates, setShowUpdates] = useState(false);
+    // Fallas viejas 17/12, 9: «Notas y Actividad» es un botón (Tab, Enter y espacio) que dice si está abierta y qué abre
+    const updatesId = React.useId();
+    const ink = useTokens().ink;
     const [showWhatsApp, setShowWhatsApp] = useState(false);
 
     const [stagedPayments, setStagedPayments] = useState<any[]>([]);
@@ -623,17 +628,24 @@ export const LiteOrderDialog: FC<LiteOrderDialogProps> = ({ id, open, setOpen, o
 
                         {/* Historial / Notas */}
                         <Paper elevation={0} sx={{ p: 2, mt: 2, borderRadius: 3 }}>
-                            <Box
+                            {/* Fallas viejas 17/12, 9: antes era una caja con onClick (el teclado no llegaba). Se ve igual que antes;
+                                con el teclado, el anillo de 2 px en tinta (secciones/diseno › reglas 40 y 42). Dentro, solo span */}
+                            <ButtonBase
                                 onClick={() => setShowUpdates(!showUpdates)}
-                                sx={{ display: 'flex', justifyContent: 'space-between', cursor: 'pointer', mb: 1 }}
+                                aria-expanded={showUpdates}
+                                aria-controls={updatesId}
+                                disableRipple
+                                sx={{ display: 'flex', width: '100%', justifyContent: 'space-between', alignItems: 'center', textAlign: 'left',
+                                    font: 'inherit', color: 'inherit', borderRadius: 1, mb: 1,
+                                    '&.Mui-focusVisible': { outline: `2px solid ${ink}`, outlineOffset: 2 } }}
                             >
-                                <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
+                                <Box component="span" sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
                                     <MessageRoundedIcon fontSize="small" color="action" />
-                                    <Typography variant="subtitle1" fontWeight="bold">Notas y Actividad</Typography>
+                                    <Typography component="span" variant="subtitle1" fontWeight="bold">Notas y Actividad</Typography>
                                 </Box>
                                 {showUpdates ? <ExpandLessRounded /> : <ExpandMoreRounded />}
-                            </Box>
-                            <Collapse in={showUpdates}>
+                            </ButtonBase>
+                            <Collapse in={showUpdates} id={updatesId}>
                                 <OrderUpdatesList updates={order.updates || []} />
                             </Collapse>
                         </Paper>
