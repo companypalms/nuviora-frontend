@@ -5,6 +5,8 @@ import { Link } from "react-router-dom";
 import { PhoneActionMenu } from '../../components/orders/PhoneActionMenu';
 import { CourierShipmentSection } from '../../components/orders/CourierShipmentSection';
 import { PrepaidBox } from '../../components/orders/PrepaidBox';
+import { UndeliveredMoneyBox } from '../../components/orders/UndeliveredMoneyBox';
+import { isUndelivered } from '../../components/orders/undeliveredRefund';
 import { StorefrontChangesBox } from '../../components/orders/StorefrontChangesBox';
 import { CourierBox } from '../../components/orders/CourierBox';
 import MapIcon from '@mui/icons-material/Map';
@@ -65,8 +67,10 @@ export const LiteOrderHeader: React.FC<LiteOrderHeaderProps> = ({
                 </Grid>
             )}
 
-            {/* .168: pagó por adelantado: que nadie le cobre, y cómo va su pago */}
-            {order.prepaid && (
+            {/* .168: pagó por adelantado: que nadie le cobre, y cómo va su pago. Si no se entregó: qué pasó con su dinero (23/12/2026) */}
+            {isUndelivered(order.status?.description) && order.undelivered_refund?.paid ? (
+                <Grid size={{ xs: 12 }}><UndeliveredMoneyBox info={order.undelivered_refund} /></Grid>
+            ) : order.prepaid && (
                 <Grid size={{ xs: 12 }}>
                     {/* .234: «Aprobar el pago» (solo el Admin) deja el pedido con su recuadro nuevo */}
                     <PrepaidBox prepaid={order.prepaid} orderId={order.id} status={order.status?.description} onApproved={(prepaid) => onOrderSaved?.({ ...order, prepaid })} />

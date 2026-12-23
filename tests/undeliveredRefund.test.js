@@ -1,7 +1,7 @@
 // Dueño, 23/12/2026: devolver el dinero de un pedido pagado que no se entregó. Lo que se escribe y lo que falta en la ventana.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { amountInput, bolivaresHelp, isUndelivered, missingRefund, paidLineText, parseAmount, sameBolivares } from '../src/components/orders/undeliveredRefund.ts';
+import { amountInput, bolivaresHelp, clientPaidText, isUndelivered, missingRefund, moneyBox, paidLineText, parseAmount, sameBolivares } from '../src/components/orders/undeliveredRefund.ts';
 import { pagoMovilBlock } from '../src/lib/paymentAccount.ts';
 
 test('los montos como se escriben aquí', () => {
@@ -45,4 +45,37 @@ test('un pedido que no se entregó no dice «NO COBRAR» en la plantilla del mot
   assert.equal(pagoMovilBlock({ prepaid, status: { description: 'Cancelado' } }).text, '');
   assert.match(pagoMovilBlock({ prepaid, status: { description: 'En ruta' } }).text, /NO COBRAR/);
   assert.deepEqual(['Cancelado', 'Rechazado', 'Entregado', undefined].map(isUndelivered), [true, true, false, false]);
+});
+
+test('el recuadro dice si falta devolverle, si falta revisar, cuánto se le devolvió o por qué se cerró', () => {
+  const base = { paid: true, refunded_usd: 0, last_refund_on: null, debt: null, closed: null, blocked: null };
+  assert.equal(moneyBox({ ...base, paid: false }), null);
+  assert.equal(moneyBox({ ...base, debt: { kind: 'owed', usd: 20, doubt_usd: 0 } }).title, 'POR DEVOLVER: $20,00');
+  const part = moneyBox({ ...base, refunded_usd: 5, last_refund_on: '2026-12-26', debt: { kind: 'owed', usd: 15, doubt_usd: 10 } }, 2026);
+  assert.equal(part.title, 'POR DEVOLVER: $15,00');
+  assert.deepEqual(part.lines.slice(1), ['Ya se le devolvieron $5,00 el 26/12.', 'Además dice que pagó $10,00: falta saber si llegó.']);
+  assert.equal(moneyBox({ ...base, debt: { kind: 'check', usd: 20, doubt_usd: 0 } }).title, 'REVISA SI PAGÓ: $20,00');
+  const done = moneyBox({ ...base, refunded_usd: 20, last_refund_on: '2026-12-26' }, 2026);
+  assert.equal(done.title, 'DINERO DEVUELTO: $20,00 el 26/12');
+  assert.equal(done.tone, 'green');
+  assert.equal(moneyBox({ ...base, refunded_usd: 20, last_refund_on: '2026-12-26' }, 2027).title, 'DINERO DEVUELTO: $20,00 el 26/12/2026');
+  const closed = moneyBox({ ...base, closed: { at: '2026-12-24', by: 'Ana', reason: 'El comprobante era falso' } }, 2026);
+  assert.deepEqual([closed.title, closed.lines[0]], ['No hay más que devolver', 'Lo cerró Ana el 24/12: El comprobante era falso']);
+  assert.deepEqual(moneyBox({ ...base, blocked: 'No hay dinero que devolver.' }).lines, ['No hay dinero que devolver.']);
+});
+
+test('el recuadro no se contradice si el cliente sí lo recibió, ni manda a buscar lo que ya se buscó', () => {
+  const base = { paid: true, refunded_usd: 0, last_refund_on: null, debt: null, closed: null, blocked: 'x' };
+  assert.equal(moneyBox({ ...base, sale: 'charged' }).title, 'El cliente sí lo recibió');
+  const wait = moneyBox({ ...base, sale: 'undecided', refunded_usd: 5, last_refund_on: '2026-12-26' }, 2026);
+  assert.deepEqual([wait.title, wait.tone, wait.lines[1]], ['El cliente dice que sí lo recibió', 'amber', 'Ya se le devolvieron $5,00 el 26/12.']);
+  const lost = { kind: 'check', usd: 20, doubt_usd: 0, not_found: true };
+  assert.match(moneyBox({ ...base, debt: lost }).lines[0], /^No apareció en el banco/);
+  assert.match(clientPaidText(lost).title, /no apareció en el banco/);
+});
+
+test('el aviso al cancelar o rechazar', () => {
+  assert.equal(clientPaidText(null), null);
+  assert.equal(clientPaidText({ kind: 'owed', usd: 20, doubt_usd: 0 }).title, 'Este cliente ya pagó $20,00. Queda por devolver.');
+  assert.match(clientPaidText({ kind: 'check', usd: 20, doubt_usd: 0 }).title, /nadie lo ha comprobado/);
 });
