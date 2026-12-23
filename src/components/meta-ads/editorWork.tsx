@@ -409,7 +409,7 @@ export const DeliverDialog = <B,>({ open, code, product, pieces, angle, concept,
     const sourced = (p: FormPiece) => !!p.source && (p.source !== "reference" || !!p.ref);
     /** Ya se había entregado antes: lo que entonces no se preguntaba no se pide ahora. */
     const old = (p: FormPiece) => (uploads ? !!original(p)?.file : !!original(p)?.link);
-    const wasOwn = (p: FormPiece) => old(p) && original(p)?.source === "own";
+    const wasOwn = (p: FormPiece) => old(p) && (original(p)?.source ?? "own") === "own";
     /** Su referencia (o la del hook) todavía no dice por qué es un ganador. */
     const toProve = (p: FormPiece) => [p.source === "reference" ? p.ref : null, hookRefOf(p)].map((id) => library.find((r) => r.id === id))
         .find((r) => unproven(r) && (r?.proof?.state === "blocked" || !(old(p) && [original(p)?.reference_id, original(p)?.hook_reference_id].includes(r?.id))));

@@ -187,7 +187,7 @@ const Part: React.FC<{ name: string; help: string; part?: LookPart; manual: bool
             </Row>
             {none && (
                 <TextField autoFocus={reason === ""} label={`¿Por qué no tiene ${name.toLowerCase()}?`} value={reason} onChange={(e) => onSet({ none: true, reason: e.target.value })} fullWidth multiline sx={{ mt: 0.5, mb: 1 }}
-                    error={tried && reason.trim().length < REASON_MIN} helperText={reason.trim().length < REASON_MIN ? `${help} Cuéntalo en una línea (${REASON_MIN} letras o más).` : "Puedes entregar igual: se lo decimos a quien la revisa."} inputProps={{ maxLength: 300 }} />
+                    error={tried && reason.trim().length < REASON_MIN} helperText={reason.trim().length < REASON_MIN ? `${help} Cuéntalo en una línea (${REASON_MIN} letras o más).` : "Puedes entregar igual: se lo decimos a quien la revisa."} inputProps={{ maxLength: 140 }} />
             )}
         </Box>
     );
