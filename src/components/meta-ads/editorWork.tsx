@@ -401,7 +401,7 @@ export const ReviewDialog = <B,>({ open, title, delivery, url, context, detail, 
                     </Stack>
                     {verdicts[p.piece_id] === "change" && (p.asks?.length ? (
                         <FailurePicker key={`cambiar-${p.piece_id}`} groups={p.asks} touched={touchedOf(p.piece_id)} code={p.code ?? "esta pieza"} video={p.file?.type === "video"} time={() => time.current?.() ?? null}
-                            held={held?.piece === p.piece_id ? held.at : null} onSeek={(at) => setSeek({ at, n: Date.now() })}
+                            held={held?.piece === p.piece_id ? [{ from: held.at, to: null }] : []} onSeek={(at) => setSeek({ at, n: Date.now() })}
                             onChange={(next, usedHeld) => { setTouched((s) => ({ ...s, [p.piece_id]: next })); if (usedHeld) setHeld(null); }} />
                     ) : <Typography role="alert" sx={{ fontSize: 14, color: t.red, mt: 1.5 }}>Recarga la página para ver qué puedes tocar.</Typography>)}
                     <Stack direction="row" justifyContent="space-between" sx={{ mt: 1.5, fontSize: 14 }}>
@@ -456,7 +456,7 @@ type Missing = { piece: number | null; text: string; field: string };
  * Va pieza por pieza, cada una con su checklist (pieceChecklist.tsx): el botón de abajo dice qué falta y lleva ahí, y se enciende
  * cuando está todo. Lo del encargo entero (el concepto, el ángulo, la nota) va con la última pieza.
  */
-export const DeliverDialog = <B,>({ open, code, product, pieces, angle, concept, url, uploads, own, batchId, productId, angleCode, iterationOf, iteration, suggestedRef, styles, photos = [], returned = [], draft, onDraft, onClose, onDone }: {
+export const DeliverDialog = <B,>({ open, code, product, pieces, angle, concept, url, uploads, own, batchId, productId, angleCode, iterationOf, iteration, suggestedRef, styles, photos = [], returned = [], ownerNotes, draft, onDraft, onClose, onDone }: {
     open: boolean; code: string; product?: string; pieces: DeliverPiece[]; angle: string; concept: string; url: string; uploads: boolean; own?: boolean; batchId: number;
     /** .133: los formatos para elegir en cada pieza (testimonio, UGC, venta directa…). */
     styles?: Record<string, string>;
@@ -470,6 +470,8 @@ export const DeliverDialog = <B,>({ open, code, product, pieces, angle, concept,
     photos?: StoredFile[];
     /** Lo que hay que corregir de cada pieza devuelta: la que pide archivo nuevo no se entrega con el de antes. */
     returned?: ReturnedPiece[];
+    /** Lo que dejó el dueño al devolverlo desde la banca (su nota y su voz van con cada pieza). */
+    ownerNotes?: OwnerNotes | null;
     /** Lo que ya había escrito del encargo entero (la nota…), y avisar a la pantalla de lo que se va guardando. */
     draft?: BatchDraft | null; onDraft?: (pieces: Record<number, Partial<PieceDraft>>, general?: BatchDraft) => void;
     onClose: () => void; onDone: (b: B) => void;
@@ -573,6 +575,11 @@ export const DeliverDialog = <B,>({ open, code, product, pieces, angle, concept,
 
     const linkError = (link: string) => (link.trim() === "" ? "Falta el enlace." : driveFileId(link) ? null : linkProblem(link));
     const fixOf = (p: FormPiece) => returned.find((x) => x.piece_id === p.id);
+    /** Lo que dijo el dueño de esa pieza además de los puntos: su nota, su voz y los segundos sueltos. */
+    const ownerOf = (p: FormPiece) => {
+        const o = ownerNotes?.pieces.find((x) => x.piece_id === p.id);
+        return o && (o.note || o.voice || o.marks.length > 0) ? <OwnerPieceNotes p={{ ...o, reasons: [], items: [] }} showCode={false} /> : null;
+    };
     /** Se la devolvieron y todavía tiene el mismo archivo. */
     const stale = (p: FormPiece) => !!fixOf(p)?.new_file && (uploads ? p.file?.id === original(p)?.file?.id : p.link.trim() === (original(p)?.link ?? "").trim());
     const hasFile = (p: FormPiece) => (uploads ? !!p.file && p.progress === null : !linkError(p.link)) && !stale(p);
@@ -723,7 +730,12 @@ export const DeliverDialog = <B,>({ open, code, product, pieces, angle, concept,
                             </Typography>
                         </Stack>
                         {original(p)?.order && <OrderView o={original(p)!.order!} />}
-                        {fixOf(p) && <ReturnedPieceView p={fixOf(p)!} own guide title="Qué corregir" />}
+                        {fixOf(p) ? <ReturnedPieceView p={fixOf(p)!} own guide title="Qué corregir" extra={ownerOf(p)} /> : ownerOf(p) && (
+                            <Box data-guide="entregar-corregir" sx={{ mt: 1.25, p: "10px 14px", borderRadius: "10px", bgcolor: t.soft, borderLeft: `3px solid ${t.amber}` }}>
+                                <Typography sx={{ fontSize: 13, color: t.muted }}>Qué corregir</Typography>
+                                {ownerOf(p)}
+                            </Box>
+                        )}
                     {uploads ? (
                         <Box data-guide="entregar-subir" data-field="file" sx={{ mt: 1.5 }}>
                             {p.progress !== null ? (

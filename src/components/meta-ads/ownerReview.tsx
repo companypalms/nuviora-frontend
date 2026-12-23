@@ -7,7 +7,7 @@
 // página: los batches nuevos de la banca, uno detrás del otro, pieza por pieza. Aquí también: la nota de voz (grabar,
 // escuchar, borrar), «Para: Los dos · Líder · Editor» (dueño: "debo poder decidir yo quiero que lea o escuche x cosas en
 // particular, o ambos") y cómo ven el líder y el editor lo que dijo el dueño (OwnerNotesView).
-import React, { useCallback, useEffect, useMemo, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
     Box, Button, ButtonBase, CircularProgress, Dialog, DialogActions, DialogContent, DialogTitle, IconButton, Skeleton, Stack, TextField, Typography,
     useMediaQuery, useTheme,
@@ -19,8 +19,9 @@ import { StoredFile, sendFile } from "./fileUpload";
 import { CompareMedia } from "./compare";
 import { BriefDetail, OwnerAsk, ReviewOrder } from "./briefView";
 import { EditorAlerts } from "./pieceChecklist";
+import { FailurePicker, FailureRow, Touched } from "./pieceFailures";
 import {
-    Audience, Delivery, EditorBatch, OwnerMark, OwnerNotePiece, OwnerNotes, OwnerVoice, REVIEW_REASONS, clock, markLabel, referenceSide, reviewContext,
+    Audience, Delivery, EditorBatch, OwnerMark, OwnerNotePiece, OwnerNotes, OwnerVoice, clock, markLabel, referenceSide, reviewContext,
 } from "./editorShared";
 import { useVoiceRecorder } from "../internal-chat/chat/useVoiceRecorder";
 import { geist, inkSx, lineSx, plural, tapSx, useTokens } from "../ui/design";
@@ -28,12 +29,13 @@ import { Dot, TextAction } from "../ui/designParts";
 import { notifyCalendarChanged } from "../calendar/calendar";
 
 /** Un batch por revisar (OwnerReview::queue del servidor): el encargo, la entrega que llegó a la banca y lo que pediste la vez pasada. */
-type QueueBatch = EditorBatch & { review_delivery: Delivery; previous: OwnerNotes | null; owner_review_at: string | null };
+type QueueBatch = EditorBatch & { review_delivery: Delivery; previous: OwnerNotes | null; owner_review: string | null; owner_review_at: string | null };
 type QueueData = { batches: QueueBatch[]; on: boolean };
 
 type Verdict = "ok" | "change";
-type PieceState = { verdict?: Verdict; reasons: string[]; note: string; noteFor: Audience; marks: OwnerMark[]; voice: StoredFile | null; voiceFor: Audience };
-const EMPTY: PieceState = { reasons: [], note: "", noteFor: "both", marks: [], voice: null, voiceFor: "both" };
+/** "touched": los puntos que no cumplen, con sus segundos; "marks": lo que marcó sin decir todavía qué pasa ahí. */
+type PieceState = { verdict?: Verdict; touched: Touched; note: string; noteFor: Audience; marks: OwnerMark[]; voice: StoredFile | null; voiceFor: Audience };
+const EMPTY: PieceState = { touched: [], note: "", noteFor: "both", marks: [], voice: null, voiceFor: "both" };
 type General = { open: boolean; note: string; noteFor: Audience; voice: StoredFile | null; voiceFor: Audience };
 const GENERAL: General = { open: false, note: "", noteFor: "both", voice: null, voiceFor: "both" };
 
@@ -130,14 +132,15 @@ const VoicePlay: React.FC<{ v: OwnerVoice; label: string }> = ({ v, label }) => 
     );
 };
 
-/** Lo que dijo el dueño de una pieza: los motivos, los segundos (tocarlos lleva el video ahí, si se puede), la nota y la nota de voz. */
-export const OwnerPieceNotes: React.FC<{ p: OwnerNotePiece; onSeek?: (at: number) => void; showCode?: boolean }> = ({ p, onSeek, showCode = true }) => {
+/** Lo que dijo el dueño de una pieza: los puntos que no cumplen (o los motivos, en lo de antes), los segundos (tocarlos lleva el video ahí, si se puede), la nota y la nota de voz. */
+export const OwnerPieceNotes: React.FC<{ p: OwnerNotePiece; onSeek?: (at: number) => void; showCode?: boolean; own?: boolean }> = ({ p, onSeek, showCode = true, own = false }) => {
     const t = useTokens();
+    const items = p.items ?? [];
+    const title = [showCode ? p.code : null, items.length ? null : p.reasons.join(", ")].filter(Boolean).join(" · ");
     return (
         <Box sx={{ minWidth: 0 }}>
-            <Typography sx={{ fontSize: 14, fontWeight: 600, overflowWrap: "anywhere" }}>
-                {[showCode ? p.code : null, p.reasons.join(", ")].filter(Boolean).join(" · ") || (showCode ? p.code : "")}
-            </Typography>
+            {title && <Typography sx={{ fontSize: 14, fontWeight: 600, overflowWrap: "anywhere" }}>{title}</Typography>}
+            {items.length > 0 && <Box>{items.map((f) => <FailureRow key={f.ask} f={f} own={own} onSeek={onSeek} />)}</Box>}
             {p.marks.length > 0 && (
                 <Stack direction="row" spacing={0.5} useFlexGap flexWrap="wrap" sx={{ mt: 0.5 }} aria-label="Segundos marcados">
                     {p.marks.map((m, i) => onSeek ? (
@@ -163,13 +166,13 @@ export const OwnerPieceNotes: React.FC<{ p: OwnerNotePiece; onSeek?: (at: number
  * Lo que dijo el dueño al devolver un batch, para el líder y el editor (cada uno ve lo que es para él). "onSeek": en
  * «Revisar», tocar un segundo lleva el video entregado ahí.
  */
-export const OwnerNotesView: React.FC<{ notes: OwnerNotes; title?: string; onSeek?: (pieceId: number, at: number) => void }> = ({ notes, title = "Lo que dijo el dueño", onSeek }) => {
+export const OwnerNotesView: React.FC<{ notes: OwnerNotes; title?: string; own?: boolean; onSeek?: (pieceId: number, at: number) => void }> = ({ notes, title = "Lo que dijo el dueño", own, onSeek }) => {
     const t = useTokens();
     return (
         <Box component="section" aria-label={title} sx={{ mt: 1.25, p: "10px 12px", borderRadius: "8px", bgcolor: t.soft, borderLeft: `3px solid ${t.amber}` }}>
             <Typography sx={{ fontSize: 13, color: t.muted }}>{title}{notes.version ? ` (${notes.version})` : ""}</Typography>
             <Stack spacing={1.25} sx={{ mt: 0.5 }}>
-                {notes.pieces.map((p) => <OwnerPieceNotes key={p.piece_id} p={p} onSeek={onSeek ? (at) => onSeek(p.piece_id, at) : undefined} />)}
+                {notes.pieces.map((p) => <OwnerPieceNotes key={p.piece_id} p={p} own={own} onSeek={onSeek ? (at) => onSeek(p.piece_id, at) : undefined} />)}
                 {(notes.note || notes.voice) && (
                     <Box>
                         <Typography sx={{ fontSize: 13, color: t.muted }}>Para todo el batch</Typography>
@@ -184,8 +187,8 @@ export const OwnerNotesView: React.FC<{ notes: OwnerNotes; title?: string; onSee
 
 /** Un batch, pieza por pieza: lo que se pidió, la referencia al lado, «Está bien» o «Cambiar algo» y, al final, aprobar o devolver. */
 const BatchReview: React.FC<{
-    b: QueueBatch; position: number; total: number; onDecided: (approved: boolean, message: string) => void; onSkip: (() => void) | null; onClose: () => void;
-}> = ({ b, position, total, onDecided, onSkip, onClose }) => {
+    b: QueueBatch; position: number; total: number; single?: boolean; onDecided: (approved: boolean, message: string) => void; onSkip: (() => void) | null; onClose: () => void;
+}> = ({ b, position, total, single = false, onDecided, onSkip, onClose }) => {
     const t = useTokens();
     const phone = useMediaQuery(useTheme().breakpoints.down("sm"));
     const d = b.review_delivery;
@@ -196,11 +199,12 @@ const BatchReview: React.FC<{
     const [general, setGeneral] = useState<General>(GENERAL);
     const [busy, setBusy] = useState(false);
     const [seek, setSeek] = useState<{ at: number; n: number } | null>(null);
+    const time = useRef<(() => number | null) | null>(null);
 
     const p = pieces[Math.min(idx, Math.max(pieces.length - 1, 0))];
     const of = (id: number) => st[id] ?? EMPTY;
     const set = (id: number, patch: Partial<PieceState>) => setSt((s) => ({ ...s, [id]: { ...(s[id] ?? EMPTY), ...patch } }));
-    const says = (x: PieceState) => x.reasons.length > 0 || x.note.trim() !== "" || x.marks.length > 0 || !!x.voice;
+    const says = (x: PieceState) => x.touched.length > 0 || x.note.trim() !== "" || x.marks.length > 0 || !!x.voice;
     const changes = pieces.filter((x) => of(x.piece_id).verdict === "change");
     const missing = changes.filter((x) => !says(of(x.piece_id)));
     const seen = pieces.filter((x) => of(x.piece_id).verdict).length;
@@ -214,11 +218,6 @@ const BatchReview: React.FC<{
             const next = pieces.findIndex((x, i) => i > idx && !of(x.piece_id).verdict);
             if (next >= 0) setIdx(next);
         }
-    };
-    const toggleReason = (r: string) => {
-        if (!p) return;
-        const cur = of(p.piece_id).reasons;
-        set(p.piece_id, { reasons: cur.includes(r) ? cur.filter((x) => x !== r) : [...cur, r] });
     };
     /** Un segundo (o de un segundo a otro): la pieza pasa a «Cambiar algo». */
     const addMark = (from: number, to: number | null) => {
@@ -236,7 +235,7 @@ const BatchReview: React.FC<{
                 approve,
                 pieces: pieces.map((x) => {
                     const s = of(x.piece_id);
-                    return { piece_id: x.piece_id, verdict: s.verdict === "change" ? "change" : "ok", reasons: s.reasons, note: s.note.trim() || null, note_for: s.noteFor,
+                    return { piece_id: x.piece_id, verdict: s.verdict === "change" ? "change" : "ok", failures: s.touched.map((x) => ({ ask: x.ask, marks: x.marks.map((m) => ({ from: m.from, to: m.to })) })), note: s.note.trim() || null, note_for: s.noteFor,
                         marks: s.marks.map((m) => ({ from: m.from, to: m.to })), voice_file_id: s.voice?.id ?? null, voice_for: s.voiceFor };
                 }),
                 note: general.note.trim() || null, note_for: general.noteFor, voice_file_id: general.voice?.id ?? null, voice_for: general.voiceFor,
@@ -268,7 +267,7 @@ const BatchReview: React.FC<{
                     <CloseRounded />
                 </IconButton>
                 <Typography component="span" sx={{ display: "block", fontSize: 13, color: t.muted }}>
-                    Batch {position} de {total} · {b.imported ? "Cargado" : b.kind_label}
+                    {single ? "" : `Batch ${position} de ${total} · `}{b.imported ? "Cargado" : b.kind_label}
                 </Typography>
                 <Typography component="span" sx={{ display: "block", fontSize: 20, fontWeight: 600, overflowWrap: "anywhere" }}>
                     {b.code} · {b.product}{d.version ? ` · ${d.version}` : ""}
@@ -297,7 +296,7 @@ const BatchReview: React.FC<{
                     </Stack>
                     <EditorAlerts alerts={p.alerts} />
                     <ReviewOrder c={ctx} pieceId={p.piece_id} code={p.code} detail={<BriefDetail b={b} hideSuggested hideOrder />} />
-                    <CompareMedia key={`comparar-${b.id}-${p.piece_id}`} onRange={addMark} seek={seek}
+                    <CompareMedia key={`comparar-${b.id}-${p.piece_id}`} onRange={addMark} seek={seek} timeRef={time}
                         left={referenceSide(p.source, p.reference, ctx.iteration)}
                         right={{
                             label: `Lo nuevo · ${p.code ?? "la pieza"}`, file: p.file,
@@ -325,17 +324,8 @@ const BatchReview: React.FC<{
                     </Stack>
                     {cur.verdict === "change" && (
                         <Box key={`cambiar-${p.piece_id}`} sx={{ mt: 1.5 }}>
-                            <Typography sx={{ fontSize: 13, color: t.muted }}>Qué cambiar en {p.code ?? "esta pieza"} (toca uno o varios, marca segundos arriba, escribe o graba)</Typography>
-                            <Stack direction="row" flexWrap="wrap" useFlexGap gap={0.75} sx={{ mt: 0.5 }}>
-                                {REVIEW_REASONS.map((r) => {
-                                    const on = cur.reasons.includes(r);
-                                    return (
-                                        <ButtonBase key={r} onClick={() => toggleReason(r)} aria-pressed={on} sx={pillSx(t, on)}>
-                                            {on && <CheckRounded sx={{ fontSize: 16 }} />}{r}
-                                        </ButtonBase>
-                                    );
-                                })}
-                            </Stack>
+                            <FailurePicker plain groups={p.asks ?? []} touched={cur.touched} code={p.code ?? "esta pieza"} video={p.file?.type === "video"} time={() => time.current?.() ?? null}
+                                held={cur.marks} onSeek={(at) => setSeek({ at, n: Date.now() })} onChange={(touched, usedHeld) => set(p.piece_id, { touched, ...(usedHeld ? { marks: [] } : {}) })} />
                             <TextField label="Nota (opcional)" placeholder="Qué pasa y qué quieres en su lugar" value={cur.note}
                                 onChange={(e) => set(p.piece_id, { note: e.target.value })} fullWidth multiline minRows={2} sx={{ mt: 1.25 }} inputProps={{ maxLength: 600 }} />
                             {cur.note.trim() !== "" && <AudiencePick value={cur.noteFor} onChange={(a) => set(p.piece_id, { noteFor: a })} label={`Para quién es la nota de ${p.code ?? "la pieza"}`} />}
@@ -362,8 +352,8 @@ const BatchReview: React.FC<{
             </DialogContent>
             <DialogActions sx={{ flexDirection: "column", alignItems: "stretch", gap: 1, p: 2 }}>
                 <Typography role="status" sx={{ fontSize: 13, color: missing.length ? t.red : t.muted }}>
-                    {missing.length > 0 ? `Di qué cambiar en ${missing.map((x) => x.code).join(", ")}: un motivo, un segundo, una nota o una nota de voz.`
-                        : `${status}${changes.length > 0 ? `Para cambiar: ${changes.map((x) => x.code).join(", ")}.` : "Si no lo revisas, no pasa nada: se lanza igual."}`}
+                    {missing.length > 0 ? `Di qué cambiar en ${missing.map((x) => x.code).join(", ")}: toca lo que no cumple, marca un segundo, escribe o graba.`
+                        : `${status}${changes.length > 0 ? `Para cambiar: ${changes.map((x) => x.code).join(", ")}.` : b.owner_review !== "pending" ? "Para devolverlo, toca «Cambiar algo» en la pieza." : "Si no lo revisas, no pasa nada: se lanza igual."}`}
                 </Typography>
                 <Stack direction="row" spacing={1} justifyContent="flex-end" alignItems="center" useFlexGap flexWrap="wrap">
                     {onSkip && <TextAction onClick={onSkip} disabled={busy} sx={{ color: t.muted, mr: "auto", fontSize: 14 }}>Después</TextAction>}
@@ -371,10 +361,10 @@ const BatchReview: React.FC<{
                         sx={{ ...lineSx(t), ...tapSx, flex: { xs: 1, sm: "none" }, color: t.red, borderColor: t.red, "&:hover": { borderColor: t.red, bgcolor: "transparent" } }}>
                         {phone ? "Devolver" : "Devolver al líder"}
                     </Button>
-                    <Button variant="contained" disableElevation disabled={busy} onClick={() => send(true)} startIcon={busy ? <CircularProgress size={16} sx={{ color: t.onInk }} /> : <CheckCircleRounded />}
+                    {b.owner_review === "pending" && <Button variant="contained" disableElevation disabled={busy} onClick={() => send(true)} startIcon={busy ? <CircularProgress size={16} sx={{ color: t.onInk }} /> : <CheckCircleRounded />}
                         sx={{ ...inkSx(t), ...tapSx, flex: { xs: 1, sm: "none" } }}>
                         Aprobar
-                    </Button>
+                    </Button>}
                 </Stack>
             </DialogActions>
         </>
@@ -384,8 +374,9 @@ const BatchReview: React.FC<{
 /**
  * La ventana de «Revisa los batches nuevos»: los batches de la banca que no revisaste, en el orden en que llegaron. Al
  * decidir uno, entra el siguiente; «Después» lo deja para el final. Cerrar no cambia nada: lo que no revisaste sigue ahí.
+ * "batchId": solo ese batch de la banca («Devolver al líder» en la misión de lanzarlo), aunque ya lo hubieras aprobado.
  */
-export const OwnerReviewDialog: React.FC<{ open: boolean; onClose: () => void }> = ({ open, onClose }) => {
+export const OwnerReviewDialog: React.FC<{ open: boolean; onClose: () => void; batchId?: number; onDone?: (approved: boolean) => void }> = ({ open, onClose, batchId, onDone }) => {
     const t = useTokens();
     const phone = useMediaQuery(useTheme().breakpoints.down("sm"));
     const [data, setData] = useState<QueueData | null>(null);
@@ -395,8 +386,9 @@ export const OwnerReviewDialog: React.FC<{ open: boolean; onClose: () => void }>
 
     const load = useCallback(() => {
         setError(null);
-        api<QueueData>("/meta/owner-review").then(setData).catch((e) => setError((e as Error).message));
-    }, []);
+        (batchId ? api<{ batch: QueueBatch }>(`/meta/owner-review/${batchId}`).then((r) => ({ batches: [r.batch], on: true })) : api<QueueData>("/meta/owner-review"))
+            .then(setData).catch((e) => setError((e as Error).message));
+    }, [batchId]);
     useEffect(() => {
         if (!open) return;
         setData(null);
@@ -415,6 +407,7 @@ export const OwnerReviewDialog: React.FC<{ open: boolean; onClose: () => void }>
         setLater((l) => l.filter((x) => x !== id));
         setDone((s) => (approved ? { ...s, approved: s.approved + 1 } : { ...s, returned: s.returned + 1 }));
         notifyCalendarChanged();
+        onDone?.(approved);
     };
 
     let body: React.ReactNode;
@@ -456,7 +449,7 @@ export const OwnerReviewDialog: React.FC<{ open: boolean; onClose: () => void }>
         );
     } else {
         body = (
-            <BatchReview key={batch.id} b={batch} position={done.approved + done.returned + 1} total={total} onDecided={decided(batch.id)} onClose={onClose}
+            <BatchReview key={batch.id} b={batch} position={done.approved + done.returned + 1} total={total} single={!!batchId} onDecided={decided(batch.id)} onClose={onClose}
                 onSkip={order.length > 1 ? () => setLater((l) => [...l.filter((x) => x !== batch.id), batch.id]) : null} />
         );
     }

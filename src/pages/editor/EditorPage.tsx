@@ -120,18 +120,19 @@ const Returned: React.FC<{ b: EditorBatch }> = ({ b }) => {
     const failures = b.returned.failures;
     return (
         <>
-            {failures ? (
+            {/* Lo del dueño va entero abajo: sus puntos, sus segundos, su nota y su voz */}
+            {fromOwner && b.owner_notes ? null : failures ? (
                 <>
                     {failures.pieces.map((p) => <ReturnedPieceView key={p.piece_id} p={p} own={b.can.deliver} title={`Qué corregir en ${p.code} · lo pidió ${b.returned?.by ?? "el líder"}`} />)}
                     {failures.general && <Typography sx={{ fontSize: 14, lineHeight: 1.5, mt: 1, whiteSpace: "pre-line", overflowWrap: "anywhere" }}>{failures.general}</Typography>}
                 </>
-            ) : !(fromOwner && b.owner_notes) && (
+            ) : (
                 <Box sx={{ mt: 1.25, p: "10px 12px", borderRadius: "8px", bgcolor: t.soft, borderLeft: `3px solid ${t.amber}` }}>
                     <Typography sx={{ fontSize: 13, color: t.muted }}>Lo que pidió {b.returned.by ?? "el líder"} ({b.returned.version})</Typography>
                     <Typography sx={{ fontSize: 14, lineHeight: 1.5, whiteSpace: "pre-line", overflowWrap: "anywhere" }}>{b.returned.comment}</Typography>
                 </Box>
             )}
-            {b.owner_notes && <OwnerNotesView notes={b.owner_notes} />}
+            {b.owner_notes && <OwnerNotesView notes={b.owner_notes} own={b.can.deliver} />}
         </>
     );
 };
@@ -332,7 +333,7 @@ export const EditorPage: React.FC<{ team?: boolean }> = ({ team = false }) => {
             {deliverBatch && (
                 <DeliverDialog<EditorBatch> open={!!deliverBatch} code={deliverBatch.code ?? "el encargo"} product={`${deliverBatch.product}${angleOf(deliverBatch) ? ` · ${angleOf(deliverBatch)}` : ""}`}
                     pieces={deliverBatch.pieces} url={`/editor/queue/${deliverBatch.id}/deliver`} uploads={!!(data.uploads ?? deliverBatch.uploads)} own={leader} batchId={deliverBatch.id}
-                    productId={deliverBatch.product_id} angleCode={deliverBatch.angle_code} iterationOf={deliverBatch.iteration_of} iteration={deliverBatch.iteration} photos={deliverBatch.photos} returned={deliverBatch.returned?.failures?.pieces}
+                    productId={deliverBatch.product_id} angleCode={deliverBatch.angle_code} iterationOf={deliverBatch.iteration_of} iteration={deliverBatch.iteration} photos={deliverBatch.photos} returned={deliverBatch.returned?.failures?.pieces} ownerNotes={deliverBatch.owner_notes}
                     suggestedRef={deliverBatch.suggested_reference?.id ?? null} styles={data.styles}
                     concept={deliverBatch.deliveries[0]?.concept ?? deliverBatch.concept ?? ""}
                     angle={deliverBatch.deliveries[0]?.angle ?? [deliverBatch.angle_code, deliverBatch.angle_name].filter(Boolean).join(" — ")}

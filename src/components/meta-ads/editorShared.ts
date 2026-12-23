@@ -45,6 +45,8 @@ export type OwnerVoice = StoredFile & { for: Audience; for_label: string | null 
 export type OwnerNotePiece = {
     piece_id: number; code: string | null; reasons: string[]; marks: OwnerMark[]; note: string | null; note_for?: Audience | null;
     note_for_label: string | null; voice: OwnerVoice | null;
+    /** Los puntos que tocó, cada uno con sus segundos (vacío: de antes de la .279, con sus motivos en "reasons"). */
+    items?: Failure[];
 };
 /** .219: lo que dijo el dueño al devolver un batch (OwnerReview::notesFor del servidor). */
 export type OwnerNotes = { at: string | null; version: string | null; pieces: OwnerNotePiece[]; note: string | null; note_for_label: string | null; voice: OwnerVoice | null };
@@ -262,7 +264,6 @@ export const referenceSide = (
 };
 
 /** .93: los motivos rápidos del dueño en «Revisa los batches nuevos» (al revisar una entrega, los puntos de la checklist). */
-export const REVIEW_REASONS = ["No es lo que se pidió", "No cumple con el propósito", "No sigue la referencia", "Hook flojo", "Texto mal puesto", "Audio o música", "Muy largo o lento"];
 
 /** .93: un segundo del video como "0:03". */
 export const clock = (seconds: number) => `${Math.floor(seconds / 60)}:${String(Math.floor(seconds % 60)).padStart(2, "0")}`;
