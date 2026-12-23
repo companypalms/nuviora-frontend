@@ -45,7 +45,6 @@ import { DailyRatesDialog } from '../../components/orders/DailyRatesDialog';
 import { PhoneActionMenu } from '../../components/orders/PhoneActionMenu';
 import { useOrdersStore } from '../../store/orders/OrdersStore';
 import { withPrepaidBox } from '../../components/orders/payment_method/prepaidToCash';
-import { keepPayerPhones } from '../../lib/payerPhone';
 import { LeaderViewSelect } from '../my-group/LeaderViewSelect';
 import { LeaderView, MY_ORDERS, appendLeaderView } from '../my-group/leaderView';
 import { orderNo } from "../../lib/functions";
