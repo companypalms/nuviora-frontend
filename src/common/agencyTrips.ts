@@ -24,7 +24,7 @@ export type AgencyTrip = {
     void_reason?: string | null;
     /** Por qué ya no se puede anular (null = sí se puede; un servidor sin actualizar no lo manda) */
     void_blocked?: string | null;
-    /** Anulada, pero se le pagó a la agencia en un cierre aprobado (solo le llega al Admin) */
+    /** Anulada, pero se aprobó pagarla en el cierre (solo le llega al Admin) */
     paid_usd?: number;
     /** Su viaje de encomiendas (null o sin venir: una carrera como siempre) */
     courier_run?: CourierRun | null;

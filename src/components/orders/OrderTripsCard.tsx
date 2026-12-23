@@ -93,7 +93,7 @@ export const OrderTripsCard: FC<Props> = ({ orderId, canVoid, onChanged }) => {
                             )}
                             {t.voided_at && (
                                 <Typography variant="caption" color="error.main" display="block">
-                                    Anulada{t.voided_by ? ` por ${t.voided_by}` : ''}: {t.void_reason}{t.paid_usd ? `. Pero se le pagó a la agencia: ${money(t.paid_usd)} en el cierre.` : ''}
+                                    Anulada{t.voided_by ? ` por ${t.voided_by}` : ''}: {t.void_reason}{t.paid_usd ? `. Pero en el cierre se aprobó pagarla: ${money(t.paid_usd)}.` : ''}
                                 </Typography>
                             )}
                         </Box>
