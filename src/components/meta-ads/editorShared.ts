@@ -132,7 +132,9 @@ export type CheckGroup = { title: string | null; points: { key: string; label: s
 /** «Cumple», o «Avisarle a mi líder» con su porqué. */
 export type PointAnswer = { state: "ok" | "note"; reason?: string };
 export type Points = Record<string, PointAnswer>;
-export type PieceAlert = { point: string; label: string; grave: boolean; reason: string | null };
+/** Un aviso de una pieza. "verdict": lo que se decidió; "happened": qué pasó con él (solo al dueño). */
+export type PieceAlert = { id: number; point: string; label: string; grave: boolean; reason: string | null; origin: string; verdict: Decision | null; happened?: string };
+export type Decision = "keep" | "fix" | "ai_wrong";
 /**
  * Lo que toca quien revisa cuando una pieza no cumple: los mismos puntos de la checklist, dichos al revés (PieceCatalog::asks).
  * "text": lo que lee el editor; "options": si hay que decir cuál (las partes de AIDA).

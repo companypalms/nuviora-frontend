@@ -21,12 +21,13 @@ import { toast } from "react-toastify";
 import { api, dateTime } from "./metaAds";
 import {
     BatchTask, DELIVERY_STYLES, Delivery, EditorOption, Iteration, OTHER_ASK, OwnerNotes, ReferenceLibraryData, ReturnedPiece, ReferenceSource, ReviewContext, BatchDraft, CheckGroup, PieceDraft, PieceOrder, PointAnswer, Points,
-    driveFileId, keptPoints, pointDone, referenceOption, referenceSide,
+    driveFileId, keptPoints, pointDone, referenceOption, referenceSide, Decision, PieceAlert,
 } from "./editorShared";
 import { UploadReferenceDialog } from "./references";
 import { ACCEPT, StoredFile, fileProblem, sendFile } from "./fileUpload";
 import { FileView } from "./fileView";
 import { CompareMedia } from "./compare";
+import { useUserStore } from "../../store/user/UserStore";
 import { OwnerAsk, ReviewOrder } from "./briefView";
 import { OrderView } from "./pieceOrder";
 import { EditorAlerts, PieceChecklist } from "./pieceChecklist";
@@ -261,6 +262,9 @@ export const ReviewDialog = <B,>({ open, title, delivery, url, context, detail, 
     /** Lo que tocó en cada pieza, y el segundo que marcó antes de decir qué pasa ahí. */
     const [touched, setTouched] = useState<Record<number, Touched>>({});
     const [held, setHeld] = useState<{ piece: number; at: number } | null>(null);
+    /** Qué se hace con cada aviso. El líder no aprueba con algo grave sin decidir (el servidor también lo comprueba). */
+    const [decided, setDecided] = useState<Record<number, Decision>>({});
+    const leader = useUserStore((s) => s.user?.role?.description) === "Editor líder";
     const [general, setGeneral] = useState("");
     const [showGeneral, setShowGeneral] = useState(false);
     const [busy, setBusy] = useState(false);
@@ -270,12 +274,18 @@ export const ReviewDialog = <B,>({ open, title, delivery, url, context, detail, 
     const [wasOpen, setWasOpen] = useState(open);
     if (open !== wasOpen) {
         setWasOpen(open);
-        if (open) { setIdx(0); setVerdicts({}); setTouched({}); setHeld(null); setGeneral(""); setShowGeneral(false); setFinished(null); }
+        if (open) { setIdx(0); setVerdicts({}); setTouched({}); setHeld(null); setDecided({}); setGeneral(""); setShowGeneral(false); setFinished(null); }
     }
 
     const p = pieces[Math.min(idx, Math.max(pieces.length - 1, 0))];
     const touchedOf = (id: number) => touched[id] ?? [];
-    const changes = pieces.filter((x) => verdicts[x.piece_id] === "change" && touchedOf(x.piece_id).length > 0);
+    const decisionOf = (a: PieceAlert) => decided[a.id] ?? a.verdict;
+    /** Lo que pidió corregir en un aviso y no tocó además abajo: también es un cambio. */
+    const fixesOf = (x: Delivery["pieces"][number]) => (x.alerts ?? []).filter((a) => decisionOf(a) === "fix" && !touchedOf(x.piece_id).some((k) => k.ask === a.point || k.ask.startsWith(`${a.point}_`)));
+    const changes = pieces.filter((x) => (verdicts[x.piece_id] === "change" && touchedOf(x.piece_id).length > 0) || fixesOf(x).length > 0);
+    /** Lo que le falta al líder para aprobar. */
+    const undecided = leader ? pieces.find((x) => x.alerts?.some((a) => a.grave && !decisionOf(a))) : undefined;
+    const toFix = leader ? pieces.find((x) => x.alerts?.some((a) => decisionOf(a) === "fix")) : undefined;
     // «Otra cosa» no dice nada sola: hay que escribirla
     const unsaid = changes.find((x) => touchedOf(x.piece_id).some((a) => a.ask === OTHER_ASK && a.note.trim().length < 3));
     const seen = pieces.filter((x) => verdicts[x.piece_id]).length;
@@ -297,11 +307,16 @@ export const ReviewDialog = <B,>({ open, title, delivery, url, context, detail, 
         setHeld({ piece: p.piece_id, at: Math.round(seconds * 10) / 10 });
         window.setTimeout(() => document.querySelector(`[data-guide="revisar-puntos"]`)?.scrollIntoView({ block: "nearest", behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" }), 50);
     };
+    const decide = (a: PieceAlert, d: Decision) => {
+        setDecided((s) => ({ ...s, [a.id]: d }));
+        if (d === "fix" && p) setVerdicts((s) => ({ ...s, [p.piece_id]: "change" }));
+    };
     const send = async (approve: boolean) => {
         if (approve && changes.length > 0 && !window.confirm(`Marcaste cambios en ${changes.length === 1 ? "1 pieza" : `${changes.length} piezas`}. ¿Aprobar igual? (Lo que tocaste queda como comentario.)`)) return;
         setBusy(true);
         try {
             const r = await api<{ batch: B }>(url, "POST", { approve, comment: general.trim() || null,
+                verdicts: Object.entries(decided).map(([id, verdict]) => ({ alert_id: Number(id), verdict })),
                 failures: changes.flatMap((x) => touchedOf(x.piece_id).map((a) => ({ ...a, note: a.note.trim() || null, piece_id: x.piece_id }))) });
             const done = approve ? `${title} aprobado: pasa a la banca.` : `${title} devuelto${delivery?.editor ? ` a ${delivery.editor}` : ""} con ${plural(count, "cambio", "cambios")}.`;
             onDone(r.batch);
@@ -309,7 +324,7 @@ export const ReviewDialog = <B,>({ open, title, delivery, url, context, detail, 
         } catch (e) { toast.error((e as Error).message); } finally { setBusy(false); }
     };
 
-    const count = changes.reduce((n, x) => n + touchedOf(x.piece_id).length, 0);
+    const count = changes.reduce((n, x) => n + touchedOf(x.piece_id).length + fixesOf(x).length, 0);
 
     const pick = (v: Verdict, label: string, icon: React.ReactNode) => {
         const on = p && verdicts[p.piece_id] === v;
@@ -378,7 +393,7 @@ export const ReviewDialog = <B,>({ open, title, delivery, url, context, detail, 
                             );
                         })}
                     </Stack>
-                    <EditorAlerts alerts={p.alerts} />
+                    <EditorAlerts alerts={p.alerts?.filter((a) => a.grave)} title="Decide esto primero" guide="revisar-grave" decided={decided} onDecide={decide} />
                     {context && <ReviewOrder c={context} pieceId={p.piece_id} code={p.code} detail={detail} />}
                     {/* .219: lo que pidió el dueño en esta pieza (tocar un segundo lleva el video ahí) */}
                     {ownerPiece && (
@@ -404,6 +419,7 @@ export const ReviewDialog = <B,>({ open, title, delivery, url, context, detail, 
                             held={held?.piece === p.piece_id ? [{ from: held.at, to: null }] : []} onSeek={(at) => setSeek({ at, n: Date.now() })}
                             onChange={(next, usedHeld) => { setTouched((s) => ({ ...s, [p.piece_id]: next })); if (usedHeld) setHeld(null); }} />
                     ) : <Typography role="alert" sx={{ fontSize: 14, color: t.red, mt: 1.5 }}>Recarga la página para ver qué puedes tocar.</Typography>)}
+                    <Box sx={{ mt: 2 }}><EditorAlerts alerts={p.alerts?.filter((a) => !a.grave)} title="También te avisó el editor" decided={decided} onDecide={decide} /></Box>
                     <Stack direction="row" justifyContent="space-between" sx={{ mt: 1.5, fontSize: 14 }}>
                         <TextAction onClick={() => setIdx((i) => Math.max(0, i - 1))} disabled={idx === 0}>← Anterior</TextAction>
                         <TextAction onClick={() => setIdx((i) => Math.min(pieces.length - 1, i + 1))} disabled={idx >= pieces.length - 1}>Siguiente →</TextAction>
@@ -419,14 +435,14 @@ export const ReviewDialog = <B,>({ open, title, delivery, url, context, detail, 
             <DialogActions sx={{ flexDirection: "column", alignItems: "stretch", gap: 1, p: 2 }}>
                 <Typography role="status" sx={{ fontSize: 13, color: t.muted }}>
                     {seen < pieces.length ? `Miraste ${seen} de ${pieces.length}. ` : "Miraste todas. "}
-                    {changes.length > 0 ? `Para cambiar: ${changes.map((x) => x.code).join(", ")}.${unsaid ? ` Escribe qué es la «Otra cosa» de ${unsaid.code}.` : ""}` : "Para devolver, toca «Cambiar algo» en la pieza y lo que no cumple."}
+                    {undecided ? `Decide lo grave de ${undecided.code}. ` : ""}{changes.length > 0 ? `Para cambiar: ${changes.map((x) => x.code).join(", ")}.${unsaid ? ` Escribe qué es la «Otra cosa» de ${unsaid.code}.` : ""}` : "Para devolver, toca «Cambiar algo» en la pieza y lo que no cumple."}
                 </Typography>
                 <Stack data-guide="revisar-cerrar" direction="row" spacing={1} justifyContent="flex-end" sx={{ alignSelf: { sm: "flex-end" } }}>
                     <Button variant="outlined" disabled={busy || !canReturn} onClick={() => send(false)}
                         sx={{ ...lineSx(t), ...tapSx, flex: { xs: 1, sm: "none" }, color: t.red, borderColor: t.red, "&:hover": { borderColor: t.red, bgcolor: "transparent" } }}>
                         {phone || count === 0 ? "Devolver" : `Devolver con ${plural(count, "cambio", "cambios")}`}
                     </Button>
-                    <Button variant="contained" disableElevation disabled={busy} onClick={() => send(true)} startIcon={<CheckCircleRounded />}
+                    <Button variant="contained" disableElevation disabled={busy || !!undecided || !!toFix} onClick={() => send(true)} startIcon={<CheckCircleRounded />}
                         sx={{ ...inkSx(t), ...tapSx, flex: { xs: 1, sm: "none" } }}>
                         {phone ? "Aprobar" : "Aprobar: a la banca"}
                     </Button>

@@ -29,7 +29,7 @@ import { Dot, TextAction } from "../ui/designParts";
 import { notifyCalendarChanged } from "../calendar/calendar";
 
 /** Un batch por revisar (OwnerReview::queue del servidor): el encargo, la entrega que llegó a la banca y lo que pediste la vez pasada. */
-type QueueBatch = EditorBatch & { review_delivery: Delivery; previous: OwnerNotes | null; owner_review: string | null; owner_review_at: string | null };
+type QueueBatch = EditorBatch & { review_delivery: Delivery; previous: OwnerNotes | null; /** Por qué conviene mirarlo (null: lo de siempre). */ mark?: { key: string; label: string | null }; owner_review: string | null; owner_review_at: string | null };
 type QueueData = { batches: QueueBatch[]; on: boolean };
 
 type Verdict = "ok" | "change";
@@ -272,6 +272,7 @@ const BatchReview: React.FC<{
                 <Typography component="span" sx={{ display: "block", fontSize: 20, fontWeight: 600, overflowWrap: "anywhere" }}>
                     {b.code} · {b.product}{d.version ? ` · ${d.version}` : ""}
                 </Typography>
+                {b.mark?.label && <Typography component="span" sx={{ fontSize: 14, fontWeight: 600, mt: 0.25, display: "flex", alignItems: "center", gap: 0.75 }}><Dot color={b.mark.key === "grave" ? t.red : b.mark.key === "sample" ? t.green : t.amber} size={8} />{b.mark.label}</Typography>}
                 <Typography component="span" sx={{ display: "block", fontSize: 13, color: t.muted, mt: 0.25, overflowWrap: "anywhere" }}>
                     {[d.editor ? `Lo hizo ${d.editor}` : b.editor ? `Lo hizo ${b.editor}` : null, b.task?.title].filter(Boolean).join(" · ")}
                 </Typography>

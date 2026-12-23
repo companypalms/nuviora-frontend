@@ -4,7 +4,7 @@
 import React, { useId, useState } from "react";
 import { Box, ButtonBase, Collapse, Stack, TextField, Typography } from "@mui/material";
 import { CheckRounded, FlagOutlined } from "@mui/icons-material";
-import { CheckGroup, PieceAlert, PointAnswer, Points, REASON_MIN, pointDone } from "./editorShared";
+import { CheckGroup, Decision, PieceAlert, PointAnswer, Points, REASON_MIN, pointDone } from "./editorShared";
 import type { StoredFile } from "./fileUpload";
 import { useTokens } from "../ui/design";
 import { Dot, TextAction } from "../ui/designParts";
@@ -93,23 +93,45 @@ export const PieceChecklist: React.FC<{
     );
 };
 
-/** Para quien revisa: los puntos que quien la hizo dijo que no pudo cumplir y por qué, lo más grave arriba. */
-export const EditorAlerts: React.FC<{ alerts?: PieceAlert[] | null }> = ({ alerts }) => {
+const DECISIONS: [Decision, string][] = [["ai_wrong", "La IA se equivocó"], ["keep", "Se queda así"], ["fix", "Que lo corrija"]];
+
+/**
+ * Para quien revisa: los puntos que quien la hizo dijo que no pudo cumplir y por qué. "onDecide": qué se hace con cada uno (sin
+ * esto, solo se lee: el dueño ve además qué pasó con él). Lo grave va arriba de todo; lo demás, abajo y sin obligación.
+ */
+export const EditorAlerts: React.FC<{
+    alerts?: PieceAlert[] | null; title?: string; guide?: string; decided?: Record<number, Decision>; onDecide?: (a: PieceAlert, d: Decision) => void;
+}> = ({ alerts, title = "Lo que el editor avisó", guide = "revisar-avisos", decided = {}, onDecide }) => {
     const t = useTokens();
     if (!alerts?.length) return null;
     return (
-        <Box component="section" aria-label="Lo que el editor avisó" data-guide="revisar-avisos"
+        <Box component="section" aria-label={title} data-guide={guide}
             sx={{ mb: 1.5, p: "10px 14px", borderRadius: "10px", bgcolor: t.soft, borderLeft: `3px solid ${alerts.some((a) => a.grave) ? t.red : t.amber}` }}>
-            <Typography sx={{ fontSize: 13, color: t.muted }}>Lo que el editor avisó</Typography>
-            {alerts.map((a) => (
-                <Box key={a.point} sx={{ mt: 0.75 }}>
-                    <Typography component="div" sx={{ fontSize: 15, fontWeight: 600, display: "flex", alignItems: "center", gap: 1, flexWrap: "wrap" }}>
-                        {a.label}
-                        {a.grave && <Box component="span" sx={{ fontSize: 13, fontWeight: 400, display: "inline-flex", alignItems: "center", gap: 0.75 }}><Dot color={t.red} size={8} />Lo más grave</Box>}
-                    </Typography>
-                    {a.reason && <Typography sx={{ fontSize: 14, lineHeight: 1.5, overflowWrap: "anywhere" }}>{a.reason}</Typography>}
-                </Box>
-            ))}
+            <Typography sx={{ fontSize: 13, color: t.muted }}>{title}</Typography>
+            {alerts.map((a) => {
+                const now = decided[a.id] ?? a.verdict;
+                return (
+                    <Box key={a.id} role="group" aria-label={a.label} sx={{ mt: 0.75 }}>
+                        <Typography component="div" sx={{ fontSize: 15, fontWeight: 600, display: "flex", alignItems: "center", gap: 1, flexWrap: "wrap" }}>
+                            {a.label}
+                            {a.grave && <Box component="span" sx={{ fontSize: 13, fontWeight: 400, display: "inline-flex", alignItems: "center", gap: 0.75 }}><Dot color={t.red} size={8} />Lo más grave</Box>}
+                        </Typography>
+                        {a.reason && <Typography sx={{ fontSize: 14, lineHeight: 1.5, overflowWrap: "anywhere" }}>{a.reason}</Typography>}
+                        {!onDecide && a.happened && <Typography sx={{ fontSize: 13, color: t.muted }}>{a.happened}</Typography>}
+                        {onDecide && (
+                            <Stack direction="row" gap={1} flexWrap="wrap" sx={{ mt: 0.75, mb: 0.5 }}>
+                                {DECISIONS.filter(([k]) => k !== "ai_wrong" || a.origin !== "self").map(([k, label]) => (
+                                    <ButtonBase key={k} aria-pressed={now === k} onClick={() => onDecide(a, k)}
+                                        sx={{ px: 1.5, minHeight: { xs: 44, sm: 36 }, borderRadius: "999px", fontSize: 14, gap: 0.5, border: `1px solid ${now === k ? t.ink : t.line}`, bgcolor: now === k ? t.ink : t.card,
+                                            color: now === k ? t.onInk : t.ink, "&.Mui-focusVisible": { outline: `2px solid ${t.ink}`, outlineOffset: 2 } }}>
+                                        {now === k && <CheckRounded sx={{ fontSize: 16 }} />}{label}
+                                    </ButtonBase>
+                                ))}
+                            </Stack>
+                        )}
+                    </Box>
+                );
+            })}
         </Box>
     );
 };

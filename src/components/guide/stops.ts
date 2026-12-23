@@ -24,6 +24,7 @@ export const GUIDES: Record<GuideName, GuideStop[]> = {
         stop("entregar-boton", "Cuando todo esté listo, entrega aquí. Si falta algo, te decimos qué es."),
     ],
     revisar: [
+        stop("revisar-grave", "Esto es lo más grave. Dinos si se queda así o si hay que corregirlo."),
         stop("revisar-avisos", "Esto te lo avisó el editor. Míralo primero."),
         stop("revisar-mirar", "Mira la pieza completa. Si algo no va, marca ese segundo y di qué pasa ahí."),
         stop("revisar-decidir", "Di si está bien o si hay que cambiar algo. Hazlo en cada pieza."),

@@ -39,6 +39,7 @@ import { appear, cardSx, geist, inkSx, plural, tapSx, Tokens, useTokens } from "
 import { NewProductCard, NewProductView } from "../../components/meta-ads/NewProductCard";
 import { Dot, Section, TextAction } from "../../components/ui/designParts";
 import { BatchVideos } from "../../components/meta-ads/batchVideos";
+import { OwnerReviewDialog } from "../../components/meta-ads/ownerReview";
 import { AutoUpload } from "../../components/meta-ads/AutoUpload";
 import { MetaAlerts } from "../../components/meta-ads/MetaAlerts";
 import { ApproveBudget } from "../../components/meta-ads/ApproveBudget";
@@ -59,6 +60,8 @@ type UrgentItem = {
     where?: string; steps?: string[];
     /** .102: los batches de la banca que lanza la misión (sus videos se bajan ahí mismo). */
     batches?: string[];
+    /** Los batches que pasaron con algo grave y que no has aprobado. */
+    grave?: { id: number; lines: string[] }[];
     /** .124: los parámetros de URL de los anuncios nuevos, para copiarlos ahí mismo. */
     copy?: { label: string; text: string } | null;
     /** .155: lo que "Aprobar y subir" sube solo (cada batch de la banca en su campaña). */
@@ -268,6 +271,25 @@ const WhyBox: React.FC<{ item: UrgentItem; children?: React.ReactNode }> = ({ it
     );
 };
 
+/** Lo grave con lo que pasó un batch que se va a lanzar: la última vez que se puede ver antes de Meta. */
+const Grave: React.FC<{ grave: UrgentItem["grave"]; onReload?: () => void }> = ({ grave, onReload }) => {
+    const t = useTokens();
+    const [open, setOpen] = useState<number | null>(null);
+    if (!grave?.length) return null;
+    return (
+        <Box sx={{ mt: 1.25, p: "8px 12px", borderRadius: "8px", bgcolor: t.soft, borderLeft: `3px solid ${t.red}` }}>
+            <Typography sx={{ fontSize: 13, color: t.muted }}>Pasó con algo grave</Typography>
+            {grave.map((g) => (
+                <Box key={g.id}>
+                    {g.lines.map((line) => <Typography key={line} sx={{ fontSize: 14, lineHeight: 1.5, overflowWrap: "anywhere" }}>{line}</Typography>)}
+                    <TextAction onClick={() => setOpen(g.id)} aria-haspopup="dialog" sx={{ fontSize: 14 }}>Verlo</TextAction>
+                </Box>
+            ))}
+            {open !== null && <OwnerReviewDialog open batchId={open} onClose={() => setOpen(null)} onDone={() => { setOpen(null); onReload?.(); }} />}
+        </Box>
+    );
+};
+
 /** .132: lo que pasó la última vez que se hizo lo mismo ahí, con su color (verde se cumplió, rojo no) y el enlace al historial. */
 const LastTime: React.FC<{ last: NonNullable<UrgentItem["last"]> }> = ({ last }) => {
     const t = useTokens();
@@ -322,6 +344,7 @@ const TaskRow: React.FC<{ item: UrgentItem; mark?: Mark; onMark: (status: Mark["
                         {item.batches?.length ? `${whereOf(item) ? " · " : ""}${andList(item.batches)} ${item.batches.length === 1 ? "pasa" : "pasan"} a En test en cuanto Meta lo muestre (hasta 30 minutos)` : null}
                     </Typography>
                 )}
+                {!disagree && !done && <Grave grave={item.grave} onReload={onReload} />}
                 {!disagree && <AutoUpload itemKey={item.key} targets={item.upload} done={done} />}
                 {!disagree && <ApproveBudget itemKey={item.key} budget={item.budget} done={done} />}
                 {!disagree && <ApproveOff itemKey={item.key} turnOff={item.turn_off} done={done} />}
@@ -362,6 +385,7 @@ const MissionCard: React.FC<{ item: UrgentItem; mark?: Mark; n: number; total: n
             </Stack>
             {whereOf(item) && <Typography sx={{ fontSize: 14, fontWeight: 500, color: t.muted, mt: 1.25 }}>{whereOf(item)}</Typography>}
             <Typography component="h2" sx={{ fontSize: 20, fontWeight: 600, lineHeight: 1.3, mt: whereOf(item) ? 0.25 : 1, overflowWrap: "anywhere" }}>{titleOf(item)}</Typography>
+            <Grave grave={item.grave} onReload={onReload} />
             <AutoUpload itemKey={item.key} targets={item.upload} />
             <ApproveBudget itemKey={item.key} budget={item.budget} />
             <ApproveOff itemKey={item.key} turnOff={item.turn_off} />
