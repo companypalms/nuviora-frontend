@@ -3,7 +3,7 @@
 // cuenta donde se guarda (no es ingreso nuevo), el día que sea. Si el Admin lo marca, una parte se descuenta de lo que se le
 // debe (nunca solo, §103). Una moneda por vez: dólares, bolívares o euros. Los euros solo se entregan (dueño, 23/12/2026). Comprobante opcional (§79).
 import React, { useState } from "react";
-import { Alert, Button, Dialog, DialogActions, DialogContent, DialogTitle, MenuItem, Stack, TextField, ToggleButton, ToggleButtonGroup, Typography } from "@mui/material";
+import { Alert, Button, Dialog, DialogActions, DialogContent, DialogTitle, MenuItem, Stack, TextField, ToggleButton, ToggleButtonGroup, Typography, useMediaQuery } from "@mui/material";
 import { toast } from "react-toastify";
 import { AgencyCashRow, CashAccountOption, accountsFor, api, cashAmount, errorMessage, money, num, todayCaracas } from "./finance";
 
@@ -27,6 +27,7 @@ const SettleCashForm: React.FC<Props & { agency: AgencyCashRow }> = ({ agency, a
     const [notes, setNotes] = useState("");
     const [receipt, setReceipt] = useState<File | null>(null);
     const [saving, setSaving] = useState(false);
+    const narrow = useMediaQuery("(max-width:599.95px)"); // en el celular, una moneda por línea
 
     const holding = { USD: usdCash, VES: vesCash, EUR: eurCash }[currency]?.balance ?? 0;
     const symbol = { USD: "$", VES: "Bs", EUR: "€" }[currency];
@@ -63,11 +64,12 @@ const SettleCashForm: React.FC<Props & { agency: AgencyCashRow }> = ({ agency, a
             <DialogContent>
                 <Stack spacing={2} sx={{ pt: 1 }}>
                     <Typography variant="body2" color="text.secondary">
-                        Lo que entrega la agencia pasa de su efectivo pendiente a la cuenta donde se guarda: no es una venta nueva. Si se queda con una parte
-                        como pago de lo que se le debe, escríbelo en "Se descuenta"; si no, la deuda no se toca.
+                        Lo que entrega la agencia pasa de su efectivo pendiente a la cuenta donde se guarda: no es una venta nueva.
+                        {currency === "EUR" ? " Los euros solo se entregan: lo que se le debe se descuenta de sus dólares o de sus bolívares."
+                            : " Si se queda con una parte como pago de lo que se le debe, escríbelo en \"Se descuenta\"; si no, la deuda no se toca."}
                     </Typography>
                     <ToggleButtonGroup size="small" exclusive value={currency} onChange={(_, v) => { if (v) { setCurrency(v); setToId(""); setCompensation(""); setRate(""); } }}
-                        sx={{ flexDirection: { xs: "column", sm: "row" } }}>
+                        orientation={narrow ? "vertical" : "horizontal"}>
                         <ToggleButton value="USD">Dólares · tiene {cashAmount(usdCash?.balance ?? 0, "USD")}</ToggleButton>
                         <ToggleButton value="VES">Bolívares · tiene {cashAmount(vesCash?.balance ?? 0, "VES")}</ToggleButton>
                         <ToggleButton value="EUR">Euros · tiene {cashAmount(eurCash?.balance ?? 0, "EUR")}</ToggleButton>
@@ -82,11 +84,6 @@ const SettleCashForm: React.FC<Props & { agency: AgencyCashRow }> = ({ agency, a
                             {dest.map((a) => <MenuItem key={a.id} value={String(a.id)}>{a.name} ({a.currency})</MenuItem>)}
                         </TextField>
                     </Stack>
-                    {agency.owed_usd > 0 && currency === "EUR" && (
-                        <Typography variant="body2" color="text.secondary">
-                            Los euros solo se entregan. Lo que se le debe ({money(agency.owed_usd)}) se descuenta de sus dólares o de sus bolívares.
-                        </Typography>
-                    )}
                     {agency.owed_usd > 0 && currency !== "EUR" && (
                         <TextField label={`Se descuenta de lo que se le debe (${symbol})`} value={compensation} onChange={(e) => setCompensation(e.target.value)}
                             inputProps={{ inputMode: "decimal" }} sx={{ maxWidth: 320 }}

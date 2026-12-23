@@ -541,7 +541,9 @@ const AgencySettlementTable = ({ settlement, openOrder, canVoid, onChanged }: Se
                     <Typography variant="body2" color="text.secondary">No hay liquidaciones pendientes para este periodo.</Typography>
                 </Box>
             ) : (
-                <Table size="medium">
+                /* 8 columnas: menos aire a los lados y, si aun así no cabe, se mueve dentro de su tarjeta */
+                <Box sx={{ overflowX: 'auto' }}>
+                <Table size="medium" sx={{ '& .MuiTableCell-root': { px: 1 } }}>
                     <TableHead>
                         <TableRow sx={{ bgcolor: 'action.hover' }}>
                             <TableCell sx={{ fontWeight: 'bold' }}>Agencia</TableCell>
@@ -640,6 +642,7 @@ const AgencySettlementTable = ({ settlement, openOrder, canVoid, onChanged }: Se
                         ))}
                     </TableBody>
                 </Table>
+                </Box>
             )}
         </Paper>
     );

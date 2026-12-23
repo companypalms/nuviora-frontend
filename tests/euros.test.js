@@ -2,7 +2,7 @@
 //   node --test "tests/*.test.js"
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { euros, isEuros } from '../src/lib/money.ts';
+import { euros, eurosOf, isEuros, receivedText } from '../src/lib/money.ts';
 
 test('los euros se escriben como en el resto del panel', () => {
   assert.equal(euros(40), '€40,00');
@@ -14,4 +14,13 @@ test('los euros se escriben como en el resto del panel', () => {
 test('solo «Euros efectivo» va en euros', () => {
   assert.equal(isEuros('EUROS_EFECTIVO'), true);
   for (const m of ['DOLARES_EFECTIVO', 'BOLIVARES_EFECTIVO', 'PAGOMOVIL', '', null, undefined]) assert.equal(isEuros(m), false);
+});
+
+test('lo recibido dice cada moneda, sin sumarlas', () => {
+  const paid = [{ method: 'DOLARES_EFECTIVO', amount: '20' }, { method: 'EUROS_EFECTIVO', amount: '30' }];
+  assert.equal(eurosOf(paid), 30);
+  assert.equal(eurosOf(null), 0);
+  assert.equal(receivedText('50.00', 30), '$20,00 y €30,00');
+  assert.equal(receivedText(50, 50), '€50,00');
+  assert.equal(receivedText(40, 0), '$40,00');
 });

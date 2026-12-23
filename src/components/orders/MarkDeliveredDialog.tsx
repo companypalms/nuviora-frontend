@@ -1,6 +1,6 @@
 import React from "react";
 import { Dialog, DialogTitle, DialogContent, DialogActions, Button, Typography, Box, Divider } from "@mui/material";
-import { euros, fmtMoney, isEuros } from "../../lib/money";
+import { eurosOf, fmtMoney, receivedText } from "../../lib/money";
 import { CASH_METHODS, paymentKind } from "../../lib/changeRules";
 
 interface MarkDeliveredDialogProps {
@@ -25,10 +25,8 @@ export const MarkDeliveredDialog: React.FC<MarkDeliveredDialogProps> = ({
         .reduce((acc: number, p: any) => acc + Number(p.amount), 0) || 0;
 
     // Los euros se dicen en euros, aparte (se manda el total de siempre)
-    const eurosReceived = order.payments?.filter((p: any) => isEuros(p.method)).reduce((acc: number, p: any) => acc + Number(p.amount), 0) || 0;
-    const restReceived = cashReceived - eurosReceived;
-    const cashText = [restReceived > 0.005 || eurosReceived <= 0 ? fmtMoney(restReceived, 'USD') : null, eurosReceived > 0 ? euros(eurosReceived) : null]
-        .filter(Boolean).join(" y ");
+    const inEuros = eurosOf(order.payments);
+    const cashText = inEuros > 0 ? receivedText(cashReceived, inEuros) : fmtMoney(cashReceived, 'USD');
 
     const totalPaid = order.payments?.reduce((acc: number, p: any) => acc + Number(p.amount), 0) || 0;
     const totalUSD = Number(order.current_total_price || 0);

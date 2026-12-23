@@ -31,6 +31,7 @@ import { ButtonCustom, SelectCustom } from "../custom";
 import { useUserStore } from "../../store/user/UserStore";
 import { request } from "../../common/request";
 import { changeReceiptUrl, withDownload } from "../../common/receipts";
+import { eurosOf, receivedText } from "../../lib/money";
 import { toast } from "react-toastify";
 import { IResponse } from "../../interfaces/response-type";
 import { green, blue, orange, grey, red } from "@mui/material/colors";
@@ -335,6 +336,7 @@ export const OrderChangeSection: React.FC<OrderChangeSectionProps> = ({ order, o
 
     // El botón se bloquea si es parcial y la suma no cuadra, o si no hay vuelto que registrar pero alguien intenta forzarlo,
     // o si faltan métodos de pago requeridos.
+    const inEuros = eurosOf(order.payments); // los euros se dicen en euros; lo que se guarda no cambia
     const isSaveDisabled = loading || !isSumCorrect || !isMethodSelected || !form.change_covered_by || (changeAmountNum <= 0 && form.cash_received === order.cash_received);
 
     const currentRate = Number(form.change_rate) || Number(euroRate) || 0;
@@ -445,13 +447,13 @@ export const OrderChangeSection: React.FC<OrderChangeSectionProps> = ({ order, o
                 <Grid size={{ xs: 12, sm: 6 }}>
                     <TextField
                         fullWidth
-                        label="Efectivo Recibido ($)"
+                        label={inEuros > 0 ? "Efectivo Recibido" : "Efectivo Recibido ($)"}
                         name="cash_received"
-                        value={form.cash_received}
+                        value={inEuros > 0 ? receivedText(form.cash_received, inEuros) : form.cash_received}
                         variant="outlined"
                         InputProps={{
                             readOnly: true,
-                            startAdornment: <Typography variant="body2" sx={{ mr: 1, opacity: 0.5 }}>$</Typography>,
+                            startAdornment: inEuros > 0 ? undefined : <Typography variant="body2" sx={{ mr: 1, opacity: 0.5 }}>$</Typography>,
                             endAdornment: <Tooltip title="Calculado automáticamente"><InfoOutlinedIcon fontSize="small" color="disabled" /></Tooltip>
                         }}
                         sx={{ bgcolor: 'action.hover', borderRadius: 1 }}

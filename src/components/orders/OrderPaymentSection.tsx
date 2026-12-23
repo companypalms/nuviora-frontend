@@ -138,7 +138,7 @@ export const OrderPaymentSection: React.FC<OrderPaymentSectionProps> = ({ order,
     const receipts = getReceiptsList();
     const currentImage = receipts[viewerIndex]?.url;
     // Revisión de cada comprobante con IA (Fran, 2026-10-03); efectivo sin validar (paso 1): también se pone al día con los pagos
-    const receiptChecks = useReceiptChecks(order.id, receiptChecksKey(receipts.map((r) => r.id), order.payments), receipts.length > 0 && order.receipt_checks_mode !== "off");
+    const receiptChecks = useReceiptChecks(order.id, receiptChecksKey(receipts.map((r) => r.id), order.payments, order.agency_id), receipts.length > 0 && order.receipt_checks_mode !== "off");
 
     const handleReceiptUpload = async (event: React.ChangeEvent<HTMLInputElement>) => {
         const files = event.target.files;

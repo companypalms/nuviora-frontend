@@ -488,7 +488,7 @@ export const Dashboard = () => {
                                     {stats.message || "Gestiona las entregas y repartidores de tu zona asignada."}
                                 </TypographyCustom>
                                 <Divider sx={{ my: 2 }} />
-                                <Stack direction="row" spacing={2} justifyContent="space-around">
+                                <Stack direction="row" gap={2} flexWrap="wrap" justifyContent="space-around">
                                     <Box textAlign="center">
                                         <TypographyCustom variant="h4" fontWeight="bold" color="primary.main">
                                             {fetchingSettlement ? '...' : (agencySettlement[0]?.total_orders ?? 0)}

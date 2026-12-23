@@ -17,6 +17,7 @@ import { ButtonCustom, SelectCustom } from "../../components/custom";
 import { useUserStore } from "../../store/user/UserStore";
 import { request } from "../../common/request";
 import { changeReceiptUrl } from "../../common/receipts";
+import { eurosOf, receivedText } from "../../lib/money";
 import { toast } from "react-toastify";
 import { IResponse } from "../../interfaces/response-type";
 import { IBank } from "../../interfaces/bank.types";
@@ -222,6 +223,7 @@ export const LiteOrderChangeSection: React.FC<OrderChangeSectionProps> = ({ orde
                 form.change_covered_by === 'partial' ? (!!form.change_method_company && !!form.change_method_agency && isDetailsFilled()) :
                     false);
 
+    const inEuros = eurosOf(order.payments); // los euros se dicen en euros; lo que se guarda no cambia
     const isSaveDisabled = loading || !isSumCorrect || !isMethodSelected || !form.change_covered_by || (changeAmountNum <= 0 && form.cash_received === order.cash_received);
 
     const currentRate = Number(form.change_rate) || Number(euroRate) || 0;
@@ -250,8 +252,8 @@ export const LiteOrderChangeSection: React.FC<OrderChangeSectionProps> = ({ orde
                         fullWidth
                         size="small"
                         label="Recibido"
-                        value={form.cash_received}
-                        InputProps={{ readOnly: true, startAdornment: <Typography variant="body2" sx={{ mr: 0.5, opacity: 0.7 }}>$</Typography> }}
+                        value={inEuros > 0 ? receivedText(form.cash_received, inEuros) : form.cash_received}
+                        InputProps={{ readOnly: true, startAdornment: inEuros > 0 ? undefined : <Typography variant="body2" sx={{ mr: 0.5, opacity: 0.7 }}>$</Typography> }}
                         variant="standard"
                     />
                 </Grid>
