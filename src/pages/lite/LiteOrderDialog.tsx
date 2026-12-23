@@ -74,6 +74,8 @@ import { ResolveNovedadDialog } from "../../components/orders/ResolveNovedadDial
 import { RelocateDialog } from "../../components/orders/RelocateDialog";
 import { canRelocate } from "../../common/relocate";
 import { RefundDialog } from "../../components/orders/RefundDialog";
+import { UndeliveredRefundDialog } from "../../components/orders/UndeliveredRefundDialog";
+import { dollars, isUndelivered } from "../../components/orders/undeliveredRefund";
 import { ExchangeDialog } from "../../components/orders/ExchangeDialog";
 import { exchangeSummary } from "../../common/returnReasons";
 import { orderNo } from "../../lib/functions";
@@ -197,6 +199,9 @@ export const LiteOrderDialog: FC<LiteOrderDialogProps> = ({ id, open, setOpen, o
     const deliveredOriginal = !(order.is_return || order.is_exchange) && order.status?.description === 'Entregado';
     const canRefund = deliveredOriginal && ['Admin', 'Gerente', 'Master', 'Vendedor'].includes(viewerRole);
     const canExchange = deliveredOriginal && ['Admin', 'Gerente', 'Vendedor'].includes(viewerRole);
+    // 23/12/2026: pagó y no se entregó; el servidor dice si hay algo que devolver y si esta persona lo anota
+    const closedUnpaid = isUndelivered(order.status?.description);
+    const canReturnMoney = closedUnpaid && !!order.undelivered_refund?.can_open;
     const chatLabel = viewerRole === 'Agencia' ? 'Chat con la vendedora' : 'Chat con la agencia';
     // .265: una orden entregada solo la cambia el Admin, como el servidor (updateProductQuantity, removeUpsell, updateChange,
     // addLocation, updateCourier: «No se puede modificar una orden entregada.»). Los demás la ven, sin poder editarla.
@@ -286,9 +291,9 @@ export const LiteOrderDialog: FC<LiteOrderDialogProps> = ({ id, open, setOpen, o
                         )}
 
                         {/* «Devolución» (el reembolso) y «Cambio», solo en una orden entregada; en el teléfono, en su fila de abajo */}
-                        {(canRefund || canExchange) && (
+                        {(canRefund || canReturnMoney || canExchange) && (
                             <Box sx={{ display: { xs: 'none', sm: 'flex' }, gap: 1 }}>
-                                {canRefund && (
+                                {(canRefund || canReturnMoney) && (
                                     <Button
                                         size="small"
                                         variant="outlined"
@@ -296,7 +301,7 @@ export const LiteOrderDialog: FC<LiteOrderDialogProps> = ({ id, open, setOpen, o
                                         onClick={() => setOpenRefund(true)}
                                         sx={{ borderRadius: 3, textTransform: 'none' }}
                                     >
-                                        Devolución
+                                        {canReturnMoney ? 'Devolver el dinero' : 'Devolución'}
                                     </Button>
                                 )}
                                 {canExchange && (
@@ -338,12 +343,12 @@ export const LiteOrderDialog: FC<LiteOrderDialogProps> = ({ id, open, setOpen, o
                 </Toolbar>
                 {/* diseno-4: en el teléfono, «Devolución» y «Cambio» en una fila propia debajo de la barra (en la barra no cabían),
                     de 48 px para el dedo; si la persona tiene uno solo, ocupa todo el ancho */}
-                {(canRefund || canExchange) && (
+                {(canRefund || canReturnMoney || canExchange) && (
                     <Box sx={{ display: { xs: 'flex', sm: 'none' }, gap: 1, px: 2, pb: 1 }}>
-                        {canRefund && (
+                        {(canRefund || canReturnMoney) && (
                             <Button variant="outlined" startIcon={<ReplayRounded />} onClick={() => setOpenRefund(true)}
                                 sx={{ flex: 1, minHeight: 48, borderRadius: 3, textTransform: 'none' }}>
-                                Devolución
+                                {canReturnMoney ? 'Devolver el dinero' : 'Devolución'}
                             </Button>
                         )}
                         {canExchange && (
@@ -440,6 +445,13 @@ export const LiteOrderDialog: FC<LiteOrderDialogProps> = ({ id, open, setOpen, o
                         <Typography variant="body2">
                             Se {order.return_orders.length === 1 ? 'ha' : 'han'} creado {order.return_orders.length} {order.return_orders.length === 1 ? 'orden' : 'órdenes'} de devolución: {order.return_orders.map((r: any) => r.name).join(', ')}
                         </Typography>
+                    </Alert>
+                )}
+
+                {closedUnpaid && Number(order.refunded_usd) > 0 && (
+                    <Alert severity="warning" sx={{ mb: 2, borderRadius: 2, maxWidth: '1000px', margin: '0 auto 16px auto' }}>
+                        <Typography variant="body2" fontWeight="bold">Se le devolvieron {dollars(Number(order.refunded_usd))} al cliente</Typography>
+                        <Typography variant="body2">El pedido no se entregó.</Typography>
                     </Alert>
                 )}
 
@@ -746,6 +758,7 @@ export const LiteOrderDialog: FC<LiteOrderDialogProps> = ({ id, open, setOpen, o
 
             {/* .249: el cambio, con la misma ventana que la vista completa (la devolución es un reembolso: RefundDialog) */}
             {canExchange && <ExchangeDialog open={openExchange} onClose={() => setOpenExchange(false)} order={order} onCreated={refreshOrder} />}
+            <UndeliveredRefundDialog open={openRefund && closedUnpaid} onClose={() => setOpenRefund(false)} order={order} onSaved={refreshOrder} />
             {canRefund && (
                 <RefundDialog
                     open={openRefund}

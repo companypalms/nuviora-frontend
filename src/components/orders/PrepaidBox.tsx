@@ -10,6 +10,8 @@
 // pago» (botón en tinta); los demás leen que lo aprueba el Admin. Ya entregado: «delivered» («no hace falta escribirle»).
 // .286 (dueño, 23/12/2026, «Sí, apruebo la ficha»): sin mercancía no se le promete el envío. "no_stock" (el sistema le escribe solo
 // cuando llegue), "no_stock_sent" (ya se le dijo que preparábamos su envío) y "no_stock_seller" (le escribe la vendedora).
+// 23/12/2026 (devolver lo pagado): en un «Cancelado» o «Rechazado» no dice «NO COBRAR» ni promete avisarle: dice que pagó y que no se
+// entregó y, si ya se le devolvió, cuánto. El estado manda aunque el recuadro sea el de antes de cancelarlo.
 import React, { useState } from "react";
 import { Box, Button, Dialog, DialogActions, DialogContent, DialogTitle, Stack, TextField, Typography } from "@mui/material";
 import { alpha } from "@mui/material/styles";
@@ -18,6 +20,7 @@ import { toast } from "react-toastify";
 import { request } from "../../common/request";
 import { useUserStore } from "../../store/user/UserStore";
 import { inkSx, lineSx, tapSx, useTokens } from "../ui/design";
+import { dollars, isUndelivered } from "./undeliveredRefund";
 import { notifyReceiptChecksChanged } from "./receipt-checks/receiptChecks";
 
 export interface PrepaidInfo {
@@ -26,6 +29,8 @@ export interface PrepaidInfo {
     confirm_sent_at?: string | null;
     /** .173: "form" = el pago móvil del formulario; "seller" = el pago que registró la vendedora en una encomienda */
     source?: "form" | "seller" | string;
+    /** 23/12/2026: lo que ya se le devolvió de un pedido que no se entregó (a la agencia no le llega) */
+    refunded_usd?: number;
     /** .182: no mandó su ubicación ni con el recordatorio automático (o el recordatorio no salió) */
     location_missing?: boolean;
     /** .234: el pago con la tasa rara que todavía no aprobó el Admin (las dos tasas y la frase) */
@@ -51,7 +56,7 @@ const STATE_TEXT: Record<string, { text: string; warn?: boolean }> = {
     registered: { text: "La vendedora registró el pago completo de la encomienda." },
 };
 
-export const PrepaidBox: React.FC<{ prepaid: PrepaidInfo; orderId?: number; onApproved?: (prepaid: PrepaidInfo) => void }> = ({ prepaid, orderId, onApproved }) => {
+export const PrepaidBox: React.FC<{ prepaid: PrepaidInfo; orderId?: number; status?: string | null; onApproved?: (prepaid: PrepaidInfo) => void }> = ({ prepaid, orderId, status, onApproved }) => {
     const t = useTokens();
     const isAdmin = useUserStore((s) => s.user.role?.description) === "Admin";
     const [open, setOpen] = useState(false);
@@ -81,6 +86,19 @@ export const PrepaidBox: React.FC<{ prepaid: PrepaidInfo; orderId?: number; onAp
             setBusy(false);
         }
     };
+
+
+    if (isUndelivered(status)) {
+        const back = Number(prepaid.refunded_usd ?? 0);
+        return (
+            <Box role="status" sx={{ p: 2, borderRadius: 3, border: 1, borderColor: "divider" }}>
+                <Typography variant="subtitle1" fontWeight={800} sx={{ lineHeight: 1.25 }}>
+                    {back > 0 ? `El cliente pagó y se le devolvieron ${dollars(back)}` : "El cliente pagó por adelantado y el pedido no se entregó"}
+                </Typography>
+                <Typography variant="body2" sx={{ mt: 0.5 }}>{back > 0 ? "El pedido no se entregó." : "No se le cobra ni se le lleva nada."}</Typography>
+            </Box>
+        );
+    }
 
     return (
         <Box role="status" sx={{ p: 2, borderRadius: 3, border: 2, borderColor: "success.main", bgcolor: (th) => alpha(th.palette.success.main, 0.08) }}>

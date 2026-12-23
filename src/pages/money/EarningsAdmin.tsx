@@ -655,7 +655,7 @@ const RefundsTable = ({ refunds, openOrder }: { refunds: { total_usd: number; co
             <ReplayRoundedIcon sx={{ color: 'warning.main', fontSize: 32 }} />
             <Box sx={{ flex: 1 }}>
                 <Typography variant="h5" fontWeight="900">Devoluciones (reembolsos)</Typography>
-                <Typography variant="caption" color="text.secondary">Dinero devuelto a clientes en el período. No quitan la comisión de la vendedora.</Typography>
+                <Typography variant="caption" color="text.secondary">Dinero devuelto a clientes en el período, también el de pedidos pagados que no se entregaron. No quitan la comisión de la vendedora.</Typography>
             </Box>
             <Chip color="warning" label={`${refunds.count} · ${fmtMoney(refunds.total_usd, 'USD')}`} sx={{ fontWeight: 'bold' }} />
         </Stack>
@@ -683,7 +683,7 @@ const RefundsTable = ({ refunds, openOrder }: { refunds: { total_usd: number; co
                                 <Chip size="small" variant="outlined" label={`${orderNo(r.order_name)}`} onClick={() => openOrder(r.order_id)} icon={<LaunchRoundedIcon />} />
                             </TableCell>
                             <TableCell>{r.seller_name ?? '—'}</TableCell>
-                            <TableCell>{r.method ?? '—'}</TableCell>
+                            <TableCell>{r.method ?? '—'}{r.undelivered && <Typography variant="caption" color="text.secondary" display="block">El pedido no se entregó</Typography>}</TableCell>
                             <TableCell>{r.user_name ?? '—'}</TableCell>
                             <TableCell sx={{ maxWidth: 240 }}><Typography variant="body2" noWrap title={r.notes ?? ''}>{r.notes ?? '—'}</Typography></TableCell>
                             <TableCell align="right"><Typography variant="body2" fontWeight="bold">{fmtMoney(r.amount_usd, 'USD')}</Typography></TableCell>

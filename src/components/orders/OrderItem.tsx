@@ -35,6 +35,7 @@ import { grey, orange, red } from "@mui/material/colors";
 import { orderNo } from "../../lib/functions";
 import { glowBorder } from "../ui/surface/glow";
 import { ClientHistoryLine } from "./ClientHistoryLine";
+import { isUndelivered } from "./undeliveredRefund";
 
 interface OrderItemProps {
     order: any;
@@ -442,8 +443,8 @@ export const OrderItem: FC<OrderItemProps> = ({ order }) => {
                 )}
                 {/* .168: pagó por adelantado en el formulario: no se le cobra */}
                 {order.prepaid_at && (
-                    <Chip size="small" label="✅ Ya pagó"
-                        sx={{ mt: 0.5, mr: 0.5, fontWeight: 700, color: 'text.primary', bgcolor: alpha(theme.palette.success.main, 0.18) }} />
+                    <Chip size="small" label={isUndelivered(order.status?.description) ? "Pagó, no se entregó" : "✅ Ya pagó"}
+                        sx={{ mt: 0.5, mr: 0.5, fontWeight: 700, color: 'text.primary', bgcolor: isUndelivered(order.status?.description) ? 'action.selected' : alpha(theme.palette.success.main, 0.18) }} />
                 )}
                 {/* .112: que la agencia vea que es encomienda antes de abrirla (.173: y si ya tiene la foto de la guía) */}
                 {order.courier_shipment && (
