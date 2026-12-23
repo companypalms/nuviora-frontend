@@ -24,6 +24,7 @@ import { OrderHeader } from "./OrderHeader";
 import { OrderCompanyAccounts } from "./OrderCompanyAccounts";
 import { OrderRefundsCard } from "./OrderRefundsCard";
 import { OrderTripsCard } from "./OrderTripsCard";
+import { OrderCostsCard } from "./OrderCostsCard";
 import { RefundDialog } from "./RefundDialog";
 import { ExchangeDialog } from "./ExchangeDialog";
 import { exchangeSummary } from "../../common/returnReasons";
@@ -865,6 +866,13 @@ export const OrderDialog: FC<OrderDialogProps> = ({ id, open, setOpen }) => {
                                         )}
 
                                         <Box sx={{ mt: 3, p: 2, bgcolor: isDark ? 'rgba(255,255,255,0.03)' : 'rgba(0,0,0,0.02)', borderRadius: 2, textAlign: 'right' }}>
+                                            {/* El Delivery Express va dentro del total (dueño, 22/12/2026: «está mostrando un monto distinto»). El servidor
+                                                solo se lo manda al Admin y al Gerente (regla 16 de la tienda) */}
+                                            {['Admin', 'Gerente'].includes(user.role?.description || '') && Number(order.express_fee) > 0 && (
+                                                <Typography variant="body2" color="text.secondary">
+                                                    Delivery Express: {fmtMoney(Number(order.express_fee))}
+                                                </Typography>
+                                            )}
                                             {/* 🔥 CLIENT REQUEST: Admin can edit total manually */}
                                             {user.role?.description === 'Admin' ? (
                                                 <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'flex-end', gap: 1 }}>
@@ -964,6 +972,13 @@ export const OrderDialog: FC<OrderDialogProps> = ({ id, open, setOpen }) => {
                                         {['Admin', 'Master'].includes(user.role?.description || '') && (
                                             <Grid size={{ xs: 12, md: 6 }}>
                                                 <OrderTripsCard orderId={order.id} canVoid />
+                                            </Grid>
+                                        )}
+                                        {/* Lo que cobró MRW o Zoom (Admin y Gerente) y lo que deja el pedido (el servidor lo manda solo al Admin) */}
+                                        {['Admin', 'Gerente'].includes(user.role?.description || '') && (
+                                            <Grid size={{ xs: 12, md: 6 }}>
+                                                <OrderCostsCard orderId={order.id}
+                                                    stamp={[order.updated_at, order.courier_guide_at, order.courier_company, order.courier_shipment].join('|')} />
                                             </Grid>
                                         )}
                                     </Grid>

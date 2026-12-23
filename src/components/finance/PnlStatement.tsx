@@ -5,8 +5,9 @@ import React from "react";
 import { Box, Divider, Stack, Typography } from "@mui/material";
 import { CompanyLevels, money, pct } from "./finance";
 
-const Line: React.FC<{ label: string; value: number; minus?: boolean; strong?: boolean; note?: string }> = ({ label, value, minus, strong, note }) => (
-    <Stack direction="row" justifyContent="space-between" alignItems="baseline" sx={{ py: 0.5 }}>
+/** `inner`: una parte de la línea de arriba (ya está sumada en ella) */
+const Line: React.FC<{ label: string; value: number; minus?: boolean; strong?: boolean; inner?: boolean; note?: string }> = ({ label, value, minus, strong, inner, note }) => (
+    <Stack direction="row" justifyContent="space-between" alignItems="baseline" sx={{ py: inner ? 0.25 : 0.5, pl: inner ? 2.5 : 0, color: inner ? "text.secondary" : undefined }}>
         <Box sx={{ minWidth: 0 }}>
             <Typography variant={strong ? "subtitle2" : "body2"} sx={{ fontWeight: strong ? 700 : 400 }}>{minus ? "− " : ""}{label}</Typography>
             {note && <Typography variant="caption" color="text.secondary">{note}</Typography>}
@@ -24,6 +25,14 @@ export const PnlStatement: React.FC<{ c: CompanyLevels }> = ({ c }) => (
             <Line label="COGS (costo del producto)" value={c.cogs} minus />
             <Line label="Logística atribuible" value={c.logistics} minus note="El transporte de inventario de lo que se vendió (viajes de traslado y costos de traer las compras)" />
             <Line label="Delivery" value={c.delivery} minus note={c.delivery_legacy > 0 ? `${money(c.delivery_legacy)} de antes del registro de carreras` : undefined} />
+            {c.courier > 0 && (
+                <>
+                    <Line label="Carreras" value={c.delivery_trips_cost} inner />
+                    <Line label="MRW y Zoom" value={c.courier} inner
+                        note={`${money(c.courier_real)} real, ${money(c.courier_estimated)} estimado${c.courier_review > 0 ? ` · ${c.courier_review === 1 ? "1 pedido" : `${c.courier_review} pedidos`} por revisar` : ""}`} />
+                    {c.delivery_extra > 0 && <Line label="De más en el promedio" value={c.delivery_extra} inner note="Las carreras sin costo usan un promedio que también lleva lo de MRW y Zoom" />}
+                </>
+            )}
             <Line label="Comisiones vendedoras" value={c.commission_sellers} minus />
             <Line label="Comisión líderes" value={c.commission_leaders} minus />
             <Line label="Publicidad" value={c.advertising} minus note={c.advertising_unclassified > 0 ? `${money(c.advertising_unclassified)} de campañas sin clasificar` : undefined} />

@@ -4,12 +4,14 @@
 // abajo a la derecha de las pantallas de los editores. Abre un chat corto con preguntas de ejemplo; en la computadora es
 // una ventana pequeña al lado de la pantalla y en el celular ocupa toda la pantalla. Lo que se habló hoy queda guardado.
 import React, { useEffect, useRef, useState } from "react";
-import { Box, ButtonBase, CircularProgress, Dialog, IconButton, TextField, Typography, useMediaQuery, useTheme } from "@mui/material";
+import { Box, ButtonBase, CircularProgress, Dialog, IconButton, SxProps, TextField, Theme, Typography, useMediaQuery, useTheme } from "@mui/material";
+import { toast } from "react-toastify";
 import { ArrowUpwardRounded, CloseRounded, HelpOutlineRounded } from "@mui/icons-material";
 import { useUserStore } from "../../store/user/UserStore";
 import { EDITOR_ROLES } from "../meta-ads/editorShared";
 import { appear, cardSx, geist, inkSx, lineSx, useTokens } from "../ui/design";
 import { TextAction } from "../ui/designParts";
+import { GuideName, useGuideStore } from "../guide/stops";
 import { HELP_MAX, HELP_SUGGESTIONS, HelpMessage, HelpState, askHelp, fetchHelp, rememberOpen, wasOpen } from "./help";
 
 export const HelpChat: React.FC = () => {
@@ -26,9 +28,20 @@ export const HelpChat: React.FC = () => {
     }, [isEditor]);
 
     if (!isEditor || !state || !state.book || (state.mode !== "openai" && state.mode !== "example")) return null;
-    const show = (value: boolean) => { setOpen(value); rememberOpen(value && !phone); };
+    const show = (value: boolean) => {
+        setOpen(value);
+        rememberOpen(value && !phone);
+        if (value) fetchHelp().then(setState).catch(() => undefined); // lo que preguntó dentro de «Entregar» o «Revisar»
+    };
+    // Aquí no hay nada que señalar todavía: la guía sale al abrir la ventana que explica
+    const guideAgain = () => {
+        const leader = state.book === "lider";
+        useGuideStore.getState().askAgain(leader ? ["entregar", "revisar"] : ["entregar"]);
+        if (phone) show(false);
+        toast.info(leader ? "Listo: la guía sale cuando abras «Revisar» o «Entregar»." : "Listo: la guía sale cuando abras «Entregar».");
+    };
 
-    const panel = <HelpPanel state={state} setState={setState} onClose={() => show(false)} phone={phone} />;
+    const panel = <HelpPanel state={state} setState={setState} onClose={() => show(false)} onGuide={guideAgain} phone={phone} />;
     return (
         <>
             {!open && (
@@ -65,7 +78,54 @@ export const HelpChat: React.FC = () => {
     );
 };
 
-const HelpPanel: React.FC<{ state: HelpState; setState: (s: HelpState) => void; onClose: () => void; phone: boolean }> = ({ state, setState, onClose, phone }) => {
+/**
+ * El mismo chat, dentro de «Entregar» y «Revisar» (paso 3 de PLAN-CALIDAD-DE-CREATIVOS): el botón flotante queda debajo de esas
+ * ventanas. Va directo en la ventana, fuera de su título. En la computadora se abre al lado y se puede seguir trabajando; en el celular ocupa la pantalla y al cerrarlo todo
+ * sigue como estaba. Solo si quien mira es editor: el dueño usa la misma ventana de revisar y no tiene este chat.
+ */
+export const DialogHelp: React.FC<{ guide: GuideName; sx?: SxProps<Theme> }> = ({ guide, sx }) => {
+    const isEditor = useUserStore((s) => EDITOR_ROLES.includes(s.user.role?.description ?? ""));
+    const phone = useMediaQuery(useTheme().breakpoints.down("sm"));
+    const t = useTokens();
+    const [state, setState] = useState<HelpState | null>(null);
+    const [open, setOpen] = useState(false);
+
+    useEffect(() => {
+        if (!isEditor) return;
+        let alive = true;
+        fetchHelp().then((s) => { if (alive) setState(s); }).catch(() => undefined);
+        return () => { alive = false; };
+    }, [isEditor]);
+
+    if (!isEditor || !state || !state.book || (state.mode !== "openai" && state.mode !== "example")) return null;
+    const close = () => setOpen(false);
+    const panel = (
+        <HelpPanel state={state} setState={setState} onClose={close} phone={phone}
+            onGuide={() => { close(); useGuideStore.getState().askAgain([guide]); }} />
+    );
+    return (
+        <>
+            <ButtonBase onClick={() => setOpen(!open)} aria-expanded={open}
+                sx={[{ ...geist, position: "absolute", zIndex: 1, color: t.muted, fontSize: 14, gap: 0.5, px: 0.75, minHeight: 44, borderRadius: "8px", "&.Mui-focusVisible": { outline: `2px solid ${t.ink}` } }, ...(Array.isArray(sx) ? sx : [sx])]}>
+                <HelpOutlineRounded sx={{ fontSize: 18 }} />¿Dudas?
+            </ButtonBase>
+            {phone ? (
+                <Dialog open={open} onClose={close} fullScreen aria-label="Ayuda ¿Dudas?">{panel}</Dialog>
+            ) : open && (
+                <Box role="dialog" aria-label="Ayuda ¿Dudas?"
+                    onKeyDown={(e) => { if (e.key === "Escape") { e.stopPropagation(); close(); } }}
+                    // «Entregar» mide 600 px: cabe a su lado. «Revisar» ocupa casi todo: el chat deja libres los botones de abajo
+                    sx={{ ...cardSx(t), ...appear, position: "fixed", zIndex: 6, right: 16, width: "clamp(320px, calc((100vw - 600px) / 2 - 32px), 380px)",
+                        ...(guide === "revisar" ? { bottom: 128, height: "min(600px, calc(100vh - 192px))" } : { bottom: 16, height: "min(600px, calc(100vh - 32px))" }),
+                        display: "flex", flexDirection: "column", overflow: "hidden", boxShadow: "0 12px 40px rgba(20,23,28,0.22)" }}>
+                    {panel}
+                </Box>
+            )}
+        </>
+    );
+};
+
+const HelpPanel: React.FC<{ state: HelpState; setState: (s: HelpState) => void; onClose: () => void; onGuide: () => void; phone: boolean }> = ({ state, setState, onClose, onGuide, phone }) => {
     const t = useTokens();
     const [text, setText] = useState("");
     const [pending, setPending] = useState<string | null>(null);
@@ -105,6 +165,7 @@ const HelpPanel: React.FC<{ state: HelpState; setState: (s: HelpState) => void; 
                     <Typography sx={{ fontSize: 13, color: t.muted }}>
                         {leader ? "Te explico cómo usar tus pantallas y las de los editores." : "Te explico cómo usar tus pantallas."}
                     </Typography>
+                    <TextAction onClick={onGuide} sx={{ fontSize: 13, minHeight: 28 }}>Ver la guía otra vez</TextAction>
                     {state.mode === "example" && (
                         <Typography sx={{ fontSize: 12, color: t.faint, mt: 0.25 }}>PC de pruebas: respuestas de ejemplo, sin IA.</Typography>
                     )}

@@ -13,18 +13,30 @@ import { Box, Stack, Typography } from "@mui/material";
 import { ORDER_STATUS } from "../../constants/OrderStatus";
 import { cardSx, geist, useTokens } from "../ui/design";
 import { Dot } from "../ui/designParts";
+import { payerPhoneText } from "../../lib/payerPhone";
 
 export interface StorefrontChange {
     at: string | null;
     minutes: number;
     changes: string[];
     warning: boolean;
+    /** 2A: el teléfono nuevo desde donde dice que pagó (y el que tenía el pago). Solo llega a la vendedora, su líder, Admin, Gerente y Master. */
+    payer_phone?: string | null;
+    payer_was?: string | null;
 }
+
+/** La línea del servidor (StorefrontOrders::PAYER_CHANGE): va sin el número; si el servidor manda el número, se le suma. */
+const PAYER_CHANGE = "cambió el teléfono desde donde pagó";
+const line = (x: string, c: StorefrontChange) =>
+    x === PAYER_CHANGE && c.payer_phone
+        ? `${upper(x)}: ${payerPhoneText(c.payer_phone)}${c.payer_was ? ` (antes ${payerPhoneText(c.payer_was)})` : ""}`
+        : upper(x);
+
+const upper = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 
 const CLOSED: string[] = [ORDER_STATUS.ENTREGADO, ORDER_STATUS.CANCELADO, ORDER_STATUS.RECHAZADO];
 
 const when = (m: number) => (m < 1 ? "Enseguida" : m === 1 ? "Al minuto" : `A los ${m} minutos`);
-const upper = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 
 export const StorefrontChangesBox: React.FC<{ changes: StorefrontChange[]; status?: string | null }> = ({ changes, status }) => {
     const t = useTokens();
@@ -43,7 +55,7 @@ export const StorefrontChangesBox: React.FC<{ changes: StorefrontChange[]; statu
                     <Typography sx={{ fontSize: 13, color: t.muted }}>{when(c.minutes)} del primer envío</Typography>
                     <Box component="ul" sx={{ m: 0, mt: 0.25, pl: 2.25 }}>
                         {c.changes.map((x) => (
-                            <Typography component="li" key={x} sx={{ fontSize: 14, overflowWrap: "anywhere" }}>{upper(x)}</Typography>
+                            <Typography component="li" key={x} sx={{ fontSize: 14, overflowWrap: "anywhere" }}>{line(x, c)}</Typography>
                         ))}
                     </Box>
                     {c.warning && (

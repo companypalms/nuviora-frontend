@@ -20,6 +20,7 @@ import { ButtonCustom } from "../custom";
 import { useUserStore } from "../../store/user/UserStore";
 import { adminOnlyDeleteText, approvable, useCanApprove, useReceiptChecks } from "./receipt-checks/receiptChecks";
 import { ReceiptCheckChip, ReceiptChecksPanel } from "./receipt-checks/ReceiptCheckViews";
+import { PayerPhoneLine } from "./PayerPhoneLine";
 
 interface OrderPaymentSectionProps {
     order: any;
@@ -336,6 +337,8 @@ export const OrderPaymentSection: React.FC<OrderPaymentSectionProps> = ({ order,
                                             </>
                                         );
                                     })()}
+                                    {/* 2A: el teléfono desde donde pagó (solo llega a la vendedora, su líder, Admin, Gerente y Master) */}
+                                    <PayerPhoneLine phone={p.payer_phone} />
                                 </Box>
                                 <Typography variant="body2" fontWeight="black" color="success.main">
                                     {Number(p.amount).toLocaleString('en-US', { style: 'currency', currency: 'USD' })}

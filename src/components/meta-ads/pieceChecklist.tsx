@@ -1,0 +1,115 @@
+// src/components/meta-ads/pieceChecklist.tsx
+// La checklist de cada pieza (PLAN-CALIDAD-DE-CREATIVOS, paso 4): el editor la llena antes de entregar, punto por punto, y lo que
+// avisa le sale a quien revisa. Los puntos y sus textos los manda el servidor (PieceCatalog): aquí no se copian.
+import React, { useId, useState } from "react";
+import { Box, ButtonBase, Collapse, Stack, TextField, Typography } from "@mui/material";
+import { CheckRounded, FlagOutlined } from "@mui/icons-material";
+import { CheckGroup, PieceAlert, PointAnswer, Points, REASON_MIN, pointDone } from "./editorShared";
+import type { StoredFile } from "./fileUpload";
+import { useTokens } from "../ui/design";
+import { Dot, TextAction } from "../ui/designParts";
+
+type PointInfo = CheckGroup["points"][number];
+
+const Answer: React.FC<{ on: boolean; tone: "green" | "amber"; icon: React.ReactNode; onClick: () => void; children: React.ReactNode }> = ({ on, tone, icon, onClick, children }) => {
+    const t = useTokens();
+    return (
+        <ButtonBase onClick={onClick} aria-pressed={on}
+            sx={{ px: 1.5, minHeight: { xs: 44, sm: 36 }, borderRadius: "999px", fontSize: 14, gap: 0.5, border: `1px solid ${on ? t[tone] : t.line}`, fontWeight: on ? 600 : 400,
+                bgcolor: on ? (tone === "green" ? t.greenSoft : t.soft) : "transparent", color: on && tone === "green" ? t.greenInk : t.ink,
+                "& svg": { fontSize: 18, color: on ? t[tone] : t.muted }, "&.Mui-focusVisible": { outline: `2px solid ${t.ink}`, outlineOffset: 2 } }}>
+            {icon}{children}
+        </ButtonBase>
+    );
+};
+
+const PointRow: React.FC<{
+    p: PointInfo; answer?: PointAnswer; onAnswer: (a: PointAnswer | null) => void; own: boolean; tried: boolean; photos: StoredFile[]; file: StoredFile | null;
+}> = ({ p, answer, onAnswer, own, tried, photos, file }) => {
+    const t = useTokens();
+    const id = useId();
+    const [help, setHelp] = useState(false);
+    const reason = answer?.reason ?? "";
+    const short = reason.trim().length < REASON_MIN;
+    return (
+        <Box data-field={`point:${p.key}`} role="group" aria-labelledby={id} sx={{ py: 1.5, borderTop: `1px solid ${t.line}` }}>
+            <Typography id={id} sx={{ fontSize: 15, lineHeight: 1.45, overflowWrap: "anywhere" }}>{p.label}</Typography>
+            <Stack direction="row" columnGap={1.5} alignItems="center" flexWrap="wrap">
+                {p.grave && <Typography sx={{ fontSize: 13, color: t.muted, display: "inline-flex", alignItems: "center", gap: 0.75 }}><Dot color={t.red} size={8} />Lo más importante</Typography>}
+                <TextAction onClick={() => setHelp(!help)} aria-expanded={help} sx={{ fontSize: 13, color: t.muted, minHeight: 32 }}>¿Cómo se hace bien?</TextAction>
+                {tried && !pointDone(answer) && <Typography sx={{ fontSize: 13, color: t.red }}>{answer ? "Falta el porqué" : "Falta contestarlo"}</Typography>}
+            </Stack>
+            <Collapse in={help} unmountOnExit><Typography sx={{ fontSize: 14, lineHeight: 1.5, color: t.muted, mb: 1 }}>{p.help}</Typography></Collapse>
+            {p.key === "producto" && (photos.length > 0 ? (
+                <Stack direction="row" spacing={0.75} sx={{ mb: 1, overflowX: "auto" }}>
+                    {photos.filter((f) => f.url).slice(0, 6).map((f) => (
+                        <Box key={f.id} component="a" href={f.url ?? undefined} target="_blank" rel="noopener noreferrer" aria-label={`Ver en grande la foto ${f.name}`}
+                            sx={{ flex: "none", borderRadius: "8px", "&:focus-visible": { outline: `2px solid ${t.ink}` } }}>
+                            <Box component="img" src={f.url ?? undefined} alt="" loading="lazy" sx={{ display: "block", width: 84, height: 84, objectFit: "cover", borderRadius: "8px", border: `1px solid ${t.line}` }} />
+                        </Box>
+                    ))}
+                </Stack>
+            ) : <Typography sx={{ fontSize: 13, color: t.muted, mb: 1 }}>Este producto todavía no tiene fotos en su ficha.</Typography>)}
+            {p.key === "legible" && file?.url && file.type === "image" && (
+                <Box component="img" src={file.url} alt="Tu imagen, en el tamaño de un celular" sx={{ display: "block", width: "100%", maxWidth: 320, borderRadius: "8px", border: `1px solid ${t.line}`, mb: 1 }} />
+            )}
+            <Stack direction="row" gap={1} flexWrap="wrap">
+                <Answer on={answer?.state === "ok"} tone="green" icon={<CheckRounded />} onClick={() => onAnswer(answer?.state === "ok" ? null : { state: "ok" })}>Cumple</Answer>
+                <Answer on={answer?.state === "note"} tone="amber" icon={<FlagOutlined />} onClick={() => onAnswer(answer?.state === "note" ? null : { state: "note", reason: "" })}>
+                    {own ? "Avisarle al dueño" : "Avisarle a mi líder"}
+                </Answer>
+            </Stack>
+            {answer?.state === "note" && (
+                <TextField autoFocus={reason === ""} label="¿Por qué?" value={reason} onChange={(e) => onAnswer({ state: "note", reason: e.target.value })} fullWidth multiline sx={{ mt: 1.5 }}
+                    error={tried && short} helperText={short ? `Cuéntalo en una línea (${REASON_MIN} letras o más).` : "Puedes entregar igual."} inputProps={{ maxLength: 300 }} />
+            )}
+        </Box>
+    );
+};
+
+/** La lista de una pieza. Cada punto se contesta por separado: no hay «marcar todo». */
+export const PieceChecklist: React.FC<{
+    groups: CheckGroup[]; points: Points; onAnswer: (key: string, a: PointAnswer | null) => void; own: boolean; tried: boolean; photos: StoredFile[]; file: StoredFile | null;
+}> = ({ groups, points, onAnswer, own, tried, photos, file }) => {
+    const t = useTokens();
+    const all = groups.flatMap((g) => g.points);
+    const done = all.filter((p) => pointDone(points[p.key])).length;
+    return (
+        <Box component="section" aria-label="La lista de esta pieza" sx={{ mt: 2.5 }}>
+            <Box data-guide="entregar-checklist">
+                <Stack direction="row" justifyContent="space-between" alignItems="baseline" spacing={1}>
+                    <Typography component="h3" sx={{ fontSize: 16, fontWeight: 600 }}>Revísala antes de entregar</Typography>
+                    <Typography role="status" sx={{ fontSize: 13, color: done === all.length ? t.green : t.muted, whiteSpace: "nowrap" }}>{done} de {all.length}</Typography>
+                </Stack>
+                <Typography sx={{ fontSize: 13, color: t.muted }}>Toca cada punto cuando lo hayas revisado.</Typography>
+            </Box>
+            {groups.map((g, i) => (
+                <Box key={g.title ?? i} sx={{ mt: 2 }}>
+                    {g.title && <Typography component="h4" sx={{ fontSize: 13, fontWeight: 600, color: t.muted, mb: 0.75 }}>{g.title}</Typography>}
+                    {g.points.map((p) => <PointRow key={p.key} p={p} answer={points[p.key]} onAnswer={(a) => onAnswer(p.key, a)} own={own} tried={tried} photos={photos} file={file} />)}
+                </Box>
+            ))}
+        </Box>
+    );
+};
+
+/** Para quien revisa: los puntos que quien la hizo dijo que no pudo cumplir y por qué, lo más grave arriba. */
+export const EditorAlerts: React.FC<{ alerts?: PieceAlert[] | null }> = ({ alerts }) => {
+    const t = useTokens();
+    if (!alerts?.length) return null;
+    return (
+        <Box component="section" aria-label="Lo que el editor avisó" data-guide="revisar-avisos"
+            sx={{ mb: 1.5, p: "10px 14px", borderRadius: "10px", bgcolor: t.soft, borderLeft: `3px solid ${alerts.some((a) => a.grave) ? t.red : t.amber}` }}>
+            <Typography sx={{ fontSize: 13, color: t.muted }}>Lo que el editor avisó</Typography>
+            {alerts.map((a) => (
+                <Box key={a.point} sx={{ mt: 0.75 }}>
+                    <Typography component="div" sx={{ fontSize: 15, fontWeight: 600, display: "flex", alignItems: "center", gap: 1, flexWrap: "wrap" }}>
+                        {a.label}
+                        {a.grave && <Box component="span" sx={{ fontSize: 13, fontWeight: 400, display: "inline-flex", alignItems: "center", gap: 0.75 }}><Dot color={t.red} size={8} />Lo más grave</Box>}
+                    </Typography>
+                    {a.reason && <Typography sx={{ fontSize: 14, lineHeight: 1.5, overflowWrap: "anywhere" }}>{a.reason}</Typography>}
+                </Box>
+            ))}
+        </Box>
+    );
+};

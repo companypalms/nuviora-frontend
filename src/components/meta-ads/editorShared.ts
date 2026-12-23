@@ -13,12 +13,17 @@ export type Delivery = {
         style?: string | null; style_label?: string | null;
         /** .92: de dónde salió (una referencia, idea propia o la iteración de un ganador). */
         source?: ReferenceSource | null; reference?: ReferenceBrief | null; source_label?: string | null;
+        /** Lo que quien la hizo avisó al entregar: solo le llega a quien la revisa. */
+        alerts?: PieceAlert[] | null;
+        /** Lo que puede tocar quien la revisa si no cumple (solo mientras espera revisión). */
+        asks?: AskGroup[] | null;
     }[];
     review: "pending" | "approved" | "returned"; review_label: string; reviewed_by: string | null; reviewed_at: string | null; comment: string | null;
 };
 export type EditorFields = {
     editor_id: number | null; editor: string | null; assigned_at: string | null; started_at: string | null; delivered_at: string | null; overdue: boolean;
-    returned: { version: string; comment: string | null; by: string | null } | null; deliveries: Delivery[];
+    /** failures: lo que no cumplió, pieza por pieza; null si se devolvió solo con el comentario (o lo devolvió el dueño desde la banca). */
+    returned: { version: string; comment: string | null; by: string | null; failures?: { general: string | null; pieces: ReturnedPiece[] } | null } | null; deliveries: Delivery[];
     /** .148: lo que devolvió el dueño desde la banca (su nota, las piezas que están mal y quién lo había hecho), hasta que vuelva a la banca. */
     sent_back?: { note: string; pieces: string[]; at: string; by: string | null; editor_id: number | null; editor: string | null } | null;
     can: { assign: boolean; start: boolean; deliver: boolean; review: boolean }; review_by_owner: boolean;
@@ -53,13 +58,14 @@ export type EditorOption = { id: number; name: string; leader: boolean; open?: n
 /** .175: cómo va hoy alguien contra la meta (EditorTeam::today del servidor). */
 export type EditorToday = {
     state: "no_schedule" | "day_off" | "rest" | "before" | "in" | "after"; left: number | null; start: string | null; end: string | null;
-    done: number; goal: number; open: number; free: boolean; schedule_text: string | null;
+    /** Cuántos lleva hoy y la meta: solo para el líder (al editor de video no le llegan). */
+    done?: number; goal?: number; open: number; free: boolean; schedule_text: string | null;
 };
 /** .175: el horario de un editor (0 = domingo … 6 = sábado; horas de Venezuela). */
 export type Schedule = { days: number[]; start: string; end: string };
 /** .175: un editor en la franja del equipo (el líder y el dueño). */
 export type TeamMember = EditorToday & {
-    id: number; name: string; leader: boolean; schedule: Schedule | null; free_since: string | null; can_edit?: boolean; days_off?: { date: string; note: string | null }[];
+    done: number; goal: number; id: number; name: string; leader: boolean; schedule: Schedule | null; free_since: string | null; can_edit?: boolean; days_off?: { date: string; note: string | null }[];
 };
 /** .175: lo que el líder puede adelantar (AdvanceRules del servidor). */
 export type AdvanceItem = { key: string; kind: "next" | "new"; product_id: number; product: string; left: number; next: string | null; why: string;
@@ -108,12 +114,52 @@ export const DELIVERY_STYLES: Record<string, string> = {
 /** .128: en una variación, hypothesis y detail (cómo hacerlo) son textos fijos: ni la IA ni el sistema dictan qué decir. */
 export type BatchTask = { title: string; detail: string | null; hypothesis?: string | null };
 
+/**
+ * La orden de una pieza en una frase (PieceOrder del servidor): qué se pidió, por qué, lo que escribió el dueño en ella y qué
+ * parte del video cambia. La leen igual el editor, el líder y el dueño.
+ */
+export type PieceOrder = { key: string; title: string; why: string | null; note: string | null; part: string | null; part_label: string | null };
+
+/** ¿Todas las piezas piden lo mismo? Entonces la orden se dice una sola vez. */
+export const ordersAreSame = (pieces: { order?: PieceOrder | null }[]) => new Set(pieces.map((p) => JSON.stringify(p.order ?? null))).size <= 1;
+
 /** .91: los encargos como los ve el editor (EditorWork::present), para "Mis encargos" y "El equipo". */
 export type EditorStatus = "approved" | "production" | "review" | "bank" | "testing" | "tested" | "discarded";
+/** La checklist de una pieza (PieceCatalog del servidor): sus puntos en grupos. "reference": solo si salió de una referencia. */
+export type CheckGroup = { title: string | null; points: { key: string; label: string; help: string; grave: boolean; reference: boolean }[] };
+/** «Cumple», o «Avisarle a mi líder» con su porqué. */
+export type PointAnswer = { state: "ok" | "note"; reason?: string };
+export type Points = Record<string, PointAnswer>;
+export type PieceAlert = { point: string; label: string; grave: boolean; reason: string | null };
+/**
+ * Lo que toca quien revisa cuando una pieza no cumple: los mismos puntos de la checklist, dichos al revés (PieceCatalog::asks).
+ * "text": lo que lee el editor; "options": si hay que decir cuál (las partes de AIDA).
+ */
+export type AskItem = { key: string; label: string; text: string | null; grave: boolean; options: { key: string; label: string; text: string }[] };
+export type AskGroup = { title: string | null; asks: AskItem[] };
+export const OTHER_ASK = "otra";
+export type FailureInput = { piece_id: number; ask: string; note: string; marks: OwnerMark[] };
+/** Un punto que no cumplió, como lo ve quien lo corrige; "said": lo que había dicho de ese punto al entregar. */
+export type Failure = { ask: string; text: string | null; note: string | null; marks: OwnerMark[]; said: "ok" | "note" | null; grave: boolean; help: string | null };
+/** Una pieza devuelta: el archivo que entregó y qué corregir; "new_file": no se entrega sin subir otro. */
+export type ReturnedPiece = { piece_id: number; code: string; file: StoredFile | null; link: string | null; new_file: boolean; items: Failure[] };
+export const REASON_MIN = 10;
+export const pointDone = (a?: PointAnswer) => !!a && (a.state === "ok" || (a.reason ?? "").trim().length >= REASON_MIN);
+/** Lo que se conserva al cambiar el archivo: todo, menos haberlo visto completo (PieceChecks::kept). */
+export const keptPoints = (points: Points): Points => Object.fromEntries(Object.entries(points).filter(([k]) => k !== "visto"));
+
+/** Lo que el editor ya subió y eligió de una pieza sin entregar (PieceDrafts del servidor): solo le llega a quien tiene el encargo. */
+export type PieceDraft = { file: StoredFile | null; link: string | null; style: string | null; source: ReferenceSource | null; reference_id: number | null;
+    /** Lo contestado de su checklist; "before": se subió antes de que existiera y se entrega sin ella. */
+    points?: Points; before?: boolean };
+/** Y lo que ya escribió del encargo entero. */
+export type BatchDraft = { notes?: string | null; concept?: string | null; angle?: string | null };
 /** .81: test_label y hypothesis = qué prueba la pieza y su hipótesis. .90: file = su archivo en el sistema. */
 export type EditorPiece = { id: number; code: string | null; change: string | null; format: string | null; link: string | null; hook: string | null; style?: string | null;
     test_label?: string | null; style_label?: string | null; hypothesis?: string | null; file?: StoredFile | null;
-    source?: ReferenceSource | null; reference_id?: number | null };
+    source?: ReferenceSource | null; reference_id?: number | null; order?: PieceOrder | null; draft?: PieceDraft | null;
+    /** Lo que se revisa antes de entregarla: la de un video y la de una imagen (vale la de lo que suba). Solo para quien la entrega. */
+    checklist?: { video: CheckGroup[]; image: CheckGroup[] } | null };
 export type EditorBatch = EditorFields & {
     id: number; code: string | null; product_id?: number; product: string; status: EditorStatus; status_label: string; status_at: string | null; position: number | null;
     kind: string; kind_label: string; angle_code: string | null; angle_name: string | null; concept: string | null; audience: string | null;
@@ -138,6 +184,7 @@ export type EditorBatch = EditorFields & {
     imported?: boolean;
     /** .99: qué hay que hacer (null: un batch ya hecho que se cargó). */
     task?: BatchTask | null;
+    draft?: BatchDraft | null;
 };
 
 /** .92: la biblioteca de referencias (ReferenceLibrary del servidor). */
@@ -163,7 +210,9 @@ export type ReviewContext = {
     task?: string | null;
     hypothesis?: string | null; testIdea?: string | null; angle?: string | null; angleAbout?: string | null;
     goal?: string | null; keep?: string | null; improve?: string | null; iteration?: Iteration | null;
-    asked: Record<number, { change: string | null; hypothesis?: string | null; test_label?: string | null }>;
+    asked: Record<number, { order: PieceOrder | null; hypothesis?: string | null }>;
+    /** El detalle del encargo (BriefDetail) ya muestra esta hipótesis: no se repite. */
+    fixedHypothesis?: boolean;
     /** .148: lo que devolvió el dueño desde la banca (para comprobar que se corrigió). */
     ownerNote?: string | null;
 };
@@ -172,7 +221,7 @@ type ContextSource = {
     task?: BatchTask | null;
     hypothesis?: string | null; test_idea?: string | null; angle_code: string | null; angle_name: string | null; angle_about?: string | null;
     goal?: string | null; keep: string | null; improve?: string | null; iteration?: Iteration | null;
-    pieces: { id?: number; change: string | null; hypothesis?: string | null; test_label?: string | null }[];
+    pieces: { id?: number; hypothesis?: string | null; order?: PieceOrder | null }[];
     sent_back?: { note: string; pieces: string[] } | null;
 };
 
@@ -181,7 +230,8 @@ export const reviewContext = (b: ContextSource): ReviewContext => ({
     task: b.task ? [b.task.title, b.task.detail].filter(Boolean).join(". ") : null,
     hypothesis: b.hypothesis, testIdea: b.test_idea, angle: [b.angle_code, b.angle_name].filter(Boolean).join(" ") || null, angleAbout: b.angle_about,
     goal: b.goal, keep: b.keep, improve: b.improve, iteration: b.iteration ?? null,
-    asked: Object.fromEntries(b.pieces.filter((p) => p.id).map((p) => [p.id as number, { change: p.change, hypothesis: p.hypothesis, test_label: p.test_label }])),
+    asked: Object.fromEntries(b.pieces.filter((p) => p.id).map((p) => [p.id as number, { order: p.order ?? null, hypothesis: p.hypothesis }])),
+    fixedHypothesis: !!b.task?.hypothesis && b.task.hypothesis === b.hypothesis,
     ownerNote: b.sent_back ? `${b.sent_back.note}${b.sent_back.pieces.length ? `
 Piezas a corregir: ${b.sent_back.pieces.join(", ")}.` : ""}` : null,
 });
@@ -211,7 +261,7 @@ export const referenceSide = (
     };
 };
 
-/** .93: los motivos rápidos para pedir un cambio (los eligió el dueño). */
+/** .93: los motivos rápidos del dueño en «Revisa los batches nuevos» (al revisar una entrega, los puntos de la checklist). */
 export const REVIEW_REASONS = ["No es lo que se pidió", "No cumple con el propósito", "No sigue la referencia", "Hook flojo", "Texto mal puesto", "Audio o música", "Muy largo o lento"];
 
 /** .93: un segundo del video como "0:03". */
@@ -308,7 +358,3 @@ export const fieldErrors = (e: unknown): Record<string, string> | null => {
     return errs ? Object.fromEntries(Object.entries(errs).map(([k, v]) => [k, v[0]])) : null;
 };
 
-export const piecesDiffer = (b: EditorBatch) => new Set(b.pieces.map((p) => `${p.test_label ?? ""}|${p.style_label ?? ""}`)).size > 1;
-
-/** `.128`: la lista de piezas solo sale si alguien escribió qué lleva cada una o si son de tipos distintos (1 de hook y 2 de formato). */
-export const saysPerPiece = (b: EditorBatch) => piecesDiffer(b) || b.pieces.some((p) => p.change);

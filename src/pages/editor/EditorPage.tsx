@@ -26,13 +26,15 @@ import { Layout } from "../../components/ui/Layout";
 import { useValidateSession } from "../../hooks/useValidateSession";
 import { api, dateTime } from "../../components/meta-ads/metaAds";
 import { AssignButton, CopyBrief, DeliverDialog, DeliveriesList, ReviewDialog } from "../../components/meta-ads/editorWork";
-import { EditorBatch, EditorGameData, EditorOption, dueLabel, notifyEditorChanged, reviewContext, saysPerPiece, todayVe, whenLabel } from "../../components/meta-ads/editorShared";
+import { EditorBatch, EditorGameData, EditorOption, dueLabel, notifyEditorChanged, reviewContext, todayVe, whenLabel } from "../../components/meta-ads/editorShared";
 import { Forecast, ForecastCard, NeedsList, Unfilled } from "../../components/meta-ads/editorDemand";
 import { BriefDetail, SuggestedRef } from "../../components/meta-ads/briefView";
+import { OrderList } from "../../components/meta-ads/pieceOrder";
 import { OwnerNotesView } from "../../components/meta-ads/ownerReview";
+import { ReturnedPieceView } from "../../components/meta-ads/pieceFailures";
 import { CommissionBar } from "../../components/meta-ads/commissionBar";
 import { AdvanceDialog, AdvanceList, GoalMeter, TeamStrip } from "../../components/meta-ads/editorTeam";
-import { AdvanceItem, EditorToday, TeamMember, hourLabel, leftLabel } from "../../components/meta-ads/editorShared";
+import { AdvanceItem, BatchDraft, EditorToday, PieceDraft, TeamMember, hourLabel, leftLabel } from "../../components/meta-ads/editorShared";
 import { appear, cardSx, geist, inkSx, lineSx, plural, tapSx, Tokens, useTokens } from "../../components/ui/design";
 import { Dot, NumberedSteps, Scoreboard, Section, TextAction } from "../../components/ui/designParts";
 
@@ -76,6 +78,15 @@ const byUrgency = (corrections: number) => (a: EditorBatch, b: EditorBatch) =>
     // .139: a igual fecha, lo de los productos Buenos primero y lo de los Regulares después
     || (a.product_rank ?? 1) - (b.product_rank ?? 1) || (a.position ?? 1e9) - (b.position ?? 1e9) || a.id - b.id;
 /** .139: "Va después: producto regular", solo para el líder. */
+/** Lo que ya subió y eligió sin entregar: cuánto lleva, en una frase (vacío si no hay nada guardado). */
+const draftOf = (b: EditorBatch) => {
+    const n = b.pieces.filter((p) => p.draft?.file || p.draft?.link).length;
+    const what = (k: number) => (b.uploads ? plural(k, "archivo", "archivos") : plural(k, "enlace", "enlaces"));
+    if (n === 0) return b.draft || b.pieces.some((p) => p.draft) ? { short: "empezado", text: "Lo que elegiste está guardado: sigue donde quedaste." } : null;
+    if (b.returned) return { short: `${what(n)} por entregar`, text: `${what(n)} de la corrección ${n === 1 ? "guardado" : "guardados"}. Todavía no está entregado.` };
+    const short = `${n} de ${what(b.pieces.length)} ${b.uploads ? (b.pieces.length === 1 ? "subido" : "subidos") : b.pieces.length === 1 ? "puesto" : "puestos"}`;
+    return { short, text: `${short}. ${n === b.pieces.length ? "Todavía no está entregado: toca «Entregar»." : "Está guardado: sigue donde quedaste."}` };
+};
 const noteOf = (b: EditorBatch) => (b.product_note ? ` · ${b.product_note}` : "");
 const signal = (t: Tokens, level: string) => (level === "late" ? t.red : level === "today" ? t.amber : t.gray);
 const angleOf = (b: EditorBatch) => b.angle_name ?? b.angle_code;
@@ -106,9 +117,15 @@ const Returned: React.FC<{ b: EditorBatch }> = ({ b }) => {
     const t = useTokens();
     if (!b.returned) return null;
     const fromOwner = !!b.sent_back && !!b.returned.comment?.startsWith(b.sent_back.note);
+    const failures = b.returned.failures;
     return (
         <>
-            {!(fromOwner && b.owner_notes) && (
+            {failures ? (
+                <>
+                    {failures.pieces.map((p) => <ReturnedPieceView key={p.piece_id} p={p} own={b.can.deliver} title={`Qué corregir en ${p.code} · lo pidió ${b.returned?.by ?? "el líder"}`} />)}
+                    {failures.general && <Typography sx={{ fontSize: 14, lineHeight: 1.5, mt: 1, whiteSpace: "pre-line", overflowWrap: "anywhere" }}>{failures.general}</Typography>}
+                </>
+            ) : !(fromOwner && b.owner_notes) && (
                 <Box sx={{ mt: 1.25, p: "10px 12px", borderRadius: "8px", bgcolor: t.soft, borderLeft: `3px solid ${t.amber}` }}>
                     <Typography sx={{ fontSize: 13, color: t.muted }}>Lo que pidió {b.returned.by ?? "el líder"} ({b.returned.version})</Typography>
                     <Typography sx={{ fontSize: 14, lineHeight: 1.5, whiteSpace: "pre-line", overflowWrap: "anywhere" }}>{b.returned.comment}</Typography>
@@ -238,6 +255,11 @@ export const EditorPage: React.FC<{ team?: boolean }> = ({ team = false }) => {
     }, [data, corrections]);
 
     const changed = (message?: string) => { if (message) setCheer({ team, text: message }); setMissionOpen(false); load(); notifyEditorChanged(); };
+    /** Lo que se va guardando mientras prepara una entrega, para verlo enseguida sin volver a pedir todo. */
+    const keepDraft = (id: number, pieces: Record<number, Partial<PieceDraft>>, general?: BatchDraft) => setData((d) => d && ({ ...d, batches: d.batches.map((b) => (b.id !== id ? b : {
+        ...b, draft: general && Object.keys(general).length ? { ...b.draft, ...general } : b.draft,
+        pieces: b.pieces.map((p) => (p.id && pieces[p.id] ? { ...p, draft: { file: null, link: null, style: null, source: null, reference_id: null, ...p.draft, ...pieces[p.id] } } : p)),
+    })) }));
     const toggle = (id: number) => setOpenId((o) => (o === id ? null : id));
     /** Desde "Lo que necesitamos": abre ese encargo y lo trae a la vista. */
     const openFromNeeds = (id: number) => {
@@ -310,10 +332,11 @@ export const EditorPage: React.FC<{ team?: boolean }> = ({ team = false }) => {
             {deliverBatch && (
                 <DeliverDialog<EditorBatch> open={!!deliverBatch} code={deliverBatch.code ?? "el encargo"} product={`${deliverBatch.product}${angleOf(deliverBatch) ? ` · ${angleOf(deliverBatch)}` : ""}`}
                     pieces={deliverBatch.pieces} url={`/editor/queue/${deliverBatch.id}/deliver`} uploads={!!(data.uploads ?? deliverBatch.uploads)} own={leader} batchId={deliverBatch.id}
-                    productId={deliverBatch.product_id} angleCode={deliverBatch.angle_code} iterationOf={deliverBatch.iteration_of} iteration={deliverBatch.iteration}
+                    productId={deliverBatch.product_id} angleCode={deliverBatch.angle_code} iterationOf={deliverBatch.iteration_of} iteration={deliverBatch.iteration} photos={deliverBatch.photos} returned={deliverBatch.returned?.failures?.pieces}
                     suggestedRef={deliverBatch.suggested_reference?.id ?? null} styles={data.styles}
                     concept={deliverBatch.deliveries[0]?.concept ?? deliverBatch.concept ?? ""}
                     angle={deliverBatch.deliveries[0]?.angle ?? [deliverBatch.angle_code, deliverBatch.angle_name].filter(Boolean).join(" — ")}
+                    draft={deliverBatch.draft} onDraft={(pieces, general) => keepDraft(deliverBatch.id, pieces, general)}
                     onClose={() => setDeliverId(null)}
                     onDone={(r) => changed(r?.status === "bank" ? `${deliverBatch.code} entregado: pasa directo a la banca.` : `${deliverBatch.code} entregado: va a revisión del líder.`)} />
             )}
@@ -324,7 +347,7 @@ export const EditorPage: React.FC<{ team?: boolean }> = ({ team = false }) => {
             {reviewBatch && (
                 <ReviewDialog<EditorBatch> key={reviewBatch.id} open={!!reviewBatch} title={reviewBatch.code ?? "el encargo"}
                     delivery={reviewBatch.deliveries.find((d) => d.review === "pending") ?? null}
-                    context={reviewContext(reviewBatch)} detail={<BriefDetail b={reviewBatch} />} ownerNotes={reviewBatch.owner_notes}
+                    context={reviewContext(reviewBatch)} detail={<BriefDetail b={reviewBatch} hideOrder />} ownerNotes={reviewBatch.owner_notes}
                     next={after[0] ? { code: after[0].code ?? "el siguiente", left: after.length, onOpen: () => setReviewId(after[0].id) } : null}
                     url={`/editor/queue/${reviewBatch.id}/review`} onClose={() => setReviewId(null)}
                     onDone={(r) => changed(r?.status === "bank" ? `${reviewBatch.code} aprobado: pasa a la banca.` : `${reviewBatch.code} devuelto: le llega al editor con tus cambios.`)} />
@@ -496,7 +519,7 @@ export const EditorPage: React.FC<{ team?: boolean }> = ({ team = false }) => {
         b.uploads ? "Toca «Entregar de nuevo» y sube solo las piezas que cambiaste: las demás quedan como estaban." : "Toca «Entregar de nuevo» y pega el enlace de las piezas que cambiaste.",
         "Revisa el formato de cada una y entrega.",
     ] : [
-        `Haz ${b.pieces.length === 1 ? "la pieza" : `las ${b.pieces.length} piezas`}: ${b.pieces.map((p) => p.code).filter(Boolean).join(", ")}.${saysPerPiece(b) ? " Qué lleva cada una, en «Ver todo el encargo»." : ""}`,
+        `Haz ${b.pieces.length === 1 ? "la pieza" : `las ${b.pieces.length} piezas`}: ${b.pieces.map((p) => p.code).filter(Boolean).join(", ")}.`,
         b.uploads ? "Toca «Entregar» y sube el archivo de cada pieza: se nombra solo." : "Sube cada video a Drive con su código y toca «Entregar» para pegar los enlaces.",
         "Elige el formato de cada una (testimonio, UGC, venta directa…) y entrega.",
     ];
@@ -522,8 +545,12 @@ export const EditorPage: React.FC<{ team?: boolean }> = ({ team = false }) => {
                     { text: `${plural(data.game.me.winners, "ganador", "ganadores")} en Meta`, help: "Tus creativos que ganaron en Meta este mes." },
                 ]} link={<Link component={RouterLink} to="/editor/resultados" sx={{ color: t.ink }}>Mis resultados</Link>} />
             )}
-            {/* .175: la meta de hoy (2 batches), con su horario */}
-            {data.me_today && <GoalMeter today={data.me_today} />}
+            {/* La meta de hoy solo la ve el líder; el editor de video ve su horario: si termina, su líder le manda más */}
+            {data.me_today && (data.me.leader ? <GoalMeter today={data.me_today} /> : (
+                <Typography sx={{ fontSize: 13, color: t.muted, mt: 1 }}>
+                    {data.me_today.schedule_text ? `Tu horario: ${data.me_today.schedule_text}` : "Sin horario todavía: pídele a tu líder que lo ponga."}
+                </Typography>
+            ))}
             {newWins.length > 0 && (
                 <Box role="status" sx={{ mt: 2, p: "12px 14px", borderRadius: "10px", display: "flex", gap: 1.25, alignItems: "center", bgcolor: t.greenSoft, color: t.greenInk, ...appear }}>
                     <EmojiEventsRounded />
@@ -543,12 +570,13 @@ export const EditorPage: React.FC<{ team?: boolean }> = ({ team = false }) => {
                 `${mission.product}${angleOf(mission) ? ` · ${angleOf(mission)}` : ""}`,
                 mission.returned ? `Corrige ${mission.code} y entrégalo de nuevo` : `Haz y entrega ${mission.code}: ${whatOf(mission)}`, <>
                     {mission.returned ? mission.task && <Typography sx={{ fontSize: 14, color: t.muted, mt: 0.5, overflowWrap: "anywhere" }}>Era: {mission.task.title}</Typography>
-                        : <TaskDetail b={mission} />}
+                        : <OrderList pieces={mission.pieces} format={mission.format} />}
                     <Returned b={mission} />
                     {mission.suggested_reference && <SuggestedRef r={mission.suggested_reference} />}
                     <NumberedSteps label="Pasos para entregar" steps={missionSteps(mission)} />
                     {mission.goal && <Typography sx={{ fontSize: 14, mt: 1, overflowWrap: "anywhere" }}><b style={{ fontWeight: 600 }}>Lo que buscamos:</b> {mission.goal}</Typography>}
-                    <Stack direction={{ xs: "column", sm: "row" }} spacing={1.5} alignItems={{ xs: "stretch", sm: "center" }} sx={{ mt: 2 }}>
+                    {draftOf(mission) && <Typography role="status" sx={{ fontSize: 14, fontWeight: 600, mt: 2 }}>{draftOf(mission)?.text}</Typography>}
+                    <Stack direction={{ xs: "column", sm: "row" }} spacing={1.5} alignItems={{ xs: "stretch", sm: "center" }} sx={{ mt: draftOf(mission) ? 1 : 2 }}>
                         <Button variant="contained" disableElevation startIcon={<UploadRounded />} onClick={() => setDeliverId(mission.id)} disabled={!mission.can.deliver}
                             sx={{ ...inkSx(t), ...tapSx }}>{mission.returned ? "Entregar de nuevo" : "Entregar"}</Button>
                         <TextAction onClick={() => setMissionOpen((o) => !o)} aria-expanded={missionOpen} sx={{ fontSize: 14, alignSelf: { xs: "center", sm: "auto" } }}>
@@ -557,7 +585,7 @@ export const EditorPage: React.FC<{ team?: boolean }> = ({ team = false }) => {
                     </Stack>
                     <Collapse in={missionOpen} unmountOnExit>
                         <Box sx={{ mt: 1.5, pt: 1.5, borderTop: `1px solid ${t.line}` }}>
-                            <BriefDetail b={mission} hideSuggested hideTask={!mission.returned} />
+                            <BriefDetail b={mission} hideSuggested hideOrder={!mission.returned} />
                             <DeliveriesList deliveries={mission.deliveries} />
                             <Stack direction="row" columnGap={2} flexWrap="wrap" sx={{ mt: 1, fontSize: 14 }}>
                                 <CopyBrief text={mission.brief} asLink />
@@ -567,14 +595,14 @@ export const EditorPage: React.FC<{ team?: boolean }> = ({ team = false }) => {
                     </Collapse>
                 </>)
                 : empty("Estás al día: no tienes encargos por entregar", data.me_today?.free
-                    ? (leader ? "Estás libre: asígnate otro en «Encargos del equipo» (o adelanta uno)." : "Ya le avisamos al líder: te asigna el siguiente.")
+                    ? (leader ? "Estás libre: asígnate otro en «Encargos del equipo» (o adelanta uno)." : "¡Bien! Ya le avisamos a tu líder: te manda el siguiente.")
                     : "Cuando te asignen uno, aparece aquí con su plazo y todo lo que necesitas.")}
 
             {rest.length > 0 && (
                 <Section dot={t.ink} name="Lo que sigue" hint="por fecha">
                     {rest.map((b) => (
                         <BatchRow key={b.id} b={b} dot={signal(t, when(b).level)} open={openId === b.id} onToggle={() => toggle(b.id)}
-                            sub={`${b.returned ? "Te lo devolvieron · " : ""}${whatOf(b)} · ${when(b).text}`}
+                            sub={`${b.returned ? "Te lo devolvieron · " : ""}${draftOf(b) ? `${draftOf(b)?.short} · ` : ""}${whatOf(b)} · ${when(b).text}`}
                             action={b.can.deliver ? <RowButton icon={<UploadRounded />} onClick={() => setDeliverId(b.id)}>Entregar</RowButton> : undefined}
                             extra={b.can.assign ? <AssignButton<EditorBatch> asLink {...assignOf(b)} editors={data.editors} current={b.editor_id} url={`/editor/queue/${b.id}/editor`} allowNone={b.status === "approved"} onDone={() => changed()} /> : undefined} />
                     ))}

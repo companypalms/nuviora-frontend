@@ -13,6 +13,8 @@ import { Novedades227 } from "./Novedades227";
 import { Novedades229 } from "./Novedades229";
 import { Novedades230 } from "./Novedades230";
 import { Novedades231 } from "./Novedades231";
+import { Novedades276Editor, Novedades276Leader } from "./Novedades276";
+import { Novedades278Editor, Novedades278Leader } from "./Novedades278";
 
 export type Announcement = {
     /** La clave, igual que en el servidor («novedades-224»). */
@@ -21,6 +23,8 @@ export type Announcement = {
     roles: string[];
     /** Lo que dice (las piezas, en AnnouncementParts.tsx). */
     Content: ComponentType;
+    /** Si se enseña en su pantalla: a dónde lleva «Enséñame cómo» (ahí la guía señala cada parte). Sin esto, el botón es «Entendido». */
+    showMe?: string;
 };
 
 /** En orden: si a alguien le faltan dos, primero el de arriba. */
@@ -40,6 +44,12 @@ export const ANNOUNCEMENTS: Announcement[] = [
     // de la agencia (acuerdo-agencia-1) ya no sale (dueño, 15/12/2026: «No mandes nada de ningún acuerdo, simplemente darles
     // las notificaciones y ya»): si el servidor lo mandara, aquí no está y no se muestra.
     { key: "novedades-231", roles: ["Agencia"], Content: Novedades231 },
+    // .276: la checklist de cada pieza (PLAN-CALIDAD-DE-CREATIVOS, paso 4), una para cada rol. Solo a quien ya trabajaba aquí
+    { key: "novedades-276-editor", roles: ["Editor de video"], Content: Novedades276Editor, showMe: "/editor" },
+    { key: "novedades-276-lider", roles: ["Editor líder"], Content: Novedades276Leader, showMe: "/editor/equipo" },
+    // .278: devolver con los mismos puntos de la checklist (PLAN-CALIDAD-DE-CREATIVOS, paso 5)
+    { key: "novedades-278-editor", roles: ["Editor de video"], Content: Novedades278Editor, showMe: "/editor" },
+    { key: "novedades-278-lider", roles: ["Editor líder"], Content: Novedades278Leader, showMe: "/editor/equipo" },
 ];
 
 /** Las claves que esta persona todavía no leyó. null: no llegó la respuesta (no se traba a nadie: se pregunta otra vez después). */

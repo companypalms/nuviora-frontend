@@ -29,7 +29,8 @@
 // «Pendiente», atados a ella, y salen cuando el dueño toca «Salió». Apagado, como antes («Lo arma el plan…»).
 // Lo agotado (dueño, 14/12/2026: inventario-18): cada compra dice cuánta gente la quiso en el formulario de la tienda y no pudo
 // (30 días), y lo que no tiene compra sale al final del paso 1, en «Lo quisieron y no pudieron». En tinta, sin color: no es una
-// alarma, y solo informa (ninguna cantidad cambia).
+// alarma, y solo informa (ninguna cantidad cambia). Nunca «Agotado» (dueño, 22/12/2026): con ese interruptor prendido esa gente sí
+// pudo pedir, y el servidor manda el texto y el título (wanted_title: «Lo quisieron y no había en su ciudad»).
 import React, { useEffect, useMemo, useState } from "react";
 import { Alert, Box, Button, ButtonBase, InputBase, MenuItem, Stack, TextField, Typography } from "@mui/material";
 import { AddRounded, RemoveRounded } from "@mui/icons-material";
@@ -329,7 +330,7 @@ export const PlanDecide: React.FC<{ plan: Plan; config: ReplConfig; onDraft: (p:
                         ))}
                     </Stack>
                     {!!shown.wanted?.length && (
-                        <Section name="Lo quisieron y no pudieron" hint="en el formulario de la tienda, en 30 días; no tienen compra en este plan" mt={2.5}>
+                        <Section name={shown.wanted_title ?? "Lo quisieron y no pudieron"} hint="en el formulario de la tienda, en 30 días; no tienen compra en este plan" mt={2.5}>
                             <Box sx={{ ...cardSx(t), p: 2 }}>
                                 {shown.wanted.map((w, i) => (
                                     <Box key={`${w.product_id}|${w.variant_id ?? 0}`} sx={{ ...(i ? { borderTop: `1px solid ${t.line}`, mt: 1, pt: 1 } : {}) }}>

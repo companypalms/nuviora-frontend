@@ -97,8 +97,24 @@ export const BroadcastMonitor = () => {
                     Icon = <WarningAmberRounded />;
                     bgColor = '#d32f2f';
                     break;
+                case 'piece_returned':
+                    // Al editor: le devolvieron una pieza y qué corregir; al tocarlo, «Mis encargos»
+                    Icon = <WarningAmberRounded />;
+                    bgColor = '#e65100';
+                    break;
+                case 'piece_clean':
+                    // Al editor: se aprobó en su primera entrega, sin nada que corregir
+                    Icon = <CheckCircleRounded />;
+                    bgColor = '#2e7d32';
+                    break;
                 case 'store_down':
                     // tienda-11: una landing con campañas prendidas no abre (a los Admin): frenar pérdidas, en rojo
+                    Icon = <WarningAmberRounded />;
+                    bgColor = '#d32f2f';
+                    break;
+                case 'courier_campaign':
+                    // nunca «Agotado»: no hay para mandar por encomienda y la campaña del Resto de Venezuela sigue prendida (a los
+                    // Admin): frenar pérdidas, en rojo
                     Icon = <WarningAmberRounded />;
                     bgColor = '#d32f2f';
                     break;

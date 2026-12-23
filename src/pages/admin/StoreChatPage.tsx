@@ -26,7 +26,7 @@ import { ChatKnowledgeSection } from "../../components/store-chat/ChatKnowledge"
 import { TypingBubble } from "../../components/store-chat/TypingBubble";
 import { ChatVsNoChat } from "../../components/store-chat/ChatVsNoChat";
 import { ChatWhatsappCard } from "../../components/store-chat/ChatWhatsapp";
-import { atLeast, Callback, ChatCost, ChatMessage as Message, ChatMode, Conversation, defaultLanding, modeOf, StoreChatData as Data, StoreChatProduct, StoreChatSettings as Settings, usd }
+import { atLeast, Callback, ChatCost, ChatMessage as Message, ChatMode, ChatRate, Conversation, defaultLanding, modeOf, StoreChatData as Data, StoreChatProduct, StoreChatSettings as Settings, usd }
     from "../../components/store-chat/storeChat";
 
 const bs = (n: number) => `${n.toLocaleString("es-VE", { maximumFractionDigits: 0 })} Bs`;
@@ -479,6 +479,21 @@ const ConversationRow: React.FC<{ c: Conversation; t: Tokens }> = ({ c, t }) => 
     );
 };
 
+/** Con qué tasa da el chat los precios en bolívares. Con «Otra tienda» en el formulario, una línea por tienda (landing dice cuál). */
+const RateLine: React.FC<{ rate: ChatRate; landing: string; t: Tokens }> = ({ rate, landing, t }) => (
+    <Box sx={{ display: "flex", gap: 1, alignItems: "flex-start" }}>
+        <Box sx={{ pt: "6px" }}><Dot color={rate.used_rate && rate.used_fresh ? t.green : t.amber} size={8} /></Box>
+        <Typography sx={{ fontSize: 14 }}>
+            {rate.used === null ? `No hay tasa: ni ${landing} mandó la suya ni hay tasa Binance cargada. El chat no da precio en bolívares. Cárgala en Configuración › Tasa y pagos.`
+                : rate.used === "saved" && rate.used_rate !== null
+                    ? `Precio en bolívares con la tasa de ${landing}, como el formulario: ${rate.used_rate.toLocaleString("es-VE")} Bs, la última que mandó (${dateTime(rate.used_at)}). Al cliente nunca se le dice la tasa.`
+                    : rate.fresh && rate.binance !== null
+                        ? `Precio en bolívares con la tasa Binance del sistema, ${rate.binance.toLocaleString("es-VE")} Bs (${dateTime(rate.at)}): ${landing} todavía no mandó la suya. Al cliente nunca se le dice la tasa.`
+                        : `La tasa Binance es de ${dateTime(rate.at)}: el chat da el precio en bolívares con esa, aunque esté vieja. Actualízala en Configuración › Tasa y pagos.`}
+        </Typography>
+    </Box>
+);
+
 export const StoreChatPage: React.FC = () => {
     const t = useTokens();
     const { loadingSession, isValid } = useValidateSession();
@@ -526,16 +541,9 @@ export const StoreChatPage: React.FC = () => {
                         ]} />
                         <LandingsLine data={data} t={t} />
 
-                        <Box role="status" sx={{ ...cardSx(t), p: "12px 14px", mt: 2, display: "flex", gap: 1, alignItems: "flex-start" }}>
-                            <Box sx={{ pt: "6px" }}><Dot color={rate.used_rate && rate.used_fresh ? t.green : t.amber} size={8} /></Box>
-                            <Typography sx={{ fontSize: 14 }}>
-                                {rate.used === null ? "No hay tasa: ni tu landing mandó la suya ni hay tasa Binance cargada. El chat no da precio en bolívares. Cárgala en Configuración › Tasa y pagos."
-                                    : rate.used === "saved" && rate.used_rate !== null
-                                        ? `Precio en bolívares con la tasa de tu landing, como el formulario: ${rate.used_rate.toLocaleString("es-VE")} Bs, la última que mandó (${dateTime(rate.used_at)}). Al cliente nunca se le dice la tasa.`
-                                        : rate.fresh && rate.binance !== null
-                                            ? `Precio en bolívares con la tasa Binance del sistema, ${rate.binance.toLocaleString("es-VE")} Bs (${dateTime(rate.at)}): tu landing todavía no mandó la suya. Al cliente nunca se le dice la tasa.`
-                                            : `La tasa Binance es de ${dateTime(rate.at)}: el chat da el precio en bolívares con esa, aunque esté vieja. Actualízala en Configuración › Tasa y pagos.`}
-                            </Typography>
+                        <Box role="status" sx={{ ...cardSx(t), p: "12px 14px", mt: 2, display: "grid", gap: 1 }}>
+                            <RateLine rate={rate} landing={data.store_rates?.length ? "tu landing de «Tu tienda»" : "tu landing"} t={t} />
+                            {data.store_rates?.map((x) => <RateLine key={x.shop_id} rate={x} landing={`tu landing de ${x.shop ?? "la otra tienda"}`} t={t} />)}
                         </Box>
 
                         <Section dot={data.callbacks.some((c) => c.whatsapp?.status !== "waiting") ? t.amber : undefined} name="Por contactar" hint="Dejaron su WhatsApp">
