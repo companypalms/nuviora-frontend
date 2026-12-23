@@ -7,7 +7,7 @@ type OutCurrency = "VES" | "USD" | "USDT";
 
 export type PayGuide = {
     order_id: number; order: string; guide_number: string | null; usd: number; ves: number | null; source_label: string;
-    /** «no»: el pedido no se entregó y no resta en la ganancia. */
+    /** «no»: el pedido no se entregó. Lo que cobraron de verdad igual resta en la ganancia (dueño, 23/12/2026). */
     counts: "yes" | "later" | "no";
     /** El otro pedido que tiene ese mismo número de guía. */
     same_guide_as: string | null;
@@ -72,7 +72,7 @@ export const outText = (group: Pick<PayGroup, "usd" | "ves" | "ves_approx">, cur
 export const payNotes = (group: PayGroup, currency: string | null): string[] => {
     const notes: string[] = [];
     if (group.not_delivered_usd > 0) {
-        notes.push(`${usd(group.not_delivered_usd)} son de pedidos que no se entregaron: salen de la caja y no restan en la ganancia.`);
+        notes.push(`${usd(group.not_delivered_usd)} son de pedidos que no se entregaron: ya restan en la ganancia, igual que su carrera.`);
     }
     // Si las dos guías repetidas están en este pago, se dice una sola vez
     const said = new Set<string>();
