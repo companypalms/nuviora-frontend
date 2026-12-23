@@ -31,6 +31,7 @@ import { EditorBatch, EditorGameData, EditorOption, dueLabel, notifyEditorChange
 import { Forecast, ForecastCard, NeedsList, Unfilled } from "../../components/meta-ads/editorDemand";
 import { BriefDetail, SuggestedRef } from "../../components/meta-ads/briefView";
 import { CareBox, TalkList } from "../../components/meta-ads/pointExamples";
+import { LateAlert, LateAlerts } from "../../components/meta-ads/pieceWatch";
 import { OrderList } from "../../components/meta-ads/pieceOrder";
 import { OwnerNotesView } from "../../components/meta-ads/ownerReview";
 import { ReturnedPieceView } from "../../components/meta-ads/pieceFailures";
@@ -55,6 +56,8 @@ type Data = {
     on_hold?: { product_id: number; product: string | null; mode_label: string; codes: string[] }[];
     /** .175: la meta, cómo va quien mira hoy y, para el líder, su equipo y lo que se puede adelantar. */
     /** A quién se le repitió el mismo punto (solo el líder). */
+    /** Avisos que llegaron cuando lo suyo ya estaba en la banca. */
+    late_alerts?: LateAlert[];
     talks?: { id: number; name: string; point: string; times: number; nth: number }[];
     goal?: number; me_today?: EditorToday | null; team?: TeamMember[]; advance?: AdvanceItem[]; queued?: number;
 };
@@ -395,6 +398,7 @@ export const EditorPage: React.FC<{ team?: boolean }> = ({ team = false }) => {
                     ]} link={<Link component={RouterLink} to="/editor/resultados" sx={{ color: t.ink }}>Ver el equipo</Link>} />
                 )}
                 <TalkList talks={data.talks} onTalked={load} />
+                <LateAlerts alerts={data.late_alerts} onChange={(late_alerts) => setData((d) => d && { ...d, late_alerts })} />
                 {/* .99: lo que está en espera porque el dueño paró su producto (no sale en ninguna lista) */}
                 {(data.on_hold ?? []).map((h) => (
                     <Stack key={h.product_id} direction="row" spacing={0.75} alignItems="flex-start" sx={{ mt: 1 }}>

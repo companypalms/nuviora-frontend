@@ -21,7 +21,7 @@ import { toast } from "react-toastify";
 import { api, dateTime } from "./metaAds";
 import {
     BatchTask, DELIVERY_STYLES, Delivery, EditorOption, Iteration, OwnerNotes, ReferenceLibraryData, ReturnedPiece, ReferenceSource, BatchDraft, CheckGroup, PieceDraft, PieceOrder, PointAnswer, Points,
-    EMPTY_LOOK, LOOK_PARTS, PointExample, PointLesson, unproven, Look, PieceLists, lookPartDone, driveFileId, keptPoints, pointDone, referenceOption, referenceSide,
+    EMPTY_LOOK, LOOK_PARTS, PointExample, PointLesson, unproven, Look, PieceLists, WatchData, lookPartDone, driveFileId, keptPoints, pointDone, referenceOption, referenceSide,
 } from "./editorShared";
 import { UploadReferenceDialog } from "./references";
 import { ACCEPT, StoredFile, fileProblem, sendFile } from "./fileUpload";
@@ -37,6 +37,7 @@ import { OwnerPieceNotes } from "./ownerReview";
 import { geist, inkSx, lineSx, plural, tapSx, useTokens } from "../ui/design";
 import { Dot, TextAction } from "../ui/designParts";
 import { Guide } from "../guide/Guide";
+import { WatchBox } from "./pieceWatch";
 import { DialogHelp } from "../help/HelpChat";
 
 type DeliverPiece = { id?: number; code?: string | null; change: string | null; format: string | null; link?: string | null; file?: StoredFile | null; hook?: string | null; style?: string | null;
@@ -418,13 +419,19 @@ export const DeliverDialog = <B,>({ open, code, product, pieces, angle, concept,
         return ats.some((x, i) => i > 0 && x <= ats[i - 1]) ? `Ajusta las partes de ${name}` : null;
     };
     const pointsOf = (p: FormPiece) => groupsOf(p).flatMap((g) => g.points);
+    /** Lo que se encontró en su archivo nuevo, y los avisos que todavía no contesta. */
+    const watchOf = (p: FormPiece) => (uploads && p.file && p.progress === null && !stale(p) && p.file.id !== original(p)?.file?.id ? watch[p.id] ?? null : null);
+    const openAlerts = (p: FormPiece) => (watchOf(p)?.alerts ?? []).filter((a) => !a.answer);
+    const blockedOf = (p: FormPiece) => openAlerts(p).map((a) => a.point);
     const uploading = form.pieces.some((p) => p.progress !== null);
     const last = form.pieces.length - 1;
     const missingIn = (p: FormPiece, i: number): Missing[] => {
         const name = p.code ?? `la pieza ${i + 1}`;
-        const left = pointsOf(p).filter((x) => !pointDone(p.points[x.key]));
+        const [open, blocked] = [openAlerts(p).length, blockedOf(p)];
+        const left = pointsOf(p).filter((x) => !pointDone(p.points[x.key]) && !blocked.includes(x.key));
         return [
             !hasFile(p) && p.progress === null && { piece: i, field: "file", text: stale(p) ? `Falta corregir ${name}` : `Falta ${uploads ? "el archivo" : "el enlace"} de ${name}` },
+            open > 0 && { piece: i, field: "alerts", text: `${open === 1 ? "Contesta el aviso" : `Contesta los ${open} avisos`} de ${name}` },
             !sourced(p) && { piece: i, field: "source", text: `Falta decir de dónde salió ${name}` },
             p.source === "own" && !isImage(p) && canHook(p) && !wasOwn(p) && { piece: i, field: "source", text: `Elige de qué referencia salió ${name}` },
             !!original(p)?.asks_hook && !isImage(p) && !old(p) && !p.hookRef && { piece: i, field: "hook_reference", text: `Falta decir de dónde salió el hook de ${name}` },
@@ -432,6 +439,7 @@ export const DeliverDialog = <B,>({ open, code, product, pieces, angle, concept,
             p.style === "" && { piece: i, field: "style", text: `Falta el formato de ${name}` },
             lookMissing(p, name) && { piece: i, field: "look", text: lookMissing(p, name) as string },
             left.length > 0 && { piece: i, field: `point:${left[0].key}`, text: `${left.length === 1 ? "Falta 1 punto" : `Faltan ${left.length} puntos`} de ${name}` },
+            !!watchOf(p)?.waiting && { piece: i, field: "alerts", text: `Revisando ${name}…` },
         ].filter(Boolean) as Missing[];
     };
     const ready = (p: FormPiece, i: number) => p.progress === null && missingIn(p, i).length === 0;
@@ -444,6 +452,8 @@ export const DeliverDialog = <B,>({ open, code, product, pieces, angle, concept,
     // Primero lo de la pieza que tiene delante
     const next = missing.find((m) => m.piece === idx) ?? missing[0] ?? null;
     const notesCount = form.pieces.reduce((n, p) => n + pointsOf(p).filter((x) => p.points[x.key]?.state === "note").length + (looks(p) && LOOK_PARTS.some((x) => p.look.aida[x.key]?.none) ? 1 : 0), 0);
+    /** Lo que dejó así aunque salió un aviso. */
+    const keptCount = form.pieces.reduce((n, p) => n + (watchOf(p)?.alerts ?? []).filter((a) => a.answer === "kept").length, 0);
     /** Cambiar de pieza: se empieza a leer desde arriba. */
     const show = (i: number) => {
         setIdx(i);
@@ -469,6 +479,41 @@ export const DeliverDialog = <B,>({ open, code, product, pieces, angle, concept,
         if (a) points[key] = a; else delete points[key];
         return { ...p, points };
     }) }));
+    // Lo que se va encontrando en lo que subió (pieceWatch.tsx): se pregunta cada 5 segundos mientras falte algo
+    const [watch, setWatch] = useState<Record<number, WatchData | null>>(() => Object.fromEntries(pieces.map((x) => [x.id as number, x.draft?.watch ?? null])));
+    const [asking, setAsking] = useState(true);
+    const [seek, setSeek] = useState<{ at: number; n: number } | null>(null);
+    /** Lo que se midió y está bien se marca solo, una vez. */
+    const takeWatch = (all: Record<number, WatchData | null>) => {
+        setWatch((w) => ({ ...w, ...all }));
+        if (Object.values(all).some((x) => x?.ok.length)) {
+            setForm((f) => ({ ...f, pieces: f.pieces.map((x) => {
+                const ok = (all[x.id]?.ok ?? []).filter((k) => !x.points[k] && original(x)?.checklist?.video.some((g) => g.points.some((y) => y.key === k)));
+                return ok.length ? { ...x, points: { ...x.points, ...Object.fromEntries(ok.map((k) => [k, { state: "ok" as const }])) } } : x;
+            }) }));
+        }
+    };
+    const take = useRef(takeWatch);
+    useEffect(() => { take.current = takeWatch; });
+    /** Contestó un aviso: su punto queda marcado (ya contó por qué) y, si se arrepiente, se desmarca. */
+    const answered = (i: number, w: WatchData) => {
+        const x = form.pieces[i];
+        const was = watch[x.id]?.alerts ?? [];
+        setWatch((all) => ({ ...all, [x.id]: w }));
+        for (const a of w.alerts) {
+            if (a.answer === was.find((y) => y.id === a.id)?.answer || !pointsOf(x).some((y) => y.key === a.point)) continue;
+            answer(i, a.point, w.alerts.some((y) => y.point === a.point && !y.answer) ? null : { state: "ok" });
+        }
+    };
+    const pendingWatch = asking || Object.values(watch).some((w) => w?.status === "pending");
+    useEffect(() => {
+        if (!open || !uploads || !pendingWatch) return;
+        let on = true;
+        const ask = () => api<{ pieces: Record<number, WatchData | null> }>(`/editor/queue/${batchId}/watch`).then((r) => { if (on) { take.current(r.pieces); setAsking(false); } }).catch(() => { if (on) setAsking(false); });
+        void ask();
+        const timer = setInterval(ask, 5000);
+        return () => { on = false; clearInterval(timer); };
+    }, [open, uploads, batchId, pendingWatch]);
     const setPiece = (i: number, patch: Partial<FormPiece>) => setForm((f) => ({ ...f, pieces: f.pieces.map((p, j) => (j === i ? { ...p, ...patch } : p)) }));
 
     /** Sube el archivo de una pieza (queda con el nombre de su anuncio). */
@@ -481,7 +526,9 @@ export const DeliverDialog = <B,>({ open, code, product, pieces, angle, concept,
             const r = await sendFile<{ file: StoredFile }>(`/editor/queue/${batchId}/pieces/${form.pieces[i].id}/upload`, {}, file,
                 (id) => `/editor/files/${id}/confirm`, (percent) => setPiece(i, { progress: percent }));
             setForm((f) => ({ ...f, pieces: f.pieces.map((p, j) => (j === i ? { ...p, file: r.file, progress: null, before: false, points: keptPoints(p.points), look: EMPTY_LOOK } : p)) }));
-            onDraft?.({ [form.pieces[i].id]: { file: r.file, before: false, look: EMPTY_LOOK } }); // ya quedó guardado, aunque haya cerrado la ventana
+            setWatch((w) => ({ ...w, [form.pieces[i].id]: null }));
+            setAsking(true);
+            onDraft?.({ [form.pieces[i].id]: { file: r.file, before: false, look: EMPTY_LOOK, watch: null } }); // ya quedó guardado, aunque haya cerrado la ventana
         } catch (e) { setPiece(i, { progress: null, error: (e as Error).message }); }
     };
     const close = () => {
@@ -608,6 +655,8 @@ export const DeliverDialog = <B,>({ open, code, product, pieces, angle, concept,
                         <TextField data-field="file" label="Enlace de Drive del video" value={p.link} onChange={(e) => setPiece(idx, { link: e.target.value })} fullWidth sx={{ mt: 1 }}
                             error={!!err} helperText={err ?? " "} inputProps={{ maxLength: 1000, inputMode: "url" }} />
                     )}
+                    <WatchBox key={`avisos-${p.file?.id ?? p.id}`} w={watchOf(p)} image={isImage(p)} own={!!own} tried={tried} accept={ACCEPT.piece} onFile={(f) => upload(idx, f)} onChange={(w) => answered(idx, w)}
+                        onSeek={looks(p) ? (at) => setSeek({ at, n: Date.now() }) : undefined} />
                     {/* .92: de dónde salió (para medir qué referencias dan ganadores), con su prueba, y de dónde salió el hook */}
                     <PieceSource key={`origen-${p.id}`} value={{ source: p.source, ref: p.ref, hookRef: p.hookRef }} library={library} image={isImage(p)} iterationOf={iterationOf}
                         asksHook={!!original(p)?.asks_hook} canHook={canHook(p)} wasOwn={wasOwn(p)} tried={tried} canUpload={!!lib?.uploads} onChange={(v) => setPiece(idx, v)}
@@ -634,10 +683,10 @@ export const DeliverDialog = <B,>({ open, code, product, pieces, angle, concept,
                         error={tried && p.style === ""} helperText={tried && p.style === "" ? "Elige su formato." : "Testimonio, UGC, venta directa, animación con IA…"}>
                         {Object.entries(formats).map(([k, v]) => <MenuItem key={k} value={k}>{v}</MenuItem>)}
                     </TextField>
-                        {looks(p) && <PieceLook key={`mirar-${p.file?.id ?? p.id}`} file={uploads ? p.file : null} look={p.look} tried={tried}
+                        {looks(p) && <PieceLook key={`mirar-${p.file?.id ?? p.id}`} file={uploads ? p.file : null} look={p.look} tried={tried} seek={seek}
                             onChange={(l) => setForm((f) => ({ ...f, pieces: f.pieces.map((x) => (x.id === p.id ? { ...x, look: { ...x.look, ...l } } : x)) }))} />}
                         {groups.length > 0 && (
-                            <PieceChecklist groups={groups} points={p.points} onAnswer={(key, a) => answer(idx, key, a)} own={!!own} tried={tried} photos={photos} file={p.file} short={!!original(p)?.checklist?.short} />
+                            <PieceChecklist groups={groups} points={p.points} onAnswer={(key, a) => answer(idx, key, a)} own={!!own} tried={tried} photos={photos} file={p.file} short={!!original(p)?.checklist?.short} blocked={blockedOf(p)} measured={watchOf(p)?.ok} />
                         )}
                     </Box>
                 )}
@@ -680,11 +729,12 @@ export const DeliverDialog = <B,>({ open, code, product, pieces, angle, concept,
                     {!lesson && <Button data-guide="entregar-boton" variant={next ? "outlined" : "contained"} disableElevation disabled={busy || (uploading && !next)} onClick={send}
                         sx={{ ...(next ? lineSx(t) : inkSx(t)), ...tapSx, flex: { xs: 1, sm: "none" } }} startIcon={busy ? <CircularProgress size={14} sx={{ color: "inherit" }} /> : undefined}>
                         {busy ? "Entregando…" : next ? next.text : uploading ? "Esperando la subida…"
-                            : notesCount > 0 ? `Entregar con ${plural(notesCount, "nota", "notas")} para ${own ? "el dueño" : "tu líder"}` : `Entregar ${code}`}
+                            : keptCount > 0 ? `Entregar con ${plural(keptCount, "aviso", "avisos")} sin corregir`
+                                : notesCount > 0 ? `Entregar con ${plural(notesCount, "nota", "notas")} para ${own ? "el dueño" : "tu líder"}` : `Entregar ${code}`}
                     </Button>}
                 </Stack>
             </DialogActions>
-            {!lesson && <Guide guide="entregar" moment={`${idx}-${groups.length > 0}`} />}
+            {!lesson && <Guide guide="entregar" moment={`${idx}-${groups.length > 0}-${!!p && (watchOf(p)?.alerts.length ?? 0) > 0}`} />}
             {lib && (
                 <UploadReferenceDialog open={!!uploadFor} products={lib.products} types={lib.types} productId={productId} angleCode={angleCode}
                     onClose={() => setUploadFor(null)}

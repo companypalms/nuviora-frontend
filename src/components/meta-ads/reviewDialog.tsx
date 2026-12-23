@@ -14,6 +14,7 @@ import { CompareSide, Decision, Delivery, OTHER_ASK, OwnerNotes, PieceAlert, Rev
 import { CompareMedia } from "./compare";
 import { OwnerAsk, ReviewOrder } from "./briefView";
 import { EditorAlerts } from "./pieceChecklist";
+import { TrialBox } from "./pieceWatch";
 import { FailurePicker, ReturnedPieceView, Touched } from "./pieceFailures";
 import { OwnerNotesView, OwnerPieceNotes } from "./ownerReview";
 import { ProofCheck, Proven } from "./referenceProof";
@@ -245,7 +246,7 @@ export const ReviewDialog = <B,>({ open, title, delivery, url, batchId, context,
                                 )}
                         </Box>
                     )}
-                    <EditorAlerts alerts={p.alerts?.filter((a) => a.grave)} title="Decide esto primero" guide="revisar-grave" decided={decided} onDecide={(a, d) => setDecided((s) => ({ ...s, [a.id]: d }))} />
+                    <EditorAlerts alerts={p.alerts?.filter((a) => a.grave)} title="Decide esto primero" guide="revisar-grave" decided={decided} onDecide={(a, d) => setDecided((s) => ({ ...s, [a.id]: d }))} onSeek={toSeek} />
                     {context && <ReviewOrder c={context} pieceId={p.piece_id} code={p.code} detail={detail} parts={p.parts} />}
                     <Box data-compare>
                         <CompareMedia key={`comparar-${p.piece_id}`} onMark={mark} seek={seek} timeRef={time} part={context?.asked[p.piece_id]?.order?.part} watch={watch}
@@ -276,7 +277,8 @@ export const ReviewDialog = <B,>({ open, title, delivery, url, batchId, context,
                             onChange={(list, usedHeld) => { setTouched((s) => ({ ...s, [p.piece_id]: list })); if (usedHeld) setHeld(null); }} />
                     ) : <Typography role="alert" sx={{ fontSize: 14, color: t.red, mt: 1.5 }}>Recarga la página para ver qué puedes tocar.</Typography>}
                     {batchId && <UseAsExample key={`ejemplo-${p.piece_id}`} base={leader ? "/editor" : "/meta"} batchId={batchId} file={p.file} points={pointsOfAsks(p.asks)} time={() => time.current?.() ?? null} />}
-                    <Box sx={{ mt: 2 }}><EditorAlerts alerts={p.alerts?.filter((a) => !a.grave)} title="También te avisó el editor" decided={decided} onDecide={(a, d) => setDecided((s) => ({ ...s, [a.id]: d }))} /></Box>
+                    <Box sx={{ mt: 2 }}><EditorAlerts alerts={p.alerts?.filter((a) => !a.grave)} title={p.alerts?.some((a) => !a.grave && a.code) ? "Lo demás que quedó así" : "También te avisó el editor"} decided={decided} onDecide={(a, d) => setDecided((s) => ({ ...s, [a.id]: d }))} onSeek={toSeek} /></Box>
+                    <TrialBox key={`prueba-${p.piece_id}`} alerts={p.trial} base={leader ? "/editor" : "/meta"} onSeek={toSeek} />
                     {pieces.length > 1 && (
                         <Stack direction="row" justifyContent="space-between" sx={{ mt: 1.5, fontSize: 14 }}>
                             <TextAction onClick={() => show(Math.max(0, idx - 1))} disabled={idx === 0}>← Anterior</TextAction>

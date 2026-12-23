@@ -1,7 +1,7 @@
 // src/components/meta-ads/pieceLook.tsx
 // La última mirada (PLAN-CALIDAD-DE-CREATIVOS, paso 10): el editor ve su video completo, con sonido, y mientras corre marca dónde
 // empieza cada parte. Encima se dibuja lo que Meta tapa en Reels e Historias: es un consejo, no una regla, y se puede quitar.
-import React, { useRef, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import { Box, Button, ButtonBase, FormControlLabel, Stack, Switch, TextField, Typography } from "@mui/material";
 import { AddRounded, CheckRounded, PlayArrowRounded, RemoveRounded } from "@mui/icons-material";
 import { LOOK_PARTS, Look, LookPart, LookPartKey, REASON_MIN, clock, lookPartDone } from "./editorShared";
@@ -29,7 +29,8 @@ const SmallButton: React.FC<{ label: string; onClick: () => void; children: Reac
 };
 
 /** "file": lo que subió (null: se entrega por Drive y los segundos se escriben). "onChange" recibe solo lo que cambia. */
-export const PieceLook: React.FC<{ file: StoredFile | null; look: Look; onChange: (l: Partial<Look>) => void; tried: boolean }> = ({ file, look, onChange, tried }) => {
+export const PieceLook: React.FC<{ file: StoredFile | null; look: Look; onChange: (l: Partial<Look>) => void; tried: boolean;
+    /** Un aviso llevó a ese segundo. */ seek?: { at: number; n: number } | null }> = ({ file, look, onChange, tried, seek }) => {
     const t = useTokens();
     const video = useRef<HTMLVideoElement | null>(null);
     const [playing, setPlaying] = useState(false);
@@ -52,6 +53,13 @@ export const PieceLook: React.FC<{ file: StoredFile | null; look: Look; onChange
         set(next.key, { at: Math.max(0.1, round(v.currentTime)) });
     };
     const go = (at: number) => { const v = video.current; if (v) { v.currentTime = Math.max(0, at - 0.5); v.play().catch(() => undefined); } };
+    useEffect(() => {
+        const v = video.current;
+        if (!seek || !v) return;
+        v.scrollIntoView({ block: "center", behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
+        v.currentTime = Math.max(0, seek.at - 0.5);
+        v.play().catch(() => undefined);
+    }, [seek]);
     /** Dos marcas pegadas, fuera de orden, o la última en el segundo final: que lo mire otra vez. */
     const doubt = (() => {
         let last = 0;

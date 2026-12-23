@@ -15,6 +15,8 @@ export type Delivery = {
         source?: ReferenceSource | null; reference?: ReferenceBrief | null; hook_reference?: ReferenceBrief | null; source_label?: string | null;
         /** Lo que quien la hizo avisó al entregar: solo le llega a quien la revisa. */
         alerts?: PieceAlert[] | null;
+        /** Los que están en prueba, aparte. */
+        trial?: TrialAlert[] | null;
         /** Lo que puede tocar quien la revisa si no cumple (solo mientras espera revisión). */
         asks?: AskGroup[] | null;
         /** Dónde empieza cada parte (solo a quien revisa). */
@@ -155,7 +157,16 @@ export const lookPartDone = (p?: LookPart) => !!p && (p.none ? (p.reason ?? "").
 /** Dónde empieza cada parte de un video entregado; "close": el llamado a comprar; "total": cuánto dura. */
 export type VideoParts = { parts: { key: string; label: string; at: number }[]; close: number | null; total: number | null; by_hand: boolean };
 /** Un aviso de una pieza. "verdict": lo que se decidió; "happened": qué pasó con él (solo al dueño). */
-export type PieceAlert = { id: number; point: string; label: string; grave: boolean; reason: string | null; origin: string; verdict: Decision | null; happened?: string };
+export type PieceAlert = { id: number; point: string; label: string; grave: boolean; reason: string | null; origin: string; verdict: Decision | null; happened?: string;
+    /** Los que salen solos (PieceWatch): qué se vio, en qué segundos y qué contestó quien lo hizo. */
+    code?: string; text?: string; spans?: Span[]; level?: "grave" | "red" | "amber"; evidence?: string | null; answer?: "kept" | "asked" | "fixed" | null; cause?: string | null; late?: boolean; unchecked?: boolean };
+export type Span = { from: number; to: number };
+/** Un aviso como lo ve quien va a entregar. */
+export type WatchAlert = { id: number; code: string; point: string; level: "grave" | "red" | "amber"; text: string; do: string; spans: Span[]; origin: string; answer: "kept" | "asked" | "fixed" | null; cause: string | null; reason: string | null };
+/** Cómo va un archivo recién subido. "waiting": hay que esperarlo para entregar; "ok": puntos que se midieron y están bien. */
+export type WatchData = { status: "off" | "pending" | "done" | "failed" | "skipped"; waiting: boolean; shots: [number, number][]; seconds: number | null; ok: string[]; alerts: WatchAlert[] };
+/** Un aviso en prueba: quien revisa dice si acertó. */
+export type TrialAlert = { id: number; text: string; spans: Span[]; origin: string; evidence: string | null; verdict: "hit" | "ai_wrong" | null };
 export type Decision = "keep" | "fix" | "ai_wrong";
 /**
  * Lo que toca quien revisa cuando una pieza no cumple: los mismos puntos de la checklist, dichos al revés (PieceCatalog::asks).
@@ -177,7 +188,7 @@ export const keptPoints = (points: Points): Points => Object.fromEntries(Object.
 /** Lo que el editor ya subió y eligió de una pieza sin entregar (PieceDrafts del servidor): solo le llega a quien tiene el encargo. */
 export type PieceDraft = { file: StoredFile | null; link: string | null; style: string | null; source: ReferenceSource | null; reference_id: number | null; hook_reference_id?: number | null;
     /** Lo contestado de su checklist; "before": se subió antes de que existiera y se entrega sin ella. */
-    points?: Points; look?: Look | null; before?: boolean };
+    points?: Points; look?: Look | null; before?: boolean; watch?: WatchData | null };
 /** Y lo que ya escribió del encargo entero. */
 export type BatchDraft = { notes?: string | null; concept?: string | null; angle?: string | null };
 /** .81: test_label y hypothesis = qué prueba la pieza y su hipótesis. .90: file = su archivo en el sistema. */

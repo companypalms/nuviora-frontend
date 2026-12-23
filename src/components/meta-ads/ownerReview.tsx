@@ -21,6 +21,7 @@ import { UseAsExample } from "./exampleForm";
 import { ProofCheck, Proven } from "./referenceProof";
 import { BriefDetail, OwnerAsk, ReviewOrder } from "./briefView";
 import { EditorAlerts } from "./pieceChecklist";
+import { TrialBox } from "./pieceWatch";
 import { FailurePicker, FailureRow, Touched } from "./pieceFailures";
 import {
     Audience, Delivery, EditorBatch, OwnerMark, OwnerNotePiece, OwnerNotes, OwnerVoice, clock, markLabel, pointsOfAsks, refsOf, reviewContext, sourceSides,
@@ -301,7 +302,7 @@ const BatchReview: React.FC<{
                             );
                         })}
                     </Stack>
-                    <EditorAlerts alerts={p.alerts} />
+                    <EditorAlerts alerts={p.alerts} onSeek={(at) => setSeek({ at, n: Date.now() })} />
                     <ReviewOrder c={ctx} pieceId={p.piece_id} code={p.code} detail={<BriefDetail b={b} hideSuggested hideOrder />} parts={p.parts} />
                     <CompareMedia key={`comparar-${b.id}-${p.piece_id}`} onRange={addMark} seek={seek} timeRef={time} part={ctx.asked[p.piece_id]?.order?.part}
                         parts={p.parts} closes={{ left: ctx.iteration?.parts?.close, right: p.parts?.close }}
@@ -330,6 +331,7 @@ const BatchReview: React.FC<{
                             ))}
                         </Stack>
                     )}
+                    <TrialBox key={`prueba-${p.piece_id}`} alerts={p.trial} base="/meta" onSeek={(at) => setSeek({ at, n: Date.now() })} />
                     <UseAsExample key={`ejemplo-${p.piece_id}`} base="/meta" batchId={b.id} file={p.file} points={pointsOfAsks(p.asks)} time={() => time.current?.() ?? null} />
                     <Stack direction="row" spacing={1} sx={{ mt: 1.5 }}>
                         {pick("ok", "Está bien", <CheckRounded />)}
