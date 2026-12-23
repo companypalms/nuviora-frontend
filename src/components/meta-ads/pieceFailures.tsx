@@ -109,7 +109,7 @@ export const FailurePicker: React.FC<{
                         const other = x.ask === OTHER_ASK;
                         const writing = other || x.note !== "" || noteFor.includes(x.ask);
                         return (
-                            <Box key={x.ask} sx={{ py: 1.25, borderTop: `1px solid ${t.line}`, "&:first-of-type": { borderTop: 0 } }}>
+                            <Box key={x.ask} data-ask={x.ask} sx={{ py: 1.25, borderTop: `1px solid ${t.line}`, "&:first-of-type": { borderTop: 0 } }}>
                                 <Stack direction="row" spacing={1} alignItems="flex-start" justifyContent="space-between">
                                     <Typography sx={{ fontSize: 15, lineHeight: 1.45, overflowWrap: "anywhere" }}>{a.text ?? a.label}</Typography>
                                     <ButtonBase onClick={() => toggle(x.ask)} aria-label={`Quitar «${a.label}»`} sx={{ flex: "none", width: { xs: 44, sm: 40 }, height: { xs: 44, sm: 32 }, borderRadius: "8px", color: t.muted, "& svg": { fontSize: 18 }, "&.Mui-focusVisible": { outline: `2px solid ${t.ink}` } }}><CloseRounded /></ButtonBase>

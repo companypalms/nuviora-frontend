@@ -135,7 +135,7 @@ export const ReviewOrder: React.FC<{ c: ReviewContext; pieceId: number; code?: s
         ["Lo que hay que mejorar", detail ? null : c.improve],
     ] as [string, string | null | undefined][]).filter(([, v]) => !!v && v.trim() !== "") as [string, string][];
     return (
-        <Box component="section" aria-label={`Lo que se pidió en ${code ?? "esta pieza"}`} sx={{ p: "12px 14px", borderRadius: "10px", bgcolor: t.soft, mb: 1.5 }}>
+        <Box component="section" data-guide="revisar-orden" aria-label={`Lo que se pidió en ${code ?? "esta pieza"}`} sx={{ p: "12px 14px", borderRadius: "10px", bgcolor: t.soft, mb: 1.5 }}>
             <Typography sx={{ fontSize: 13, color: t.muted, mb: 0.25 }}>Lo que se pidió en {code ?? "esta pieza"}</Typography>
             {asked?.order ? <OrderView o={asked.order} />
                 : <Typography sx={{ fontSize: 14, lineHeight: 1.45 }}>Este video ya estaba hecho cuando se cargó: no tiene un encargo.</Typography>}

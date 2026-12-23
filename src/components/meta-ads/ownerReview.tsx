@@ -297,7 +297,7 @@ const BatchReview: React.FC<{
                     </Stack>
                     <EditorAlerts alerts={p.alerts} />
                     <ReviewOrder c={ctx} pieceId={p.piece_id} code={p.code} detail={<BriefDetail b={b} hideSuggested hideOrder />} />
-                    <CompareMedia key={`comparar-${b.id}-${p.piece_id}`} onRange={addMark} seek={seek} timeRef={time}
+                    <CompareMedia key={`comparar-${b.id}-${p.piece_id}`} onRange={addMark} seek={seek} timeRef={time} part={ctx.asked[p.piece_id]?.order?.part}
                         left={referenceSide(p.source, p.reference, ctx.iteration)}
                         right={{
                             label: `Lo nuevo · ${p.code ?? "la pieza"}`, file: p.file,

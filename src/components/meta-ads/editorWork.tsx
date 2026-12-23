@@ -10,29 +10,27 @@
 // rápidos y "Marcar este segundo"; y el editor se compara antes de entregar.
 import React, { useEffect, useRef, useState } from "react";
 import {
-    Box, Button, ButtonBase, CircularProgress, Collapse, Dialog, DialogActions, DialogContent, DialogTitle, IconButton, LinearProgress, Link, MenuItem,
+    Box, Button, ButtonBase, CircularProgress, Collapse, Dialog, DialogActions, DialogContent, DialogTitle, LinearProgress, Link, MenuItem,
     Stack, TextField, Typography, useMediaQuery, useTheme,
 } from "@mui/material";
 import {
-    CheckCircleRounded, CheckRounded, CloseRounded, ContentCopyRounded, EditRounded, ExpandLessRounded, ExpandMoreRounded, OpenInNewRounded,
-    PersonAddAlt1Rounded, RateReviewRounded, UploadFileRounded,
+    CheckCircleRounded, ContentCopyRounded, ExpandLessRounded, ExpandMoreRounded, OpenInNewRounded,
+    PersonAddAlt1Rounded, UploadFileRounded,
 } from "@mui/icons-material";
 import { toast } from "react-toastify";
 import { api, dateTime } from "./metaAds";
 import {
-    BatchTask, DELIVERY_STYLES, Delivery, EditorOption, Iteration, OTHER_ASK, OwnerNotes, ReferenceLibraryData, ReturnedPiece, ReferenceSource, ReviewContext, BatchDraft, CheckGroup, PieceDraft, PieceOrder, PointAnswer, Points,
-    driveFileId, keptPoints, pointDone, referenceOption, referenceSide, Decision, PieceAlert,
+    BatchTask, DELIVERY_STYLES, Delivery, EditorOption, Iteration, OwnerNotes, ReferenceLibraryData, ReturnedPiece, ReferenceSource, BatchDraft, CheckGroup, PieceDraft, PieceOrder, PointAnswer, Points,
+    driveFileId, keptPoints, pointDone, referenceOption, referenceSide,
 } from "./editorShared";
 import { UploadReferenceDialog } from "./references";
 import { ACCEPT, StoredFile, fileProblem, sendFile } from "./fileUpload";
 import { FileView } from "./fileView";
 import { CompareMedia } from "./compare";
-import { useUserStore } from "../../store/user/UserStore";
-import { OwnerAsk, ReviewOrder } from "./briefView";
 import { OrderView } from "./pieceOrder";
-import { EditorAlerts, PieceChecklist } from "./pieceChecklist";
-import { FailurePicker, ReturnedPieceView, Touched } from "./pieceFailures";
-import { OwnerNotesView, OwnerPieceNotes } from "./ownerReview";
+import { PieceChecklist } from "./pieceChecklist";
+import { ReturnedPieceView } from "./pieceFailures";
+import { OwnerPieceNotes } from "./ownerReview";
 import { geist, inkSx, lineSx, plural, tapSx, useTokens } from "../ui/design";
 import { Dot, TextAction } from "../ui/designParts";
 import { Guide } from "../guide/Guide";
@@ -231,225 +229,6 @@ export const DeliveriesList: React.FC<{ deliveries: Delivery[]; defaultOpen?: bo
                 </Stack>
             </Collapse>
         </Box>
-    );
-};
-
-type Verdict = "ok" | "change";
-
-/**
- * Revisar la entrega pendiente pieza por pieza. En cada una "Está bien" o "Cambiar algo" (y toca lo que no cumple: los mismos
- * puntos de la checklist del editor, pieceFailures.tsx). Al final, aprobar (pasa a la banca) o devolver: el servidor arma el
- * mensaje con el código de cada pieza y guarda cada punto.
- * `.93` (dueño: "del lado izquierdo la referencia que se utilizó en el video y del lado derecho el video que acaba de hacer el
- * editor… y también la hipótesis que se quiere probar y lo que se le pidió al editor"): arriba "Lo que se busca"; por pieza,
- * lo que se pidió y la referencia al lado de lo entregado, "Ver los dos juntos" y "Marcar este segundo"; y al terminar, el siguiente por revisar ("next"; sin "next", se cierra como antes).
- */
-export const ReviewDialog = <B,>({ open, title, delivery, url, context, detail, next, ownerNotes, onClose, onDone }: {
-    open: boolean; title: string; delivery: Delivery | null; url: string;
-    /** .93: lo que se busca y lo que se pidió en cada pieza; "detail": todo el encargo, plegado. */
-    context?: ReviewContext | null; detail?: React.ReactNode;
-    /** .219: lo que dijo el dueño al devolverlo (para comprobar que se corrigió; sus segundos llevan el video ahí). */
-    ownerNotes?: OwnerNotes | null;
-    /** .93: lo que queda por revisar después de este (null: nada; sin pasarlo, la ventana se cierra al terminar). */
-    next?: { code: string; left: number; onOpen: () => void } | null;
-    onClose: () => void; onDone: (b: B) => void;
-}) => {
-    const t = useTokens();
-    const phone = useMediaQuery(useTheme().breakpoints.down("sm"));
-    const pieces = delivery?.pieces ?? [];
-    const [idx, setIdx] = useState(0);
-    const [verdicts, setVerdicts] = useState<Record<number, Verdict>>({});
-    /** Lo que tocó en cada pieza, y el segundo que marcó antes de decir qué pasa ahí. */
-    const [touched, setTouched] = useState<Record<number, Touched>>({});
-    const [held, setHeld] = useState<{ piece: number; at: number } | null>(null);
-    /** Qué se hace con cada aviso. El líder no aprueba con algo grave sin decidir (el servidor también lo comprueba). */
-    const [decided, setDecided] = useState<Record<number, Decision>>({});
-    const leader = useUserStore((s) => s.user?.role?.description) === "Editor líder";
-    const [general, setGeneral] = useState("");
-    const [showGeneral, setShowGeneral] = useState(false);
-    const [busy, setBusy] = useState(false);
-    const [finished, setFinished] = useState<string | null>(null);
-    const [seek, setSeek] = useState<{ at: number; n: number } | null>(null);
-    const time = useRef<(() => number | null) | null>(null);
-    const [wasOpen, setWasOpen] = useState(open);
-    if (open !== wasOpen) {
-        setWasOpen(open);
-        if (open) { setIdx(0); setVerdicts({}); setTouched({}); setHeld(null); setDecided({}); setGeneral(""); setShowGeneral(false); setFinished(null); }
-    }
-
-    const p = pieces[Math.min(idx, Math.max(pieces.length - 1, 0))];
-    const touchedOf = (id: number) => touched[id] ?? [];
-    const decisionOf = (a: PieceAlert) => decided[a.id] ?? a.verdict;
-    /** Lo que pidió corregir en un aviso y no tocó además abajo: también es un cambio. */
-    const fixesOf = (x: Delivery["pieces"][number]) => (x.alerts ?? []).filter((a) => decisionOf(a) === "fix" && !touchedOf(x.piece_id).some((k) => k.ask === a.point || k.ask.startsWith(`${a.point}_`)));
-    const changes = pieces.filter((x) => (verdicts[x.piece_id] === "change" && touchedOf(x.piece_id).length > 0) || fixesOf(x).length > 0);
-    /** Lo que le falta al líder para aprobar. */
-    const undecided = leader ? pieces.find((x) => x.alerts?.some((a) => a.grave && !decisionOf(a))) : undefined;
-    const toFix = leader ? pieces.find((x) => x.alerts?.some((a) => decisionOf(a) === "fix")) : undefined;
-    // «Otra cosa» no dice nada sola: hay que escribirla
-    const unsaid = changes.find((x) => touchedOf(x.piece_id).some((a) => a.ask === OTHER_ASK && a.note.trim().length < 3));
-    const seen = pieces.filter((x) => verdicts[x.piece_id]).length;
-    const canReturn = changes.length > 0 && !unsaid;
-
-    const choose = (v: Verdict) => {
-        if (!p) return;
-        setVerdicts((s) => ({ ...s, [p.piece_id]: v }));
-        // "Está bien" pasa sola a la siguiente pieza que falta mirar
-        if (v === "ok") {
-            const nextPiece = pieces.findIndex((x, i) => i > idx && !verdicts[x.piece_id]);
-            if (nextPiece >= 0) setIdx(nextPiece);
-        }
-    };
-    /** "Marcar este segundo": la pieza pasa a "Cambiar algo" y lo próximo que toque queda en ese segundo. */
-    const mark = (seconds: number) => {
-        if (!p) return;
-        setVerdicts((s) => ({ ...s, [p.piece_id]: "change" }));
-        setHeld({ piece: p.piece_id, at: Math.round(seconds * 10) / 10 });
-        window.setTimeout(() => document.querySelector(`[data-guide="revisar-puntos"]`)?.scrollIntoView({ block: "nearest", behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" }), 50);
-    };
-    const decide = (a: PieceAlert, d: Decision) => {
-        setDecided((s) => ({ ...s, [a.id]: d }));
-        if (d === "fix" && p) setVerdicts((s) => ({ ...s, [p.piece_id]: "change" }));
-    };
-    const send = async (approve: boolean) => {
-        if (approve && changes.length > 0 && !window.confirm(`Marcaste cambios en ${changes.length === 1 ? "1 pieza" : `${changes.length} piezas`}. ¿Aprobar igual? (Lo que tocaste queda como comentario.)`)) return;
-        setBusy(true);
-        try {
-            const r = await api<{ batch: B }>(url, "POST", { approve, comment: general.trim() || null,
-                verdicts: Object.entries(decided).map(([id, verdict]) => ({ alert_id: Number(id), verdict })),
-                failures: changes.flatMap((x) => touchedOf(x.piece_id).map((a) => ({ ...a, note: a.note.trim() || null, piece_id: x.piece_id }))) });
-            const done = approve ? `${title} aprobado: pasa a la banca.` : `${title} devuelto${delivery?.editor ? ` a ${delivery.editor}` : ""} con ${plural(count, "cambio", "cambios")}.`;
-            onDone(r.batch);
-            if (next === undefined) { toast.success(done); onClose(); } else setFinished(done);
-        } catch (e) { toast.error((e as Error).message); } finally { setBusy(false); }
-    };
-
-    const count = changes.reduce((n, x) => n + touchedOf(x.piece_id).length + fixesOf(x).length, 0);
-
-    const pick = (v: Verdict, label: string, icon: React.ReactNode) => {
-        const on = p && verdicts[p.piece_id] === v;
-        return (
-            <Button variant="outlined" startIcon={icon} onClick={() => choose(v)} aria-pressed={!!on}
-                sx={{ ...lineSx(t), ...tapSx, flex: 1, ...(on ? { borderColor: t.ink, borderWidth: 2, "&:hover": { borderColor: t.ink, borderWidth: 2 } } : {}) }}>
-                {label}
-            </Button>
-        );
-    };
-    const ownerPiece = p ? ownerNotes?.pieces.find((x) => x.piece_id === p.piece_id) : undefined;
-
-    // .93: terminado: lo que pasó y el siguiente por revisar (o "Equipo al día")
-    if (finished) {
-        return (
-            <Dialog open={open} onClose={onClose} fullWidth maxWidth="xs" PaperProps={{ sx: { ...geist, borderRadius: "12px" } }}>
-                <DialogContent sx={{ textAlign: "center", pt: 3 }}>
-                    <CheckCircleRounded sx={{ fontSize: 40, color: t.green }} />
-                    <Typography role="status" sx={{ fontSize: 16, fontWeight: 600, mt: 1 }}>{finished}</Typography>
-                    <Typography sx={{ fontSize: 14, color: t.muted, mt: 0.5 }}>
-                        {next ? (next.left === 1 ? "Queda 1 por revisar." : `Quedan ${next.left} por revisar.`) : "Equipo al día: no queda nada por revisar."}
-                    </Typography>
-                </DialogContent>
-                <DialogActions sx={{ p: 2, gap: 1 }}>
-                    <Button onClick={onClose} sx={{ color: t.muted, ...tapSx }}>Cerrar</Button>
-                    {next && (
-                        <Button variant="contained" disableElevation startIcon={<RateReviewRounded />} onClick={next.onOpen} sx={{ ...inkSx(t), ...tapSx, flex: 1 }}>
-                            Revisar {next.code}
-                        </Button>
-                    )}
-                </DialogActions>
-            </Dialog>
-        );
-    }
-
-    return (
-        <Dialog open={open} onClose={busy ? undefined : onClose} fullScreen={phone} fullWidth maxWidth="lg" PaperProps={{ sx: { ...geist, borderRadius: phone ? 0 : "12px" } }}>
-            <DialogHelp guide="revisar" sx={{ right: 56, top: 8 }} />
-            <DialogTitle sx={{ pb: 1, pr: 7, position: "relative" }}>
-                <IconButton aria-label="Cerrar sin revisar" onClick={onClose} disabled={busy} sx={{ position: "absolute", right: 8, top: 8, width: 44, height: 44, color: t.muted }}>
-                    <CloseRounded />
-                </IconButton>
-                <Typography component="span" sx={{ display: "block", fontSize: 20, fontWeight: 600, pr: 11 }}>Revisar {title}{delivery ? ` · ${delivery.version}` : ""}</Typography>
-                {delivery && (
-                    <Typography component="span" sx={{ display: "block", fontSize: 13, color: t.muted, mt: 0.25 }}>
-                        {[delivery.editor && `Lo entregó ${delivery.editor}`, delivery.concept && `Concepto: ${delivery.concept}`, delivery.angle && `Ángulo: ${delivery.angle}`].filter(Boolean).join(" · ")}
-                    </Typography>
-                )}
-            </DialogTitle>
-            <DialogContent dividers sx={{ borderColor: t.line }}>
-                {!p ? <Typography sx={{ color: t.muted }}>No hay una entrega para revisar.</Typography> : <>
-                    <OwnerAsk note={context?.ownerNote} />
-                    {/* .219: lo que dijo el dueño para todo el batch */}
-                    {ownerNotes && (ownerNotes.note || ownerNotes.voice) && <Box sx={{ mb: 1.5 }}><OwnerNotesView notes={{ ...ownerNotes, pieces: [] }} title="El dueño, para todo el batch" /></Box>}
-                    {/* Las piezas como un mapa: mirada bien (verde), con cambios (ámbar) o sin mirar */}
-                    <Stack direction="row" spacing={1} alignItems="center" flexWrap="wrap" useFlexGap sx={{ mb: 1.25 }}>
-                        <Typography sx={{ fontSize: 13, color: t.muted }}>Pieza {idx + 1} de {pieces.length}</Typography>
-                        {pieces.map((x, i) => {
-                            const v = verdicts[x.piece_id];
-                            return (
-                                <ButtonBase key={x.piece_id} onClick={() => setIdx(i)} aria-label={`${x.code ?? `Pieza ${i + 1}`}: ${v === "ok" ? "está bien" : v === "change" ? "con cambios" : "sin mirar"}`}
-                                    sx={{ px: 1.25, minHeight: 36, borderRadius: "8px", fontSize: 13, gap: 0.5, border: `1px solid ${i === idx ? t.ink : t.line}`,
-                                        "&.Mui-focusVisible": { outline: `2px solid ${t.ink}` } }}>
-                                    <Dot color={v === "ok" ? t.green : v === "change" ? t.amber : t.gray} size={8} />{x.code ?? i + 1}{x.alerts?.length ? ` · ${plural(x.alerts.length, "aviso", "avisos")}` : ""}
-                                </ButtonBase>
-                            );
-                        })}
-                    </Stack>
-                    <EditorAlerts alerts={p.alerts?.filter((a) => a.grave)} title="Decide esto primero" guide="revisar-grave" decided={decided} onDecide={decide} />
-                    {context && <ReviewOrder c={context} pieceId={p.piece_id} code={p.code} detail={detail} />}
-                    {/* .219: lo que pidió el dueño en esta pieza (tocar un segundo lleva el video ahí) */}
-                    {ownerPiece && (
-                        <Box sx={{ mb: 1.25, p: "8px 10px", borderRadius: "8px", bgcolor: t.soft, borderLeft: `3px solid ${t.amber}` }}>
-                            <Typography sx={{ fontSize: 12, color: t.muted }}>Lo que pidió el dueño en {p.code ?? "esta pieza"}</Typography>
-                            <OwnerPieceNotes p={ownerPiece} showCode={false} onSeek={(at) => setSeek({ at, n: Date.now() })} />
-                        </Box>
-                    )}
-                    <CompareMedia key={`comparar-${p.piece_id}`} onMark={mark} seek={seek} timeRef={time}
-                        left={referenceSide(p.source, p.reference, context?.iteration)}
-                        right={{
-                            label: `Lo entregado · ${p.code ?? "la pieza"}`, file: p.file,
-                            lines: [p.style_label ? `Formato: ${p.style_label}` : p.hook ? `Hook: ${p.hook}` : ""].filter(Boolean),
-                            empty: !p.file && p.link ? "Entrega de antes: está en Drive." : "Esta pieza no tiene archivo.",
-                            link: !p.file && p.link ? { href: p.link, label: "abrir en Drive" } : null,
-                        }} />
-                    <Stack data-guide="revisar-decidir" direction="row" spacing={1} sx={{ mt: 1.5 }}>
-                        {pick("ok", "Está bien", <CheckRounded />)}
-                        {pick("change", "Cambiar algo", <EditRounded />)}
-                    </Stack>
-                    {verdicts[p.piece_id] === "change" && (p.asks?.length ? (
-                        <FailurePicker key={`cambiar-${p.piece_id}`} groups={p.asks} touched={touchedOf(p.piece_id)} code={p.code ?? "esta pieza"} video={p.file?.type === "video"} time={() => time.current?.() ?? null}
-                            held={held?.piece === p.piece_id ? [{ from: held.at, to: null }] : []} onSeek={(at) => setSeek({ at, n: Date.now() })}
-                            onChange={(next, usedHeld) => { setTouched((s) => ({ ...s, [p.piece_id]: next })); if (usedHeld) setHeld(null); }} />
-                    ) : <Typography role="alert" sx={{ fontSize: 14, color: t.red, mt: 1.5 }}>Recarga la página para ver qué puedes tocar.</Typography>)}
-                    <Box sx={{ mt: 2 }}><EditorAlerts alerts={p.alerts?.filter((a) => !a.grave)} title="También te avisó el editor" decided={decided} onDecide={decide} /></Box>
-                    <Stack direction="row" justifyContent="space-between" sx={{ mt: 1.5, fontSize: 14 }}>
-                        <TextAction onClick={() => setIdx((i) => Math.max(0, i - 1))} disabled={idx === 0}>← Anterior</TextAction>
-                        <TextAction onClick={() => setIdx((i) => Math.min(pieces.length - 1, i + 1))} disabled={idx >= pieces.length - 1}>Siguiente →</TextAction>
-                    </Stack>
-                    <Box sx={{ mt: 2, fontSize: 14 }}>
-                        {/* Lo de todo el encargo: no alcanza para devolver, porque no dice qué pieza corregir */}
-                        {showGeneral ? (
-                            <TextField label="Comentario general (opcional)" value={general} onChange={(e) => setGeneral(e.target.value)} fullWidth multiline minRows={2} inputProps={{ maxLength: 800 }} />
-                        ) : <TextAction onClick={() => setShowGeneral(true)} sx={{ color: t.muted }}>Agregar un comentario general</TextAction>}
-                    </Box>
-                </>}
-            </DialogContent>
-            <DialogActions sx={{ flexDirection: "column", alignItems: "stretch", gap: 1, p: 2 }}>
-                <Typography role="status" sx={{ fontSize: 13, color: t.muted }}>
-                    {seen < pieces.length ? `Miraste ${seen} de ${pieces.length}. ` : "Miraste todas. "}
-                    {undecided ? `Decide lo grave de ${undecided.code}. ` : ""}{changes.length > 0 ? `Para cambiar: ${changes.map((x) => x.code).join(", ")}.${unsaid ? ` Escribe qué es la «Otra cosa» de ${unsaid.code}.` : ""}` : "Para devolver, toca «Cambiar algo» en la pieza y lo que no cumple."}
-                </Typography>
-                <Stack data-guide="revisar-cerrar" direction="row" spacing={1} justifyContent="flex-end" sx={{ alignSelf: { sm: "flex-end" } }}>
-                    <Button variant="outlined" disabled={busy || !canReturn} onClick={() => send(false)}
-                        sx={{ ...lineSx(t), ...tapSx, flex: { xs: 1, sm: "none" }, color: t.red, borderColor: t.red, "&:hover": { borderColor: t.red, bgcolor: "transparent" } }}>
-                        {phone || count === 0 ? "Devolver" : `Devolver con ${plural(count, "cambio", "cambios")}`}
-                    </Button>
-                    <Button variant="contained" disableElevation disabled={busy || !!undecided || !!toFix} onClick={() => send(true)} startIcon={<CheckCircleRounded />}
-                        sx={{ ...inkSx(t), ...tapSx, flex: { xs: 1, sm: "none" } }}>
-                        {phone ? "Aprobar" : "Aprobar: a la banca"}
-                    </Button>
-                </Stack>
-            </DialogActions>
-            <Guide guide="revisar" moment={p ? `${p.piece_id}:${verdicts[p.piece_id] ?? ""}` : undefined} />
-        </Dialog>
     );
 };
 

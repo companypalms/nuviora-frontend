@@ -17,6 +17,12 @@ export type Delivery = {
         alerts?: PieceAlert[] | null;
         /** Lo que puede tocar quien la revisa si no cumple (solo mientras espera revisión). */
         asks?: AskGroup[] | null;
+        /** Verlo completo antes de aprobar (solo se le exige al líder). */
+        seen?: { needed: boolean; done: boolean; by_hand: boolean };
+        /** En una segunda vuelta: el archivo de la vez pasada y lo que se pidió corregir; "same": no cambió. */
+        before?: { version: string; same: boolean; fix: ReturnedPiece | null; file: StoredFile | null; link: string | null } | null;
+        /** No cambió, ya la vio completa y no tiene nada grave sin decidir: no se revisa otra vez. */
+        skip?: boolean;
     }[];
     review: "pending" | "approved" | "returned"; review_label: string; reviewed_by: string | null; reviewed_at: string | null; comment: string | null;
 };
@@ -139,7 +145,7 @@ export type Decision = "keep" | "fix" | "ai_wrong";
  * Lo que toca quien revisa cuando una pieza no cumple: los mismos puntos de la checklist, dichos al revés (PieceCatalog::asks).
  * "text": lo que lee el editor; "options": si hay que decir cuál (las partes de AIDA).
  */
-export type AskItem = { key: string; label: string; text: string | null; grave: boolean; options: { key: string; label: string; text: string }[] };
+export type AskItem = { key: string; point: string; label: string; text: string | null; grave: boolean; options: { key: string; label: string; text: string }[] };
 export type AskGroup = { title: string | null; asks: AskItem[] };
 export const OTHER_ASK = "otra";
 export type FailureInput = { piece_id: number; ask: string; note: string; marks: OwnerMark[] };
@@ -206,7 +212,7 @@ export type Iteration = {
 };
 
 /** .93: un lado de la comparación (la referencia a la izquierda, lo entregado a la derecha). */
-export type CompareSide = { label: string; file?: StoredFile | null; thumbnail?: string | null; lines: string[]; empty?: string | null; link?: { href: string; label: string } | null };
+export type CompareSide = { label: string; /** Cómo se dice en el botón que lo elige. */ short?: string; file?: StoredFile | null; thumbnail?: string | null; lines: string[]; empty?: string | null; link?: { href: string; label: string } | null };
 
 /** .93: lo que se busca y lo que se pidió en cada pieza, para revisar con todo a la vista (la hipótesis: solo el líder y el dueño). */
 export type ReviewContext = {
