@@ -26,6 +26,8 @@ import { OrderRefundsCard } from "./OrderRefundsCard";
 import { OrderTripsCard } from "./OrderTripsCard";
 import { OrderCostsCard } from "./OrderCostsCard";
 import { RefundDialog } from "./RefundDialog";
+import { UndeliveredRefundDialog } from "./UndeliveredRefundDialog";
+import { dollars, isUndelivered } from "./undeliveredRefund";
 import { ExchangeDialog } from "./ExchangeDialog";
 import { exchangeSummary } from "../../common/returnReasons";
 import { euros, fmtMoney, isEuros } from "../../lib/money";
@@ -351,11 +353,15 @@ export const OrderDialog: FC<OrderDialogProps> = ({ id, open, setOpen }) => {
     const deliveredOriginal = !(order.is_return || order.is_exchange) && currentStatus === 'Entregado';
     const canRefund = deliveredOriginal && ['Admin', 'Gerente', 'Master', 'Vendedor'].includes(viewerRole);
     const canExchange = deliveredOriginal && ['Admin', 'Gerente', 'Vendedor'].includes(viewerRole);
+    // 23/12/2026: pagó y no se entregó; el servidor dice si hay algo que devolver y si esta persona lo anota
+    const closedUnpaid = isUndelivered(currentStatus);
+    const canReturnMoney = closedUnpaid && !!order.undelivered_refund?.can_open;
     const hasActions = canRelocate(user, currentStatus)
         || ['Admin', 'Gerente'].includes(viewerRole)
         || (!!user.leader_group && leaderCanMove(currentStatus))
         || postponeTargets.length > 0
         || canRefund
+        || canReturnMoney
         || canExchange;
 
     return (
@@ -697,9 +703,9 @@ export const OrderDialog: FC<OrderDialogProps> = ({ id, open, setOpen }) => {
                         {/* 💸 REEMBOLSADA (devolución, tarea 3b) */}
                         {Number(order.refunded_usd) > 0 && (
                             <Alert severity="warning" sx={{ mb: 3, borderRadius: 3 }}>
-                                <AlertTitle sx={{ fontWeight: 'bold' }}>💸 Devolución: se reembolsaron {fmtMoney(Number(order.refunded_usd), 'USD')}</AlertTitle>
+                                <AlertTitle sx={{ fontWeight: 'bold' }}>💸 {closedUnpaid ? `Se le devolvieron ${dollars(Number(order.refunded_usd))} al cliente` : `Devolución: se reembolsaron ${fmtMoney(Number(order.refunded_usd), 'USD')}`}</AlertTitle>
                                 <Typography variant="body2">
-                                    El producto se quedó con el cliente. El detalle está en la pestaña <b>Finanzas</b>.
+                                    {closedUnpaid ? 'El pedido no se entregó.' : 'El producto se quedó con el cliente.'} El detalle está en la pestaña <b>Finanzas</b>.
                                 </Typography>
                             </Alert>
                         )}
@@ -1089,6 +1095,12 @@ export const OrderDialog: FC<OrderDialogProps> = ({ id, open, setOpen }) => {
                             <ListItemText>Registrar Devolución (reembolso)</ListItemText>
                         </MenuItem>
                     )}
+                    {canReturnMoney && (
+                        <MenuItem onClick={() => { handleMenuClose(); setOpenRefund(true); }}>
+                            <ListItemIcon><ReplayRounded fontSize="small" /></ListItemIcon>
+                            <ListItemText>Devolver el dinero (no se entregó)</ListItemText>
+                        </MenuItem>
+                    )}
                     {canExchange && (
                         <MenuItem onClick={() => { handleMenuClose(); setOpenExchange(true); }}>
                             <ListItemIcon><EventRepeatRounded fontSize="small" /></ListItemIcon>
@@ -1129,8 +1141,9 @@ export const OrderDialog: FC<OrderDialogProps> = ({ id, open, setOpen }) => {
 
                 {/* .249: el cambio, con su motivo, sus productos y sus tallas (la devolución es un reembolso: RefundDialog) */}
                 {canExchange && <ExchangeDialog open={openExchange} onClose={() => setOpenExchange(false)} order={order} onCreated={refreshOrder} />}
+                <UndeliveredRefundDialog open={openRefund && closedUnpaid} onClose={() => setOpenRefund(false)} order={order} onSaved={refreshOrder} />
                 <RefundDialog
-                    open={openRefund}
+                    open={openRefund && !closedUnpaid}
                     onClose={() => setOpenRefund(false)}
                     orderId={order.id}
                     orderName={order.name}

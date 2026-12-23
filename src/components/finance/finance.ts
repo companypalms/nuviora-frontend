@@ -420,7 +420,7 @@ export type ReportsResponse = {
 };
 
 /** §77: un reembolso cuyo método no dice de qué cuenta salió (efectivo, "Otro"): lo dice el Admin. */
-export type RefundWithoutAccount = { id: number; order_id: number; order: string | null; amount_usd: number; method: string | null; refunded_at: string };
+export type RefundWithoutAccount = { id: number; order_id: number; order: string | null; amount_usd: number; method: string | null; refunded_at: string; amount_bs?: number | null };
 /**
  * .250 (dinero-9): un vuelto de la empresa que no sale de ninguna cuenta («Dólares efectivo», pago móvil con cuentas en
  * cuentas de la caja distintas, o «sin decir por dónde»). paid: ya se le devolvió al cliente (tiene su comprobante).

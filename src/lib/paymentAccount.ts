@@ -1,5 +1,5 @@
-import { fmtMoney } from "./money";
-import { IOrderPaymentAccount } from "../interfaces/company-account.types";
+import { fmtMoney } from "./money.ts";
+import type { IOrderPaymentAccount } from "../interfaces/company-account.types";
 
 /** .60: el método de pago móvil de la orden y el de la cuenta (Tasa y pagos › Cuentas). */
 export const PAGO_MOVIL_METHOD = "PAGOMOVIL";
@@ -12,6 +12,7 @@ export interface OrderPaymentInfo {
     payment_account?: IOrderPaymentAccount | null;
     /** .168: pagó por adelantado (formulario de la tienda; .173: o la encomienda que cobró la vendedora): no se le cobra */
     prepaid?: { at: string; state: string; source?: string } | null;
+    status?: { description?: string } | null;
 }
 
 /** Si la orden se paga (en parte o del todo) por pago móvil. */
@@ -34,6 +35,8 @@ export const pagoMovilBs = (order?: OrderPaymentInfo | null): number =>
 export const pagoMovilBlock = (order?: OrderPaymentInfo | null): { text: string; missing: boolean; inactive?: boolean } => {
     // .168: ya pagó por adelantado: el motorizado no le cobra (ni le da los datos de la cuenta). .173: también la encomienda
     // que cobró la vendedora, con el método que sea
+    // 23/12/2026: si terminó «Cancelado» o «Rechazado», no hay nada que cobrar ni que no cobrar
+    if (order?.prepaid && ["Cancelado", "Rechazado"].includes(order.status?.description ?? "")) return { text: "", missing: false };
     if (order?.prepaid) {
         return { text: order.prepaid.source === "seller" ? "\n\n✅ *YA PAGÓ POR ADELANTADO: NO COBRAR*" : "\n\n✅ *YA PAGÓ POR ADELANTADO (pago móvil): NO COBRAR*", missing: false };
     }
