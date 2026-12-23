@@ -19,6 +19,7 @@ export const GUIDES: Record<GuideName, GuideStop[]> = {
         stop("entregar-corregir", "Aquí ves qué corregir. Toca el segundo y tu video se abre ahí."),
         stop("entregar-subir", "Sube aquí tu video. Se guarda solo: puedes cerrar y seguir después."),
         stop("entregar-origen", "Cuéntanos de dónde salió la idea y qué formato es. Así sabemos qué funciona."),
+        stop("entregar-mirar", "Míralo completo, con sonido. Toca el botón grande cuando empiece cada parte: así tú mismo ves si falta una."),
         stop("entregar-checklist", "Toca cada punto cuando lo hayas revisado. Si no pudiste cumplir uno, avísale a tu líder y cuéntale por qué.",
             "Toca cada punto cuando lo hayas revisado. Si no pudiste cumplir uno, avísale al dueño y cuéntale por qué."),
         stop("entregar-boton", "Cuando todo esté listo, entrega aquí. Si falta algo, te decimos qué es."),

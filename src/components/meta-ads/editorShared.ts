@@ -17,6 +17,8 @@ export type Delivery = {
         alerts?: PieceAlert[] | null;
         /** Lo que puede tocar quien la revisa si no cumple (solo mientras espera revisión). */
         asks?: AskGroup[] | null;
+        /** Dónde empieza cada parte (solo a quien revisa). */
+        parts?: VideoParts | null;
         /** Verlo completo antes de aprobar (solo se le exige al líder). */
         seen?: { needed: boolean; done: boolean; by_hand: boolean };
         /** En una segunda vuelta: el archivo de la vez pasada y lo que se pidió corregir; "same": no cambió. */
@@ -138,6 +140,20 @@ export type CheckGroup = { title: string | null; points: { key: string; label: s
 /** «Cumple», o «Avisarle a mi líder» con su porqué. */
 export type PointAnswer = { state: "ok" | "note"; reason?: string };
 export type Points = Record<string, PointAnswer>;
+/** La última mirada (PieceLook del servidor): dónde empieza cada parte del video y cuánto se vio. */
+export type LookPartKey = "interes" | "deseo" | "llamado";
+export type LookPart = { at?: number; none?: boolean; reason?: string };
+export type Look = { aida: Partial<Record<LookPartKey, LookPart>> & { total?: number }; seen_pct: number; seen_by_hand: boolean };
+export const EMPTY_LOOK: Look = { aida: {}, seen_pct: 0, seen_by_hand: false };
+/** Los textos los aprobó el dueño con el plan (C4). */
+export const LOOK_PARTS: { key: LookPartKey; name: string; button: string; help: string }[] = [
+    { key: "interes", name: "Interés", button: "Aquí empieza el interés", help: "Por qué le importa: su problema, con un dato o algo que no sabía." },
+    { key: "deseo", name: "Deseo", button: "Aquí empieza el deseo", help: "Cómo mejora su vida con el producto." },
+    { key: "llamado", name: "Llamado a comprar", button: "Aquí llama a comprar", help: "Le dices qué hacer: comprar, pedir, tocar el botón." },
+];
+export const lookPartDone = (p?: LookPart) => !!p && (p.none ? (p.reason ?? "").trim().length >= 10 : p.at !== undefined);
+/** Dónde empieza cada parte de un video entregado; "close": el llamado a comprar; "total": cuánto dura. */
+export type VideoParts = { parts: { key: string; label: string; at: number }[]; close: number | null; total: number | null; by_hand: boolean };
 /** Un aviso de una pieza. "verdict": lo que se decidió; "happened": qué pasó con él (solo al dueño). */
 export type PieceAlert = { id: number; point: string; label: string; grave: boolean; reason: string | null; origin: string; verdict: Decision | null; happened?: string };
 export type Decision = "keep" | "fix" | "ai_wrong";
@@ -161,15 +177,17 @@ export const keptPoints = (points: Points): Points => Object.fromEntries(Object.
 /** Lo que el editor ya subió y eligió de una pieza sin entregar (PieceDrafts del servidor): solo le llega a quien tiene el encargo. */
 export type PieceDraft = { file: StoredFile | null; link: string | null; style: string | null; source: ReferenceSource | null; reference_id: number | null;
     /** Lo contestado de su checklist; "before": se subió antes de que existiera y se entrega sin ella. */
-    points?: Points; before?: boolean };
+    points?: Points; look?: Look | null; before?: boolean };
 /** Y lo que ya escribió del encargo entero. */
 export type BatchDraft = { notes?: string | null; concept?: string | null; angle?: string | null };
 /** .81: test_label y hypothesis = qué prueba la pieza y su hipótesis. .90: file = su archivo en el sistema. */
+/** "look": un video lleva además la última mirada. */
+export type PieceLists = { video: CheckGroup[]; image: CheckGroup[]; look?: boolean };
 export type EditorPiece = { id: number; code: string | null; change: string | null; format: string | null; link: string | null; hook: string | null; style?: string | null;
     test_label?: string | null; style_label?: string | null; hypothesis?: string | null; file?: StoredFile | null;
     source?: ReferenceSource | null; reference_id?: number | null; order?: PieceOrder | null; draft?: PieceDraft | null;
     /** Lo que se revisa antes de entregarla: la de un video y la de una imagen (vale la de lo que suba). Solo para quien la entrega. */
-    checklist?: { video: CheckGroup[]; image: CheckGroup[] } | null };
+    checklist?: PieceLists | null };
 export type EditorBatch = EditorFields & {
     id: number; code: string | null; product_id?: number; product: string; status: EditorStatus; status_label: string; status_at: string | null; position: number | null;
     kind: string; kind_label: string; angle_code: string | null; angle_name: string | null; concept: string | null; audience: string | null;
@@ -207,7 +225,7 @@ export type ReferenceBrief = { id: number; code: string; type_label: string | nu
  * el Drive antiguo. .150: y dónde está en Meta (anuncio, conjunto de anuncios y ciudad), un lugar por línea.
  */
 export type Iteration = {
-    code: string | null; angle?: string | null; file: StoredFile | null; video_note?: string | null; thumbnail: string | null; texts: string[];
+    code: string | null; angle?: string | null; file: StoredFile | null; video_note?: string | null; parts?: VideoParts | null; thumbnail: string | null; texts: string[];
     script: { hook: string | null; text: string | null } | null;
 };
 

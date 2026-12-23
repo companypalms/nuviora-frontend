@@ -233,9 +233,10 @@ export const ReviewDialog = <B,>({ open, title, delivery, url, context, detail, 
                         </Box>
                     )}
                     <EditorAlerts alerts={p.alerts?.filter((a) => a.grave)} title="Decide esto primero" guide="revisar-grave" decided={decided} onDecide={(a, d) => setDecided((s) => ({ ...s, [a.id]: d }))} />
-                    {context && <ReviewOrder c={context} pieceId={p.piece_id} code={p.code} detail={detail} />}
+                    {context && <ReviewOrder c={context} pieceId={p.piece_id} code={p.code} detail={detail} parts={p.parts} />}
                     <Box data-compare>
                         <CompareMedia key={`comparar-${p.piece_id}`} onMark={mark} seek={seek} timeRef={time} part={context?.asked[p.piece_id]?.order?.part} watch={watch}
+                            parts={p.parts} closes={{ left: context?.iteration?.parts?.close, right: p.parts?.close }}
                             left={[...(old ? [old] : []), { ...reference, short: p.source === "reference" ? "La referencia" : "El original" }]}
                             right={{
                                 label: `Lo entregado · ${p.code ?? "la pieza"}`, file: p.file,

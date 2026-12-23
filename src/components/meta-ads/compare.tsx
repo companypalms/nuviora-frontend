@@ -11,7 +11,7 @@
 import React, { useEffect, useRef, useState } from "react";
 import { Box, Button, ButtonBase, Link, Stack, Typography, useMediaQuery, useTheme } from "@mui/material";
 import { BookmarkAddRounded, DownloadRounded, OpenInNewRounded, PlayArrowRounded } from "@mui/icons-material";
-import { CompareSide, clock } from "./editorShared";
+import { CompareSide, VideoParts, clock } from "./editorShared";
 import type { Watch } from "./watch";
 import { fmtSize } from "../internal-chat/chat/chatFiles";
 import { inkSx, lineSx, tapSx, useTokens } from "../ui/design";
@@ -87,7 +87,9 @@ export const CompareMedia: React.FC<{
     part?: string | null; closes?: { left?: number | null; right?: number | null };
     /** Cuánto se vio de lo entregado (watch.ts). */
     watch?: Watch;
-}> = ({ left: lefts, right, onMark, onRange, seek, timeRef, part, closes, watch }) => {
+    /** Dónde empieza cada parte de lo entregado: un toque lleva ahí. */
+    parts?: VideoParts | null;
+}> = ({ left: lefts, right, onMark, onRange, seek, timeRef, part, closes, watch, parts }) => {
     const options = Array.isArray(lefts) ? lefts : [lefts];
     const [side, setSide] = useState(0);
     const left = options[side] ?? options[0];
@@ -103,13 +105,14 @@ export const CompareMedia: React.FC<{
     const rangeable = !!onRange && video;
 
     // .219: tocar un segundo marcado lleva el video ahí
-    useEffect(() => {
+    const jump = (at: number) => {
         const v = rightRef.current;
-        if (!seek || !v) return;
+        if (!v) return;
         setBig((b) => (b === "left" ? null : b));
-        v.currentTime = seek.at;
+        v.currentTime = at;
         v.play().catch(() => undefined);
-    }, [seek]);
+    };
+    useEffect(() => { if (seek) jump(seek.at); }, [seek]);
     useEffect(() => {
         if (!timeRef) return;
         timeRef.current = () => {
@@ -185,6 +188,15 @@ export const CompareMedia: React.FC<{
                 {(!phone || big !== "right") && pane("left")}
                 {(!phone || big !== "left") && pane("right")}
             </Stack>
+            {video && parts && parts.parts.length > 1 && (
+                <Stack direction="row" gap={1} alignItems="center" flexWrap="wrap" role="group" aria-label="Las partes del video" sx={{ mt: 1 }}>
+                    <Typography sx={{ fontSize: 13, color: t.muted }}>Ir a:</Typography>
+                    {parts.parts.map((x) => (
+                        <ButtonBase key={x.key} onClick={() => jump(x.at)}
+                            sx={{ px: 1.25, minHeight: { xs: 44, sm: 32 }, borderRadius: "999px", fontSize: 13, border: `1px solid ${t.line}`, fontFeatureSettings: '"tnum"', "&.Mui-focusVisible": { outline: `2px solid ${t.ink}`, outlineOffset: 2 } }}>{x.label} {clock(x.at)}</ButtonBase>
+                    ))}
+                </Stack>
+            )}
             {(both || markable || rangeable || changes) && (
                 <Stack direction="row" spacing={1} useFlexGap flexWrap="wrap" sx={{ mt: 1 }}>
                     {changes && from === null && (
