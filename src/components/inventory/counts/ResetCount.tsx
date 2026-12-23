@@ -200,8 +200,8 @@ export const ResetCountDialog = ({ count, onClose, onSaved }: { count: AgencyCou
     );
 };
 
-/** «Más tarde» lo calla una hora en esta pestaña; al recargar o al pasar la hora, vuelve a salir. */
-const SNOOZE = 60 * 60_000;
+/** No se quita hasta firmar (dueño, 23/12/2026): «10 minutos» es solo para registrar lo que llega; al pasar o al recargar, vuelve a salir. */
+const SNOOZE = 10 * 60_000;
 let quietUntil = 0;
 
 export const ResetCountGate = () => {
@@ -240,6 +240,7 @@ export const ResetCountGate = () => {
         quietUntil = Date.now() + SNOOZE;
         setCounting(false);
         setTick((n) => n + 1);
+        window.setTimeout(() => setTick((n) => n + 1), SNOOZE + 1_000);
     };
     if (counting) return <ResetCountDialog count={count} onClose={later} onSaved={load} />;
     if (Date.now() < quietUntil) return null;
@@ -254,7 +255,7 @@ export const ResetCountGate = () => {
                         {again ? "Te falta poco: hay productos que no cuadran" : "Toca tu inventario completo"}
                     </Typography>
                     <Typography id="reset-gate-help" sx={{ fontSize: 14, color: t.muted, mt: 0.5 }}>
-                        {again ? "Te decimos qué dice el sistema y dónde buscar." : "Con todo cerrado, lo que cuentes hoy es el nuevo punto de partida."}
+                        {again ? "Te decimos qué dice el sistema y dónde buscar." : "Hasta que lo firmes, no te llegan pedidos nuevos. Al firmar, todo sigue como siempre."}
                     </Typography>
                 </Box>
                 <NumberedSteps size={14} steps={again
@@ -262,7 +263,7 @@ export const ResetCountGate = () => {
                     : ["Cuenta cada producto y cada talla, también lo dañado.", "Escribe 0 donde no haya ninguna.", "Firma. Si algo no cuadra, te ayudamos a encontrarlo."]} />
                 <Box sx={{ flex: phone ? 1 : "none" }} />
                 <Stack direction={{ xs: "column-reverse", sm: "row" }} spacing={1} justifyContent="flex-end">
-                    <Button onClick={later} variant="outlined" sx={{ ...lineSx(t), ...tapSx, textTransform: "none" }}>Más tarde</Button>
+                    <Button onClick={later} variant="outlined" sx={{ ...lineSx(t), ...tapSx, textTransform: "none" }}>Recordármelo en 10 minutos</Button>
                     <Button autoFocus onClick={() => { setCounting(true); countsApi.start(count.id); }} disableElevation variant="contained"
                         sx={{ ...inkSx(t), ...tapSx, textTransform: "none", fontWeight: 600 }}>{again ? "Ver qué no cuadra" : "Empezar a contar"}</Button>
                 </Stack>
