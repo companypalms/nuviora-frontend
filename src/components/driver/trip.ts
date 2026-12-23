@@ -1,5 +1,5 @@
 // src/components/driver/trip.ts
-// .295 (dueño, 23/12/2026: «Como si fuera para un señor de 80 años que no sabe nada de tecnología»): las reglas del viaje del chofer
+// .298 (dueño, 23/12/2026: «Como si fuera para un señor de 80 años que no sabe nada de tecnología»): las reglas del viaje del chofer
 // en su teléfono. PHP y teléfono siguen las mismas (DriverTrips::act): con lo que manda el servidor (present) se sabe qué pantalla
 // toca (screenOf) y cómo queda después de un toque (applyAction). Así sigue sin internet y la práctica funciona igual que un viaje.
 

@@ -53,7 +53,7 @@ export const SignInCard = () => {
                 } else if (currentUser.role?.description === 'Editor de landings') {
                     window.location.href = '/editor-landings';
                 } else if (currentUser.role?.description === 'Chofer') {
-                    window.location.href = '/chofer'; // .295
+                    window.location.href = '/chofer'; // .298
                 } else {
                     window.location.href = '/dashboard';
                 }

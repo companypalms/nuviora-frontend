@@ -30,7 +30,7 @@ type Transfer = {
     notes: string | null; dispatched_at: string | null; created_at: string | null; created_by: string | null;
     purchase_id: number | null; purchase_status: string | null; waiting_purchase: boolean;
     awaiting_count?: boolean;
-    driver_trip_id?: number | null; // .295: va en un viaje del chofer
+    driver_trip_id?: number | null; // .298: va en un viaje del chofer
 };
 type Purchase = {
     id: number; supplier_id: number; supplier: string; product: string; warehouse: string; quantity: number; total_amount: number;

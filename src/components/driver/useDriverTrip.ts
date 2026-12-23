@@ -1,5 +1,5 @@
 // src/components/driver/useDriverTrip.ts
-// .295: el viaje del chofer, también sin internet. Cada toque se anota en el teléfono y cambia la pantalla en el momento; se manda
+// .298: el viaje del chofer, también sin internet. Cada toque se anota en el teléfono y cambia la pantalla en el momento; se manda
 // en orden y, si no hay señal, espera guardado (también si se apaga el teléfono). Cada toque lleva su clave: mandado dos veces,
 // el servidor lo cuenta una. Lo que dice el servidor manda; lo que falta por mandar se pone encima.
 // No usa useValidateSession: sin señal, esa saca a la persona a la entrada. Aquí solo sale si el servidor dice que la clave ya no vale.

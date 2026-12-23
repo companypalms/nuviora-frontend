@@ -1,5 +1,5 @@
 // src/components/driver/practice.ts
-// .295: el viaje de práctica, con cajas de mentira. Usa las mismas reglas que un viaje de verdad (trip.ts) y no manda nada al
+// .298: el viaje de práctica, con cajas de mentira. Usa las mismas reglas que un viaje de verdad (trip.ts) y no manda nada al
 // servidor. La agencia la hace el teléfono: la primera vez cuenta una menos, para que practique también «Cuenten juntos otra vez».
 import { type Trip, dropsAt } from "./trip";
 

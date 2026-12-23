@@ -1,5 +1,5 @@
 // src/pages/driver/DriverPage.tsx
-// .295 (dueño, 23/12/2026: «que él tenga un manual en su rol que le explique paso a paso qué debe hacer»; ficha aprobada ese día,
+// .298 (dueño, 23/12/2026: «que él tenga un manual en su rol que le explique paso a paso qué debe hacer»; ficha aprobada ese día,
 // guias/trabajo/FICHA-CHOFER.md): la página del chofer entre ciudades. La pregunta: «¿Qué hago ahora?». Sin menú y clara siempre,
 // para leerla con sol. La primera vez, un viaje de práctica con cajas de mentira.
 import { useEffect, useMemo, useState } from "react";

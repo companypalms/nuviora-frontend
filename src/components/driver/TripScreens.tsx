@@ -1,5 +1,5 @@
 // src/components/driver/TripScreens.tsx
-// .295: las pantallas del viaje, una sola cosa a la vez. La pregunta: «¿Qué hago ahora?». Sirven igual para el viaje de verdad y para
+// .298: las pantallas del viaje, una sola cosa a la vez. La pregunta: «¿Qué hago ahora?». Sirven igual para el viaje de verdad y para
 // la práctica: solo cambian el viaje que reciben y lo que hace onAct.
 import { useEffect, useState } from "react";
 import { Box, ButtonBase, Typography } from "@mui/material";

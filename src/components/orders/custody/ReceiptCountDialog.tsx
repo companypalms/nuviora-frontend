@@ -23,7 +23,7 @@ export const ReceiptCountDialog = ({ receipt, onClose, onDone }: { receipt: Rece
     const [values, setValues] = useState<Record<string, string>>({});
     const [signed, setSigned] = useState(false);
     const [saving, setSaving] = useState(false);
-    // .295: lo trae el chofer y no dio igual: se cuenta otra vez, juntos, y vale la segunda (no dice cuántas vienen)
+    // .298: lo trae el chofer y no dio igual: se cuenta otra vez, juntos, y vale la segunda (no dice cuántas vienen)
     const [again, setAgain] = useState<string | null>(null);
 
     const fields = receipt.products.flatMap((p) => p.sizes.map((s) => ({ product: p, size: s, k: key(p.product_id, s.variant_id) })));

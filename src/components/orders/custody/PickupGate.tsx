@@ -1,5 +1,5 @@
 // src/components/orders/custody/PickupGate.tsx
-// .295 (dueño, 23/12/2026; ficha del chofer, punto 3): la firma de la agencia que entrega. Cuando el chofer recoge en su bodega, le
+// .298 (dueño, 23/12/2026; ficha del chofer, punto 3): la firma de la agencia que entrega. Cuando el chofer recoge en su bodega, le
 // sale «El chofer dice que se llevó… ¿Es así?». «Sí» lo cierra; «No» pide cuántas le dio de cada una, y lo decide el dueño. No frena
 // nada: «Después» la quita hasta que vuelva a entrar, y si no contesta en un día, vale lo del chofer. No dice a dónde van.
 // Pregunta sola cada minuto, y sale después de la ventana de la mañana, nunca a la vez (como ShelfCheckGate).

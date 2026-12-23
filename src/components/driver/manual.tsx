@@ -1,5 +1,5 @@
 // src/components/driver/manual.tsx
-// .295: el manual del chofer, palabra por palabra como lo aprobó el dueño (guias/trabajo/FICHA-CHOFER.md, punto 5). Cada situación:
+// .298: el manual del chofer, palabra por palabra como lo aprobó el dueño (guias/trabajo/FICHA-CHOFER.md, punto 5). Cada situación:
 // un dibujo y tres pasos como mucho. HELP_FOR dice cuál sale primero según la pantalla en la que está.
 import type { ReactNode } from "react";
 import {

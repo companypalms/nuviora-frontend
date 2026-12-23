@@ -10,7 +10,7 @@ import { DRIVER_PHONE } from '../../components/driver/useDriverTrip';
 
 export const Login = () => {
     const user = useUserStore(state => state.user)
-    // .295: el chofer abre la página y va directo a su viaje, sin escribir la clave otra vez
+    // .298: el chofer abre la página y va directo a su viaje, sin escribir la clave otra vez
     if (getCookieValue('token') && localStorage.getItem(DRIVER_PHONE)) return <Navigate to="/chofer" replace />;
     return (
         <>

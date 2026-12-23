@@ -1,5 +1,5 @@
 // src/components/driver/parts.tsx
-// .295: las piezas de las pantallas del chofer (diseno › regla 58): más grandes que las demás. Letra de 20 px o más, números de 56 px,
+// .298: las piezas de las pantallas del chofer (diseno › regla 58): más grandes que las demás. Letra de 20 px o más, números de 56 px,
 // botón principal de lado a lado y de 64 px, y abajo, siempre en el mismo sitio, «¿Qué hago?» y «Llamar».
 import { type ReactNode, createContext, useContext, useEffect, useRef, useState } from "react";
 import { Box, ButtonBase, Typography } from "@mui/material";

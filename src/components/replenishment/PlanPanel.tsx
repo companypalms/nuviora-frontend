@@ -186,7 +186,7 @@ export const PlanPanel: React.FC<{ config: ReplConfig }> = ({ config }) => {
                         {plan.approved_at ? (
                             <>
                                 <Chip color="success" label={`Aprobado el ${plan.approved_at}${plan.approved_by ? ` por ${plan.approved_by}` : ""}`} />
-                                {/* .295: el viaje con chofer (él firma cada paso en su teléfono) se arma en «En camino», con los traslados de este plan */}
+                                {/* .298: el viaje con chofer (él firma cada paso en su teléfono) se arma en «En camino», con los traslados de este plan */}
                                 <Button variant="contained" component={Link} to="/inventory/in-transit?armar=1">Armar el viaje</Button>
                                 <Button variant="outlined" onClick={() => downloadRoutePdf(plan.id)}>Descargar PDF de ruta</Button>
                             </>

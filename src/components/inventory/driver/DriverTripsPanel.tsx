@@ -1,5 +1,5 @@
 // src/components/inventory/driver/DriverTripsPanel.tsx
-// .295 (dueño, 23/12/2026; ficha del chofer): «Viajes con chofer», en «En camino». La pregunta: «¿Por dónde va el chofer y qué falta?».
+// .298 (dueño, 23/12/2026; ficha del chofer): «Viajes con chofer», en «En camino». La pregunta: «¿Por dónde va el chofer y qué falta?».
 // Aquí se arma el viaje con los traslados que ya pueden salir, se ve lo que dijo cada uno en cada parada, y si algo se tranca el dueño
 // hace el paso por el chofer (con su motivo). Lo que falte se decide en «Piezas en la calle».
 import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";

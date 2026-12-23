@@ -1,5 +1,5 @@
 // src/components/driver/ManualScreens.tsx
-// .295: «¿Qué hago?». Primero, la ayuda del paso en el que está; debajo, «¿Qué te pasó?» con todas las situaciones. La regla de oro,
+// .298: «¿Qué hago?». Primero, la ayuda del paso en el que está; debajo, «¿Qué te pasó?» con todas las situaciones. La regla de oro,
 // siempre a la vista.
 import { useState } from "react";
 import { Box, ButtonBase, Typography } from "@mui/material";

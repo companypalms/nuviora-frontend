@@ -108,7 +108,7 @@ function App() {
   const isLeader = useUserStore((s) => s.user.role?.description === 'Editor líder');
   // Ni el editor de landings: su pantalla son sus encargos de landing (paso 6b)
   const isLandingEditor = useUserStore((s) => s.user.role?.description === LANDING_EDITOR_ROLE);
-  // .295: ni el chofer entre ciudades: su pantalla es su viaje, sin menú
+  // .298: ni el chofer entre ciudades: su pantalla es su viaje, sin menú
   const isDriver = useUserStore((s) => s.user.role?.description === 'Chofer');
 
   return (
@@ -130,7 +130,7 @@ function App() {
           <Route path="/recover-password" element={<RecoverPassword />} />
           <Route path="/app" element={<RiderApp />} />
           <Route path="/reset-password" element={<ResetPassword />} />
-          {/* .295: el viaje del chofer. Sin RequireRole: sin señal, esa saca a la entrada. El servidor solo le contesta al rol Chofer */}
+          {/* .298: el viaje del chofer. Sin RequireRole: sin señal, esa saca a la entrada. El servidor solo le contesta al rol Chofer */}
           <Route path="/chofer" element={<DriverPage />} />
 
           <Route path="/dashboard" element={

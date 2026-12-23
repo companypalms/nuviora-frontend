@@ -36,7 +36,7 @@ const STATUS: Record<string, string> = {
     pending: "Por devolver", extended: "Plazo extra", late: "Vencida", missing: "Perdida en la calle",
     returned: "Llegó", reclaimed: "Volvió a salir con su pedido", found: "Apareció", lost: "Pérdida", charged: "Descontada a la agencia",
     // .204: lo que no cuadró al recibir
-    driver: "Es del chofer", // .295
+    driver: "Es del chofer", // .298
     origin: "Se quedó en el origen", added: "Sumada", ignored: "No se sumó", settled: "Resuelta",
     // Revisión de la .224: la pieza que el pedido volvió a usar sin que la agencia la confirmara
     owed: "La agencia no la ha confirmado", owed_missing: "Falta",
@@ -54,7 +54,7 @@ const isOwed = (p: CustodyPiece) => p.status === "owed" || p.status === "owed_mi
 const OPEN_RECEIPT: Record<string, string> = {
     transfer_short: "Faltó al recibir", purchase_short: "Faltó al recibir", transfer_over: "Sobró al recibir", purchase_diff: "No cuadra con la factura",
     count_short: "Faltó en el conteo", // .205
-    pickup_short: "Faltó al recoger", // .295
+    pickup_short: "Faltó al recoger", // .298
 };
 const statusText = (p: CustodyPiece) =>
     p.kind === HOLD && p.status === "pending" ? "Por confirmar" // S1
@@ -337,7 +337,7 @@ const PieceRow = ({ piece: p, decide, confirm, showNoRider, onChanged }: { piece
     const falta = p.status === "owed_missing"; // P1S2 (P1): ya apartada
     const held = p.owed?.held ?? 0;
     const shortNow = falta && held < p.quantity; // revisión de la P1S2 (regresiones 4): no se pudo apartar todo
-    // .295: si la agencia y el chofer no dicen lo mismo al recoger, no se resalta ninguna: la culpa la decide el dueño
+    // .298: si la agencia y el chofer no dicen lo mismo al recoger, no se resalta ninguna: la culpa la decide el dueño
     const primary = p.kind === "pickup_short" ? "" : p.driver ? "driver" : decisions.some((d) => d.key === "charge") ? "charge" : decisions.some((d) => d.key === "add") ? "add"
         : decisions.some((d) => d.key === "owed_brought") ? "owed_brought" : hold ? "found" : "counted";
     const who = p.rider ?? "el motorizado";
@@ -367,7 +367,7 @@ const PieceRow = ({ piece: p, decide, confirm, showNoRider, onChanged }: { piece
             : falta ? "Sigue apartada (no se vende) y en la barra de la agencia; en 2 días te vuelve a salir aquí y en «Tu día»."
             : p.damaged ? "Sigue en revisión (no se vende); en 2 días te vuelve a salir aquí y en «Tu día»."
             : "Sigue por devolver; a la agencia le sigue llegando el recordatorio y en 2 días te vuelve a salir aquí y en «Tu día».",
-        driver: `Sale del stock como merma (${fmt.money(p.value)}) y queda anotado que fue ${p.driver ?? "el chofer"}. El sistema no le descuenta nada: eso lo hablas tú.`, // .295
+        driver: `Sale del stock como merma (${fmt.money(p.value)}) y queda anotado que fue ${p.driver ?? "el chofer"}. El sistema no le descuenta nada: eso lo hablas tú.`, // .298
         // .204
         origin: "Nunca salió del almacén de origen: vuelve a la venta allá y deja de estar en la agencia.",
         add: "Salieron de más del origen: se le restan al origen y se suman a la agencia.",
@@ -389,7 +389,7 @@ const PieceRow = ({ piece: p, decide, confirm, showNoRider, onChanged }: { piece
                     {(p.rider || (showNoRider && ["return", "exchange", HOLD].includes(p.kind))) && (
                         <Typography sx={{ fontSize: 13, color: t.ink }}>{p.rider ? <>{STILL_OUT.includes(p.status) ? "Lo tiene" : "Lo tenía"}: <b>{p.rider}</b></> : NO_RIDER}</Typography>
                     )}
-                    {/* .295: iba en el viaje del chofer: queda a su nombre hasta que el dueño decida */}
+                    {/* .298: iba en el viaje del chofer: queda a su nombre hasta que el dueño decida */}
                     {p.driver && <Typography sx={{ fontSize: 13, color: t.ink }}>{p.kind === "pickup_short" ? "Recogió el chofer" : "La llevaba el chofer"}: <b>{p.driver}</b></Typography>}
                     {/* Revisión de la .224: el pedido volvió a usar la pieza sin que la agencia la confirmara (o ya se cerró: cómo) */}
                     {p.owed?.text && <Typography sx={{ fontSize: 13, color: isOwed(p) ? t.ink : t.muted }}>{p.owed.text}</Typography>}
