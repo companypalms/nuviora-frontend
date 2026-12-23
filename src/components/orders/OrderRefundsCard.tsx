@@ -6,6 +6,7 @@ import { request } from "../../common/request";
 import { fmtMoney } from "../../lib/money";
 import { RefundDialog } from "./RefundDialog";
 import { UndeliveredRefundDialog, VoidRefundDialog } from "./UndeliveredRefundDialog";
+import { CloseDebtDialog } from "./CloseDebtDialog";
 import { PAID_STATE, bolivares, dollars, isUndelivered, paidLineText, type UndeliveredInfo } from "./undeliveredRefund";
 import { REFUND_METHODS } from "../../common/refunds";
 
@@ -44,6 +45,8 @@ export const OrderRefundsCard: FC<Props> = ({ order, canRegister, onChange }) =>
     const [open, setOpen] = useState(false);
     const [undelivered, setUndelivered] = useState<UndeliveredInfo | null>(null);
     const [voiding, setVoiding] = useState<Refund | null>(null);
+    const [closing, setClosing] = useState(false); // «No hay más que devolver»
+    const [undoing, setUndoing] = useState(false);
     const status = order.status?.description;
 
     const load = useCallback(async () => {
@@ -75,6 +78,20 @@ export const OrderRefundsCard: FC<Props> = ({ order, canRegister, onChange }) =>
     const closed = isUndelivered(status) && undelivered?.paid ? undelivered : null;
     if (refunds.length === 0 && !closed && !(canRegister && delivered)) return null;
     const saved = () => { load(); onChange(); };
+    const undoClose = async () => {
+        setUndoing(true);
+        try {
+            const { ok, response } = await request(`/orders/${order.id}/refund-debt/close`, 'DELETE');
+            const json = await response.json().catch(() => null);
+            if (ok) toast.success(json?.message ?? 'Deshecho');
+            else toast.error(json?.message ?? 'No se pudo deshacer');
+            saved();
+        } catch {
+            toast.error('Error de conexión');
+        } finally {
+            setUndoing(false);
+        }
+    };
 
     return (
         <Paper elevation={0} sx={{ p: 3, borderRadius: 4, bgcolor: 'background.paper', mb: 3, boxShadow: '0 4px 12px rgba(0,0,0,0.05)' }}>
@@ -94,9 +111,11 @@ export const OrderRefundsCard: FC<Props> = ({ order, canRegister, onChange }) =>
                     {closed.lines.map((line, i) => (
                         <Typography key={i} variant="body2" color="text.secondary">{paidLineText(line)} · {PAID_STATE[line.state].text}</Typography>
                     ))}
-                    {closed.remaining_usd > 0 && <Typography variant="body2" sx={{ mt: 0.5 }}>Queda por devolver: <b>{dollars(closed.remaining_usd)}</b></Typography>}
-                    {closed.blocked && <Typography variant="body2" sx={{ mt: 0.5 }}>{closed.blocked}</Typography>}
-                    {!closed.can_open && closed.remaining_usd > 0 && <Typography variant="caption" color="text.secondary">La anota el Admin o el Gerente.</Typography>}
+                    {closed.remaining_usd > 0 && !closed.closed && <Typography variant="body2" sx={{ mt: 0.5 }}>Queda por devolver: <b>{dollars(closed.remaining_usd)}</b></Typography>}
+                    {closed.closed
+                        ? <Typography variant="body2" sx={{ mt: 0.5 }}><b>No hay más que devolver.</b> {closed.closed.reason}</Typography>
+                        : closed.blocked && <Typography variant="body2" sx={{ mt: 0.5 }}>{closed.blocked}</Typography>}
+                    {!closed.can_open && !closed.closed && closed.remaining_usd > 0 && <Typography variant="caption" color="text.secondary">La anota el Admin o el Gerente.</Typography>}
                 </Box>
             )}
 
@@ -142,6 +161,18 @@ export const OrderRefundsCard: FC<Props> = ({ order, canRegister, onChange }) =>
                 </Button>
             )}
 
+            {closed?.can_close && (
+                <Button color="inherit" sx={{ mt: 2, ml: closed.can_open ? 1 : 0, minHeight: { xs: 48, sm: 40 }, textTransform: 'none' }} onClick={() => setClosing(true)}>
+                    No hay más que devolver
+                </Button>
+            )}
+            {closed?.can_undo_close && (
+                <Button color="inherit" disabled={undoing} sx={{ mt: 2, minHeight: { xs: 48, sm: 40 }, textTransform: 'none' }} onClick={undoClose}>
+                    Deshacer «No hay más que devolver»
+                </Button>
+            )}
+
+            <CloseDebtDialog open={closing} debt={closed?.debt ?? null} orderId={order.id} onClose={() => setClosing(false)} onDone={saved} />
             <UndeliveredRefundDialog open={open && !delivered} onClose={() => setOpen(false)} order={order} onSaved={saved} />
             <VoidRefundDialog refund={voiding} orderId={order.id} onClose={() => setVoiding(null)} onDone={saved} />
             <RefundDialog

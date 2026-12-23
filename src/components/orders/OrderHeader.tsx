@@ -11,6 +11,8 @@ import MapIcon from '@mui/icons-material/Map';
 import { PhoneActionMenu } from './PhoneActionMenu';
 import { CourierShipmentSection } from './CourierShipmentSection';
 import { PrepaidBox } from './PrepaidBox';
+import { UndeliveredMoneyBox } from './UndeliveredMoneyBox';
+import { isUndelivered } from './undeliveredRefund';
 import { StorefrontChangesBox } from './StorefrontChangesBox';
 import { CourierBox } from './CourierBox';
 import { canRelocate } from '../../common/relocate';
@@ -36,8 +38,10 @@ export const OrderHeader: React.FC<OrderHeaderProps> = ({
 }) => {
     return (
         <Grid container spacing={4}>
-            {/* .168: pagó por adelantado: que nadie le cobre, y cómo va su pago */}
-            {order.prepaid && (
+            {/* .168: pagó por adelantado: que nadie le cobre, y cómo va su pago. Si no se entregó: qué pasó con su dinero (23/12/2026) */}
+            {isUndelivered(order.status?.description) && order.undelivered_refund?.paid ? (
+                <Grid size={{ xs: 12 }}><UndeliveredMoneyBox info={order.undelivered_refund} /></Grid>
+            ) : order.prepaid && (
                 <Grid size={{ xs: 12 }}>
                     {/* .234: «Aprobar el pago» (solo el Admin) deja el pedido con su recuadro nuevo */}
                     <PrepaidBox prepaid={order.prepaid} orderId={order.id} status={order.status?.description} onApproved={(prepaid) => onOrderSaved?.({ ...order, prepaid })} />

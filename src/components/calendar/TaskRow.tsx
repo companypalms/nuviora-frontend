@@ -116,7 +116,9 @@ export const ItemDetails: FC<{
                     {lines.map((l, i) => (
                         <Box component="li" key={`${l.label}-${i}`} sx={{ display: "flex", flexWrap: "wrap", columnGap: 1, alignItems: "baseline", py: 0.25, borderTop: i ? `1px solid ${t.line}` : "none" }}>
                             <Typography sx={{ fontSize: 13, fontWeight: 500, minWidth: 0, flex: 1, overflowWrap: "anywhere" }}>
-                                {l.label}{l.note && <Box component="span" sx={{ color: t.muted, fontWeight: 400 }}> · {l.note}</Box>}
+                                {l.order_id
+                                    ? <TextAction onClick={() => navigate("/orders", { state: { openOrderId: l.order_id } })} sx={{ fontSize: 13, fontWeight: 600 }} aria-label={`Abrir el pedido ${l.label}`}>{l.label}</TextAction>
+                                    : l.label}{l.note && <Box component="span" sx={{ color: t.muted, fontWeight: 400 }}> · {l.note}</Box>}
                             </Typography>
                             <Typography sx={{ fontSize: 13, fontWeight: 600, flex: "none" }}>{l.value}</Typography>
                             {/* .250: el pago de cada persona del equipo */}

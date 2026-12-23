@@ -5,10 +5,11 @@ import { Alert, Dialog, DialogActions, DialogContent, DialogTitle, IconButton } 
 import CloseRoundedIcon from "@mui/icons-material/CloseRounded";
 import { ButtonCustom } from "../custom";
 import { CancelReasonField } from "./CancelReasonField";
+import { ClientPaidNotice } from "./ClientPaidNotice";
 import { CancelAnswer, isValidCancel, useCancelReasonPrompt } from "./cancelReason";
 
 export const CancelReasonPrompt: FC = () => {
-    const { open, door, error, resolve } = useCancelReasonPrompt();
+    const { open, door, error, paid, resolve } = useCancelReasonPrompt();
     const [reason, setReason] = useState("");
     const [category, setCategory] = useState("");
 
@@ -20,7 +21,7 @@ export const CancelReasonPrompt: FC = () => {
     }, [open, door]);
 
     const finish = (value: CancelAnswer | null) => {
-        useCancelReasonPrompt.setState({ open: false, door: false, error: null, resolve: null });
+        useCancelReasonPrompt.setState({ open: false, door: false, error: null, paid: null, resolve: null });
         resolve?.(value);
     };
 
@@ -33,6 +34,7 @@ export const CancelReasonPrompt: FC = () => {
                 </IconButton>
             </DialogTitle>
             <DialogContent>
+                <ClientPaidNotice debt={paid} />
                 {error && <Alert severity="error" sx={{ mb: 1 }}>{error}</Alert>}
                 <CancelReasonField value={reason} onChange={setReason} category={category} onCategory={setCategory} door={door} />
             </DialogContent>
