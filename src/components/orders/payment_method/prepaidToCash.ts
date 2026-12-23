@@ -16,5 +16,17 @@ export const losesPrepaid = (order: PrepaidOrder | null | undefined, payments: {
     order?.prepaid?.source === "form" && !order.courier_shipment && !order.is_return && !order.is_exchange
     && payments.length > 0 && payments.every((p) => CASH.includes(p.method));
 
+type LiveOrder = { prepaid_at?: string | null; prepaid?: unknown } & Record<string, unknown>;
+
+/**
+ * El aviso en vivo trae `prepaid_at` pero no el recuadro (`prepaid`): la ventana abierta seguía diciendo «NO COBRAR» en un pedido
+ * que ya se cobra. Aquí el recuadro sigue a la marca; al reabrir el pedido llega el recuadro completo.
+ */
+export function withPrepaidBox<T extends LiveOrder>(previous: LiveOrder | null | undefined, incoming: T): T {
+    if (incoming.prepaid_at === undefined || incoming.prepaid !== undefined) return incoming;
+    if (!incoming.prepaid_at) return previous?.prepaid ? { ...incoming, prepaid: null } : incoming;
+    return previous?.prepaid ? incoming : { ...incoming, prepaid: { at: incoming.prepaid_at, state: "validating", source: "form" } };
+}
+
 export const LOSES_PREPAID_ASK = "Este cliente ya pagó por adelantado. Si pasas el pedido a efectivo, se quita «Ya pagó» y la agencia le va a cobrar al entregar.\n\n"
     + "Hazlo solo si ese pago no llegó o ya se le devolvió. ¿Pasarlo a efectivo?";

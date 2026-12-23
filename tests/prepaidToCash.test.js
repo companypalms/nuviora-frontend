@@ -2,7 +2,7 @@
 //   node --test "tests/*.test.js"   (con Node 23 o más nuevo, que lee .ts solo)
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { losesPrepaid } from '../src/components/orders/payment_method/prepaidToCash.ts';
+import { losesPrepaid, withPrepaidBox } from '../src/components/orders/payment_method/prepaidToCash.ts';
 
 const form = { prepaid: { source: 'form' }, courier_shipment: false };
 const pay = (...methods) => methods.map((method) => ({ method, amount: 10 }));
@@ -20,4 +20,12 @@ test('con algo digital, sin pagos, encomienda, cobrado por la vendedora o sin «
   assert.equal(losesPrepaid({ ...form, courier_shipment: 1 }, pay('DOLARES_EFECTIVO')), false);
   assert.equal(losesPrepaid({ prepaid: { source: 'seller' } }, pay('DOLARES_EFECTIVO')), false);
   assert.equal(losesPrepaid({ prepaid: null }, pay('DOLARES_EFECTIVO')), false);
+});
+
+test('el aviso en vivo pone al día el recuadro «NO COBRAR» de la ventana abierta', () => {
+  const box = { source: 'form', state: 'validated' };
+  assert.equal(withPrepaidBox({ prepaid: box }, { id: 1, prepaid_at: null }).prepaid, null);
+  assert.equal(withPrepaidBox({ prepaid: null }, { id: 1, prepaid_at: '2026-12-23 05:00:00' }).prepaid.source, 'form');
+  assert.equal('prepaid' in withPrepaidBox({ prepaid: box }, { id: 1, prepaid_at: '2026-12-23 05:00:00' }), false); // se queda el que tenía
+  assert.equal('prepaid' in withPrepaidBox({ prepaid: box }, { id: 1 }), false); // un aviso parcial no toca nada
 });

@@ -1425,7 +1425,7 @@ export const StoreFormPage: React.FC = () => {
                                                     {o.extra && <span>+ venta extra</span>}
                                                     {o.recovered && <span>↩ Recuperado</span>}
                                                     <span>{bsText(o.total_bs)} ({usdText(o.total_usd)})</span>
-                                                    <span>{o.courier ? `Encomienda ${o.courier}` : PAYMENT_TEXT[o.payment] ?? o.payment}</span>
+                                                    <span>{o.courier ? `Encomienda ${o.courier}` : o.to_cash ? "Pasó a efectivo: se cobra al entregar" : PAYMENT_TEXT[o.payment] ?? o.payment}</span>
                                                     <OrderRate o={o} t={t} onApproved={load} />
                                                     {o.express && <span>⚡ Express</span>}
                                                     {o.city && <span>{o.city}</span>}
