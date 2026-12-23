@@ -14,6 +14,7 @@ import { CustodyMorningGate } from '../orders/custody/CustodyMorningGate';
 import { AnnouncementGate } from '../announcements/AnnouncementGate';
 import { RiderBar } from '../orders/custody/RiderBar';
 import { ShelfCheckGate } from '../orders/custody/ShelfCheckGate';
+import { ResetCountGate } from '../inventory/counts/ResetCount';
 type Props = {
     children: React.ReactNode;
     noMargin?: boolean;
@@ -54,6 +55,8 @@ export const Layout: FC<Props> = ({ children, container = true, noMargin = false
                 {/* S10: «¿Cuántas Wake Easy tienes ahora en el estante?» después de confirmar una devolución (viaja con la barra).
                     Revisión de la S10: después del aviso y de la ventana de la mañana, nunca a la vez */}
                 <ShelfCheckGate />
+                {/* El inventario completo del reseteo (23/12/2026): sale solo hasta que la agencia lo firme */}
+                <ResetCountGate />
             </AnnouncementGate>
             <SideBar />
             {isAgency ? (
