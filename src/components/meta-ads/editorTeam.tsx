@@ -18,27 +18,28 @@ import { Dot, TextAction } from "../ui/designParts";
 
 const stateColor = (t: Tokens, m: EditorToday) => (m.free ? t.amber : m.state === "in" || m.state === "no_schedule" ? t.ink : t.gray);
 
-/** La meta de hoy: "1 de 2" con una barrita por batch. */
+/** La meta de hoy: "1 de 2" con una barrita por batch. Solo la ve el líder. */
 export const GoalMeter: React.FC<{ today: EditorToday; title?: string }> = ({ today, title = "Tu meta de hoy" }) => {
     const t = useTokens();
-    const met = today.done >= today.goal;
-    const extra = today.done - today.goal;
+    const { done = 0, goal = 0 } = today;
+    const met = done >= goal;
+    const extra = done - goal;
     return (
-        <Box sx={{ ...cardSx(t), p: "12px 14px", mt: 2 }} role="status" aria-label={`${title}: ${today.done} de ${today.goal} batches`}>
+        <Box sx={{ ...cardSx(t), p: "12px 14px", mt: 2 }} role="status" aria-label={`${title}: ${done} de ${goal} batches`}>
             <Stack direction="row" spacing={1} alignItems="center" justifyContent="space-between">
                 <Typography sx={{ fontSize: 13, color: t.muted }}>{title}</Typography>
                 <Typography sx={{ fontSize: 13, color: t.muted }}>{today.schedule_text ? `Tu horario: ${today.schedule_text}` : "Sin horario todavía"}</Typography>
             </Stack>
             <Stack direction="row" spacing={1.25} alignItems="center" sx={{ mt: 0.5 }}>
-                <Typography sx={{ fontSize: 22, fontWeight: 600 }}>{today.done} de {today.goal}</Typography>
+                <Typography sx={{ fontSize: 22, fontWeight: 600 }}>{done} de {goal}</Typography>
                 <Typography sx={{ fontSize: 14, color: met ? t.green : t.muted, fontWeight: met ? 600 : 400 }}>
                     {met ? (extra > 0 ? `¡Meta cumplida, y ${plural(extra, "batch extra", "batches extra")}!` : "¡Meta cumplida!") : `batches entregados hoy`}
                 </Typography>
                 {met && <CheckCircleRounded sx={{ fontSize: 20, color: t.green }} />}
             </Stack>
             <Stack direction="row" spacing={0.5} sx={{ mt: 1 }} aria-hidden>
-                {Array.from({ length: Math.max(today.goal, today.done) }, (_, i) => (
-                    <Box key={i} sx={{ flex: 1, height: 6, borderRadius: 3, bgcolor: i < today.done ? (met ? t.green : t.ink) : t.soft, transition: "background-color .3s" }} />
+                {Array.from({ length: Math.max(goal, done) }, (_, i) => (
+                    <Box key={i} sx={{ flex: 1, height: 6, borderRadius: 3, bgcolor: i < done ? (met ? t.green : t.ink) : t.soft, transition: "background-color .3s" }} />
                 ))}
             </Stack>
             <Typography sx={{ fontSize: 12, color: t.faint, mt: 0.75 }}>Cuenta el día en que entregas un batch por primera vez; las correcciones no suman otro.</Typography>

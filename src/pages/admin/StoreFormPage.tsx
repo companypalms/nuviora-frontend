@@ -30,8 +30,22 @@
 // La 5B (n8n le escribe): en «Formularios sin terminar», «Mensajes de WhatsApp»: «Escribirle por WhatsApp (n8n)» (apagado de
 // entrada; no se prende sin las 2 plantillas «Activa»), la línea de estado con el freno, el marcador, el veredicto del grupo sin
 // mensajes, cada mensaje, el tope del día, lo que cobra Meta por mensaje y las 2 plantillas con su texto exacto para Meta.
-import React, { useCallback, useEffect, useMemo, useState } from "react";
-import { Autocomplete, Box, Button, Checkbox, FormControlLabel, MenuItem, Skeleton, Stack, Switch, TextField, ToggleButton, ToggleButtonGroup, Typography } from "@mui/material";
+// «Cada producto» (dueño, 21/12/2026: «lo más importante es que por producto se separe la estética»; ficha
+// guias/trabajo/PLAN-FORMULARIO-DISENO-POR-PRODUCTO.md): en lugar de «Ofertas de X», «Cuándo sale el Purchase» y «Diseño de X»
+// una tras otra, un bloque donde se elige el producto y se edita solo ese (Diseño, Textos, Ofertas y Purchase), con la vista
+// previa en vivo de lo que se está editando (las piezas, en components/store-form/ProductEditor.tsx). Debajo, el rótulo «Igual
+// para todos los productos» sobre las tarjetas generales. El servidor, la landing y la base no cambian.
+// «Otra tienda» (dueño, 22/12/2026; ficha guias/trabajo/PLAN-FORMULARIO-POR-TIENDA.md): un producto que se vende en otra tienda de
+// Shopify va con su tienda, su píxel, su clave y su código de prueba. Va después de «Meta»; sin ninguna, todo se ve como antes.
+// Nunca «Agotado» (dueño, 22/12/2026; ficha guias/trabajo/PLAN-FORMULARIO-NUNCA-AGOTADO.md): en «Ajustes», el interruptor «Nunca
+// decir «Agotado»»; debajo de «Las encomiendas salen de», qué ciudades pueden mandarlas; y en «Ofertas», «Hoy sale en» dice dónde
+// va a domicilio, dónde por encomienda, dónde entra a «Sin Stock» y si el resto del país está fuera.
+import React, { useCallback, useEffect, useRef, useState } from "react";
+import { useSearchParams } from "react-router-dom";
+import {
+    Autocomplete, Box, Button, Checkbox, Dialog, FormControlLabel, MenuItem, Skeleton, Stack, Switch, Tab, Tabs, TextField, Theme, ToggleButton, ToggleButtonGroup, Typography,
+    useMediaQuery,
+} from "@mui/material";
 import { ContentCopyRounded, ReportProblemRounded } from "@mui/icons-material";
 import { toast } from "react-toastify";
 import { Layout } from "../../components/ui/Layout";
@@ -40,15 +54,15 @@ import { api, dateTime } from "../../components/meta-ads/metaAds";
 import { appear, cardSx, geist, inkSx, lineSx, tapSx, Tokens, useTokens } from "../../components/ui/design";
 import { Dot, NumberedSteps, Scoreboard, Section, TextAction } from "../../components/ui/designParts";
 import {
-    ABANDONED_META_STEPS, abandonedDetail, abandonedText, abandonedVerdictText, abandonedWaStatus, bsText, COLOR_LABELS, CourierOffice, ExperimentArm, ExperimentNow, extraStatsText, extraToday, offerToday, offerUsd, pctText, rateText, snippet, StoreFormData as Data, StoreFormDesign, StoreFormKpi, StoreFormOffer,
-    StoreFormOrder, StoreFormProduct, StoreFormRateCheck, StoreFormSettings as Settings, StoreFormSettingsInput, StoreFormTemplate, TEXT_LABELS, usdText, WA_CODES,
+    ABANDONED_META_STEPS, abandonedDetail, abandonedPayText, abandonedText, abandonedVerdictText, abandonedWaStatus, bsText, CourierOffice, designChanges, ExperimentArm, ExperimentNow, ExtraForm, extraSaved, extraStatsText, extraToday, fontOk, offerToday, offerUsd, pctText, rateText, snippet, stockLines, StoreFormData as Data, StoreFormDesign, StoreFormKpi, StoreFormOffer,
+    StoreFormOrder, StoreFormProduct, StoreFormRateCheck, StoreFormSettings as Settings, StoreFormTemplate, usdText, WA_CODES,
     StoreFormAbandoned, StoreFormAbandonedWhatsapp, usdPrice,
+    formOf, MAX_STORES, productNames, promotedStore, savedMeta, settingsChanged, settingsPayload, shopName, StoreFormForm, StoreFormStore, storeMetaMissing, storesProblem, toggleCourierCity, withOrigin, withShop,
 } from "../../components/store-form/storeForm";
+import { DesignSaveBar, DesignTab, PreviewPane, ProductChip, TextsTab } from "../../components/store-form/ProductEditor";
 
 const stateColor = (t: Tokens, s: StoreFormKpi["state"]) => ({ ok: t.green, bad: t.red, wait: t.gray, info: t.faint }[s]);
 const stateText = { ok: "Bien", bad: "Por debajo", wait: "Midiendo", info: "" } as const;
-/** "#F00" → "#FF0000" (el selector de color solo entiende 6 dígitos). */
-const sixDigits = (c: string) => (/^#[0-9A-Fa-f]{3}$/.test(c) ? `#${c[1]}${c[1]}${c[2]}${c[2]}${c[3]}${c[3]}` : c);
 const num = (v: number | null) => (v === null ? "—" : v.toLocaleString("es-VE", { maximumFractionDigits: 1 }));
 
 /** Un KPI: su número, contra qué se compara, su meta y cómo va (con palabra, no solo color). */
@@ -70,9 +84,14 @@ const KpiRow: React.FC<{ k: StoreFormKpi; t: Tokens }> = ({ k, t }) => (
     </Box>
 );
 
+/** Baja hasta una sección de la pantalla. */
+const goTo = (id: string) => document.getElementById(id)?.scrollIntoView({ behavior: "smooth" });
+
 /** Lo general: prenderlo, la tienda, el producto, el express y los topes. */
 const GeneralCard: React.FC<{ data: Data; form: Settings; set: (f: Settings) => void; t: Tokens }> = ({ data, form, set, t }) => {
     const chosen = data.products.filter((p) => form.product_ids.includes(p.id));
+    const others = form.stores ?? [];
+    const never = form.never_sold_out === true; // un servidor de antes no lo manda
     return (
         <Stack spacing={2}>
             <Box>
@@ -80,12 +99,21 @@ const GeneralCard: React.FC<{ data: Data; form: Settings; set: (f: Settings) => 
                     control={<Switch checked={form.enabled} onChange={(e) => set({ ...form, enabled: e.target.checked })} />} />
                 <Typography sx={{ fontSize: 13, color: t.muted }}>Apagado, la landing muestra tu formulario de Releasit como siempre (déjalo prendido en ese producto: es el respaldo).</Typography>
             </Box>
-            <TextField select size="small" label="Tu tienda" value={form.shop_id ?? ""} onChange={(e) => set({ ...form, shop_id: e.target.value === "" ? null : Number(e.target.value) })}
-                helperText="Los pedidos entran a esta tienda: así les toca vendedora y entran en los cierres de la noche." sx={{ maxWidth: 360 }}>
-                <MenuItem value="">Sin elegir</MenuItem>
-                {data.shops.map((s) => <MenuItem key={s.id} value={s.id}>{s.name}</MenuItem>)}
-            </TextField>
-            <Autocomplete multiple size="small" options={data.products} value={chosen} getOptionLabel={(p) => p.name} isOptionEqualToValue={(a, b) => a.id === b.id}
+            <Box>
+                <TextField select size="small" fullWidth label={others.length ? "Tu tienda (la de todos los demás productos)" : "Tu tienda"} value={form.shop_id ?? ""}
+                    onChange={(e) => set({ ...form, shop_id: e.target.value === "" ? null : Number(e.target.value) })}
+                    helperText={`Los pedidos ${others.length ? "de los productos que no están en «Otra tienda» " : ""}entran a esta tienda: así les toca vendedora y entran en los cierres de la noche.`} sx={{ maxWidth: 360 }}>
+                    <MenuItem value="">Sin elegir</MenuItem>
+                    {data.shops.map((s) => {
+                        const used = others.some((x) => x.shop_id === s.id);
+                        return <MenuItem key={s.id} value={s.id} disabled={used}>{s.name}{used ? " (está en «Otra tienda»)" : ""}</MenuItem>;
+                    })}
+                </TextField>
+                {form.stores && (
+                    <Box><TextAction onClick={() => goTo("otra-tienda")} sx={{ fontSize: 13, minHeight: 44 }}>{others.length ? "Ver «Otra tienda»" : "¿Un producto se vende en otra tienda?"}</TextAction></Box>
+                )}
+            </Box>
+            <Autocomplete id="nvf-en-que-producto" multiple size="small" options={data.products} value={chosen} getOptionLabel={(p) => p.name} isOptionEqualToValue={(a, b) => a.id === b.id}
                 onChange={(_, v) => set({ ...form, product_ids: v.map((p) => p.id) })}
                 renderInput={(params) => <TextField {...params} label="En qué producto" helperText="Empieza con el producto nuevo de prueba. Solo salen los que están unidos a Shopify." />} />
             <Stack direction={{ xs: "column", sm: "row" }} spacing={1.5}>
@@ -108,13 +136,21 @@ const GeneralCard: React.FC<{ data: Data; form: Settings; set: (f: Settings) => 
             <Box>
                 <FormControlLabel sx={{ m: 0, gap: 1 }} label={<Typography sx={{ fontSize: 15, fontWeight: 600 }}>Las ofertas siguen la ciudad del cliente</Typography>}
                     control={<Switch checked={form.offers_by_city} onChange={(e) => set({ ...form, offers_by_city: e.target.checked })} />} />
-                <Typography sx={{ fontSize: 13, color: t.muted }}>Su ciudad sale si hay para la oferta más chica; al elegirla, solo quedan las ofertas y tallas que esa agencia despacha hoy (las otras, en gris). Apagado: la ciudad sale solo si alcanza para la oferta elegida, como antes.</Typography>
+                <Typography sx={{ fontSize: 13, color: t.muted }}>Su ciudad sale si hay para la oferta más chica; al elegirla, solo quedan las ofertas y tallas que esa agencia despacha hoy (las otras, en gris). Apagado: la ciudad sale solo si alcanza para la oferta elegida, como antes.{never ? " Con «Nunca decir «Agotado»» prendido, en tus ciudades con delivery nada sale en gris: cambia cómo le llega." : ""}</Typography>
             </Box>
+            {/* Nunca «Agotado» (dueño, 22/12/2026): el cliente siempre ve cómo sí le llega */}
+            {form.never_sold_out !== undefined && (
+                <Box>
+                    <FormControlLabel sx={{ m: 0, gap: 1 }} label={<Typography sx={{ fontSize: 15, fontWeight: 600 }}>Nunca decir «Agotado»</Typography>}
+                        control={<Switch checked={never} onChange={(e) => set({ ...form, never_sold_out: e.target.checked })} slotProps={{ input: { "aria-describedby": "nvf-nunca-agotado" } }} />} />
+                    <Typography id="nvf-nunca-agotado" sx={{ fontSize: 13, color: t.muted }}>Si hay en su ciudad, va a domicilio. Si no, va por encomienda, pagada antes, desde una ciudad que tenga. Si no hay en ninguna, pide igual y paga al recibir: el pedido entra a «Sin Stock». Apagado, vuelve a salir lo agotado, como antes.</Typography>
+                </Box>
+            )}
             {/* Lo agotado: quien toca una talla o una ciudad agotada se cuenta para el plan de compras */}
             <Box>
-                <FormControlLabel sx={{ m: 0, gap: 1 }} label={<Typography sx={{ fontSize: 15, fontWeight: 600 }}>Mostrar lo agotado y contar a quien lo quiso</Typography>}
-                    control={<Switch checked={form.show_sold_out !== false} onChange={(e) => set({ ...form, show_sold_out: e.target.checked })} />} />
-                <Typography sx={{ fontSize: 13, color: t.muted }}>Las tallas y las ciudades sin stock salen con «Agotada»; si alguien las toca, le decimos que se agotó y lo contamos para tu plan de compras. Apagado, no salen (como antes) y solo se cuenta a quien se le agotó al confirmar.</Typography>
+                <FormControlLabel sx={{ m: 0, gap: 1 }} label={<Typography sx={{ fontSize: 15, fontWeight: 600 }}>Mostrar lo agotado y contar a quien lo quiso</Typography>} disabled={never}
+                    control={<Switch checked={form.show_sold_out !== false} onChange={(e) => set({ ...form, show_sold_out: e.target.checked })} slotProps={{ input: { "aria-describedby": "nvf-lo-agotado" } }} />} />
+                <Typography id="nvf-lo-agotado" sx={{ fontSize: 13, color: t.muted }}>{never ? "Ahora no se usa: con «Nunca decir «Agotado»» prendido, nada sale agotado, y a quien no le alcanzó en su ciudad lo contamos igual, sin decírselo, para tu plan de compras." : "Las tallas y las ciudades sin stock salen con «Agotada»; si alguien las toca, le decimos que se agotó y lo contamos para tu plan de compras. Apagado, no salen (como antes) y solo se cuenta a quien se le agotó al confirmar."}</Typography>
             </Box>
             {/* El formulario sin terminar (5A): sin casilla de permiso (decisión del dueño) */}
             <Box>
@@ -132,8 +168,18 @@ const GeneralCard: React.FC<{ data: Data; form: Settings; set: (f: Settings) => 
 };
 
 /** Meta: el píxel y la API de conversiones (la clave solo se escribe: nunca se muestra). */
-const MetaCard: React.FC<{ data: Data; form: StoreFormSettingsInput & { capi_set: boolean }; set: (f: StoreFormSettingsInput & { capi_set: boolean }) => void; t: Tokens }> = ({ data, form, set, t }) => (
+const MetaCard: React.FC<{ data: Data; form: StoreFormForm; set: (f: StoreFormForm) => void; t: Tokens }> = ({ data, form, set, t }) => (
     <Stack spacing={2}>
+        {promotedStore(form, data.settings) ? (
+            <Typography role="status" sx={{ fontSize: 13, color: t.muted }}>
+                {shopName(data.shops, form.shop_id, "Esa tienda")} pasa a ser «Tu tienda»: al guardar, el píxel, la clave y el código de aquí se cambian por los que tenía en «Otra tienda». Si escribes otros aquí, valen los que escribas.
+            </Typography>
+        ) : !!form.stores?.length && (
+            <Typography sx={{ fontSize: 13, color: t.muted }}>
+                El píxel, la clave y el código de prueba de aquí son los de {shopName(data.shops, form.shop_id, "«Tu tienda»")}. Los de {form.stores.map((x) => shopName(data.shops, x.shop_id, "la otra tienda")).join(" y ")} van
+                en «Otra tienda», aquí abajo. Lo demás vale para todas.
+            </Typography>
+        )}
         <TextField size="small" label="Número de tu píxel" value={form.pixel_id} onChange={(e) => set({ ...form, pixel_id: e.target.value.replace(/\D/g, "") })}
             helperText="El mismo que tienes en Releasit (Configuraciones › Facebook Pixel)." sx={{ maxWidth: 360 }} slotProps={{ htmlInput: { inputMode: "numeric", maxLength: 20 } }} />
         <Box>
@@ -166,6 +212,104 @@ const MetaCard: React.FC<{ data: Data; form: StoreFormSettingsInput & { capi_set
         </Typography>
     </Stack>
 );
+
+/**
+ * «Otra tienda»: ¿qué producto se vende en otra tienda de Shopify, y con qué píxel? Cada una con su tienda, sus productos y su
+ * Meta. Nunca se mezclan: sin píxel o sin clave no se manda nada (no se usa el de «Tu tienda»), y se avisa con palabras.
+ */
+const StoresCard: React.FC<{ data: Data; form: StoreFormForm; set: (s: StoreFormStore[]) => void; t: Tokens }> = ({ data, form, set, t }) => {
+    const stores = form.stores ?? [];
+    const saved = data.settings.stores ?? [];
+    const mainName = shopName(data.shops, form.shop_id, "«Tu tienda»");
+    const edit = (i: number, x: Partial<StoreFormStore>) => set(stores.map((s, j) => (j === i ? { ...s, ...x } : s)));
+    // las que se pueden elegir: ni «Tu tienda» ni las que ya están en otra
+    const free = data.shops.filter((s) => s.id !== form.shop_id && !stores.some((x) => x.shop_id === s.id));
+    // las guardadas que ya no están (se quitaron o se cambió la tienda): se dice qué pasa al guardar. La que ahora es «Tu tienda»
+    // no pierde lo suyo: lo pierde la que lo era, si no queda aquí
+    const promoted = promotedStore(form, data.settings);
+    const lost = [...saved, ...(promoted && data.settings.shop_id !== null ? [{ shop_id: data.settings.shop_id }] : [])]
+        .filter((s) => s.shop_id !== form.shop_id && !stores.some((x) => x.shop_id === s.shop_id));
+    const gone = lost.map((s) => shopName(data.shops, s.shop_id, "la otra tienda"));
+    // un producto que ya no está unido a Shopify sale igual en su tienda, para poder quitarlo
+    const names = productNames(data.products);
+    const product = (id: number) => ({ id, name: names.get(id) ?? `Producto ${id} (ya no está unido a Shopify)` });
+    const remove = (i: number) => {
+        const x = stores[i];
+        const name = shopName(data.shops, x.shop_id, "esta tienda");
+        const isSaved = x.shop_id !== null && saved.some((s) => s.shop_id === x.shop_id);
+        if (isSaved && !window.confirm(`¿Quitar ${name}?\n\nSus productos vuelven a «Tu tienda»: los pedidos nuevos entran a ${mainName}, con su píxel. `
+            + `Las compras de los pedidos de ${name} que todavía no le llegaron a Meta ya no se le van a mandar, y su clave se borra. (Si después la eliges como «Tu tienda», antes de guardar, conserva su píxel y su clave.)\n\nSe aplica cuando toques «Guardar ajustes».`)) return;
+        set(stores.filter((_, j) => j !== i));
+    };
+    const line = (color: string, text: string) => (
+        <Stack direction="row" spacing={0.75} alignItems="flex-start" sx={{ fontSize: 13 }}>
+            <Box sx={{ pt: "5px" }}><Dot color={color} size={8} /></Box><span>{text}</span>
+        </Stack>
+    );
+    return (
+        <Stack spacing={2} sx={{ "& .MuiInputBase-root": { minHeight: 44 } }}>
+            <Typography sx={{ fontSize: 14 }}>
+                Si un producto se vende en otra tienda de Shopify, con otro píxel, ponlo aquí: sus pedidos entran a esa tienda y sus compras le llegan a su píxel. Los demás siguen en {mainName}.
+            </Typography>
+            {stores.map((x, i) => {
+                const name = shopName(data.shops, x.shop_id, "esta tienda");
+                const elsewhere = stores.flatMap((s, j) => (j === i ? [] : s.product_ids));
+                const before = saved.find((s) => s.shop_id === x.shop_id)?.product_ids ?? [];
+                const options = [...new Set([...form.product_ids, ...x.product_ids, ...before])].filter((id) => !elsewhere.includes(id)).map(product);
+                const off = x.product_ids.filter((id) => !form.product_ids.includes(id)).map((id) => product(id).name);
+                const missing = storeMetaMissing(x, name);
+                return (
+                    <Box key={i} role="group" aria-label={x.shop_id === null ? "Otra tienda, sin elegir" : name} sx={{ border: `1px solid ${t.line}`, borderRadius: "10px", p: 1.5 }}>
+                        <Stack spacing={2}>
+                            <Typography component="h3" sx={{ fontSize: 15, fontWeight: 600 }}>{x.shop_id === null ? "Otra tienda" : name}</Typography>
+                            <TextField select size="small" label="Tienda" value={x.shop_id ?? ""} sx={{ maxWidth: 360 }} onChange={(e) => set(stores.map((s, j) => (j === i ? withShop(s, Number(e.target.value), savedMeta(data.settings)) : s)))}
+                                helperText="Los pedidos de sus productos entran a esta tienda, con su horario y sus vendedoras.">
+                                {data.shops.filter((s) => s.id === x.shop_id || free.includes(s)).map((s) => <MenuItem key={s.id} value={s.id}>{s.name}</MenuItem>)}
+                            </TextField>
+                            <Autocomplete multiple size="small" options={options} value={x.product_ids.map(product)} getOptionLabel={(p) => p.name} getOptionKey={(p) => p.id} isOptionEqualToValue={(a, b) => a.id === b.id}
+                                onChange={(_, v) => edit(i, { product_ids: v.map((p) => p.id) })} noOptionsText="No queda ninguno: elígelo primero en «En qué producto», en «Ajustes»."
+                                renderInput={(params) => <TextField {...params} label={`Productos que se venden en ${name}`} helperText="Salen los que elegiste en «En qué producto»." />} />
+                            {off.length > 0 && line(t.gray, `${off.join(", ")}: no está en «En qué producto», así que el formulario no sale ahí. Si lo vuelves a elegir, sigue en ${name}.`)}
+                            <TextField size="small" label={`Número del píxel de ${name}`} value={x.pixel_id} onChange={(e) => edit(i, { pixel_id: e.target.value.replace(/\D/g, "") })} sx={{ maxWidth: 360 }}
+                                slotProps={{ htmlInput: { inputMode: "numeric", maxLength: 20 } }} helperText="El de esa tienda, no el de «Meta» de aquí arriba." />
+                            <Box>
+                                <TextField size="small" type="password" fullWidth label={`Clave de la API de conversiones de ${name}`} value={x.capi_token ?? ""} autoComplete="off"
+                                    onChange={(e) => edit(i, { capi_token: e.target.value, capi_token_clear: false })} slotProps={{ htmlInput: { maxLength: 600 }, inputLabel: { shrink: true } }}
+                                    placeholder={x.capi_set ? "Ya está puesta (escribe otra solo para cambiarla)" : "Pégala aquí"}
+                                    helperText={`${x.capi_set ? "Ya está puesta. " : ""}Es la del píxel de esa tienda. Se guarda cifrada y nunca vuelve a mostrarse.`} />
+                                {x.capi_set && (
+                                    <FormControlLabel sx={{ m: 0, mt: 0.5, minHeight: 44 }} control={<Checkbox checked={!!x.capi_token_clear} onChange={(e) => edit(i, { capi_token_clear: e.target.checked, capi_token: "" })} />}
+                                        label={<Typography sx={{ fontSize: 14 }}>Quitar la clave puesta</Typography>} />
+                                )}
+                            </Box>
+                            {missing && line(t.amber, missing)}
+                            <TextField size="small" label="Código de prueba de eventos (opcional)" value={x.capi_test_code} onChange={(e) => edit(i, { capi_test_code: e.target.value })} sx={{ maxWidth: 360 }}
+                                helperText={`Solo para «Probar el Purchase al entregar» en los pedidos de ${name}. Bórralo cuando termines de probar.`} />
+                            <Typography sx={{ fontSize: 13, color: t.muted }}>
+                                Recuerda: la dirección de {name} tiene que estar en «Direcciones de tu tienda», en «Ajustes». Si no está, el formulario no sale ahí.
+                            </Typography>
+                            <Box><Button variant="outlined" onClick={() => remove(i)} aria-label={`Quitar esta tienda: ${name}`} sx={{ ...lineSx(t), ...tapSx, minHeight: { xs: 48, sm: 44 } }}>Quitar esta tienda</Button></Box>
+                        </Stack>
+                    </Box>
+                );
+            })}
+            {promoted && (
+                <Box role="status">{line(t.gray, `${mainName} pasa a ser «Tu tienda»: al guardar, su píxel, su clave y su código pasan a «Meta».`)}</Box>
+            )}
+            {gone.length > 0 && (
+                <Box role="status">{line(t.amber, `Al guardar se quita ${gone.join(" y ")}: las compras de sus pedidos que todavía no le llegaron a Meta ya no se le mandan, y su clave se borra. Si no es lo que quieres, ${promoted ? "agrégala aquí antes de guardar o " : ""}toca «Deshacer».`)}</Box>
+            )}
+            {stores.length < MAX_STORES && (free.length > 0 ? (
+                <Box>
+                    <Button variant="outlined" sx={{ ...lineSx(t), ...tapSx, minHeight: { xs: 48, sm: 44 } }}
+                        onClick={() => set([...stores, { shop_id: null, product_ids: [], pixel_id: "", capi_set: false, capi_test_code: "", capi_token: "" }])}>Agregar otra tienda</Button>
+                </Box>
+            ) : (
+                <Typography sx={{ fontSize: 13, color: t.muted }}>No queda otra tienda para agregar. Una tienda nueva se crea primero en «Tiendas».</Typography>
+            ))}
+        </Stack>
+    );
+};
 
 /** El WhatsApp al que pasa el cliente después de pedir, con su mensaje. */
 const WhatsappCard: React.FC<{ form: Settings; set: (f: Settings) => void; t: Tokens }> = ({ form, set, t }) => (
@@ -211,12 +355,16 @@ const PrepaidCard: React.FC<{ data: Data; form: Settings; set: (f: Settings) => 
         <TextField label={label} value={String(form[key] ?? "")} multiline minRows={2} onChange={(e) => set({ ...form, [key]: e.target.value })}
             placeholder={data.messages[key as string]} helperText="Vacío = el de siempre." slotProps={{ htmlInput: { maxLength: 1000 } }} />
     );
+    // Nunca «Agotado»: qué otras ciudades pueden mandar encomiendas (un servidor de antes no lo manda: no sale)
+    const never = form.never_sold_out === true && !!form.courier_city_ids;
+    const offCities = data.courier_cities_off ?? [];
+    const courierCities = [...data.cod_cities, ...offCities.filter((c) => !data.cod_cities.some((x) => x.id === c.id))];
     const offices = (c: string) => data.offices.find((o) => o.company === c);
     return (
         <Stack spacing={2}>
             {onOff("prepaid_enabled", "Pago por adelantado en tus ciudades con delivery",
                 "Además de pagar al recibir: ve la cuenta del día y el monto exacto en Bs, paga y sube la foto del comprobante. El pedido llega «✅ Ya pagó»: nadie le cobra al entregar. (Las encomiendas siempre se pagan por adelantado.)")}
-            {onOff("advisor_enabled", "Encomiendas: «Hacer el pago con una asesora»",
+            {onOff("advisor_enabled", "Encomiendas: «Pagar con ayuda de una asesora»",
                 "En el resto del país, el cliente llena sus datos y la agencia, y hace el pago móvil con una asesora por WhatsApp (no paga en el formulario).")}
             {onOff("courier_enabled", "Encomiendas a todo el país (MRW y Zoom)",
                 "El envío va incluido en el precio y se paga por adelantado. El cliente elige la empresa y la oficina donde retira.")}
@@ -230,26 +378,50 @@ const PrepaidCard: React.FC<{ data: Data; form: Settings; set: (f: Settings) => 
                         ))}
                     </Stack>
                     <TextField select size="small" label="Las encomiendas salen de" value={form.courier_origin_city_id ?? ""} sx={{ maxWidth: 360 }}
-                        onChange={(e) => set({ ...form, courier_origin_city_id: e.target.value === "" ? null : Number(e.target.value) })}
-                        helperText="Su agencia recibe el pedido y su stock es el que se usa. Lo cambias cuando quieras.">
+                        onChange={(e) => set(withOrigin(form, e.target.value === "" ? null : Number(e.target.value)))}
+                        helperText={never ? "La de siempre: si ahí alcanza, sale de aquí y su agencia recibe el pedido. Lo cambias cuando quieras." : "Su agencia recibe el pedido y su stock es el que se usa. Lo cambias cuando quieras."}>
                         <MenuItem value="">Sin elegir</MenuItem>
                         {data.cod_cities.map((c) => <MenuItem key={c.id} value={c.id}>{c.name}</MenuItem>)}
                     </TextField>
-                    {/* .174: las encomiendas cuentan en «Resto de Venezuela», con lo que cobra MRW o Zoom */}
+                    {never && form.courier_origin_city_id !== null && (
+                        <Box role="group" aria-labelledby="nvf-pueden-mandar" aria-describedby="nvf-pueden-mandar-ayuda">
+                            <Typography id="nvf-pueden-mandar" sx={{ fontSize: 14, fontWeight: 600 }}>Puede mandar encomiendas</Typography>
+                            <Typography id="nvf-pueden-mandar-ayuda" sx={{ fontSize: 13, color: t.muted }}>
+                                Si en la de siempre no alcanza, sale de la que tenga más entre las que marques, y la agencia de esa ciudad la lleva a MRW o Zoom.
+                            </Typography>
+                            <Stack sx={{ mt: 0.5 }}>
+                                {courierCities.map((c) => {
+                                    const always = c.id === form.courier_origin_city_id;
+                                    const off = offCities.some((x) => x.id === c.id);
+                                    return (
+                                        <FormControlLabel key={c.id} sx={{ m: 0, minHeight: { xs: 48, sm: 40 } }} disabled={always}
+                                            label={<Typography sx={{ fontSize: 14 }}>{c.name}{always ? " (la de siempre)" : off ? " (hoy no tiene agencia ni centro: no se usa)" : ""}</Typography>}
+                                            control={<Checkbox checked={always || !!form.courier_city_ids?.includes(c.id)} onChange={(e) => set(toggleCourierCity(form, c.id, e.target.checked))} />} />
+                                    );
+                                })}
+                            </Stack>
+                        </Box>
+                    )}
+                    {/* .174: las encomiendas cuentan en «Resto de Venezuela» (o en la ciudad del cliente, si tiene delivery), con lo que cobra MRW o Zoom */}
                     <TextField size="small" type="number" label="Costo de cada envío (USD)" value={form.courier_fee_usd ?? ""}
                         sx={{ maxWidth: 360 }} onChange={(e) => set({ ...form, courier_fee_usd: e.target.value === "" ? null : Number(e.target.value) })}
                         slotProps={{ htmlInput: { min: 0, max: 100, step: 0.5, inputMode: "decimal" } }}
-                        helperText="Lo que te cobra MRW o Zoom, en promedio. Se suma a cada encomienda despachada; todas cuentan en la zona «Resto de Venezuela» (CPA objetivo, break-even y ganancia)." />
+                        helperText="Lo que te cobra MRW o Zoom, en promedio. Se suma a cada encomienda despachada. Cuentan en la zona «Resto de Venezuela» (CPA objetivo, break-even y ganancia), menos las de un cliente con delivery en su ciudad: esas cuentan en la suya. Si la guía se lee bien, cuenta lo que dice la guía. Cambiarlo no toca lo ya entregado." />
+                    {form.courier_fee_by_company && form.courier_companies.map((c) => (
+                        <TextField key={`fee-${c}`} size="small" type="number" label={`Solo ${c} (USD, opcional)`} value={form.courier_fee_by_company?.[c] ?? ""}
+                            sx={{ maxWidth: 360 }} onChange={(e) => set({ ...form, courier_fee_by_company: { ...form.courier_fee_by_company, [c]: e.target.value === "" ? null : Number(e.target.value) } })}
+                            slotProps={{ htmlInput: { min: 0, max: 100, step: 0.5, inputMode: "decimal" } }} helperText={`Lo que cobra ${c}, si es distinto. Vacío = el de arriba.`} />
+                    ))}
                     {form.courier_fee_usd === null && (
                         <Stack direction="row" spacing={0.75} alignItems="flex-start" sx={{ fontSize: 13 }}>
                             <Box sx={{ pt: "5px" }}><Dot color={t.amber} size={8} /></Box>
-                            <span>Falta el costo de la encomienda: sin él, los números de «Resto de Venezuela» salen sin lo que cobra MRW o Zoom.</span>
+                            <span>Falta el costo de la encomienda: sin él, los números salen sin lo que cobra MRW o Zoom{form.courier_companies.some((c) => (form.courier_fee_by_company?.[c] ?? null) !== null) ? " cuando el pedido no dice la empresa o la suya está vacía" : ""}.</span>
                         </Stack>
                     )}
                     {form.courier_companies.map((c) => (
                         <TextField key={c} size="small" label={`Dónde deja el paquete el motorizado (${c})`} value={form.courier_dropoff[c] ?? ""}
                             onChange={(e) => set({ ...form, courier_dropoff: { ...form.courier_dropoff, [c]: e.target.value } })}
-                            helperText={`El link de Google Maps de la oficina de ${c} en esa ciudad. Vacío = lo pone la vendedora en cada pedido.`} />
+                            helperText={`El link de Google Maps de la oficina de ${c} en ${never ? "la ciudad de siempre. Vacío, o si sale de otra ciudad" : "esa ciudad. Vacío"} = lo pone la vendedora en cada pedido.`} />
                     ))}
                     {data.offices.every((o) => o.total === 0) && (
                         <Stack direction="row" spacing={0.75} alignItems="flex-start" sx={{ fontSize: 13 }}>
@@ -340,24 +512,29 @@ const OfficesCard: React.FC<{ data: Data; t: Tokens }> = ({ data, t }) => {
     );
 };
 
-/** .172: qué sale hoy en el formulario con el stock de cada ciudad (y de dónde salen las encomiendas). */
+/**
+ * .172: qué sale hoy en el formulario con el stock de cada ciudad (y de dónde salen las encomiendas). Nunca «Agotado» (dueño,
+ * 22/12/2026): una línea por cada forma en que le llega al cliente, con su color y su palabra (stockLines).
+ */
 const StockToday: React.FC<{ p: StoreFormProduct; t: Tokens }> = ({ p, t }) => {
-    const on = p.stock.cities.filter((c) => c.ok);
-    const off = p.stock.cities.filter((c) => !c.ok);
-    const courier = p.stock.courier;
-    const nothing = on.length === 0 && !courier?.ok;
-    // .242 (negocio-1): en testeo, donde no hay stock se pide igual (solo al recibir) y entra a «Sin Stock»
-    const testing = !!p.stock.testing && p.stock.cities.length > 0;
+    const never = !!p.stock.never_sold_out;
     return (
-        <Stack direction="row" spacing={0.75} alignItems="flex-start" sx={{ fontSize: 13, mt: 0.75 }}>
-            <Box sx={{ pt: "5px" }}><Dot color={nothing && !testing ? t.red : off.length || (courier && !courier.ok) ? t.amber : t.green} size={8} /></Box>
-            <span>
-                {nothing && testing ? "Hoy no hay stock en ninguna ciudad: como está en testeo, se pide igual (solo pagar al recibir) y los pedidos entran a «Sin Stock»."
-                    : nothing ? "Hoy no sale en el formulario: no hay stock en ninguna ciudad." : `Hoy sale en: ${on.map((c) => `${c.name} (${c.units})`).join(", ") || "ninguna ciudad con delivery"}.`}
-                {off.length > 0 && !(nothing && testing) && ` Sin stock: ${off.map((c) => c.name).join(", ")}${testing ? " (en testeo: ahí se pide igual, solo al recibir, y entra a «Sin Stock»)" : courier?.ok ? " (ahí pueden pedir por encomienda)" : ""}.`}
-                {courier && ` Encomiendas: ${courier.ok ? `desde ${courier.name} (${courier.units})` : `no salen (sin stock en ${courier.name})`}.`}
-            </span>
-        </Stack>
+        <Box sx={{ mt: never ? 1.5 : 0.75 }}>
+            {never && <Typography component="h3" sx={{ fontSize: 14, fontWeight: 600, mb: 0.5 }}>Hoy sale en</Typography>}
+            <Stack component={never ? "ul" : "div"} spacing={0.5} sx={{ m: 0, p: 0, listStyle: "none" }}>
+                {stockLines(p.stock).map((x) => (
+                    <Stack key={x.text} component={never ? "li" : "div"} direction="row" spacing={0.75} alignItems="flex-start" sx={{ fontSize: 13 }}>
+                        <Box sx={{ pt: "5px" }}><Dot color={t[x.tone]} size={8} /></Box>
+                        <Box component="span" sx={{ minWidth: 0 }}>{x.text}</Box>
+                    </Stack>
+                ))}
+            </Stack>
+            {never && (
+                <Typography sx={{ fontSize: 12, color: t.muted, mt: 0.5 }}>
+                    Con tu oferta más chica{p.stock.sizes ? " y la talla que más hay: otra talla puede ir de otra forma" : ""}. Entre paréntesis, lo que puede entregar una sola agencia.
+                </Typography>
+            )}
+        </Box>
     );
 };
 
@@ -442,12 +619,14 @@ const caracasAt = (at: string) => {
 };
 
 /** .223: «La tasa de hoy»: la última tasa que mandó tu landing al lado de la Binance del sistema, cuánto se alejan y qué pasa. */
-const RateToday: React.FC<{ rc: StoreFormRateCheck; t: Tokens }> = ({ rc, t }) => {
+// «Otra tienda»: con varias, cada una lleva su nombre (shop), porque cada landing manda la suya.
+const RateToday: React.FC<{ rc: StoreFormRateCheck; t: Tokens; shop?: string }> = ({ rc, t, shop }) => {
+    const landing = shop ? `Tu landing de ${shop}` : "Tu landing";
     // sin la del sistema, en rojo mande lo que mande la landing (con 0, o sin abrirla todavía, el formulario no tiene ninguna)
     const [color, text] = rc.system <= 0 ? [t.red, "El sistema no tiene la tasa Binance: cada pago por adelantado queda en «Revisar». Ponla en «Tasa y pagos»."]
-        : rc.page === null ? [t.gray, "Cuando alguien abra tu landing, aquí sale su tasa."]
-            : rc.page <= 0 ? [t.gray, "Tu landing manda 0: el formulario usa la del sistema."]
-                : rc.off ? [t.red, `Se alejan ${pctText(rc.gap_pct ?? 0, false)} (más de ${rc.max_pct} %): cada pago por adelantado queda en «Revisar» y al cliente no le llega solo el «ya confirmamos». Pon la misma tasa en Shopify (binance_rate) y en «Tasa y pagos».`]
+        : rc.page === null ? [t.gray, `Cuando alguien abra tu landing${shop ? ` de ${shop}` : ""}, aquí sale su tasa.`]
+            : rc.page <= 0 ? [t.gray, `${landing} manda 0: el formulario usa la del sistema.`]
+                : rc.off ? [t.red, `Se alejan ${pctText(rc.gap_pct ?? 0, false)} (más de ${rc.max_pct} %): cada pago por adelantado queda en «Revisar» y al cliente no le llega solo el «ya confirmamos». Pon la misma tasa en Shopify${shop ? ` de ${shop}` : ""} (binance_rate) y en «Tasa y pagos».`]
                     : [t.green, `Se parecen (${pctText(rc.gap_pct ?? 0)}): los pagos por adelantado se confirman solos.`];
     const tile = (label: string, value: string, note: string | null) => (
         <Box sx={{ bgcolor: t.soft, borderRadius: "8px", p: "10px 12px", minWidth: 0 }}>
@@ -459,7 +638,7 @@ const RateToday: React.FC<{ rc: StoreFormRateCheck; t: Tokens }> = ({ rc, t }) =
     return (
         <Box sx={{ ...cardSx(t), p: { xs: 1.5, sm: 2 } }}>
             <Box sx={{ display: "grid", gridTemplateColumns: "repeat(2, minmax(0, 1fr))", gap: 1 }}>
-                {tile("Tu landing", rc.page === null ? "—" : rateText(rc.page), rc.page_at ? `la mandó el ${caracasAt(rc.page_at)} (hora de Venezuela)` : null)}
+                {tile(landing, rc.page === null ? "—" : rateText(rc.page), rc.page_at ? `la mandó el ${caracasAt(rc.page_at)} (hora de Venezuela)` : null)}
                 {tile("Binance del sistema", rc.system > 0 ? rateText(rc.system) : "—", "la de «Tasa y pagos»")}
             </Box>
             <Stack direction="row" spacing={0.75} alignItems="flex-start" sx={{ fontSize: 13, mt: 1.25 }}>
@@ -530,20 +709,20 @@ const OfferToday: React.FC<{ p: StoreFormProduct; units: number; t: Tokens }> = 
 };
 
 /** Las ofertas de un producto, como en Releasit: título, etiqueta, unidades y % de descuento. */
-const OffersEditor: React.FC<{ p: StoreFormProduct; rate: number; t: Tokens; onSaved: (p: StoreFormProduct) => void }> = ({ p, rate, t, onSaved }) => {
-    const [list, setList] = useState<StoreFormOffer[]>(p.offers);
+// «Cada producto» (21/12/2026): lo que se escribe vive en la página (list y setList), para que cambiar de producto o de pestaña
+// no lo borre.
+const OffersEditor: React.FC<{ p: StoreFormProduct; rate: number; t: Tokens; list: StoreFormOffer[]; setList: (l: StoreFormOffer[]) => void; onSaved: (p: StoreFormProduct, sent: StoreFormOffer[]) => void }> = ({ p, rate, t, list, setList, onSaved }) => {
     const [saving, setSaving] = useState(false);
-    const savedKey = JSON.stringify(p.offers);
-    useEffect(() => setList(JSON.parse(savedKey) as StoreFormOffer[]), [savedKey]);
-    const changed = JSON.stringify(list) !== savedKey;
+    const changed = JSON.stringify(list) !== JSON.stringify(p.offers);
     const edit = (i: number, x: Partial<StoreFormOffer>) => setList(list.map((o, j) => (j === i ? { ...o, ...x } : x.is_default ? { ...o, is_default: false } : o)));
     const move = (i: number, d: number) => { const n = [...list]; const [o] = n.splice(i, 1); n.splice(i + d, 0, o); setList(n); };
     const save = async () => {
         setSaving(true);
+        const sent = list;
         try {
-            const res = await api<{ message: string; product: StoreFormProduct }>(`/store-form/products/${p.id}/offers`, "PUT", { offers: list });
+            const res = await api<{ message: string; product: StoreFormProduct }>(`/store-form/products/${p.id}/offers`, "PUT", { offers: sent });
             toast.success(res.message);
-            onSaved(res.product);
+            onSaved(res.product, sent);
         } catch (e) { toast.error((e as Error).message); } finally { setSaving(false); }
     };
     return (
@@ -584,23 +763,16 @@ const OffersEditor: React.FC<{ p: StoreFormProduct; rate: number; t: Tokens; onS
     );
 };
 
-/** La venta extra: lo que se edita, sin guardar todavía. */
-type ExtraForm = { extra_product_id: number | null; units: number; discount_pct: number; title: string; is_active: boolean };
-
 /**
  * La venta extra de un producto (dueño, 15/12/2026, «apruebo todo»): otro producto, sin tallas, que el cliente suma en una
  * casilla antes del resumen, con su descuento. Al lado, su precio y cuánto ganas por unidad con el costo de su última compra
  * (cambia al momento); debajo, lo guardado: con quién sale hoy y cuántos pedidos la sumaron en 30 días. Nace apagada. Aquí sí
  * van dólares: es tu pantalla (al cliente, solo bolívares).
  */
-const ExtraEditor: React.FC<{ p: StoreFormProduct; data: Data; t: Tokens; onSaved: (p: StoreFormProduct) => void }> = ({ p, data, t, onSaved }) => {
+const ExtraEditor: React.FC<{ p: StoreFormProduct; data: Data; t: Tokens; f: ExtraForm; setF: (f: ExtraForm) => void; onSaved: (p: StoreFormProduct, sent: ExtraForm) => void }> = ({ p, data, t, f, setF, onSaved }) => {
     const x = p.extra ?? null;
-    const savedKey = JSON.stringify(x ? { extra_product_id: x.product_id, units: x.units, discount_pct: x.discount_pct, title: x.title ?? "", is_active: x.is_active }
-        : { extra_product_id: null, units: 1, discount_pct: 0, title: "", is_active: false });
-    const [f, setF] = useState<ExtraForm>(JSON.parse(savedKey) as ExtraForm);
-    useEffect(() => setF(JSON.parse(savedKey) as ExtraForm), [savedKey]);
     const [saving, setSaving] = useState(false);
-    const changed = JSON.stringify(f) !== savedKey;
+    const changed = JSON.stringify(f) !== JSON.stringify(extraSaved(p));
     // otro producto, sin tallas; los que no tienen precio o una compra registrada salen, pero no se eligen (dicen por qué)
     const options = data.products.filter((o) => o.id !== p.id && (!o.sizes || o.id === f.extra_product_id));
     const why = (o: Data["products"][number]) => (o.sizes ? "tiene tallas" : o.price <= 0 ? "sin precio" : typeof o.cost !== "number" ? "sin costo: registra una compra" : null);
@@ -611,10 +783,11 @@ const ExtraEditor: React.FC<{ p: StoreFormProduct; data: Data; t: Tokens; onSave
     const pct = f.discount_pct.toLocaleString("es-VE", { maximumFractionDigits: 2 });
     const save = async () => {
         setSaving(true);
+        const sent = f;
         try {
-            const res = await api<{ message: string; product: StoreFormProduct }>(`/store-form/products/${p.id}/extra`, "PUT", f);
+            const res = await api<{ message: string; product: StoreFormProduct }>(`/store-form/products/${p.id}/extra`, "PUT", sent);
             toast.success(res.message);
-            onSaved(res.product);
+            onSaved(res.product, sent);
         } catch (e) { toast.error((e as Error).message); } finally { setSaving(false); }
     };
     // lo guardado: si sale hoy, y con quién
@@ -675,75 +848,6 @@ const ExtraEditor: React.FC<{ p: StoreFormProduct; data: Data; t: Tokens; onSave
     );
 };
 
-/** El diseño del formulario en la landing de este producto, con su vista previa (lo guardado). */
-const DesignEditor: React.FC<{ p: StoreFormProduct; data: Data; t: Tokens; onSaved: (p: StoreFormProduct) => void }> = ({ p, data, t, onSaved }) => {
-    const [d, setD] = useState<StoreFormDesign>(p.design);
-    const [saving, setSaving] = useState(false);
-    const [size, setSize] = useState<"phone" | "pc">("phone");
-    const [version, setVersion] = useState(0);
-    const savedKey = JSON.stringify(p.design);
-    useEffect(() => setD(JSON.parse(savedKey) as StoreFormDesign), [savedKey]);
-    const changed = JSON.stringify(d) !== savedKey;
-    const save = async () => {
-        setSaving(true);
-        try {
-            const res = await api<{ message: string; product: StoreFormProduct }>(`/store-form/products/${p.id}/design`, "PUT", d);
-            toast.success(res.message);
-            onSaved(res.product);
-            setVersion((v) => v + 1);
-        } catch (e) { toast.error((e as Error).message); } finally { setSaving(false); }
-    };
-    const srcDoc = useMemo(() => `<!doctype html><html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"></head>`
-        + `<body style="margin:0;padding:12px;font-family:system-ui,sans-serif;background:#fff"><div id="nuviora-pedido"></div>`
-        + `<script src="${data.base_url}/tienda/cargador.js?p=${p.shopify_id}&v=${version}" data-tasa="${data.rate}" data-prueba="1"></script></body></html>`, [data.base_url, data.rate, p.shopify_id, version]);
-    return (
-        <Box>
-            <Typography sx={{ fontSize: 14, fontWeight: 600 }}>Colores</Typography>
-            <Box sx={{ display: "grid", gridTemplateColumns: { xs: "1fr", sm: "1fr 1fr" }, gap: 1, mt: 1 }}>
-                {Object.keys(data.colors).map((k) => (
-                    <Stack key={k} direction="row" spacing={1} alignItems="center">
-                        <Box component="input" type="color" aria-label={COLOR_LABELS[k] ?? k} value={sixDigits(d.colors[k] ?? data.colors[k])}
-                            onChange={(e: React.ChangeEvent<HTMLInputElement>) => setD({ ...d, colors: { ...d.colors, [k]: e.target.value.toUpperCase() } })}
-                            sx={{ width: 40, height: 32, p: 0, border: `1px solid ${t.line}`, borderRadius: "6px", bgcolor: "transparent", cursor: "pointer" }} />
-                        <Typography sx={{ fontSize: 13 }}>{COLOR_LABELS[k] ?? k}</Typography>
-                        {d.colors[k] && <TextAction onClick={() => { const c = { ...d.colors }; delete c[k]; setD({ ...d, colors: c }); }}>Volver al de siempre</TextAction>}
-                    </Stack>
-                ))}
-            </Box>
-            <Stack direction={{ xs: "column", sm: "row" }} spacing={1.5} sx={{ mt: 2 }}>
-                <TextField size="small" label="Letra (de Google Fonts)" value={d.font ?? ""} onChange={(e) => setD({ ...d, font: e.target.value || null })}
-                    helperText="Vacío = la letra de tu página. Ejemplo: Poppins" />
-                <TextField size="small" type="number" label="Bordes redondeados (px)" value={d.radius ?? ""} onChange={(e) => setD({ ...d, radius: e.target.value === "" ? null : Number(e.target.value) })}
-                    slotProps={{ htmlInput: { min: 0, max: 30 } }} sx={{ maxWidth: 200 }} />
-            </Stack>
-            <Typography sx={{ fontSize: 14, fontWeight: 600, mt: 2 }}>Textos</Typography>
-            <Typography sx={{ fontSize: 13, color: t.muted }}>Vacío = el de tu formulario de Releasit.</Typography>
-            <Box sx={{ display: "grid", gridTemplateColumns: { xs: "1fr", sm: "1fr 1fr" }, gap: 1, mt: 1 }}>
-                {Object.keys(data.texts).map((k) => (
-                    <TextField key={k} size="small" label={TEXT_LABELS[k] ?? k} value={d.texts[k] ?? ""} placeholder={data.texts[k]}
-                        onChange={(e) => setD({ ...d, texts: { ...d.texts, [k]: e.target.value } })} slotProps={{ htmlInput: { maxLength: 300 } }} />
-                ))}
-            </Box>
-            <TextField label="CSS (opcional)" value={d.custom_css ?? ""} onChange={(e) => setD({ ...d, custom_css: e.target.value || null })} multiline minRows={3} fullWidth sx={{ mt: 2 }}
-                helperText="Para ajustes finos, con las clases nvf-… (por ejemplo: #nuviora-pedido .nvf-title { letter-spacing: 1px })." slotProps={{ htmlInput: { maxLength: 20000, style: { fontFamily: "ui-monospace, Consolas, monospace", fontSize: 13 } } }} />
-            <Button variant="contained" disableElevation onClick={save} disabled={saving || !changed} sx={{ ...inkSx(t), ...tapSx, mt: 1.5 }}>{saving ? "Guardando…" : "Guardar diseño"}</Button>
-
-            <Stack direction="row" justifyContent="space-between" alignItems="center" sx={{ mt: 2.5 }}>
-                <Typography sx={{ fontSize: 14, fontWeight: 600 }}>Vista previa {changed && <Box component="span" sx={{ color: t.muted, fontWeight: 400 }}>(guarda para ver los cambios)</Box>}</Typography>
-                <ToggleButtonGroup size="small" exclusive value={size} onChange={(_, v) => v && setSize(v)} aria-label="Tamaño de la vista previa">
-                    <ToggleButton value="phone">Teléfono</ToggleButton>
-                    <ToggleButton value="pc">Computadora</ToggleButton>
-                </ToggleButtonGroup>
-            </Stack>
-            <Box sx={{ ...cardSx(t), mt: 1, p: 1, bgcolor: t.soft, display: "flex", justifyContent: "center" }}>
-                <Box component="iframe" key={`${version}-${size}`} title={`Vista previa del formulario de ${p.name}`} srcDoc={srcDoc}
-                    sx={{ width: size === "phone" ? 390 : "100%", maxWidth: "100%", height: 760, border: 0, bgcolor: "#fff", borderRadius: "8px" }} />
-            </Box>
-            <Typography sx={{ fontSize: 12, color: t.faint, mt: 0.5 }}>La vista previa no envía pedidos ni avisa a Meta. Usa la tasa del sistema; en tu landing usa la tuya.</Typography>
-        </Box>
-    );
-};
-
 /**
  * El formulario sin terminar (5A): «¿Cuántos se van sin terminar y cuántos vuelven?». El marcador de 3 números de verdad
  * (escribieron su WhatsApp, se fueron sin terminar y volvieron solos: el «antes»), la línea y el detalle. Sin nombres ni
@@ -766,6 +870,12 @@ const AbandonedCard: React.FC<{ a: StoreFormAbandoned; t: Tokens }> = ({ a, t })
         <Stack direction="row" spacing={0.75} alignItems="flex-start" sx={{ fontSize: 13, mt: 1.25 }}>
             <Box sx={{ pt: "5px" }}><Dot color={t.gray} size={8} /></Box><span>{abandonedText(a)}</span>
         </Stack>
+        {/* 2C: los que llegaron al pago, aparte (pueden haber pagado) */}
+        {abandonedPayText(a) && (
+            <Stack direction="row" spacing={0.75} alignItems="flex-start" sx={{ fontSize: 13, mt: 0.75, fontVariantNumeric: "tabular-nums" }}>
+                <Box sx={{ pt: "5px" }}><Dot color={a.pay_left || a.pay_blocked ? t.amber : t.gray} size={8} /></Box><span>{abandonedPayText(a)}</span>
+            </Stack>
+        )}
         {(a.on || a.drafts > 0) && (
             <Typography sx={{ fontSize: 13, color: t.muted, mt: 0.5, fontVariantNumeric: "tabular-nums" }}>{abandonedDetail(a)}</Typography>
         )}
@@ -909,33 +1019,202 @@ const SnippetCard: React.FC<{ data: Data; t: Tokens }> = ({ data, t }) => {
     );
 };
 
+/** Lo que se está escribiendo en cada producto y todavía no se guardó (sin borrador = como está guardado). */
+type Draft = { design?: StoreFormDesign; offers?: StoreFormOffer[]; extra?: ExtraForm };
+const TABS = [["diseno", "Diseño"], ["textos", "Textos"], ["ofertas", "Ofertas"], ["purchase", "Purchase"]] as const;
+type Tab = (typeof TABS)[number][0];
+
+/**
+ * «Cada producto» (dueño, 21/12/2026; ficha guias/trabajo/PLAN-FORMULARIO-DISENO-POR-PRODUCTO.md): arriba se elige el
+ * producto; abajo se edita solo ese, en 4 pestañas (Diseño, Textos, Ofertas y Purchase), con la vista previa en vivo a la
+ * derecha (en el celular, «Ver cómo queda»). El producto y la pestaña van en la dirección (?producto=&tab=); lo escrito sin
+ * guardar vive aquí, uno por producto, y no se borra al cambiar de producto o de pestaña ni al tocar «Guardar ajustes».
+ */
+const EachProduct: React.FC<{ data: Data; form: Settings; t: Tokens; onSaved: (p: StoreFormProduct) => void; version: number }> = ({ data, form, t, onSaved, version }) => {
+    const [params, setParams] = useSearchParams();
+    const [drafts, setDrafts] = useState<Record<number, Draft>>({});
+    // qué producto se está guardando (el «Guardando…» no pasa a otro producto)
+    const [saving, setSaving] = useState<number | null>(null);
+    const [peek, setPeek] = useState(false);
+    // dos columnas solo desde 1.200 px: más angosto, con el menú abierto, la vista «Teléfono» (390 px) no cabe
+    const wide = useMediaQuery((th: Theme) => th.breakpoints.up("lg"), { noSsr: true });
+    // una sola hora de la última carga de la vista previa para toda la página (el tope de 3 segundos)
+    const lastLoad = useRef(0);
+    const selected = data.selected;
+    const p = selected.find((x) => String(x.id) === params.get("producto")) ?? selected[0] ?? null;
+    const tabParam = params.get("tab");
+    const tab: Tab = TABS.some(([k]) => k === tabParam) ? (tabParam as Tab) : "diseno";
+    const go = (key: "producto" | "tab", value: string) => setParams((prev) => { prev.set(key, value); return prev; });
+    const draft = (x: StoreFormProduct) => drafts[x.id] ?? {};
+    const edit = (id: number, part: Draft) => setDrafts((all) => ({ ...all, [id]: { ...all[id], ...part } }));
+    const designOf = (x: StoreFormProduct) => draft(x).design ?? x.design;
+    const dirty = (x: StoreFormProduct) => {
+        const dr = draft(x);
+        return (!!dr.design && designChanges(dr.design, x.design, data) > 0)
+            || (!!dr.offers && JSON.stringify(dr.offers) !== JSON.stringify(x.offers))
+            || (!!dr.extra && JSON.stringify(dr.extra) !== JSON.stringify(extraSaved(x)));
+    };
+    // lo que se guardó deja de ser borrador (solo esa parte: lo demás sigue como estaba); si mientras se guardaba se siguió
+    // escribiendo, el borrador ya no es lo enviado y se queda
+    const saved = (part: keyof Draft, sent: unknown) => (np: StoreFormProduct) => {
+        setDrafts((all) => {
+            const cur = all[np.id]?.[part];
+            if (cur !== undefined && JSON.stringify(cur) !== JSON.stringify(sent)) return all;
+            const n = { ...all[np.id] }; delete n[part]; return { ...all, [np.id]: n };
+        });
+        onSaved(np);
+    };
+    // un producto que se quitó en «Ajustes» pierde su borrador (si se vuelve a agregar, empieza como está guardado)
+    useEffect(() => {
+        setDrafts((all) => {
+            const keep = Object.entries(all).filter(([id]) => selected.some((x) => String(x.id) === id));
+            return keep.length === Object.keys(all).length ? all : Object.fromEntries(keep);
+        });
+    }, [selected]);
+    const added = data.products.filter((x) => form.product_ids.includes(x.id) && !selected.some((y) => y.id === x.id));
+    const toSettings = () => {
+        document.getElementById("ajustes")?.scrollIntoView({ behavior: "smooth" });
+        document.getElementById("nvf-en-que-producto")?.focus({ preventScroll: true }); // con el teclado, el foco va al campo
+    };
+
+    const saveDesign = async () => {
+        if (!p) return;
+        setSaving(p.id);
+        const sent = designOf(p);
+        try {
+            const res = await api<{ message: string; product: StoreFormProduct }>(`/store-form/products/${p.id}/design`, "PUT", sent);
+            toast.success(`${res.message.replace(/\.$/, "")} en ${p.name}.`);
+            saved("design", sent)(res.product);
+        } catch (e) { toast.error((e as Error).message); } finally { setSaving(null); }
+    };
+
+    const d = p ? designOf(p) : null;
+    const count = p && d ? designChanges(d, p.design, data) : 0;
+    const blocked = !!d && (!fontOk(d.font) || (d.radius !== null && (!Number.isInteger(d.radius) || d.radius < 0 || d.radius > 30)));
+    const setD = (x: StoreFormDesign) => p && edit(p.id, { design: x });
+    const preview = p && d ? <PreviewPane key={p.id} p={p} design={d} data={data} version={version} dirty={count > 0} t={t} fill={!wide} lastLoad={lastLoad} /> : null;
+
+    return (
+        <Section name="Cada producto" hint="Lo que cambias aquí vale solo para el producto elegido.">
+            {selected.length > 0 && (
+                <Stack direction="row" flexWrap="wrap" useFlexGap spacing={1} role="group" aria-label="Elige el producto">
+                    {selected.map((x) => (
+                        <ProductChip key={x.id} p={x} design={designOf(x)} base={data.colors} on={x.id === p?.id} dirty={dirty(x)} t={t}
+                            onClick={() => go("producto", String(x.id))} />
+                    ))}
+                </Stack>
+            )}
+            <Stack direction="row" columnGap={1.5} rowGap={0.5} flexWrap="wrap" alignItems="center" sx={{ mt: selected.length ? 1 : 0 }}>
+                {selected.length === 0 && (
+                    <Typography sx={{ fontSize: 14 }}>Todavía no elegiste productos. Elige uno en «En qué producto» y toca «Guardar ajustes».</Typography>
+                )}
+                <TextAction onClick={toSettings} sx={{ fontSize: 13 }}>Agregar o quitar productos</TextAction>
+            </Stack>
+            {added.length > 0 && (
+                <Stack direction="row" spacing={0.75} alignItems="flex-start" sx={{ fontSize: 13, mt: 1 }} role="status">
+                    <Box sx={{ pt: "5px" }}><Dot color={t.amber} size={8} /></Box>
+                    <span>Agregaste {added.map((x) => x.name).join(" y ")}: toca «Guardar ajustes» para {added.length === 1 ? "editarlo" : "editarlos"} aquí.</span>
+                </Stack>
+            )}
+
+            {p && d && (
+                <Box sx={{ ...cardSx(t), ...appear, mt: 2, p: { xs: 1.5, sm: 2 } }}>
+                    <Typography component="h3" sx={{ fontSize: 15, fontWeight: 600 }}>
+                        {p.name} <Box component="span" sx={{ fontSize: 13, color: t.muted, fontWeight: 400 }}>· Precio en el sistema: {usdText(p.price)}</Box>
+                    </Typography>
+                    <Tabs value={tab} onChange={(_, v: Tab) => go("tab", v)} variant="scrollable" allowScrollButtonsMobile aria-label={`Qué editar de ${p.name}`}
+                        sx={{ mt: 1, minHeight: 44, borderBottom: `1px solid ${t.line}`, "& .MuiTabs-indicator": { bgcolor: t.ink },
+                            "& .MuiTab-root": { textTransform: "none", fontSize: 14, minHeight: { xs: 48, sm: 44 }, color: t.muted, px: 1.5, minWidth: 0 },
+                            "& .MuiTab-root.Mui-selected": { color: t.ink, fontWeight: 600 }, "& .MuiTab-root.Mui-focusVisible": { outline: `2px solid ${t.ink}`, outlineOffset: -2 } }}>
+                        {TABS.map(([k, label]) => <Tab key={k} value={k} label={label} id={`nvf-tab-${k}`} aria-controls="nvf-tab-panel" />)}
+                    </Tabs>
+                    {!wide && (
+                        <Button variant="outlined" fullWidth onClick={() => setPeek(true)} sx={{ ...lineSx(t), ...tapSx, mt: 1.5 }}>Ver cómo queda</Button>
+                    )}
+                    <Box sx={{ display: "grid", gridTemplateColumns: { xs: "minmax(0, 1fr)", lg: "minmax(0, 1fr) minmax(0, 1fr)" }, gap: { lg: 3 }, mt: 2, alignItems: "start" }}>
+                        <Box id="nvf-tab-panel" role="tabpanel" aria-labelledby={`nvf-tab-${tab}`} sx={{ minWidth: 0 }}>
+                            {tab === "diseno" && <DesignTab key={p.id} d={d} saved={p.design} set={setD} data={data} landing={p.landing_url ?? null} t={t} />}
+                            {tab === "textos" && <TextsTab key={p.id} d={d} set={setD} data={data} name={p.name} t={t} />}
+                            {(tab === "diseno" || tab === "textos") && (
+                                <DesignSaveBar count={count} saving={saving === p.id} blocked={blocked} t={t} onSave={saveDesign}
+                                    onUndo={() => setDrafts((all) => { const n = { ...all[p.id] }; delete n.design; return { ...all, [p.id]: n }; })} />
+                            )}
+                            {tab === "ofertas" && (
+                                <>
+                                    {p.warnings.map((w) => (
+                                        <Stack key={w} direction="row" spacing={0.75} alignItems="flex-start" sx={{ fontSize: 13, mb: 1 }}>
+                                            <Box sx={{ pt: "5px" }}><Dot color={t.amber} size={8} /></Box><span>{w}</span>
+                                        </Stack>
+                                    ))}
+                                    <OffersEditor key={p.id} p={p} rate={data.rate} t={t} list={draft(p).offers ?? p.offers} setList={(l) => edit(p.id, { offers: l })} onSaved={(np, sent) => saved("offers", sent)(np)} />
+                                    <Typography sx={{ fontSize: 13, color: t.muted, mt: 1 }}>
+                                        {p.stock.never_sold_out ? "Tus ciudades con delivery" : "Pagan al recibir en"}: {p.cities.length ? p.cities.map((c) => c.name).join(", ") : "ninguna ciudad (no tienes agencias activas para este producto): el formulario no sale"}.
+                                    </Typography>
+                                    <StockToday p={p} t={t} />
+                                    {/* La venta extra: otro producto que el cliente suma antes del resumen */}
+                                    <Typography component="h3" sx={{ fontSize: 15, fontWeight: 600, mt: 2.5, mb: 1 }}>Venta extra</Typography>
+                                    <Box sx={{ ...cardSx(t), p: { xs: 1.5, sm: 2 } }}>
+                                        <ExtraEditor key={p.id} p={p} data={data} t={t} f={draft(p).extra ?? extraSaved(p)} setF={(f) => edit(p.id, { extra: f })} onSaved={(np, sent) => saved("extra", sent)(np)} />
+                                    </Box>
+                                </>
+                            )}
+                            {tab === "purchase" && <PurchaseByPaymentCard key={p.id} p={p} t={t} onSaved={onSaved} />}
+                        </Box>
+                        {wide && <Box sx={{ position: "sticky", top: 16, minWidth: 0 }}>{preview}</Box>}
+                    </Box>
+                </Box>
+            )}
+            {!wide && (
+                <Dialog fullScreen open={peek && !!preview} onClose={() => setPeek(false)} aria-labelledby="nvf-peek-title">
+                    <Box sx={{ ...geist, color: t.ink, bgcolor: t.card, p: 1.5, height: "100%", display: "flex", flexDirection: "column", gap: 1 }}>
+                        <Stack direction="row" justifyContent="space-between" alignItems="center">
+                            <Typography component="h2" id="nvf-peek-title" sx={{ fontSize: 15, fontWeight: 600 }}>Cómo queda {p?.name}</Typography>
+                            <Button variant="outlined" onClick={() => setPeek(false)} sx={{ ...lineSx(t), ...tapSx }}>Cerrar</Button>
+                        </Stack>
+                        <Box sx={{ flex: 1, minHeight: 0 }}>{peek && preview}</Box>
+                    </Box>
+                </Dialog>
+            )}
+        </Section>
+    );
+};
+
 export const StoreFormPage: React.FC = () => {
     const t = useTokens();
     const { loadingSession, isValid } = useValidateSession();
     const [data, setData] = useState<Data | null>(null);
     const [error, setError] = useState<string | null>(null);
-    const [form, setForm] = useState<(StoreFormSettingsInput & { capi_set: boolean }) | null>(null);
+    const [form, setForm] = useState<StoreFormForm | null>(null);
     const [saving, setSaving] = useState(false);
     const [testing, setTesting] = useState<number | null>(null);
 
     const load = useCallback(() => {
         setError(null);
-        api<Data>("/store-form").then((d) => { setData(d); setForm({ ...d.settings, capi_token: "" }); }).catch((e) => setError((e as Error).message));
+        api<Data>("/store-form").then((d) => { setData(d); setForm(formOf(d.settings)); }).catch((e) => setError((e as Error).message));
     }, []);
     useEffect(() => { if (isValid) load(); }, [isValid, load]);
 
-    const changed = !!data && !!form && (JSON.stringify({ ...form, capi_token: undefined, capi_token_clear: undefined }) !== JSON.stringify({ ...data.settings, capi_token: undefined, capi_token_clear: undefined })
-        || !!form.capi_token || !!form.capi_token_clear);
+    const changed = !!data && !!form && settingsChanged(form, data.settings);
     const save = async () => {
-        if (!form) return;
+        if (!form || !data) return;
+        const problem = storesProblem(form.stores ?? [], data.shops);
+        if (problem) { toast.error(problem); goTo("otra-tienda"); return; }
         setSaving(true);
         try {
-            const res = await api<{ message: string; settings: Settings }>("/store-form/settings", "PUT", form);
+            const res = await api<{ message: string; settings: Settings }>("/store-form/settings", "PUT", settingsPayload(form, data.settings));
             toast.success(res.message);
+            // lo guardado entra ya: así ninguna clave escrita se queda en la pantalla, aunque la recarga falle
+            setData((d) => (d ? { ...d, settings: res.settings } : d));
+            setForm(formOf(res.settings));
             load();
         } catch (e) { toast.error((e as Error).message); } finally { setSaving(false); }
     };
-    const replace = (p: StoreFormProduct) => data && setData({ ...data, selected: data.selected.map((x) => (x.id === p.id ? p : x)) });
+    // lo guardado de un producto: la vista previa vuelve a pedir el formulario (por ejemplo, con las ofertas nuevas)
+    const [version, setVersion] = useState(0);
+    const replace = (p: StoreFormProduct) => {
+        setData((d) => (d ? { ...d, selected: d.selected.map((x) => (x.id === p.id ? p : x)) } : d));
+        setVersion((v) => v + 1);
+    };
     // .170: el Purchase "al entregar" de un pedido de prueba, sin entregarlo (solo con el código de prueba de eventos guardado)
     const testPurchase = async (id: number) => {
         if (!data) return;
@@ -946,218 +1225,231 @@ export const StoreFormPage: React.FC = () => {
             setData({ ...data, orders: res.orders });
         } catch (e) { toast.error((e as Error).message); } finally { setTesting(null); }
     };
+    // «Otra tienda» (lo guardado): con alguna, se dice de qué tienda es cada cosa
+    const extraStores = data?.settings.stores ?? [];
+    const mainShop = data ? shopName(data.shops, data.settings.shop_id, "«Tu tienda»") : "";
+    const storeOf = (id: number) => { const x = extraStores.find((s) => s.product_ids.includes(id)); return x && data ? shopName(data.shops, x.shop_id, "otra tienda") : mainShop; };
+    // las tiendas con el código de prueba puesto y dónde se borra
+    const testCodes = !data ? [] : [
+        ...(data.settings.capi_test_code ? [{ shop: mainShop, id: "meta", where: "«Meta»" }] : []),
+        ...extraStores.filter((x) => x.capi_test_code).map((x) => ({ shop: shopName(data.shops, x.shop_id, "otra tienda"), id: "otra-tienda", where: "«Otra tienda»" })),
+    ];
+    const testPlaces = testCodes.filter((x, i) => testCodes.findIndex((y) => y.id === x.id) === i);
+    // cada pedido, con la Meta de su tienda (un servidor de antes no lo dice: vale la de siempre)
+    const capiOn = (o: StoreFormOrder) => o.capi_on ?? !!(data?.settings.capi_set && data.settings.pixel_id);
+    const capiTest = (o: StoreFormOrder) => o.capi_test ?? !!data?.settings.capi_test_code;
     const saveBar = (
         <Stack direction="row" spacing={1} sx={{ mt: 2 }}>
             <Button variant="contained" disableElevation onClick={save} disabled={saving || !changed} sx={{ ...inkSx(t), ...tapSx }}>{saving ? "Guardando…" : "Guardar ajustes"}</Button>
-            {changed && data && <Button variant="outlined" onClick={() => setForm({ ...data.settings, capi_token: "" })} disabled={saving} sx={{ ...lineSx(t), ...tapSx }}>Deshacer</Button>}
+            {changed && data && <Button variant="outlined" onClick={() => setForm(formOf(data.settings))} disabled={saving} sx={{ ...lineSx(t), ...tapSx }}>Deshacer</Button>}
         </Stack>
     );
 
     return (
         <Layout>
-            <Box sx={{ ...geist, color: t.ink, maxWidth: 640, mx: "auto", px: { xs: 0, sm: 1 }, py: 2, pb: 6 }}>
-                <Typography component="h1" sx={{ fontSize: 22, fontWeight: 600, letterSpacing: "-0.01em" }}>Formulario de la tienda</Typography>
-                <Typography sx={{ fontSize: 14, color: t.muted, mt: 0.5 }}>
-                    Nuestro formulario de pedido dentro de tu landing, ya abierto y con el diseño de cada una: los pedidos entran directo al sistema (WEB-12).
-                    Si falla, tu landing muestra el de Releasit.
-                </Typography>
+            {/* «Cada producto» se ensancha hasta 1.200 px (editor y vista previa lado a lado); lo demás sigue en 640 px (regla 21) */}
+            <Box sx={{ ...geist, color: t.ink, maxWidth: 1200, mx: "auto", px: { xs: 0, sm: 1 }, py: 2, pb: 6, "& > .nvf-narrow": { maxWidth: 640, mx: "auto" } }}>
+                <Box className="nvf-narrow">
+                    <Typography component="h1" sx={{ fontSize: 22, fontWeight: 600, letterSpacing: "-0.01em" }}>Formulario de la tienda</Typography>
+                    <Typography sx={{ fontSize: 14, color: t.muted, mt: 0.5 }}>
+                        Nuestro formulario de pedido dentro de tu landing, ya abierto y con el diseño de cada producto: los pedidos entran directo al sistema (WEB-12).
+                        Si falla, tu landing muestra el de Releasit.
+                    </Typography>
+                </Box>
 
                 {error && !data ? (
-                    <Box role="alert" sx={{ ...cardSx(t), p: 3, mt: 2.5 }}>
+                    <Box role="alert" className="nvf-narrow" sx={{ ...cardSx(t), p: 3, mt: 2.5 }}>
                         <Stack direction="row" spacing={1} alignItems="center"><ReportProblemRounded sx={{ color: t.red }} />
                             <Typography sx={{ fontSize: 16, fontWeight: 600 }}>No se pudo abrir el formulario de la tienda</Typography></Stack>
                         <Button variant="contained" disableElevation sx={{ ...inkSx(t), ...tapSx, mt: 2 }} onClick={load}>Reintentar</Button>
                         <Typography sx={{ fontSize: 12, color: t.faint, mt: 2 }}>Detalle técnico: {error}</Typography>
                     </Box>
                 ) : loadingSession || !data || !form ? (
-                    <Box aria-busy="true" aria-label="Cargando el formulario de la tienda">
+                    <Box aria-busy="true" aria-label="Cargando el formulario de la tienda" className="nvf-narrow">
                         <Skeleton variant="rounded" height={64} sx={{ mt: 2 }} />
                         {[0, 1].map((i) => <Skeleton key={i} variant="rounded" height={160} sx={{ mt: 1 }} />)}
                     </Box>
                 ) : (
                     <>
-                        {data.settings.capi_test_code && (
-                            <Box role="alert" sx={{ ...cardSx(t), borderColor: t.red, p: "12px 14px", mt: 2, display: "flex", gap: 1, alignItems: "flex-start" }}>
-                                <ReportProblemRounded sx={{ color: t.red, fontSize: 20, mt: "1px" }} />
-                                <Box sx={{ minWidth: 0 }}>
-                                    <Typography sx={{ fontSize: 15, fontWeight: 600 }}>Tienes guardado el código de prueba de Meta</Typography>
-                                    <Typography sx={{ fontSize: 13, color: t.muted, mt: 0.25 }}>
-                                        Ya no toca tus pedidos de verdad: solo lo usa «Probar el Purchase al entregar». Cuando termines de probar, bórralo en «Meta» y toca «Guardar ajustes».
-                                    </Typography>
-                                    <TextAction onClick={() => document.getElementById("meta")?.scrollIntoView({ behavior: "smooth" })} sx={{ fontSize: 13, mt: 0.5 }}>Ir a «Meta»</TextAction>
-                                </Box>
-                            </Box>
-                        )}
-                        <Scoreboard tiles={[
-                            { label: "En la landing", value: data.settings.enabled ? "Prendido" : "Apagado", color: data.settings.enabled ? t.green : undefined,
-                                help: "Apagado, tu landing muestra el formulario de Releasit. Lo prendes en «Ajustes»." },
-                            { label: "Pedidos", value: data.kpis.window.orders, help: "Pedidos que entraron por el formulario desde el primero. Se decide a los 100 pedidos o a los 14 días." },
-                            { label: "Día", value: data.kpis.window.orders ? `${Math.min(data.kpis.window.days, 14)} de 14` : "—", help: "Días desde el primer pedido del formulario." },
-                        ]} />
-
-                        {data.experiment.active && (
-                            <Section dot={data.experiment.verdict.key === "go" ? t.green : data.experiment.verdict.key === "back" ? t.red : undefined}
-                                name="Purchase según cómo paga" hint={data.experiment.days > 0
-                                    ? `¿Funciona en ${data.experiment.product}? Días cerrados: ${data.experiment.days} (del ${data.experiment.from.split("-").reverse().join("/")} al ${data.experiment.to.split("-").reverse().join("/")})`
-                                    : `¿Funciona en ${data.experiment.product}? Cuenta los días que ya cerraron (4 días después): todavía ninguno`}>
-                                <Box role="status" sx={{ ...cardSx(t), ...appear, p: "12px 14px", mb: 1, display: "flex", gap: 1, alignItems: "flex-start" }}>
-                                    <Box sx={{ pt: "6px" }}><Dot color={data.experiment.verdict.key === "go" ? t.green : data.experiment.verdict.key === "back" ? t.red : t.gray} size={8} /></Box>
-                                    <Typography sx={{ fontSize: 15, fontWeight: 600 }}>{data.experiment.verdict.text}</Typography>
-                                </Box>
-                                <Typography sx={{ fontSize: 13, color: t.muted, mb: 1 }}>
-                                    {data.experiment.basis === "own" && data.experiment.before
-                                        ? `Antes: ${data.experiment.product} del ${data.experiment.before.from!.split("-").reverse().join("/")} al ${data.experiment.before.to!.split("-").reverse().join("/")} (sus últimos 14 días con anuncios), con el Purchase al pedir.`
-                                        : data.experiment.basis === "launches"
-                                            ? `Antes: el arranque de tus otros ${data.experiment.before?.products ?? 0} productos (sus primeros 14 días), con el Purchase al pedir: ${data.experiment.product} no tenía ventas de antes.`
-                                            : "Todavía no hay ventas de antes con qué comparar."}
-                                </Typography>
-                                <ExperimentCard before={data.experiment.before} after={data.experiment.after} t={t} />
-                            </Section>
-                        )}
-
-                        <Section dot={data.kpis.verdict.key === "go" ? t.green : data.kpis.verdict.key === "review" ? t.red : undefined} name="¿Funciona?" hint="Contra tus productos con Releasit en su arranque">
-                            <Box role="status" sx={{ ...cardSx(t), ...appear, p: "12px 14px", mb: 1, display: "flex", gap: 1, alignItems: "flex-start" }}>
-                                <Box sx={{ pt: "6px" }}><Dot color={data.kpis.verdict.key === "go" ? t.green : data.kpis.verdict.key === "review" ? t.red : t.gray} size={8} /></Box>
-                                <Typography sx={{ fontSize: 15, fontWeight: 600 }}>{data.kpis.verdict.text}</Typography>
-                            </Box>
-                            <Box component="ul" sx={{ p: 0, m: 0 }}>{data.kpis.kpis.map((k) => <KpiRow key={k.key} k={k} t={t} />)}</Box>
-                        </Section>
-
-                        {/* El formulario sin terminar (5A): ¿cuántos se van y cuántos vuelven? */}
-                        {data.abandoned && (
-                            <Section name="Formularios sin terminar" hint={`Últimos ${data.abandoned.days} días`}>
-                                <AbandonedCard a={data.abandoned} t={t} />
-                                {/* La 5B: los mensajes de WhatsApp */}
-                                {data.abandoned_whatsapp && (
-                                    <AbandonedWhatsappCard w={data.abandoned_whatsapp} t={t} onSaved={(w) => setData({ ...data, abandoned_whatsapp: w })} />
-                                )}
-                            </Section>
-                        )}
-
-                        <Section name="Ajustes">
-                            <Box sx={{ ...cardSx(t), p: { xs: 1.5, sm: 2 } }}>
-                                <GeneralCard data={data} form={form} set={(f) => setForm({ ...form, ...f })} t={t} />
-                                {saveBar}
-                            </Box>
-                        </Section>
-
-                        {data.selected.map((p) => (
-                            <React.Fragment key={p.id}>
-                                <Section dot={p.warnings.length ? t.amber : undefined} name={`Ofertas de ${p.name}`} hint={`Precio en el sistema: ${usdText(p.price)}`}>
-                                    {p.warnings.map((w) => (
-                                        <Stack key={w} direction="row" spacing={0.75} alignItems="flex-start" sx={{ fontSize: 13, mb: 1 }}>
-                                            <Box sx={{ pt: "5px" }}><Dot color={t.amber} size={8} /></Box><span>{w}</span>
+                        <Box className="nvf-narrow">
+                            {testCodes.length > 0 && (
+                                <Box role="alert" sx={{ ...cardSx(t), borderColor: t.red, p: "12px 14px", mt: 2, display: "flex", gap: 1, alignItems: "flex-start" }}>
+                                    <ReportProblemRounded sx={{ color: t.red, fontSize: 20, mt: "1px" }} />
+                                    <Box sx={{ minWidth: 0 }}>
+                                        <Typography sx={{ fontSize: 15, fontWeight: 600 }}>Tienes guardado el código de prueba de Meta{extraStores.length ? ` de ${testCodes.map((x) => x.shop).join(" y ")}` : ""}</Typography>
+                                        <Typography sx={{ fontSize: 13, color: t.muted, mt: 0.25 }}>
+                                            Ya no toca tus pedidos de verdad: solo lo usa «Probar el Purchase al entregar». Cuando termines de probar, bórralo en {testPlaces.map((x) => x.where).join(" y ")} y toca «Guardar ajustes».
+                                        </Typography>
+                                        <Stack direction="row" columnGap={2} flexWrap="wrap">
+                                            {testPlaces.map((x) => <TextAction key={x.id} onClick={() => goTo(x.id)} sx={{ fontSize: 13, minHeight: 44 }}>Ir a {x.where}</TextAction>)}
                                         </Stack>
-                                    ))}
-                                    <Box sx={{ ...cardSx(t), p: { xs: 1.5, sm: 2 } }}>
-                                        <OffersEditor p={p} rate={data.rate} t={t} onSaved={replace} />
                                     </Box>
-                                    <Typography sx={{ fontSize: 13, color: t.muted, mt: 1 }}>
-                                        Pagan al recibir en: {p.cities.length ? p.cities.map((c) => c.name).join(", ") : "ninguna ciudad (no tienes agencias activas para este producto): el formulario no sale"}.
-                                    </Typography>
-                                    <StockToday p={p} t={t} />
-                                    {/* La venta extra: otro producto que el cliente suma antes del resumen */}
-                                    <Typography sx={{ fontSize: 15, fontWeight: 600, mt: 2.5, mb: 1 }}>Venta extra</Typography>
-                                    <Box sx={{ ...cardSx(t), p: { xs: 1.5, sm: 2 } }}>
-                                        <ExtraEditor p={p} data={data} t={t} onSaved={replace} />
-                                    </Box>
-                                </Section>
-                                <Section name="Cuándo sale el Purchase" hint={p.name}>
-                                    <Box sx={{ ...cardSx(t), p: { xs: 1.5, sm: 2 } }}>
-                                        <PurchaseByPaymentCard p={p} t={t} onSaved={replace} />
-                                    </Box>
-                                </Section>
-                                <Section name={`Diseño de ${p.name}`} hint="Como tu landing">
-                                    <Box sx={{ ...cardSx(t), p: { xs: 1.5, sm: 2 } }}>
-                                        <DesignEditor p={p} data={data} t={t} onSaved={replace} />
-                                    </Box>
-                                </Section>
-                            </React.Fragment>
-                        ))}
-
-                        <Section dot={data.rate_check.off ? t.red : undefined} name="La tasa de hoy" hint="Tu landing contra la del sistema">
-                            <RateToday rc={data.rate_check} t={t} />
-                        </Section>
-
-                        <Section name="Pago anticipado, asesora y encomiendas">
-                            <Box sx={{ ...cardSx(t), p: { xs: 1.5, sm: 2 } }}>
-                                <PrepaidCard data={data} form={form} set={(f) => setForm({ ...form, ...f })} t={t} />
-                                {saveBar}
-                            </Box>
-                        </Section>
-
-                        {form.courier_enabled && (
-                            <Section name="Oficinas de encomienda" hint="Las que ve el cliente">
-                                <Box sx={{ ...cardSx(t), p: { xs: 1.5, sm: 2 } }}>
-                                    <OfficesCard data={data} t={t} />
-                                </Box>
-                            </Section>
-                        )}
-
-                        <Section id="meta" name="Meta" hint="Como en Releasit">
-                            <Box sx={{ ...cardSx(t), p: { xs: 1.5, sm: 2 } }}>
-                                <MetaCard data={data} form={form} set={setForm} t={t} />
-                                {saveBar}
-                            </Box>
-                        </Section>
-
-                        <Section name="Después del pedido" hint="Pasa a tu WhatsApp">
-                            <Box sx={{ ...cardSx(t), p: { xs: 1.5, sm: 2 } }}>
-                                <WhatsappCard form={form} set={(f) => setForm({ ...form, ...f })} t={t} />
-                                {saveBar}
-                            </Box>
-                        </Section>
-
-                        <Section name="Pegar en tu landing">
-                            <SnippetCard data={data} t={t} />
-                        </Section>
-
-                        <Section name="Pedidos del formulario" hint="Los últimos 30">
-                            {data.orders.length === 0 ? (
-                                <Box sx={{ ...cardSx(t), p: 2 }}><Typography sx={{ fontSize: 14, color: t.muted }}>Todavía no entró ningún pedido por el formulario.</Typography></Box>
-                            ) : (
-                                <Box component="ul" sx={{ p: 0, m: 0 }}>
-                                    {data.orders.map((o) => (
-                                        <Box component="li" key={o.id} sx={{ ...cardSx(t), p: "12px 14px", mb: 1, listStyle: "none" }}>
-                                            <Stack direction="row" justifyContent="space-between" spacing={1} alignItems="baseline">
-                                                <Typography sx={{ fontSize: 15, fontWeight: 600 }}>{o.name} · {o.product}</Typography>
-                                                <Typography sx={{ fontSize: 12, color: t.muted, whiteSpace: "nowrap" }}>{dateTime(o.at)}</Typography>
-                                            </Stack>
-                                            <Stack direction="row" columnGap={1.25} rowGap={0.25} flexWrap="wrap" sx={{ fontSize: 13, color: t.muted, mt: 0.25 }}>
-                                                <span>{o.units} {o.units === 1 ? "unidad" : "unidades"}</span>
-                                                {o.extra && <span>+ venta extra</span>}
-                                                {o.recovered && <span>↩ Recuperado</span>}
-                                                <span>{bsText(o.total_bs)} ({usdText(o.total_usd)})</span>
-                                                <span>{o.courier ? `Encomienda ${o.courier}` : PAYMENT_TEXT[o.payment] ?? o.payment}</span>
-                                                <OrderRate o={o} t={t} onApproved={load} />
-                                                {o.express && <span>⚡ Express</span>}
-                                                {o.city && <span>{o.city}</span>}
-                                                {o.status && <span>{o.status}</span>}
-                                                <span>{o.whatsapp ? "Pasó a WhatsApp" : "No pasó a WhatsApp"}</span>
-                                                {o.capi === "sent" ? <span>{o.purchase_sent_at ? "Meta recibió la compra al entregar" : "Meta recibió la compra"}</span>
-                                                    : o.capi === "failed" ? <span>Meta no recibió la compra</span>
-                                                        : o.purchase_mode === "delivery" && o.payment !== "pago_movil" ? <span>La compra le llega a Meta al entregar</span>
-                                                            // .223 (tienda-3): con la API puesta, la compra sale por la cola; a los 10 minutos sin salir, en rojo
-                                                            : !(data.settings.capi_set && data.settings.pixel_id) ? <span>Sin API de Meta</span>
-                                                                : o.recent ? <span>Mandando la compra a Meta…</span>
-                                                                    : <MetaFail t={t}>La compra todavía no salió hacia Meta</MetaFail>}
-                                                {data.settings.capi_test_code && o.purchase_mode === "delivery" && o.payment !== "pago_movil" && o.capi !== "sent" && (
-                                                    <TextAction onClick={() => testPurchase(o.id)} disabled={testing !== null} sx={{ fontSize: 13, color: t.ink }}>
-                                                        {testing === o.id ? "Mandando…" : "Probar el Purchase al entregar"}
-                                                    </TextAction>
-                                                )}
-                                                {/* .223 (tienda-3): el «pedido hecho» que no llegó (después de sus 3 intentos), o que todavía no salió */}
-                                                {o.placed === "failed" && <MetaFail t={t}>Meta no recibió el «pedido hecho»{o.placed_error ? `: ${o.placed_error}` : ""}</MetaFail>}
-                                                {o.placed === null && data.settings.capi_set && !!data.settings.pixel_id && !o.recent && (
-                                                    <MetaFail t={t}>El «pedido hecho» todavía no salió hacia Meta</MetaFail>
-                                                )}
-                                                {o.confirm && CONFIRM_TEXT[o.confirm] && <span>{CONFIRM_TEXT[o.confirm]}</span>}
-                                            </Stack>
-                                        </Box>
-                                    ))}
                                 </Box>
                             )}
-                        </Section>
+                            <Scoreboard tiles={[
+                                { label: "En la landing", value: data.settings.enabled ? "Prendido" : "Apagado", color: data.settings.enabled ? t.green : undefined,
+                                    help: "Apagado, tu landing muestra el formulario de Releasit. Lo prendes en «Ajustes»." },
+                                { label: "Pedidos", value: data.kpis.window.orders, help: "Pedidos que entraron por el formulario desde el primero. Se decide a los 100 pedidos o a los 14 días." },
+                                { label: "Día", value: data.kpis.window.orders ? `${Math.min(data.kpis.window.days, 14)} de 14` : "—", help: "Días desde el primer pedido del formulario." },
+                            ]} />
+
+                            {data.experiment.active && (
+                                <Section dot={data.experiment.verdict.key === "go" ? t.green : data.experiment.verdict.key === "back" ? t.red : undefined}
+                                    name="Purchase según cómo paga" hint={data.experiment.days > 0
+                                        ? `¿Funciona en ${data.experiment.product}? Días cerrados: ${data.experiment.days} (del ${data.experiment.from.split("-").reverse().join("/")} al ${data.experiment.to.split("-").reverse().join("/")})`
+                                        : `¿Funciona en ${data.experiment.product}? Cuenta los días que ya cerraron (4 días después): todavía ninguno`}>
+                                    <Box role="status" sx={{ ...cardSx(t), ...appear, p: "12px 14px", mb: 1, display: "flex", gap: 1, alignItems: "flex-start" }}>
+                                        <Box sx={{ pt: "6px" }}><Dot color={data.experiment.verdict.key === "go" ? t.green : data.experiment.verdict.key === "back" ? t.red : t.gray} size={8} /></Box>
+                                        <Typography sx={{ fontSize: 15, fontWeight: 600 }}>{data.experiment.verdict.text}</Typography>
+                                    </Box>
+                                    <Typography sx={{ fontSize: 13, color: t.muted, mb: 1 }}>
+                                        {data.experiment.basis === "own" && data.experiment.before
+                                            ? `Antes: ${data.experiment.product} del ${data.experiment.before.from!.split("-").reverse().join("/")} al ${data.experiment.before.to!.split("-").reverse().join("/")} (sus últimos 14 días con anuncios), con el Purchase al pedir.`
+                                            : data.experiment.basis === "launches"
+                                                ? `Antes: el arranque de tus otros ${data.experiment.before?.products ?? 0} productos (sus primeros 14 días), con el Purchase al pedir: ${data.experiment.product} no tenía ventas de antes.`
+                                                : "Todavía no hay ventas de antes con qué comparar."}
+                                    </Typography>
+                                    <ExperimentCard before={data.experiment.before} after={data.experiment.after} t={t} />
+                                </Section>
+                            )}
+
+                            <Section dot={data.kpis.verdict.key === "go" ? t.green : data.kpis.verdict.key === "review" ? t.red : undefined} name="¿Funciona?" hint="Contra tus productos con Releasit en su arranque">
+                                <Box role="status" sx={{ ...cardSx(t), ...appear, p: "12px 14px", mb: 1, display: "flex", gap: 1, alignItems: "flex-start" }}>
+                                    <Box sx={{ pt: "6px" }}><Dot color={data.kpis.verdict.key === "go" ? t.green : data.kpis.verdict.key === "review" ? t.red : t.gray} size={8} /></Box>
+                                    <Typography sx={{ fontSize: 15, fontWeight: 600 }}>{data.kpis.verdict.text}</Typography>
+                                </Box>
+                                <Box component="ul" sx={{ p: 0, m: 0 }}>{data.kpis.kpis.map((k) => <KpiRow key={k.key} k={k} t={t} />)}</Box>
+                            </Section>
+
+                            {/* El formulario sin terminar (5A): ¿cuántos se van y cuántos vuelven? */}
+                            {data.abandoned && (
+                                <Section name="Formularios sin terminar" hint={`Últimos ${data.abandoned.days} días`}>
+                                    <AbandonedCard a={data.abandoned} t={t} />
+                                    {/* La 5B: los mensajes de WhatsApp */}
+                                    {data.abandoned_whatsapp && (
+                                        <AbandonedWhatsappCard w={data.abandoned_whatsapp} t={t} onSaved={(w) => setData({ ...data, abandoned_whatsapp: w })} />
+                                    )}
+                                </Section>
+                            )}
+                        </Box>
+
+                        <EachProduct data={data} form={form} t={t} onSaved={replace} version={version} />
+
+                        <Box className="nvf-narrow">
+                            {/* Lo general: vale para todos los productos elegidos */}
+                            <Box sx={{ mt: 5, pt: 2, borderTop: `1px solid ${t.line}` }}>
+                                <Typography component="h2" sx={{ fontSize: 15, fontWeight: 600 }}>Igual para todos los productos</Typography>
+                                <Typography sx={{ fontSize: 13, color: t.muted, mt: 0.25 }}>
+                                    {data.selected.length ? `Vale para: ${data.selected.map((p) => (extraStores.length ? `${p.name} (${storeOf(p.id)})` : p.name)).join(", ")}.` : "Vale para todos los productos que elijas."}
+                                    {extraStores.length > 0 && " Lo propio de cada tienda (su píxel y su clave) va en «Otra tienda»."}
+                                </Typography>
+                            </Box>
+
+                            <Section id="ajustes" name="Ajustes" mt={2}>
+                                <Box sx={{ ...cardSx(t), p: { xs: 1.5, sm: 2 } }}>
+                                    <GeneralCard data={data} form={form} set={(f) => setForm({ ...form, ...f })} t={t} />
+                                    {saveBar}
+                                </Box>
+                            </Section>
+
+                            <Section dot={data.rate_check.off || data.store_rate_checks?.some((x) => x.off) ? t.red : undefined} name="La tasa de hoy" hint="Tu landing contra la del sistema">
+                                <Stack spacing={1}>
+                                    <RateToday rc={data.rate_check} t={t} shop={data.store_rate_checks?.length ? mainShop : undefined} />
+                                    {data.store_rate_checks?.map((x) => <RateToday key={x.shop_id} rc={x} t={t} shop={x.shop ?? "la otra tienda"} />)}
+                                </Stack>
+                            </Section>
+
+                            <Section name="Pago anticipado, asesora y encomiendas">
+                                <Box sx={{ ...cardSx(t), p: { xs: 1.5, sm: 2 } }}>
+                                    <PrepaidCard data={data} form={form} set={(f) => setForm({ ...form, ...f })} t={t} />
+                                    {saveBar}
+                                </Box>
+                            </Section>
+
+                            {form.courier_enabled && (
+                                <Section name="Oficinas de encomienda" hint="Las que ve el cliente">
+                                    <Box sx={{ ...cardSx(t), p: { xs: 1.5, sm: 2 } }}>
+                                        <OfficesCard data={data} t={t} />
+                                    </Box>
+                                </Section>
+                            )}
+
+                            <Section id="meta" name="Meta" hint="Como en Releasit">
+                                <Box sx={{ ...cardSx(t), p: { xs: 1.5, sm: 2 } }}>
+                                    <MetaCard data={data} form={form} set={setForm} t={t} />
+                                    {saveBar}
+                                </Box>
+                            </Section>
+
+                            {/* un servidor de antes no manda las tiendas: la sección no sale */}
+                            {form.stores && (
+                                <Section id="otra-tienda" name="Otra tienda" hint="Con su propio píxel">
+                                    <Box sx={{ ...cardSx(t), p: { xs: 1.5, sm: 2 } }}>
+                                        <StoresCard data={data} form={form} set={(stores) => setForm({ ...form, stores })} t={t} />
+                                        {saveBar}
+                                    </Box>
+                                </Section>
+                            )}
+
+                            <Section name="Después del pedido" hint="Pasa a tu WhatsApp">
+                                <Box sx={{ ...cardSx(t), p: { xs: 1.5, sm: 2 } }}>
+                                    <WhatsappCard form={form} set={(f) => setForm({ ...form, ...f })} t={t} />
+                                    {saveBar}
+                                </Box>
+                            </Section>
+
+                            <Section name="Pegar en tu landing">
+                                <SnippetCard data={data} t={t} />
+                            </Section>
+
+                            <Section name="Pedidos del formulario" hint="Los últimos 30">
+                                {data.orders.length === 0 ? (
+                                    <Box sx={{ ...cardSx(t), p: 2 }}><Typography sx={{ fontSize: 14, color: t.muted }}>Todavía no entró ningún pedido por el formulario.</Typography></Box>
+                                ) : (
+                                    <Box component="ul" sx={{ p: 0, m: 0 }}>
+                                        {data.orders.map((o) => (
+                                            <Box component="li" key={o.id} sx={{ ...cardSx(t), p: "12px 14px", mb: 1, listStyle: "none" }}>
+                                                <Stack direction="row" justifyContent="space-between" spacing={1} alignItems="baseline">
+                                                    <Typography sx={{ fontSize: 15, fontWeight: 600 }}>{o.name} · {o.product}</Typography>
+                                                    <Typography sx={{ fontSize: 12, color: t.muted, whiteSpace: "nowrap" }}>{dateTime(o.at)}</Typography>
+                                                </Stack>
+                                                <Stack direction="row" columnGap={1.25} rowGap={0.25} flexWrap="wrap" sx={{ fontSize: 13, color: t.muted, mt: 0.25 }}>
+                                                    {extraStores.length > 0 && o.shop && <span>{o.shop}</span>}
+                                                    <span>{o.units} {o.units === 1 ? "unidad" : "unidades"}</span>
+                                                    {o.extra && <span>+ venta extra</span>}
+                                                    {o.recovered && <span>↩ Recuperado</span>}
+                                                    <span>{bsText(o.total_bs)} ({usdText(o.total_usd)})</span>
+                                                    <span>{o.courier ? `Encomienda ${o.courier}` : PAYMENT_TEXT[o.payment] ?? o.payment}</span>
+                                                    <OrderRate o={o} t={t} onApproved={load} />
+                                                    {o.express && <span>⚡ Express</span>}
+                                                    {o.city && <span>{o.city}</span>}
+                                                    {o.status && <span>{o.status}</span>}
+                                                    <span>{o.whatsapp ? "Pasó a WhatsApp" : "No pasó a WhatsApp"}</span>
+                                                    {o.capi === "sent" ? <span>{o.purchase_sent_at ? "Meta recibió la compra al entregar" : "Meta recibió la compra"}</span>
+                                                        : o.capi === "failed" ? <span>Meta no recibió la compra</span>
+                                                            : o.capi_on !== false && o.purchase_mode === "delivery" && o.payment !== "pago_movil" ? <span>La compra le llega a Meta al entregar</span>
+                                                                // .223 (tienda-3): con la API puesta, la compra sale por la cola; a los 10 minutos sin salir, en rojo
+                                                                : !capiOn(o) ? <span>Sin API de Meta</span>
+                                                                    : o.recent ? <span>Mandando la compra a Meta…</span>
+                                                                        : <MetaFail t={t}>La compra todavía no salió hacia Meta</MetaFail>}
+                                                    {capiTest(o) && o.purchase_mode === "delivery" && o.payment !== "pago_movil" && o.capi !== "sent" && (
+                                                        <TextAction onClick={() => testPurchase(o.id)} disabled={testing !== null} sx={{ fontSize: 13, color: t.ink }}>
+                                                            {testing === o.id ? "Mandando…" : "Probar el Purchase al entregar"}
+                                                        </TextAction>
+                                                    )}
+                                                    {/* .223 (tienda-3): el «pedido hecho» que no llegó (después de sus 3 intentos), o que todavía no salió */}
+                                                    {o.placed === "failed" && <MetaFail t={t}>Meta no recibió el «pedido hecho»{o.placed_error ? `: ${o.placed_error}` : ""}</MetaFail>}
+                                                    {o.placed === null && capiOn(o) && !o.recent && (
+                                                        <MetaFail t={t}>El «pedido hecho» todavía no salió hacia Meta</MetaFail>
+                                                    )}
+                                                    {o.confirm && CONFIRM_TEXT[o.confirm] && <span>{CONFIRM_TEXT[o.confirm]}</span>}
+                                                </Stack>
+                                            </Box>
+                                        ))}
+                                    </Box>
+                                )}
+                            </Section>
+                        </Box>
                     </>
                 )}
             </Box>

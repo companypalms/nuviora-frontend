@@ -1,12 +1,12 @@
 // src/components/meta-ads/briefView.tsx
-// El encargo como lo leen los editores: todo el detalle (BriefDetail, de "Mis encargos" y "Encargos del equipo") y, .93,
-// "Lo que se busca" para revisar (dueño: "que se vea en ese mismo pop-up la hipótesis que se quiere probar y lo que se le
-// pidió al editor, para que tenga todos los datos claros"): la hipótesis (solo el líder y el dueño), qué probamos, el
-// ángulo y de qué trata, lo que buscamos, lo que funcionó y lo que hay que mejorar; el resto, plegado.
+// El encargo como lo leen los editores: todo el detalle (BriefDetail, de "Mis encargos" y "Encargos del equipo") y, para
+// revisar, lo que se pidió en cada pieza (ReviewOrder): la orden en una frase y, plegado, el resto (.93, dueño: "que se vea en
+// ese mismo pop-up la hipótesis que se quiere probar y lo que se le pidió al editor, para que tenga todos los datos claros").
 import React, { useState } from "react";
-import { Box, Collapse, Link, Stack, Typography, useMediaQuery, useTheme } from "@mui/material";
+import { Box, Collapse, Link, Stack, Typography } from "@mui/material";
 import { OpenInNewRounded } from "@mui/icons-material";
-import { EditorBatch, piecesDiffer, ReferenceBrief, ReviewContext, saysPerPiece } from "./editorShared";
+import { EditorBatch, ReferenceBrief, ReviewContext } from "./editorShared";
+import { OrderList, OrderView } from "./pieceOrder";
 import { PersonaBox, ProductBox } from "./productProfile";
 import { FileView } from "./fileView";
 import { useTokens } from "../ui/design";
@@ -46,20 +46,17 @@ export const SuggestedRef: React.FC<{ r: ReferenceBrief }> = ({ r }) => {
     );
 };
 
-/** Todo el encargo: la hipótesis y cómo hacerlo, qué probamos, a quién le hablas, el producto, la referencia y qué lleva cada pieza. */
-export const BriefDetail: React.FC<{ b: EditorBatch; hideSuggested?: boolean; hideTask?: boolean }> = ({ b, hideSuggested = false, hideTask = false }) => {
+/** Todo el encargo: lo que se pide en cada pieza, la hipótesis y cómo hacerlo, a quién le hablas, el producto y la referencia. "hideOrder": la orden ya está a la vista. */
+export const BriefDetail: React.FC<{ b: EditorBatch; hideSuggested?: boolean; hideOrder?: boolean }> = ({ b, hideSuggested = false, hideOrder = false }) => {
     const t = useTokens();
-    const differ = piecesDiffer(b);
     return (
         <Box sx={{ mt: 0.5 }}>
             {b.suggested_reference && !hideSuggested && <SuggestedRef r={b.suggested_reference} />}
-            {b.task?.hypothesis && !hideTask && (
-                <>
-                    <Block title="La hipótesis" text={b.task.hypothesis} />
-                    <Block title="Cómo hacerlo" text={b.task.detail} />
-                </>
-            )}
-            <Block title="Qué estamos probando" text={b.test_idea} />
+            {!hideOrder && <OrderList pieces={b.pieces} format={b.format} />}
+            <Block title="La hipótesis" text={b.task?.hypothesis} />
+            <Block title={b.task?.hypothesis ? "Cómo hacerlo" : "Qué es este encargo"} text={b.task?.detail} />
+            {/* en un concepto nuevo ya es el porqué de la orden */}
+            {!b.pieces.some((p) => p.order?.why && p.order.why === b.test_idea) && <Block title="Qué estamos probando" text={b.test_idea} />}
             <Block title="Lo que buscamos" text={b.goal} />
             <PersonaBox persona={b.persona} />
             <Block title="Lo que funcionó (no lo cambies)" text={b.keep} dot={t.green} />
@@ -70,21 +67,6 @@ export const BriefDetail: React.FC<{ b: EditorBatch; hideSuggested?: boolean; hi
                 <Typography sx={{ fontSize: 13, color: t.muted, mt: 1 }}>
                     {[b.format && FORMATS[b.format], b.style_label && `Estilo: ${b.style_label}`, b.offer].filter(Boolean).join(" · ")}
                 </Typography>
-            )}
-            {saysPerPiece(b) && (
-                <Box sx={{ mt: 1.5 }}>
-                    <Typography sx={{ fontSize: 13, color: t.muted }}>Qué lleva cada pieza</Typography>
-                    <Stack spacing={0.75} sx={{ mt: 0.5 }}>
-                        {b.pieces.map((p, i) => (
-                            <Typography key={p.id} sx={{ fontSize: 14, lineHeight: 1.5, overflowWrap: "anywhere" }}>
-                                <b style={{ fontWeight: 600 }}>{p.code ?? `Pieza ${i + 1}`}</b>
-                                {differ && p.test_label && <> · {p.test_label}{p.style_label ? ` (${p.style_label})` : ""}</>}
-                                {p.change && `: ${p.change}`}
-                                {p.format && p.format !== b.format && <> ({(FORMATS[p.format] ?? p.format).toLowerCase()})</>}
-                            </Typography>
-                        ))}
-                    </Stack>
-                </Box>
             )}
             <ProductBox product={b.product} info={b.product_info} personas={b.personas} angles={b.angles} photos={b.photos} strategy={b.strategy}
                 persona={b.persona?.name} angle={b.angle_code} />
@@ -123,44 +105,49 @@ export const BriefDetail: React.FC<{ b: EditorBatch; hideSuggested?: boolean; hi
     );
 };
 
-/**
- * `.93`: "Lo que se busca" arriba de la ventana de revisar, en corto. En el celular se ven las 2 primeras cosas y el resto,
- * con "Ver todo el encargo" (que también abre el detalle completo, si la pantalla lo da).
- */
-export const ReviewBrief: React.FC<{ c: ReviewContext; detail?: React.ReactNode }> = ({ c, detail }) => {
+/** `.148`: lo devolvió el dueño desde la banca: lo primero que hay que comprobar, arriba de todo. */
+export const OwnerAsk: React.FC<{ note?: string | null }> = ({ note }) => {
     const t = useTokens();
-    const phone = useMediaQuery(useTheme().breakpoints.down("sm"));
-    const [open, setOpen] = useState(false);
-    const rows = ([
-        // .148: lo devolvió el dueño desde la banca: lo primero que hay que comprobar
-        ["Lo que pidió el dueño (corregir)", c.ownerNote],
-        ["Qué había que hacer", c.task],
-        ["La hipótesis", c.hypothesis],
-        ["Qué estamos probando", c.testIdea],
-        ["El ángulo", c.angle ? `${c.angle}${c.angleAbout ? `: ${c.angleAbout}` : ""}` : c.angleAbout],
-        ["Lo que buscamos", c.goal],
-        ["Lo que funcionó (no lo cambies)", c.keep],
-        ["Lo que hay que mejorar", c.improve],
-    ] as [string, string | null | undefined][]).filter(([, v]) => !!v && v.trim() !== "") as [string, string][];
-    if (rows.length === 0 && !detail) return null;
-    const shown = phone && !open ? rows.slice(0, 2) : rows;
-    const more = (phone && rows.length > 2) || !!detail;
-    const row = ([k, v]: [string, string]) => (
-        <Box key={k} sx={{ minWidth: 0 }}>
-            <Typography sx={{ fontSize: 12, color: t.muted }}>{k}</Typography>
-            <Typography sx={{ fontSize: 14, lineHeight: 1.45, overflowWrap: "anywhere", whiteSpace: "pre-line" }}>{v}</Typography>
+    return note?.trim() ? (
+        <Box component="section" aria-label="Lo que pidió el dueño" sx={{ p: "10px 12px", borderRadius: "10px", bgcolor: t.soft, mb: 1.5 }}>
+            <Typography sx={{ fontSize: 13, color: t.muted }}>Lo que pidió el dueño (corregir)</Typography>
+            <Typography sx={{ fontSize: 14, lineHeight: 1.45, overflowWrap: "anywhere", whiteSpace: "pre-line" }}>{note}</Typography>
         </Box>
-    );
+    ) : null;
+};
+
+/**
+ * Lo que se pidió en la pieza que se está mirando: la orden en una frase, el porqué y la parte que tenía que cambiar. El resto
+ * (`.93`: la hipótesis, el ángulo, lo que se buscaba), en "Ver todo el encargo", con el detalle completo si la pantalla lo da.
+ */
+export const ReviewOrder: React.FC<{ c: ReviewContext; pieceId: number; code?: string | null; detail?: React.ReactNode }> = ({ c, pieceId, code, detail }) => {
+    const t = useTokens();
+    const [open, setOpen] = useState(false);
+    const asked = c.asked[pieceId];
+    const rows = ([
+        ["Qué había que hacer", detail ? null : c.task],
+        ["La hipótesis", detail && c.fixedHypothesis ? null : c.hypothesis],
+        [`Qué probamos en ${code ?? "esta pieza"}`, asked?.hypothesis],
+        ["Qué estamos probando", detail || asked?.order?.why === c.testIdea ? null : c.testIdea],
+        ["El ángulo", c.angle ? `${c.angle}${c.angleAbout ? `: ${c.angleAbout}` : ""}` : c.angleAbout],
+        ["Lo que buscamos", detail ? null : c.goal],
+        ["Lo que funcionó (no lo cambies)", detail ? null : c.keep],
+        ["Lo que hay que mejorar", detail ? null : c.improve],
+    ] as [string, string | null | undefined][]).filter(([, v]) => !!v && v.trim() !== "") as [string, string][];
     return (
-        <Box component="section" aria-label="Lo que se busca" sx={{ p: "10px 12px", borderRadius: "10px", bgcolor: t.soft, mb: 1.5 }}>
-            <Typography sx={{ fontSize: 13, fontWeight: 600 }}>Lo que se busca</Typography>
-            <Box sx={{ display: "grid", gridTemplateColumns: { xs: "1fr", md: "1fr 1fr" }, columnGap: 2, rowGap: 0.75, mt: 0.5 }}>{shown.map(row)}</Box>
-            {more && (
+        <Box component="section" aria-label={`Lo que se pidió en ${code ?? "esta pieza"}`} sx={{ p: "12px 14px", borderRadius: "10px", bgcolor: t.soft, mb: 1.5 }}>
+            <Typography sx={{ fontSize: 13, color: t.muted, mb: 0.25 }}>Lo que se pidió en {code ?? "esta pieza"}</Typography>
+            {asked?.order ? <OrderView o={asked.order} />
+                : <Typography sx={{ fontSize: 14, lineHeight: 1.45 }}>Este video ya estaba hecho cuando se cargó: no tiene un encargo.</Typography>}
+            {(rows.length > 0 || detail) && (
                 <>
                     <TextAction onClick={() => setOpen(!open)} aria-expanded={open} sx={{ fontSize: 13, color: t.muted, mt: 0.75 }}>
-                        {open ? "Ocultar" : "Ver todo el encargo"}
+                        {open ? "Ocultar el encargo" : "Ver todo el encargo"}
                     </TextAction>
-                    {detail && <Collapse in={open} unmountOnExit>{detail}</Collapse>}
+                    <Collapse in={open} unmountOnExit>
+                        {rows.map(([k, v]) => <Block key={k} title={k} text={v} />)}
+                        {detail}
+                    </Collapse>
                 </>
             )}
         </Box>

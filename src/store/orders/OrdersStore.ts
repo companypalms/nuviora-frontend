@@ -1,6 +1,7 @@
 import { create } from "zustand";
 import { sendOrderStatus } from "../../common/orderStatus";
 import { toast } from "react-toastify";
+import { keepPayerPhones } from "../../lib/payerPhone";
 import type { ClientHistory } from "../../components/orders/clientHistory";
 
 // Estructura de cada columna
@@ -200,7 +201,7 @@ export const useOrdersStore = create<OrdersState>((set, get) => ({
                     // Caso B: El status sigue igual (o es update parcial sin cambio de columna)
                     else {
                         const newItems = [...col.items];
-                        newItems[idx] = { ...newItems[idx], ...order };
+                        newItems[idx] = { ...newItems[idx], ...keepPayerPhones(newItems[idx], order) };
                         newCols[colKey] = { ...col, items: newItems };
                         updated = true;
                     }
@@ -236,7 +237,7 @@ export const useOrdersStore = create<OrdersState>((set, get) => ({
 
             // 3. Tambien actualizar selectedOrder si es el mismo
             const newSelected = state.selectedOrder?.id === order.id
-                ? { ...state.selectedOrder, ...order }
+                ? { ...state.selectedOrder, ...keepPayerPhones(state.selectedOrder, order) } // 2A: el aviso no trae el teléfono del pago
                 : state.selectedOrder;
 
             return { columns: newCols, selectedOrder: newSelected };
@@ -394,7 +395,9 @@ export const useOrdersStore = create<OrdersState>((set, get) => ({
             const { ok, response } = sent;
             const data = await response.json();
             if (ok) {
-                get().setSelectedOrder(data.order);
+                // esta respuesta no trae el Delivery Express (solo lo manda la ventana del pedido): queda el que ya se leyó
+                const seen = get().selectedOrder;
+                get().setSelectedOrder(seen?.id === data.order?.id ? { ...data.order, express_fee: seen?.express_fee } : data.order);
                 get().updateOrderInColumns(data.order);
                 toast.success(`Novedad registrada: ${type} ✅`);
                 return true;

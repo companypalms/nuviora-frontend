@@ -7,7 +7,7 @@ import {
 } from "@mui/material";
 import { toast } from "react-toastify";
 import { OrderEconomicsDialog } from "./OrderEconomicsDialog";
-import { GroupRow, OrderRow, api, day, errorMessage, money } from "./finance";
+import { COURIER_SOURCE, GroupRow, OrderRow, api, day, errorMessage, money } from "./finance";
 
 type Props = { group: GroupRow | null; by: string; range: [string, string]; onClose: () => void };
 
@@ -56,7 +56,8 @@ export const GroupOrdersDialog: React.FC<Props> = ({ group, by, range, onClose }
                                             <TableCell align="right">{money(o.cogs)}{o.cogs_missing_lines > 0 && <Typography variant="caption" color="warning.main" display="block">sin costo</Typography>}
                                                 {o.outcome === "delivered" && o.cogs_source !== "lots" && o.cogs_missing_lines === 0 && <Typography variant="caption" color="text.secondary" display="block">de la última compra</Typography>}
                                                 {o.logistics > 0 && <Typography variant="caption" color="text.secondary" display="block">+ {money(o.logistics)} transporte</Typography>}</TableCell>
-                                            <TableCell align="right">{money(o.delivery)}{o.delivery_estimated && <Typography variant="caption" color="text.secondary" display="block">estimado</Typography>}
+                                            <TableCell align="right">{money(o.delivery)}{o.courier_source && <Typography variant="caption" color="text.secondary" display="block">MRW o Zoom {money(o.courier)}, {COURIER_SOURCE[o.courier_source]}</Typography>}
+                                                {o.delivery_estimated && <Typography variant="caption" color="text.secondary" display="block">estimado</Typography>}
                                                 {o.delivery_missing_trips > 0 && <Typography variant="caption" color="warning.main" display="block">sin calcular</Typography>}</TableCell>
                                             <TableCell align="right">{money(o.commissions)}</TableCell>
                                             <TableCell align="right" sx={{ fontWeight: 600, color: o.result < 0 ? "error.main" : undefined }}>{money(o.result)}</TableCell>

@@ -53,6 +53,7 @@ import { ShelfCheckGate } from '../../components/orders/custody/ShelfCheckGate';
 import { AnnouncementGate } from '../../components/announcements/AnnouncementGate';
 import { ReturnsColumn } from '../../components/orders/custody/ReturnsColumn';
 import { ClientHistoryLine } from '../../components/orders/ClientHistoryLine';
+import { keepPayerPhones } from "../../lib/payerPhone";
 import { loadClientHistory, seesClientHistory } from '../../components/orders/clientHistory';
 
 // Las 15 pestañas de la vista simple: su nombre y lo que le piden al servidor (un estado, o «Con Comprobante»)
@@ -255,7 +256,7 @@ const LiteOrderTable = ({ statusTitle, searchTerm, onRefresh, onDataUpdate, lead
             const old = prev.find(o => o.id === incoming.id);
             const rest = prev.filter(o => o.id !== incoming.id);
             if (!belongs) return old ? rest : prev;
-            const updated = { ...old, ...incoming };
+            const updated = { ...old, ...keepPayerPhones(old, incoming) }; // 2A: el aviso no trae el teléfono del pago
             if (isAgency) {
                 // Como en la lista del servidor: la agencia no ve a la vendedora
                 updated.agent = null;

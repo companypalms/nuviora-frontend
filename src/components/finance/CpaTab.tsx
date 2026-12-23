@@ -13,7 +13,7 @@ import { CpaRow, CpaVersion, CpaWindow, FixedShare, api, count, day, errorMessag
 type Response = {
     window: { from: string; to: string; long_from: string; days: number; long_days: number };
     fixed: FixedShare; city_min_purchases: number; sin_stock_hours?: number; last_computed_at: string | null; rows: CpaRow[];
-    /** .174: la zona «Resto de Venezuela» (todas las encomiendas) y si falta lo que cobra MRW o Zoom */
+    /** .174: la zona «Resto de Venezuela» (las encomiendas, menos las de un cliente con delivery en su ciudad) y si falta lo que cobra MRW o Zoom */
     courier_zone?: { id: number | null; fee_missing: boolean; fee_missing_text: string };
 };
 
@@ -144,7 +144,11 @@ export const CpaTab: React.FC = () => {
                                                 )}
                                             </TableCell>
                                             <TableCell align="right">{pct(r.effectiveness)}</TableCell><TableCell align="right">{money(r.revenue)}</TableCell>
-                                            <TableCell align="right">{money(r.variable_costs)}</TableCell><TableCell align="right">{count(r.purchases)}</TableCell>
+                                            <TableCell align="right">{money(r.variable_costs)}{r.detail?.delivery && r.detail.delivery.courier > 0 && (
+                                                <Tooltip title={`Delivery ${money(r.detail.delivery.total)}, ya dentro de V: carreras ${money(r.detail.delivery.trips)} y MRW y Zoom ${money(r.detail.delivery.courier)} (${money(r.detail.delivery.courier_real)} real, ${money(r.detail.delivery.courier_estimated)} estimado).${(r.detail.delivery.extra ?? 0) > 0 ? ` Y ${money(r.detail.delivery.extra ?? 0)} de más: las carreras sin costo usan un promedio que también lleva lo de MRW y Zoom.` : ""}`}>
+                                                    <Typography variant="caption" color="text.secondary" display="block">carreras {money(r.detail.delivery.trips)}<br />MRW y Zoom {money(r.detail.delivery.courier)}{(r.detail.delivery.extra ?? 0) > 0 && <><br />de más {money(r.detail.delivery.extra ?? 0)}</>}</Typography>
+                                                </Tooltip>
+                                            )}</TableCell><TableCell align="right">{count(r.purchases)}</TableCell>
                                             <TableCell align="right" sx={{ color: over ? "error.main" : undefined }}>{money(r.meta_cpa)}</TableCell>
                                             <TableCell align="right" sx={{ fontWeight: 700 }}>{money(r.break_even)}{r.fixed_pct !== null && <Typography variant="caption" color="text.secondary" display="block">con {r.fixed_pct} % fijos</Typography>}</TableCell>
                                             <TableCell align="right" sx={{ fontWeight: 700 }}>{money(r.target)}<Typography variant="caption" color="text.secondary" display="block">{r.target_pct} % {r.target_type === "cost" ? "s/costo" : "s/ventas"}</Typography></TableCell>

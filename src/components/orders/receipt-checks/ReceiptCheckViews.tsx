@@ -5,7 +5,7 @@
 // pago con la tasa rara y el que fue a otra cuenta solo los aprueba el Admin (los demás leen por qué); el aviso de que no se
 // puede entregar sale también con la revisión apagada (la tasa rara frena en cualquier modo). Arreglos chicos en una pantalla
 // de antes: conservan su estilo. «Aprobar el comprobante» se comparte con «Por aprobar» › «Comprobantes».
-// Efectivo sin validar, paso 1 (dueño, 17/12/2026; secciones/dinero › regla 101): en un pedido solo en dólares y/o bolívares
+// Efectivo sin validar, paso 1 (dueño, 17/12/2026; secciones/dinero › regla 103): en un pedido solo en dólares y/o bolívares
 // en efectivo (lo dice el servidor), una línea gris arriba y cada revisión en gris, sin «Aprobar»: lo que vio la IA queda
 // solo como información. El freno de la tasa rara sigue en rojo. También un arreglo chico: conserva el estilo.
 import React, { useState } from "react";

@@ -158,7 +158,7 @@ export const ChatKnowledgeSection: React.FC<{ products: StoreChatProduct[]; t: T
                     </Link>
 
                     <Heading>Cómo se pide hoy</Heading>
-                    <Typography sx={{ fontSize: 13, color: t.muted }}>Lo mismo que ofrece hoy tu formulario: dónde se paga al recibir (con agencia y stock), las encomiendas y las ofertas.</Typography>
+                    <Typography sx={{ fontSize: 13, color: t.muted }}>Lo mismo que ofrece hoy tu formulario: dónde se paga al recibir, dónde va por encomienda pagada antes y las ofertas.</Typography>
                     <Lines lines={k.how} t={t} />
                     {k.offers.length > 0 && (
                         <>

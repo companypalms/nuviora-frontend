@@ -27,6 +27,8 @@ import { green, red, blue, grey } from "@mui/material/colors";
 import { adminOnlyDeleteText, approvable, notifyReceiptChecksChanged, receiptChecksKey, STATUS_META, useCanApprove, useReceiptChecks } from "../../components/orders/receipt-checks/receiptChecks";
 import { ReceiptChecksPanel } from "../../components/orders/receipt-checks/ReceiptCheckViews";
 import { canSavePayments, savePaymentsError } from "../../components/orders/payment_method/paymentRules";
+import { PayerPhoneLine } from "../../components/orders/PayerPhoneLine";
+import { payerPhoneOf } from "../../lib/payerPhone";
 
 export type PaymentMethodType =
     | "DOLARES_EFECTIVO"
@@ -252,6 +254,13 @@ export const LiteOrderPaymentSection: React.FC<OrderPaymentSectionProps> = ({ or
                     )}
                 </Box>
             </Box>
+
+            {/* 2A: el teléfono desde donde pagó (solo llega a la vendedora, su líder, Admin, Gerente y Master) */}
+            {payerPhoneOf(order.payments) && (
+                <Box sx={{ mb: 1.5 }}>
+                    <PayerPhoneLine phone={payerPhoneOf(order.payments)} />
+                </Box>
+            )}
 
             {/* List of Payments - Minimalist Table-like rows */}
             <Box sx={{ display: 'flex', flexDirection: 'column', gap: 1 }}>

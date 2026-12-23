@@ -65,6 +65,8 @@ export type Plan = {
     supplier_recalc?: boolean; // .235 (revisión del 15/12/2026): si elegir otro proveedor rehace las cuentas (los de antes, no)
     to_get_transfers?: boolean; // ajuste del dueño 1 (15/12/2026): los traslados de una compra sin proveedor se crean solos al registrarla
     wanted?: Wanted[]; // lo agotado: lo que la gente quiso y no tiene compra en el plan (un plan de antes no lo trae)
+    // nunca «Agotado» (dueño, 22/12/2026): el título de esa lista con el interruptor del formulario prendido (sin él, el de antes)
+    wanted_title?: string;
 };
 type Summary = { id: number; generated_at: string; generated_by: string | null; coverage_days: number; capital_required_usd: number; state_text?: string; parent_id?: number | null };
 
