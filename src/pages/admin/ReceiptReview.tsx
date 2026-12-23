@@ -188,7 +188,7 @@ export const ReceiptReview: React.FC<{ isEmbedded?: boolean }> = ({ isEmbedded }
                             title="Comprobantes por revisar"
                             description="La IA lee cada comprobante y lo compara con el pago y con las cuentas de la empresa. Primero, los que frenan una entrega (en rojo) o la frenarían si la revisión frenara (en ámbar). Si el pago está bien, toca «Aprobar»; para ver el pedido o revisarlo otra vez, toca su número."
                         />
-                        {/* Efectivo sin validar (paso 1, regla 103 de secciones/dinero): la línea gris bajo el título */}
+                        {/* Efectivo sin validar (paso 1, regla 106 de secciones/dinero): la línea gris bajo el título */}
                         <Typography sx={{ fontSize: 13, color: t.muted, mt: -1.5, mb: 2 }}>
                             Los pedidos pagados solo en dólares o bolívares en efectivo no pasan por aquí.
                         </Typography>

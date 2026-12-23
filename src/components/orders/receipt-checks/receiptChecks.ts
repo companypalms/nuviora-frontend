@@ -106,7 +106,7 @@ export const useReceiptChecks = (orderId: number | undefined, receiptKey: string
     const [checks, setChecks] = useState<ReceiptCheckView[]>([]);
     const [block, setBlock] = useState<string | null>(null);
     const [mode, setMode] = useState<string>("off");
-    // Efectivo sin validar (paso 1, regla 103 de secciones/dinero): el pedido es solo en dólares y/o bolívares en efectivo.
+    // Efectivo sin validar (paso 1, regla 106 de secciones/dinero): el pedido es solo en dólares y/o bolívares en efectivo.
     // Lo dice el servidor (cash_only) con los pagos de ahora, cada vez que se pide; la pantalla nunca lo calcula ni lo
     // guarda: solo decide cómo se ve (la revisión en gris, sin «Aprobar»). Un servidor sin el campo deja todo como antes.
     const [cashOnly, setCashOnly] = useState(false);
