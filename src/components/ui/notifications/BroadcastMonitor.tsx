@@ -112,6 +112,11 @@ export const BroadcastMonitor = () => {
                     Icon = <WarningAmberRounded />;
                     bgColor = '#d32f2f';
                     break;
+                case 'store_blind':
+                    // el filtro contra robots de Shopify no deja revisar las landings (a los Admin): no es una caída, en ámbar
+                    Icon = <WarningAmberRounded />;
+                    bgColor = '#ed6c02';
+                    break;
                 case 'courier_campaign':
                     // nunca «Agotado»: no hay para mandar por encomienda y la campaña del Resto de Venezuela sigue prendida (a los
                     // Admin): frenar pérdidas, en rojo
