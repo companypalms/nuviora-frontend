@@ -12,7 +12,7 @@ export type Delivery = {
         /** .133: el formato que eligió el editor al entregar (ya no escribe el hook). */
         style?: string | null; style_label?: string | null;
         /** .92: de dónde salió (una referencia, idea propia o la iteración de un ganador). */
-        source?: ReferenceSource | null; reference?: ReferenceBrief | null; source_label?: string | null;
+        source?: ReferenceSource | null; reference?: ReferenceBrief | null; hook_reference?: ReferenceBrief | null; source_label?: string | null;
         /** Lo que quien la hizo avisó al entregar: solo le llega a quien la revisa. */
         alerts?: PieceAlert[] | null;
         /** Lo que puede tocar quien la revisa si no cumple (solo mientras espera revisión). */
@@ -175,7 +175,7 @@ export const pointDone = (a?: PointAnswer) => !!a && (a.state === "ok" || (a.rea
 export const keptPoints = (points: Points): Points => Object.fromEntries(Object.entries(points).filter(([k]) => k !== "visto"));
 
 /** Lo que el editor ya subió y eligió de una pieza sin entregar (PieceDrafts del servidor): solo le llega a quien tiene el encargo. */
-export type PieceDraft = { file: StoredFile | null; link: string | null; style: string | null; source: ReferenceSource | null; reference_id: number | null;
+export type PieceDraft = { file: StoredFile | null; link: string | null; style: string | null; source: ReferenceSource | null; reference_id: number | null; hook_reference_id?: number | null;
     /** Lo contestado de su checklist; "before": se subió antes de que existiera y se entrega sin ella. */
     points?: Points; look?: Look | null; before?: boolean };
 /** Y lo que ya escribió del encargo entero. */
@@ -187,7 +187,9 @@ export type EditorPiece = { id: number; code: string | null; change: string | nu
     test_label?: string | null; style_label?: string | null; hypothesis?: string | null; file?: StoredFile | null;
     source?: ReferenceSource | null; reference_id?: number | null; order?: PieceOrder | null; draft?: PieceDraft | null;
     /** Lo que se revisa antes de entregarla: la de un video y la de una imagen (vale la de lo que suba). Solo para quien la entrega. */
-    checklist?: PieceLists | null };
+    checklist?: PieceLists | null;
+    /** De qué otra referencia salió su hook (null: del mismo video), y si tiene que decirlo. */
+    hook_reference_id?: number | null; asks_hook?: boolean };
 export type EditorBatch = EditorFields & {
     id: number; code: string | null; product_id?: number; product: string; status: EditorStatus; status_label: string; status_at: string | null; position: number | null;
     kind: string; kind_label: string; angle_code: string | null; angle_name: string | null; concept: string | null; audience: string | null;
@@ -217,7 +219,16 @@ export type EditorBatch = EditorFields & {
 
 /** .92: la biblioteca de referencias (ReferenceLibrary del servidor). */
 export type ReferenceSource = "reference" | "own" | "iteration";
-export type ReferenceBrief = { id: number; code: string; type_label: string | null; link: string | null; file: StoredFile | null; why?: string | null };
+export type ReferenceBrief = { id: number; code: string; type_label: string | null; link: string | null; file: StoredFile | null; why?: string | null;
+    /** Por qué se dice que es un ganador, y en cuántas piezas se usó. */
+    proof?: ReferenceProofData; uses?: number };
+/** La prueba de una referencia (ReferenceProofs del servidor). state: missing, ready o blocked («No es verdad»); check: le toca comprobarla a quien mira. */
+export type ProofResult = { level: "green" | "amber" | "red"; title: string; hint: string | null; facts: string };
+export type ReferenceProofData = {
+    origin: string | null; started_on: string | null; copies: number | null; views: number | null; reason: string | null; by: string | null; at: string | null;
+    verified: "yes" | "no" | "dead" | null; verified_by: string | null; state: "missing" | "ready" | "blocked"; check: boolean; editable: boolean;
+    level: ProofResult["level"] | null; title: string | null; hint: string | null; facts: string;
+};
 
 /**
  * .93: el ganador que se itera (EditorWork::iteration): su video si está en el sistema; si no, su miniatura y sus textos.
@@ -225,7 +236,9 @@ export type ReferenceBrief = { id: number; code: string; type_label: string | nu
  * el Drive antiguo. .150: y dónde está en Meta (anuncio, conjunto de anuncios y ciudad), un lugar por línea.
  */
 export type Iteration = {
-    code: string | null; angle?: string | null; file: StoredFile | null; video_note?: string | null; parts?: VideoParts | null; thumbnail: string | null; texts: string[];
+    code: string | null; angle?: string | null; file: StoredFile | null; video_note?: string | null;
+    /** Para subir el original una sola vez, o lo que contó quien no lo encontró. */
+    creative_id?: number | null; missing?: string | null; parts?: VideoParts | null; thumbnail: string | null; texts: string[];
     script: { hook: string | null; text: string | null } | null;
 };
 
@@ -279,7 +292,7 @@ export const referenceSide = (
     }
     if (iteration && source !== "own" && source !== "reference") {
         return { label: `El ganador · ${iteration.code ?? ""}`.replace(/ · $/, ""), file: iteration.file, thumbnail: iteration.thumbnail,
-            lines: [iteration.file ? "" : iteration.video_note ?? "", iteration.script?.hook ? `Su hook: «${iteration.script.hook}»` : "",
+            lines: [iteration.file ? "" : iteration.missing ? `No encontró el original: «${iteration.missing}»` : iteration.video_note ?? "", iteration.script?.hook ? `Su hook: «${iteration.script.hook}»` : "",
                 ...iteration.texts.map((x) => `“${x}”`)].filter(Boolean) };
     }
     return {
@@ -288,6 +301,14 @@ export const referenceSide = (
             : "Esta entrega no dice de qué referencia salió (es de antes de la biblioteca).",
     };
 };
+
+/** Todo lo que se puede poner a la izquierda de una pieza: si el hook salió de otro video, ese va primero. */
+export const sourceSides = (p: Delivery["pieces"][number], iteration: Iteration | null | undefined): CompareSide[] => [
+    ...(p.hook_reference ? [{ ...referenceSide("reference", p.hook_reference, null), label: `De donde salió el hook · ${p.hook_reference.code}`, short: "De donde salió el hook" }] : []),
+    { ...referenceSide(p.source, p.reference, iteration), short: p.source === "reference" ? "La referencia" : "El original" },
+];
+/** Las referencias de una pieza, sin repetir. */
+export const refsOf = (p: Delivery["pieces"][number]) => [p.reference, p.hook_reference].filter((r, i, all): r is ReferenceBrief => !!r && all.findIndex((x) => x?.id === r.id) === i);
 
 /** .93: los motivos rápidos del dueño en «Revisa los batches nuevos» (al revisar una entrega, los puntos de la checklist). */
 
@@ -300,6 +321,7 @@ export type ReferenceItem = {
     can_archive: boolean;
     /** .97: "Otro ángulo" (no va con ninguno de la ficha) y lo que es: video o imagen. */
     angle_other: string | null; format: "video" | "image" | null;
+    proof?: ReferenceProofData;
     /** Solo el líder y el dueño. */
     results?: { won: number; lost: number; tie: number };
 };
@@ -318,6 +340,9 @@ export const referenceOption = (r: ReferenceItem) => {
     const why = r.why ? ` — ${r.why.length > 60 ? `${r.why.slice(0, 60)}…` : r.why}` : "";
     return [r.code, r.format ? FORMAT_LABEL[r.format] : null, r.type_label, where].filter(Boolean).join(" · ") + why;
 };
+
+/** A esa referencia le falta decir por qué es un ganador, o lo que decía no era verdad. */
+export const unproven = (r?: ReferenceItem | null) => !!r?.proof && r.proof.state !== "ready";
 
 export type ReferenceProduct = { id: number; name: string; angles: { code: string; name: string | null }[] };
 export type ReferenceLibraryData = {

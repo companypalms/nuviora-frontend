@@ -10,12 +10,13 @@ import {
 import { CheckCircleRounded, CheckRounded, CloseRounded, RateReviewRounded } from "@mui/icons-material";
 import { toast } from "react-toastify";
 import { api } from "./metaAds";
-import { CompareSide, Decision, Delivery, OTHER_ASK, OwnerNotes, PieceAlert, ReviewContext, clock, referenceSide } from "./editorShared";
+import { CompareSide, Decision, Delivery, OTHER_ASK, OwnerNotes, PieceAlert, ReviewContext, clock, refsOf, sourceSides } from "./editorShared";
 import { CompareMedia } from "./compare";
 import { OwnerAsk, ReviewOrder } from "./briefView";
 import { EditorAlerts } from "./pieceChecklist";
 import { FailurePicker, ReturnedPieceView, Touched } from "./pieceFailures";
 import { OwnerNotesView, OwnerPieceNotes } from "./ownerReview";
+import { ProofCheck, Proven } from "./referenceProof";
 import { useWatch } from "./watch";
 import { useUserStore } from "../../store/user/UserStore";
 import { geist, inkSx, lineSx, plural, tapSx, useTokens } from "../ui/design";
@@ -60,6 +61,8 @@ export const ReviewDialog = <B,>({ open, title, delivery, url, context, detail, 
     const [decided, setDecided] = useState<Record<number, Decision>>({});
     /** Las que terminó de ver en esta ventana. */
     const [watched, setWatched] = useState<number[]>([]);
+    /** Las referencias que comprobó en esta ventana. */
+    const [proven, setProven] = useState<Record<number, Proven>>({});
     const [general, setGeneral] = useState("");
     const [showGeneral, setShowGeneral] = useState(false);
     const [busy, setBusy] = useState(false);
@@ -70,7 +73,7 @@ export const ReviewDialog = <B,>({ open, title, delivery, url, context, detail, 
     const [wasOpen, setWasOpen] = useState(open);
     if (open !== wasOpen) {
         setWasOpen(open);
-        if (open) { setIdx(first); setFine([]); setTouched({}); setHeld(null); setDecided({}); setWatched([]); setGeneral(""); setShowGeneral(false); setFinished(null); }
+        if (open) { setIdx(first); setFine([]); setTouched({}); setHeld(null); setDecided({}); setWatched([]); setProven({}); setGeneral(""); setShowGeneral(false); setFinished(null); }
     }
 
     const p: Piece | undefined = pieces[Math.min(idx, Math.max(pieces.length - 1, 0))];
@@ -79,10 +82,14 @@ export const ReviewDialog = <B,>({ open, title, delivery, url, context, detail, 
     const pointOf = (x: Piece, ask: string) => x.asks?.flatMap((g) => g.asks).find((a) => a.key === ask || a.options.some((o) => o.key === ask))?.point ?? ask;
     /** Lo que pidió corregir en un aviso y no tocó además abajo: también es un cambio. */
     const fixesOf = (x: Piece) => (x.alerts ?? []).filter((a) => decisionOf(a) === "fix" && !touchedOf(x).some((k) => pointOf(x, k.ask) === a.point));
-    const hasChange = (x: Piece) => touchedOf(x).length + fixesOf(x).length > 0;
+    const refs = (x: Piece) => refsOf(x).map((r) => (proven[r.id] ? { ...r, link: proven[r.id].link, proof: proven[r.id].proof } : r));
+    /** Una referencia que no era verdad también se devuelve. */
+    const falseOf = (x: Piece) => (refs(x).some((r) => r.proof?.state === "blocked") ? 1 : 0);
+    const changesOf = (x: Piece) => touchedOf(x).length + fixesOf(x).length + falseOf(x);
+    const hasChange = (x: Piece) => changesOf(x) > 0;
     const changes = pieces.filter(hasChange);
-    const count = changes.reduce((n, x) => n + touchedOf(x).length + fixesOf(x).length, 0);
-    const toFix = pieces.some((x) => x.alerts?.some((a) => decisionOf(a) === "fix"));
+    const count = changes.reduce((n, x) => n + changesOf(x), 0);
+    const toFix = pieces.some((x) => x.alerts?.some((a) => decisionOf(a) === "fix")) || pieces.some((x) => falseOf(x) > 0);
 
     /** Terminó de ver una pieza: queda guardado en ese archivo, y no se le pide otra vez. */
     const saveSeen = (x: Piece, pct: number, byHand = false) => {
@@ -114,6 +121,7 @@ export const ReviewDialog = <B,>({ open, title, delivery, url, context, detail, 
             return { text: x === p && watch.left > 0 ? `Te falta ver ${leftText(watch.left)}` : "Te falta verla completa",
                 go: to("[data-compare]", () => setSeek({ at: x === p ? watch.next : 0, n: Date.now() })) };
         }
+        if (leader && refs(x).some((r) => r.proof?.check)) return { text: "Comprueba de dónde salió", go: to(`[data-check="pending"]`) };
         return null;
     };
     const done = (x: Piece) => !missing(x) && (hasChange(x) || fine.includes(x.piece_id) || !!x.skip);
@@ -178,7 +186,9 @@ export const ReviewDialog = <B,>({ open, title, delivery, url, context, detail, 
     const ownerPiece = p ? ownerNotes?.pieces.find((x) => x.piece_id === p.piece_id) : undefined;
     const fix = p?.before?.fix ?? null;
     const old = p ? beforeSide(p) : null;
-    const reference = p ? referenceSide(p.source, p.reference, context?.iteration) : null;
+    const sides = p ? sourceSides(p, context?.iteration) : null;
+    // Si el hook es de otro video, ese va primero; después, lo de la vez pasada
+    const left = sides && [...sides.slice(0, -1), ...(old ? [old] : []), sides[sides.length - 1]];
     const toSeek = (at: number) => setSeek({ at, n: Date.now() });
     const pending = pieces.filter((x) => !done(x) && x !== p).length;
     const status = !p ? "" : p.skip && !hasChange(p) ? "Esta pieza no cambió y ya la viste completa." : changes.length > 0 ? `Para corregir: ${changes.map((x) => x.code).join(", ")}.`
@@ -199,7 +209,7 @@ export const ReviewDialog = <B,>({ open, title, delivery, url, context, detail, 
                 )}
             </DialogTitle>
             <DialogContent ref={content} dividers sx={{ borderColor: t.line }}>
-                {!p || !reference ? <Typography sx={{ color: t.muted }}>No hay una entrega para revisar.</Typography> : <>
+                {!p || !left ? <Typography sx={{ color: t.muted }}>No hay una entrega para revisar.</Typography> : <>
                     <OwnerAsk note={context?.ownerNote} />
                     {/* .219: lo que dijo el dueño para todo el batch */}
                     {ownerNotes && (ownerNotes.note || ownerNotes.voice) && <Box sx={{ mb: 1.5 }}><OwnerNotesView notes={{ ...ownerNotes, pieces: [] }} title="El dueño, para todo el batch" /></Box>}
@@ -237,7 +247,7 @@ export const ReviewDialog = <B,>({ open, title, delivery, url, context, detail, 
                     <Box data-compare>
                         <CompareMedia key={`comparar-${p.piece_id}`} onMark={mark} seek={seek} timeRef={time} part={context?.asked[p.piece_id]?.order?.part} watch={watch}
                             parts={p.parts} closes={{ left: context?.iteration?.parts?.close, right: p.parts?.close }}
-                            left={[...(old ? [old] : []), { ...reference, short: p.source === "reference" ? "La referencia" : "El original" }]}
+                            left={left}
                             right={{
                                 label: `Lo entregado · ${p.code ?? "la pieza"}`, file: p.file,
                                 lines: [p.style_label ? `Formato: ${p.style_label}` : p.hook ? `Hook: ${p.hook}` : ""].filter(Boolean),
@@ -255,6 +265,8 @@ export const ReviewDialog = <B,>({ open, title, delivery, url, context, detail, 
                             <Button variant="outlined" startIcon={<CheckRounded />} onClick={() => saveSeen(p, 0, true)} sx={{ ...lineSx(t), ...tapSx }}>Lo vi completo en mi programa</Button>
                         </Box>
                     ))}
+                    {refs(p).map((r) => <ProofCheck key={r.id} r={r} base={leader ? "/editor" : "/meta"} hook={r.id === p.hook_reference?.id && r.id !== p.reference?.id} onChecked={(x) => setProven((s) => ({ ...s, [x.id]: x }))} />)}
+                    {context?.iteration?.missing && <Typography sx={{ fontSize: 14, mt: 1.25, pl: 1.25, borderLeft: `3px solid ${t.amber}` }}>No encontró el original: «{context.iteration.missing}».</Typography>}
                     {p.asks?.length ? (
                         <FailurePicker key={`cambiar-${p.piece_id}`} groups={p.asks} touched={touchedOf(p)} code={p.code ?? "esta pieza"} video={p.file?.type === "video"} time={() => time.current?.() ?? null}
                             held={held?.piece === p.piece_id ? [{ from: held.at, to: null }] : []} onSeek={toSeek}

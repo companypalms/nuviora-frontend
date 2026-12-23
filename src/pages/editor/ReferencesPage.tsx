@@ -12,6 +12,7 @@ import { Layout } from "../../components/ui/Layout";
 import { useValidateSession } from "../../hooks/useValidateSession";
 import { api } from "../../components/meta-ads/metaAds";
 import { ReferenceItem, ReferenceLibraryData } from "../../components/meta-ads/editorShared";
+import { ProofDialog, ProofState } from "../../components/meta-ads/referenceProof";
 import { ReferenceCard, ReferenceViewer, UploadReferenceDialog, UsesDialog } from "../../components/meta-ads/references";
 import { BulkReferenceDialog } from "../../components/meta-ads/referencesBulk";
 import { cardSx, geist, inkSx, lineSx, tapSx, useTokens } from "../../components/ui/design";
@@ -28,6 +29,7 @@ export const ReferencesPage: React.FC<{ owner?: boolean }> = ({ owner = false })
     const [format, setFormat] = useState("");
     const [uploading, setUploading] = useState(false);
     const [bulk, setBulk] = useState(false);
+    const [proving, setProving] = useState<ReferenceItem | null>(null);
     const [uses, setUses] = useState<ReferenceItem | null>(null);
     const [view, setView] = useState<ReferenceItem | null>(null);
 
@@ -121,12 +123,14 @@ export const ReferencesPage: React.FC<{ owner?: boolean }> = ({ owner = false })
                 ) : (
                     <Stack spacing={1}>
                         {d.references.map((r) => (
-                            <ReferenceCard key={r.id} r={r} onUses={() => setUses(r)} onView={() => setView(r)} onArchive={r.can_archive ? () => archive(r) : undefined} />
+                            <ReferenceCard key={r.id} r={r} onUses={() => setUses(r)} onView={() => setView(r)} onArchive={r.can_archive ? () => archive(r) : undefined}
+                                proofState={r.proof && <ProofState p={r.proof} />} onProof={r.proof?.editable && (r.proof.state !== "ready" || r.proof.level !== "green") ? () => setProving(r) : undefined} />
                         ))}
                     </Stack>
                 )}
             </Section>
 
+            <ProofDialog r={proving} base={base} onClose={() => setProving(null)} onSaved={(x) => { setProving(null); setData((s) => s && { ...s, references: s.references.map((r) => (r.id === x.id ? { ...r, link: x.link, proof: x.proof } : r)) }); }} />
             <UsesDialog reference={uses} base={base} onClose={() => setUses(null)} />
             <ReferenceViewer r={view} onClose={() => setView(null)} />
             {!owner && (

@@ -339,6 +339,7 @@ export const EditorPage: React.FC<{ team?: boolean }> = ({ team = false }) => {
                     concept={deliverBatch.deliveries[0]?.concept ?? deliverBatch.concept ?? ""}
                     angle={deliverBatch.deliveries[0]?.angle ?? [deliverBatch.angle_code, deliverBatch.angle_name].filter(Boolean).join(" — ")}
                     draft={deliverBatch.draft} onDraft={(pieces, general) => keepDraft(deliverBatch.id, pieces, general)}
+                    onIteration={(iteration) => setData((d) => d && { ...d, batches: d.batches.map((b) => (b.id === deliverBatch.id ? { ...b, iteration } : b)) })}
                     onClose={() => setDeliverId(null)}
                     onDone={(r) => changed(r?.status === "bank" ? `${deliverBatch.code} entregado: pasa directo a la banca.` : `${deliverBatch.code} entregado: va a revisión del líder.`)} />
             )}

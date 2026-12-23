@@ -302,6 +302,11 @@ const GROUPS: { title: string; help?: string; fields: [string, string, string?][
             ["landing_test_win_pct", "Gana o pierde si la compra cambia", "%"], ["landing_proposals_max", "Encargos que proponen las reglas por día", "encargos"],
         ],
     },
+    {
+        title: "Cuándo una referencia está probada", help: "Con los días y las copias queda «Probado». Con una sola señal, «Probado a medias». Sin ninguna, el editor cuenta por qué la usa.", fields: [
+            ["ref_days", "Días activa, al menos", "días"], ["ref_copies", "Anuncios que la usan, al menos", "copias"], ["ref_views", "O estas vistas", "vistas"],
+        ],
+    },
 ];
 
 // Revisión en pantalla (16/12/2026): un número fuera de rango se dice en español con su rango y el campo vuelve a lo guardado (antes

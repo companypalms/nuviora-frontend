@@ -17,11 +17,12 @@ import { toast } from "react-toastify";
 import { api } from "./metaAds";
 import { StoredFile, sendFile } from "./fileUpload";
 import { CompareMedia } from "./compare";
+import { ProofCheck, Proven } from "./referenceProof";
 import { BriefDetail, OwnerAsk, ReviewOrder } from "./briefView";
 import { EditorAlerts } from "./pieceChecklist";
 import { FailurePicker, FailureRow, Touched } from "./pieceFailures";
 import {
-    Audience, Delivery, EditorBatch, OwnerMark, OwnerNotePiece, OwnerNotes, OwnerVoice, clock, markLabel, referenceSide, reviewContext,
+    Audience, Delivery, EditorBatch, OwnerMark, OwnerNotePiece, OwnerNotes, OwnerVoice, clock, markLabel, refsOf, reviewContext, sourceSides,
 } from "./editorShared";
 import { useVoiceRecorder } from "../internal-chat/chat/useVoiceRecorder";
 import { geist, inkSx, lineSx, plural, tapSx, useTokens } from "../ui/design";
@@ -202,11 +203,15 @@ const BatchReview: React.FC<{
     const time = useRef<(() => number | null) | null>(null);
 
     const p = pieces[Math.min(idx, Math.max(pieces.length - 1, 0))];
+    /** Las referencias que comprobó aquí (si quiere: no se le exige). */
+    const [proven, setProven] = useState<Record<number, Proven>>({});
     const of = (id: number) => st[id] ?? EMPTY;
     const set = (id: number, patch: Partial<PieceState>) => setSt((s) => ({ ...s, [id]: { ...(s[id] ?? EMPTY), ...patch } }));
     const says = (x: PieceState) => x.touched.length > 0 || x.note.trim() !== "" || x.marks.length > 0 || !!x.voice;
+    const refs = (x: Delivery["pieces"][number]) => refsOf(x).map((r) => (proven[r.id] ? { ...r, link: proven[r.id].link, proof: proven[r.id].proof } : r));
+    const falseRef = (x: Delivery["pieces"][number]) => refs(x).some((r) => r.proof?.state === "blocked");
     const changes = pieces.filter((x) => of(x.piece_id).verdict === "change");
-    const missing = changes.filter((x) => !says(of(x.piece_id)));
+    const missing = changes.filter((x) => !says(of(x.piece_id)) && !falseRef(x));
     const seen = pieces.filter((x) => of(x.piece_id).verdict).length;
     const canReturn = changes.length > 0 && missing.length === 0;
 
@@ -299,13 +304,17 @@ const BatchReview: React.FC<{
                     <ReviewOrder c={ctx} pieceId={p.piece_id} code={p.code} detail={<BriefDetail b={b} hideSuggested hideOrder />} parts={p.parts} />
                     <CompareMedia key={`comparar-${b.id}-${p.piece_id}`} onRange={addMark} seek={seek} timeRef={time} part={ctx.asked[p.piece_id]?.order?.part}
                         parts={p.parts} closes={{ left: ctx.iteration?.parts?.close, right: p.parts?.close }}
-                        left={referenceSide(p.source, p.reference, ctx.iteration)}
+                        left={sourceSides(p, ctx.iteration)}
                         right={{
                             label: `Lo nuevo · ${p.code ?? "la pieza"}`, file: p.file,
                             lines: [p.style_label ? `Formato: ${p.style_label}` : p.hook ? `Hook: ${p.hook}` : ""].filter(Boolean),
                             empty: !p.file && p.link ? "Entrega de antes: está en Drive." : "Esta pieza no tiene archivo.",
                             link: !p.file && p.link ? { href: p.link, label: "abrir en Drive" } : null,
                         }} />
+                    {refs(p).map((r) => (
+                        <ProofCheck key={r.id} r={r} base="/meta" hook={r.id === p.hook_reference?.id && r.id !== p.reference?.id}
+                            onChecked={(x) => { setProven((s) => ({ ...s, [x.id]: x })); if (x.proof.verified === "no") set(p.piece_id, { verdict: "change" }); }} />
+                    ))}
                     {cur.marks.length > 0 && (
                         <Stack direction="row" spacing={0.75} alignItems="center" useFlexGap flexWrap="wrap" sx={{ mt: 1 }}>
                             <Typography sx={{ fontSize: 13, color: t.muted }}>Marcaste:</Typography>
