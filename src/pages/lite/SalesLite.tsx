@@ -51,6 +51,7 @@ import { orderNo } from "../../lib/functions";
 import { RiderBar } from '../../components/orders/custody/RiderBar';
 import { CustodyMorningGate } from '../../components/orders/custody/CustodyMorningGate';
 import { ShelfCheckGate } from '../../components/orders/custody/ShelfCheckGate';
+import { ResetCountGate } from '../../components/inventory/counts/ResetCount';
 import { AnnouncementGate } from '../../components/announcements/AnnouncementGate';
 import { ReturnsColumn } from '../../components/orders/custody/ReturnsColumn';
 import { ClientHistoryLine } from '../../components/orders/ClientHistoryLine';
@@ -666,8 +667,11 @@ export const SalesLite = () => {
                 <AnnouncementGate>
                     <CustodyMorningGate />
                     <ShelfCheckGate />
+                    <ResetCountGate />
                 </AnnouncementGate>
             )}
+            {/* La líder con «Vista Lite» también ve su aviso (23/12/2026) */}
+            {!isAgency && <AnnouncementGate />}
             {isAgency && (
                 <Dialog open={returnsOpen} onClose={() => setReturnsOpen(false)} fullScreen={phone} fullWidth maxWidth="sm" aria-labelledby="lite-returns-title"
                     PaperProps={{ sx: { borderRadius: phone ? 0 : '12px' } }}>
