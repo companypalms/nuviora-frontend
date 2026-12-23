@@ -5,7 +5,7 @@
 import React, { useState } from "react";
 import { Box, Collapse, Link, Stack, Typography } from "@mui/material";
 import { OpenInNewRounded } from "@mui/icons-material";
-import { EditorBatch, ReferenceBrief, ReviewContext } from "./editorShared";
+import { EditorBatch, ReferenceBrief, ReviewContext, VideoParts } from "./editorShared";
 import { OrderList, OrderView } from "./pieceOrder";
 import { PersonaBox, ProductBox } from "./productProfile";
 import { FileView } from "./fileView";
@@ -120,7 +120,7 @@ export const OwnerAsk: React.FC<{ note?: string | null }> = ({ note }) => {
  * Lo que se pidió en la pieza que se está mirando: la orden en una frase, el porqué y la parte que tenía que cambiar. El resto
  * (`.93`: la hipótesis, el ángulo, lo que se buscaba), en "Ver todo el encargo", con el detalle completo si la pantalla lo da.
  */
-export const ReviewOrder: React.FC<{ c: ReviewContext; pieceId: number; code?: string | null; detail?: React.ReactNode }> = ({ c, pieceId, code, detail }) => {
+export const ReviewOrder: React.FC<{ c: ReviewContext; pieceId: number; code?: string | null; detail?: React.ReactNode; parts?: VideoParts | null }> = ({ c, pieceId, code, detail, parts }) => {
     const t = useTokens();
     const [open, setOpen] = useState(false);
     const asked = c.asked[pieceId];
@@ -135,9 +135,9 @@ export const ReviewOrder: React.FC<{ c: ReviewContext; pieceId: number; code?: s
         ["Lo que hay que mejorar", detail ? null : c.improve],
     ] as [string, string | null | undefined][]).filter(([, v]) => !!v && v.trim() !== "") as [string, string][];
     return (
-        <Box component="section" aria-label={`Lo que se pidió en ${code ?? "esta pieza"}`} sx={{ p: "12px 14px", borderRadius: "10px", bgcolor: t.soft, mb: 1.5 }}>
+        <Box component="section" data-guide="revisar-orden" aria-label={`Lo que se pidió en ${code ?? "esta pieza"}`} sx={{ p: "12px 14px", borderRadius: "10px", bgcolor: t.soft, mb: 1.5 }}>
             <Typography sx={{ fontSize: 13, color: t.muted, mb: 0.25 }}>Lo que se pidió en {code ?? "esta pieza"}</Typography>
-            {asked?.order ? <OrderView o={asked.order} />
+            {asked?.order ? <OrderView o={asked.order} parts={parts ?? c.iteration?.parts} />
                 : <Typography sx={{ fontSize: 14, lineHeight: 1.45 }}>Este video ya estaba hecho cuando se cargó: no tiene un encargo.</Typography>}
             {(rows.length > 0 || detail) && (
                 <>

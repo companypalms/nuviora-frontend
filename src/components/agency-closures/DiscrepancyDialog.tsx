@@ -9,12 +9,13 @@ import {
 } from "@mui/material";
 import { CloseRounded, LinkRounded, SearchRounded } from "@mui/icons-material";
 import { toast } from "react-toastify";
+import { closureRunText } from "../../common/courierRun";
 import { ClosureRow, Trip, api, day, km, money, signedMoney, dateTime } from "./closures";
 
 type Mode = null | "manual" | "incident" | "link";
 
-const Fact: React.FC<{ label: string; children: React.ReactNode }> = ({ label, children }) => (
-    <Box sx={{ minWidth: 0 }}>
+const Fact: React.FC<{ label: string; wide?: boolean; children: React.ReactNode }> = ({ label, wide, children }) => (
+    <Box sx={{ minWidth: 0, gridColumn: wide ? "span 2" : undefined }}>
         <Typography variant="caption" color="text.secondary">{label}</Typography>
         <Typography variant="body2" component="div">{children}</Typography>
     </Box>
@@ -56,7 +57,7 @@ const LinkTrip: React.FC<{ closureId: number; row: ClosureRow; onLinked: () => v
                         <ListItemButton key={t.id} disabled={busy} onClick={() => link(t)} divider>
                             <ListItemText
                                 primary={`${t.order_name ?? `#${t.order_id}`} · ${t.client || "sin nombre"}`}
-                                secondary={[day(t.trip_date) + (t.in_week ? "" : " (otra semana)"), t.result, t.phone, t.expected_cost !== null ? `calculado ${money(t.expected_cost)}` : "sin cálculo",
+                                secondary={[day(t.trip_date) + (t.in_week ? "" : " (otra semana)"), t.result, t.phone, t.courier_run ? `carrera de encomiendas: ${closureRunText(t.courier_run)}` : t.expected_cost !== null ? `calculado ${money(t.expected_cost)}` : "sin cálculo",
                                     t.linked_row ? `ya está en la fila ${t.linked_row}` : null].filter(Boolean).join(" · ")}
                             />
                             <LinkRounded fontSize="small" color="action" />
@@ -107,8 +108,10 @@ export const DiscrepancyDialog: React.FC<{ closureId: number; row: ClosureRow; e
                         <Fact label="Agencia reporta">{money(row.reported_cost)}</Fact>
                         <Fact label="Sistema calcula">{money(d ? d.expected_cost : row.expected_cost)}{d?.kind === "duplicate" && row.expected_cost !== null && <Typography variant="caption" color="text.secondary" sx={{ display: "block" }}>ya se cobra en otra fila ({money(row.expected_cost)})</Typography>}</Fact>
                         <Fact label="Diferencia">{signedMoney(d?.difference ?? null)}</Fact>
-                        <Fact label="Distancia interna">{row.route ? km(row.route.distance_km) : "—"}{row.route && row.route.status !== "calculated" && <Typography variant="caption" color="warning.main" sx={{ display: "block" }}>{row.route.status_label}</Typography>}</Fact>
-                        <Fact label="Tarifario aplicado">{row.route?.tariff_version ? `Versión ${row.route.tariff_version} · ${row.route.range ?? ""}` : "—"}</Fact>
+                        {row.courier_run ? <Fact label="Carrera de encomiendas" wide>{closureRunText(row.courier_run)}</Fact> : <>
+                            <Fact label="Distancia interna">{row.route ? km(row.route.distance_km) : "—"}{row.route && row.route.status !== "calculated" && <Typography variant="caption" color="warning.main" sx={{ display: "block" }}>{row.route.status_label}</Typography>}</Fact>
+                            <Fact label="Tarifario aplicado">{row.route?.tariff_version ? `Versión ${row.route.tariff_version} · ${row.route.range ?? ""}` : "—"}</Fact>
+                        </>}
                         <Fact label="Fecha">{row.trip ? `${day(row.trip.date)} · ${row.trip.result}` : day(row.row_date)}</Fact>
                         <Fact label="Link del cliente">{row.order?.location ? <Link href={row.order.location} target="_blank" rel="noreferrer">Abrir en Maps</Link> : "—"}</Fact>
                         <Fact label="Teléfono">{row.order?.phone || row.phone || "—"}</Fact>

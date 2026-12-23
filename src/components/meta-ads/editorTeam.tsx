@@ -21,7 +21,7 @@ const stateColor = (t: Tokens, m: EditorToday) => (m.free ? t.amber : m.state ==
 /** La meta de hoy: "1 de 2" con una barrita por batch. Solo la ve el líder. */
 export const GoalMeter: React.FC<{ today: EditorToday; title?: string }> = ({ today, title = "Tu meta de hoy" }) => {
     const t = useTokens();
-    const { done = 0, goal = 0 } = today;
+    const { done = 0, goal = 0, review = 0 } = today;
     const met = done >= goal;
     const extra = done - goal;
     return (
@@ -33,7 +33,7 @@ export const GoalMeter: React.FC<{ today: EditorToday; title?: string }> = ({ to
             <Stack direction="row" spacing={1.25} alignItems="center" sx={{ mt: 0.5 }}>
                 <Typography sx={{ fontSize: 22, fontWeight: 600 }}>{done} de {goal}</Typography>
                 <Typography sx={{ fontSize: 14, color: met ? t.green : t.muted, fontWeight: met ? 600 : 400 }}>
-                    {met ? (extra > 0 ? `¡Meta cumplida, y ${plural(extra, "batch extra", "batches extra")}!` : "¡Meta cumplida!") : `batches entregados hoy`}
+                    {met ? (extra > 0 ? `¡Meta cumplida, y ${plural(extra, "batch extra", "batches extra")}!` : "¡Meta cumplida!") : `batches aprobados de hoy${review > 0 ? ` · ${review} en revisión` : ""}`}
                 </Typography>
                 {met && <CheckCircleRounded sx={{ fontSize: 20, color: t.green }} />}
             </Stack>
@@ -42,7 +42,7 @@ export const GoalMeter: React.FC<{ today: EditorToday; title?: string }> = ({ to
                     <Box key={i} sx={{ flex: 1, height: 6, borderRadius: 3, bgcolor: i < done ? (met ? t.green : t.ink) : t.soft, transition: "background-color .3s" }} />
                 ))}
             </Stack>
-            <Typography sx={{ fontSize: 12, color: t.faint, mt: 0.75 }}>Cuenta el día en que entregas un batch por primera vez; las correcciones no suman otro.</Typography>
+            <Typography sx={{ fontSize: 12, color: t.faint, mt: 0.75 }}>Cada batch suma una vez, el día en que entregaste lo que se aprobó.</Typography>
         </Box>
     );
 };
@@ -133,7 +133,7 @@ export const TeamStrip: React.FC<{ team: TeamMember[]; meId?: number; base: stri
     return (
         <Box component="section" aria-label={title} sx={{ ...cardSx(t), p: "12px 14px", mt: 3 }}>
             <Typography component="h2" sx={{ fontSize: 15, fontWeight: 600 }}>{title}</Typography>
-            <Typography sx={{ fontSize: 13, color: t.muted }}>{hint ?? `La meta es ${plural(goal, "batch", "batches")} por día cada uno. Cuenta la primera entrega; las correcciones no suman.`}</Typography>
+            <Typography sx={{ fontSize: 13, color: t.muted }}>{hint ?? `La meta es ${plural(goal, "batch", "batches")} por día cada uno. Suma lo aprobado, el día en que se entregó.`}</Typography>
             {team.map((m) => {
                 const met = m.done >= m.goal;
                 const offToday = (m.days_off ?? []).some((d) => d.date === today) || m.state === "day_off";
@@ -161,7 +161,7 @@ export const TeamStrip: React.FC<{ team: TeamMember[]; meId?: number; base: stri
                             </Box>
                             <Box sx={{ textAlign: "right", flex: "none" }}>
                                 <Typography sx={{ fontSize: 15, fontWeight: 600, color: met ? t.green : t.ink }}>{m.done} de {m.goal}</Typography>
-                                <Typography sx={{ fontSize: 12, color: t.muted }}>{met ? "meta cumplida" : "hoy"}</Typography>
+                                <Typography sx={{ fontSize: 12, color: t.muted }}>{met ? "meta cumplida" : (m.review ?? 0) > 0 ? `hoy · ${m.review} en revisión` : "aprobados hoy"}</Typography>
                             </Box>
                         </Stack>
                     </Box>

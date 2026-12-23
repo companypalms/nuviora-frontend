@@ -15,6 +15,7 @@ import { Novedades230 } from "./Novedades230";
 import { Novedades231 } from "./Novedades231";
 import { Novedades276Editor, Novedades276Leader } from "./Novedades276";
 import { Novedades278Editor, Novedades278Leader } from "./Novedades278";
+import { Novedades279Editor, Novedades279Leader } from "./Novedades279";
 
 export type Announcement = {
     /** La clave, igual que en el servidor («novedades-224»). */
@@ -50,6 +51,9 @@ export const ANNOUNCEMENTS: Announcement[] = [
     // .278: devolver con los mismos puntos de la checklist (PLAN-CALIDAD-DE-CREATIVOS, paso 5)
     { key: "novedades-278-editor", roles: ["Editor de video"], Content: Novedades278Editor, showMe: "/editor" },
     { key: "novedades-278-lider", roles: ["Editor líder"], Content: Novedades278Leader, showMe: "/editor/equipo" },
+    // .279: el resto de PLAN-CALIDAD-DE-CREATIVOS (pasos 6 a 22), una sola por rol
+    { key: "novedades-279-editor", roles: ["Editor de video"], Content: Novedades279Editor, showMe: "/editor" },
+    { key: "novedades-279-lider", roles: ["Editor líder"], Content: Novedades279Leader, showMe: "/editor/equipo" },
 ];
 
 /** Las claves que esta persona todavía no leyó. null: no llegó la respuesta (no se traba a nadie: se pregunta otra vez después). */

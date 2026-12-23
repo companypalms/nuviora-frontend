@@ -12,7 +12,8 @@ import { EmojiEventsRounded, ReportProblemRounded } from "@mui/icons-material";
 import { Layout } from "../../components/ui/Layout";
 import { useValidateSession } from "../../hooks/useValidateSession";
 import { api, dateTime } from "../../components/meta-ads/metaAds";
-import { EditorGameData } from "../../components/meta-ads/editorShared";
+import { EditorGameData, PointExample } from "../../components/meta-ads/editorShared";
+import { CareBox } from "../../components/meta-ads/pointExamples";
 import { Better, MetricFormat, PeriodInfo, formatValue } from "../../components/owner-panel/ownerPanel";
 import { cardSx, geist, inkSx, plural, tapSx, Tokens, useTokens } from "../../components/ui/design";
 import { Dot, Scoreboard, Section } from "../../components/ui/designParts";
@@ -27,7 +28,9 @@ type ResultBatch = {
 };
 type Data = {
     period: PeriodInfo; leader: boolean; metrics: Metric[]; me: Values; game?: EditorGameData;
-    team: { totals: Values; people: ({ id: number; name: string; group: string | null } & Values)[] } | null;
+    team: { totals: Values; people: ({ id: number; name: string; group: string | null; /** Lo que más le conviene cuidar. */ care?: string[] } & Values)[] } | null;
+    /** Sus piezas limpias seguidas y lo que le conviene cuidar; "missed": lo que aprobó el líder y devolvió el dueño. */
+    pieces?: { streak: number; judged: number; care: PointExample[]; care_mine: boolean } | null; missed?: { code: string; points: string[] }[];
     batches: ResultBatch[];
 };
 
@@ -78,8 +81,8 @@ export const EditorResultsPage: React.FC = () => {
     const people = [...(d.team?.people ?? [])].sort((a, b) =>
         (b.values.winners ?? -1) - (a.values.winners ?? -1) || (b.values.on_time ?? -1) - (a.values.on_time ?? -1) || (b.values.delivered ?? 0) - (a.values.delivered ?? 0));
     // En el orden del ranking: ganadores, a tiempo, entregados. .175: primero, los días con la meta cumplida
-    const short = ["goal_days", "winners", "on_time", "delivered"].map((k) => d.metrics.find((m) => m.key === k)).filter((m): m is Metric => !!m);
-    const SHORT: Record<string, string> = { goal_days: "Meta cumplida", winners: "Ganadores", on_time: "A tiempo", delivered: "Entregados" };
+    const short = ["goal_days", "clean", "winners", "on_time", "delivered"].map((k) => d.metrics.find((m) => m.key === k)).filter((m): m is Metric => !!m);
+    const SHORT: Record<string, string> = { goal_days: "Meta cumplida", clean: "Limpias", winners: "Ganadores", on_time: "A tiempo", delivered: "Entregados" };
     /** "Ganadores: 50 % · A tiempo: 90 % · Entregados: 6" */
     const line = (v: Values) => short.map((m) => `${SHORT[m.key]}: ${value(v, m.key, m.format)}`).join(" · ");
 
@@ -104,6 +107,22 @@ export const EditorResultsPage: React.FC = () => {
                         Esta semana {g.recent_wins.length === 1 ? `ganó tu ${g.recent_wins[0].code}` : `ganaron tus ${g.recent_wins.map((w) => w.code).join(", ")}`} en Meta.
                     </Typography>
                 </Box>
+            )}
+
+            {d.pieces && (
+                <Section name="Tus piezas" hint="limpia: aprobada en su primera entrega, sin nada que corregir">
+                    <Typography sx={{ fontSize: 16, fontWeight: 600 }}>
+                        {d.pieces.streak > 0 ? (d.pieces.streak === 1 ? "Va 1 pieza limpia" : `Van ${d.pieces.streak} limpias seguidas`) : d.pieces.judged > 0 ? "La próxima empieza tu cuenta de limpias" : "Todavía no hay piezas revisadas con su lista"}
+                    </Typography>
+                    <CareBox care={d.pieces.care} />
+                    {(d.missed?.length ?? 0) > 0 && (
+                        <Box sx={{ mt: 1.5, p: "10px 14px", borderRadius: "10px", bgcolor: t.soft, borderLeft: `3px solid ${t.amber}` }}>
+                            <Typography sx={{ fontSize: 14, fontWeight: 600 }}>Se te pasaron: {plural(d.missed!.length, "pieza", "piezas")}</Typography>
+                            <Typography sx={{ fontSize: 13, color: t.muted }}>Las aprobaste y el dueño las devolvió. Míralas para la próxima revisión.</Typography>
+                            {d.missed!.slice(0, 8).map((m, i) => <Typography key={`${m.code}-${i}`} sx={{ fontSize: 14, mt: 0.5, overflowWrap: "anywhere" }}><b>{m.code}</b>: {m.points.join(", ").toLowerCase()}</Typography>)}
+                        </Box>
+                    )}
+                </Section>
             )}
 
             <Section name="En el período" hint={d.period.from === d.period.to ? d.period.from : `${d.period.from} al ${d.period.to}`}>
@@ -147,6 +166,7 @@ export const EditorResultsPage: React.FC = () => {
                                         <Typography sx={{ fontSize: 13, color: t.muted }}>
                                             {line(p)}
                                         </Typography>
+                                        {(p.care?.length ?? 0) > 0 && <Typography sx={{ fontSize: 13, color: t.muted }}>Le conviene cuidar: {p.care!.join(" y ").toLowerCase()}</Typography>}
                                     </Box>
                                 </Stack>
                             ))}

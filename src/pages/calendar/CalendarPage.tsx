@@ -507,6 +507,8 @@ export const CalendarPage: React.FC = () => {
                                 {nextItems.length > 0 && (
                                     <Typography sx={{ fontSize: 14, color: t.muted }}>El {longDate(tomorrow)} tienes {plural(nextItems.length, "cosa", "cosas")} · ~{minutesText(nextMinutes)}.</Typography>
                                 )}
+                                {/* calendario-4: lo que no frena nada sigue abajo, con su botón */}
+                                {!alertLeft && order.length > 0 && <Typography sx={{ fontSize: 14, color: t.muted, mt: 0.75 }}>Si te sobra tiempo: {byKey[planKey(order[0])]?.title.toLowerCase().replace(/^./, (c) => c.toUpperCase())}. Está abajo.</Typography>}
                                 {alertLeft && <Typography sx={{ fontSize: 14, color: t.muted, mt: 0.75 }}>Lo que queda abajo no cuenta para tu racha, pero revísalo.</Typography>}
                             </Box>
                         ) : current && byKey[planKey(current)] && (
@@ -523,7 +525,7 @@ export const CalendarPage: React.FC = () => {
                             </Typography>
                         )}
                         {order.length > 0 && (
-                            <TaskBoard stages={data.plan} byKey={byKey} hidden={current && !(alertLeft && byKey[planKey(current)]?.streak === false) ? planKey(current) : null} busy={busy} {...handlers} onNow={onNow}
+                            <TaskBoard stages={data.plan} byKey={byKey} hidden={current && !allDone ? planKey(current) : null} busy={busy} {...handlers} onNow={onNow}
                                 onReorder={(p, keys) => reorder(p, keys, data.plan)} timingOf={(k) => timingText(data.timers[k])} zoneLabel={zone.label} />
                         )}
 

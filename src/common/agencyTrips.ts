@@ -1,5 +1,6 @@
 
 import { orderNo } from "../lib/functions";
+import type { CourierRun, OtherRun } from "./courierRun";
 
 /** Carreras de las agencias (tarea 5): nombres para mostrar y filas para Excel. */
 
@@ -7,6 +8,7 @@ export type AgencyTrip = {
     id: number;
     order_id: number;
     order_name?: string;
+    agency_id?: number;
     agency_name?: string;
     deliverer_name?: string | null;
     type: string;
@@ -20,6 +22,10 @@ export type AgencyTrip = {
     voided_at: string | null;
     voided_by?: string | null;
     void_reason?: string | null;
+    /** Su viaje de encomiendas (null o sin venir: una carrera como siempre) */
+    courier_run?: CourierRun | null;
+    /** Una encomienda que todavía no va en un viaje: los de ese día, a los que el Admin la puede sumar */
+    courier_others?: OtherRun[];
 };
 
 /** Fila de carrera en la liquidación (sale de las ganancias de la agencia en el período). */
@@ -31,9 +37,14 @@ export type SettlementTrip = {
     type: string;
     result: string | null;
     amount_usd: number;
+    /** El número de su viaje de encomiendas; aquí solo dice si va en uno */
+    courier_run?: number | null;
 };
 
 export const TRIP_TYPES: Record<string, string> = { normal: 'Entrega', reentrega: 'Re-entrega', cambio: 'Cambio' };
+
+/** En la liquidación: el tipo, y si su monto es solo su parte de la carrera de encomiendas de ese día. */
+export const settlementTripType = (t: SettlementTrip) => `${TRIP_TYPES[t.type] ?? t.type}${t.courier_run ? ' (su parte de la carrera de encomiendas)' : ''}`;
 
 export const TRIP_RESULTS: Record<string, string> = {
     entregado: 'Entregado',
@@ -41,6 +52,7 @@ export const TRIP_RESULTS: Record<string, string> = {
     rechazado: 'Rechazado',
     cancelado: 'Cancelado',
     otro: 'Otro',
+    no_salio: 'No salió',
     anterior: 'Registro anterior',
     en_curso: 'En curso',
 };
@@ -58,7 +70,7 @@ export const tripResultColor = (r: string | null | undefined): 'success' | 'warn
 export const tripSheetRows = (trips: SettlementTrip[]) => trips.map((t) => ({
     Fecha: t.trip_date,
     Orden: `${orderNo(t.order_name)}`,
-    Tipo: TRIP_TYPES[t.type] ?? t.type,
+    Tipo: settlementTripType(t),
     Resultado: tripResultLabel(t.result),
     'Monto USD': t.amount_usd,
 }));

@@ -30,7 +30,8 @@ import LaunchRoundedIcon from '@mui/icons-material/LaunchRounded';
 import SwapHorizRoundedIcon from '@mui/icons-material/SwapHorizRounded';
 import { OrderDialog } from "../../components/orders/OrderDialog";
 import ReplayRoundedIcon from '@mui/icons-material/ReplayRounded';
-import { SettlementTrip, TRIP_TYPES, tripResultColor, tripResultLabel, tripSheetRows } from "../../common/agencyTrips";
+import { SettlementTrip, settlementTripType, tripResultColor, tripResultLabel, tripSheetRows } from "../../common/agencyTrips";
+import { voidNote } from "../../common/courierRun";
 import { orderNo } from "../../lib/functions";
 
 type LeaderRow = {
@@ -483,7 +484,7 @@ const AgencySettlementTable = ({ settlement, openOrder, canVoid, onChanged }: Se
 
     const voidTrip = async (t: SettlementTrip) => {
         if (!t.trip_id) return;
-        const reason = window.prompt(`¿Por qué se anula la carrera de ${orderNo(t.order_name)} (${t.trip_date})? Ya no se le pagará a la agencia.`);
+        const reason = window.prompt(`¿Por qué se anula la carrera de ${orderNo(t.order_name)} (${t.trip_date})? ${voidNote(!!t.courier_run)}`);
         if (reason === null) return;
         if (reason.trim().length < 3) {
             toast.error("Escribe el motivo");
@@ -528,7 +529,7 @@ const AgencySettlementTable = ({ settlement, openOrder, canVoid, onChanged }: Se
                 <BusinessRoundedIcon sx={{ color: 'success.main', fontSize: 32 }} />
                 <Box>
                     <Typography variant="h5" fontWeight="900">Liquidación de Agencias</Typography>
-                    <Typography variant="caption" color="text.secondary">Se paga cada carrera (también las fallidas y las re-entregas), en la semana en que se hizo. El saldo es el efectivo cobrado menos los vueltos entregados.</Typography>
+                    <Typography variant="caption" color="text.secondary">Se paga cada carrera (también las fallidas y las re-entregas), en la semana en que se hizo. Las encomiendas que una agencia saca el mismo día son una sola. El saldo es el efectivo cobrado menos los vueltos entregados.</Typography>
                 </Box>
             </Stack>
             <Divider sx={{ mb: 3 }} />
@@ -614,7 +615,7 @@ const AgencySettlementTable = ({ settlement, openOrder, canVoid, onChanged }: Se
                                                             <TableCell>
                                                                 <Chip size="small" variant="outlined" label={`${orderNo(t.order_name)}`} onClick={() => openOrder(t.order_id)} icon={<LaunchRoundedIcon />} />
                                                             </TableCell>
-                                                            <TableCell>{TRIP_TYPES[t.type] ?? t.type}</TableCell>
+                                                            <TableCell>{settlementTripType(t)}</TableCell>
                                                             <TableCell><Chip size="small" color={tripResultColor(t.result)} label={tripResultLabel(t.result)} /></TableCell>
                                                             <TableCell align="right">{fmtMoney(t.amount_usd, 'USD')}</TableCell>
                                                             {canVoid && (

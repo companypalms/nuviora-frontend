@@ -8,6 +8,7 @@ import {
     Alert, Button, Collapse, Dialog, DialogActions, DialogContent, DialogTitle, MenuItem, Stack, TextField, ToggleButton, ToggleButtonGroup, Typography,
 } from "@mui/material";
 import { toast } from "react-toastify";
+import { expenseHint } from "../../common/courierPayments";
 import { CategoryField } from "./CategoryField";
 import { MoneyFields, MoneyValue } from "./MoneyFields";
 import { Expense, FinanceOptions, accountsFor, api, errorMessage, todayCaracas } from "./finance";
@@ -93,10 +94,9 @@ const ExpenseForm: React.FC<Props> = ({ expense, options, onClose, onSaved, onCa
                 <Stack spacing={2} sx={{ pt: 1 }}>
                     <TextField label="Concepto" value={form.concept} onChange={(e) => setForm({ ...form, concept: e.target.value })} required autoFocus
                         placeholder="Mentoría, curso, reparación, transporte…" inputProps={{ maxLength: 150 }}
-                        // inventario-19: el flete, la aduana o el agente de una compra van en la compra («Costos de traerla»); aquí contarían dos veces
-                        helperText={!expense && /flete|aduana|agente|nacionaliz/i.test(form.concept)
-                            ? "¿Es de una compra? Va en «Costos de traerla» de esa compra (al registrarla o recibirla, o en Finanzas › «Proveedores» › «Corregir costo»). Si lo anotas aquí, cuenta dos veces."
-                            : undefined} />
+                        // inventario-19: el flete, la aduana o el agente de una compra van en la compra («Costos de traerla»), y lo de MRW o Zoom,
+                        // en «Pagado a MRW y Zoom»: aquí contarían dos veces
+                        helperText={expense ? undefined : expenseHint(form.concept)} />
                     <CategoryField value={form.category} onChange={(category) => setForm({ ...form, category })} options={options} onCreated={onCategory} />
                     <MoneyFields value={money} onChange={setMoney} currencies={options.currencies} />
                     <TextField type="date" label="Fecha" value={form.date} onChange={(e) => setForm({ ...form, date: e.target.value })} InputLabelProps={{ shrink: true }}

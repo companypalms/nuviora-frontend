@@ -1,0 +1,102 @@
+// «Pagado a MRW y Zoom» (dueño, 22/12/2026; FICHA-COSTOS-ENCOMIENDAS, paso 3), el panel: lo que se lee en la tarjeta y sus ventanas,
+// de qué cuentas puede salir y el aviso de «Registrar gasto».
+//   node --test "tests/*.test.js"   (con Node 23 o más nuevo, que lee .ts solo)
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import {
+  amountFrom, changedLines, dayText, expenseHint, guideText, guidesText, heldText, heldTitle, outText, payAccounts, payNotes, paymentsPeriod, readingText, refreshText, sameGroup, splitHeld,
+} from '../src/common/courierPayments.ts';
+
+const guide = (n, x = {}) => ({ order_id: n, order: `#${n}`, guide_number: '0012345', usd: 6.5, ves: 1300, source_label: 'Leído de la guía', counts: 'yes', same_guide_as: null, ...x });
+const group = (x = {}) => ({ company: 'MRW', day: '2026-12-23', usd: 18, ves: 3600, ves_approx: [], not_delivered_usd: 0, guides: [guide(101), guide(102), guide(103)], ...x });
+const changed = (x = {}) => ({ id: 7, company: 'MRW', day: '2026-12-21', account: 'Banesco', currency: 'VES', amount: 3600, amount_usd: 18, now_amount: 3800, now_usd: 19, review: [], ...x });
+
+test('la fila: hoy o su día, y una guía o varias', () => {
+  assert.equal(dayText('2026-12-23', '2026-12-23'), 'hoy');
+  assert.equal(dayText('2026-12-05', '2026-12-23'), '5/12');
+  assert.equal(guidesText(1), '1 guía');
+  assert.equal(guidesText(3), '3 guías');
+  assert.equal(sameGroup(group(), { company: 'MRW', day: '2026-12-23' }), true);
+  assert.equal(sameGroup(group(), { company: 'Zoom', day: '2026-12-23' }), false);
+  assert.equal(sameGroup(group(), { company: 'MRW', day: '2026-12-22' }), false);
+});
+
+test('«Ver los pagos» alcanza los de las guías de otro mes', () => {
+  assert.deepEqual(paymentsPeriod('2026-12-23', '2026-12-23'), ['2026-11-01', '2026-12-23']);
+  assert.deepEqual(paymentsPeriod('2026-12-23', '2027-01-02'), ['2026-12-01', '2027-01-02']); // el 1 o 2 de enero, las del 31/12
+  assert.deepEqual(paymentsPeriod('2026-12-23', '2027-03-05'), ['2026-12-23', '2027-03-05']); // y un día más viejo que el mes pasado
+});
+
+test('puede salir de Bs, dólares o USDT, nunca de euros; sin la tasa de ese día, solo en dólares', () => {
+  const accounts = ['VES', 'USD', 'USDT', 'EUR'].map((currency, id) => ({ id, currency }));
+  assert.deepEqual(payAccounts(accounts, 3600).map((a) => a.currency), ['VES', 'USD', 'USDT']);
+  assert.deepEqual(payAccounts(accounts, null).map((a) => a.currency), ['USD', 'USDT']);
+});
+
+test('lo que sale, en la moneda de la cuenta, y lo que se le confirma al servidor', () => {
+  assert.deepEqual(outText(group(), 'VES'), { main: 'Salen Bs 3.600,00', aside: '(= $18,00)' });
+  assert.deepEqual(outText(group({ ves_approx: ['#103'] }), 'VES'), { main: 'Salen ≈ Bs 3.600,00', aside: '(= $18,00)' });
+  assert.deepEqual(outText(group({ ves_approx: ['#103'] }), 'USD'), { main: 'Salen $18,00', aside: '' });
+  assert.deepEqual(outText(group(), 'USDT'), { main: 'Salen 18,00 USDT', aside: '' });
+  assert.deepEqual(outText(group(), null), { main: 'Suman $18,00', aside: '' });
+  assert.equal(amountFrom(group(), 'VES'), 3600);
+  assert.equal(amountFrom(group(), 'USD'), 18);
+  assert.equal(amountFrom(group(), 'USDT'), 18);
+});
+
+test('los avisos del pago, solo los que aplican', () => {
+  assert.deepEqual(payNotes(group(), 'VES'), []);
+  assert.deepEqual(payNotes(group({ not_delivered_usd: 6 }), 'USD'), ['$6,00 son de pedidos que no se entregaron: salen de la caja y no restan en la ganancia.']);
+  const approx = group({ ves_approx: ['#103'] });
+  assert.deepEqual(payNotes(approx, 'VES'), ['#103 está en dólares: sus bolívares son aproximados, a la Binance de ese día. Si salieron otros, corrige ese pedido en bolívares.']);
+  assert.deepEqual(payNotes(approx, 'USD'), []);
+  assert.deepEqual(payNotes(approx, null), []);
+  assert.match(payNotes(group({ ves_approx: ['#101', '#102', '#103'] }), 'VES')[0], /^#101, #102 y #103 están en dólares: .* corrige esos pedidos en bolívares\.$/);
+});
+
+test('la misma guía en dos pedidos se avisa una sola vez, también si el otro ya se pagó', () => {
+  const text = '#107 tiene la misma guía que #101. Revisa que no sea el mismo cobro.';
+  assert.deepEqual(payNotes(group({ guides: [guide(107, { same_guide_as: '#101' }), guide(101, { same_guide_as: '#107' })] }), 'USD'), [text]);
+  assert.deepEqual(payNotes(group({ guides: [guide(107, { same_guide_as: '#101' })] }), 'USD'), [text]);
+});
+
+test('cada guía de la lista plegada', () => {
+  assert.equal(guideText(guide(101)), '#101 · guía 0012345 · $6,50');
+  assert.equal(guideText(guide(101, { counts: 'later' })), '#101 · guía 0012345 · $6,50');
+  assert.equal(guideText(guide(101, { counts: 'no' })), '#101 · guía 0012345 · $6,50 · no se entregó');
+  assert.equal(guideText(guide(101, { guide_number: null })), '#101 · guía sin número · $6,50');
+});
+
+test('un pago que ya no coincide: la suma, o cada pedido por revisar', () => {
+  assert.deepEqual(changedLines(changed()), [{ text: 'MRW · 21/12: salieron $18,00 y sus guías suman $19,00.', order_id: null, order: null }]);
+  const review = [{ order_id: 101, order: '#101', text: 'La guía no muestra un precio que se pueda leer.', paid_usd: 6.5 }, { order_id: 102, order: '#102', text: 'No se sabe cuánto cobró: corrígelo en el pedido.', paid_usd: 5 }];
+  assert.deepEqual(changedLines(changed({ review, now_usd: null, now_amount: null })), [
+    { text: 'MRW · 21/12: revisa #101. La guía no muestra un precio que se pueda leer. Pagaste $6,50.', order_id: 101, order: '#101' },
+    { text: 'MRW · 21/12: revisa #102. No se sabe cuánto cobró: corrígelo en el pedido. Pagaste $5,00.', order_id: 102, order: '#102' },
+  ]);
+});
+
+test('«Actualizar la caja» dice lo que va a pasar', () => {
+  assert.deepEqual(refreshText(changed()), { text: 'Saldrán Bs 3.800,00 de Banesco en vez de Bs 3.600,00.', ok: true });
+  assert.deepEqual(refreshText(changed({ currency: 'USDT', amount: 18, now_amount: 19, account: 'Binance' })), { text: 'Saldrán 19,00 USDT de Binance en vez de 18,00 USDT.', ok: true });
+  assert.deepEqual(refreshText(changed({ now_amount: null })), { text: 'Falta la tasa Binance de ese día.', ok: false });
+  assert.deepEqual(refreshText(changed({ now_amount: 0, now_usd: 0 })), { text: 'Esas guías quedaron en $0: se anula el pago y Bs 3.600,00 vuelven a Banesco.', ok: true });
+  assert.match(refreshText(changed({ account: null })).text, /de esa cuenta en vez/);
+});
+
+test('las detenidas: las que se están leyendo no son por revisar', () => {
+  const held = [{ order_id: 105, order: '#105', company: 'MRW', day: '2026-12-23', reading: false, text: 'x' }, { order_id: 106, order: '#106', company: null, day: '2026-12-23', reading: true, text: 'y' }];
+  assert.deepEqual(splitHeld(held), { review: [held[0]], reading: 1 });
+  assert.equal(heldText(1), '1 guía por revisar: no está en la suma.');
+  assert.equal(heldText(2), '2 guías por revisar: no están en la suma.');
+  assert.equal(readingText(1), '1 guía se está leyendo.');
+  assert.equal(readingText(2), '2 guías se están leyendo.');
+  assert.equal(heldTitle(held[0]), '#105 · MRW · 23/12');
+  assert.equal(heldTitle(held[1]), '#106 · sin empresa · 23/12');
+});
+
+test('«Registrar gasto»: el envío de un pedido, lo de traer una compra, o nada', () => {
+  for (const c of ['MRW', 'zoom 23/12', 'Pago Zoom']) assert.match(expenseHint(c), /^¿Es el envío de un pedido\? .*«Pagado a MRW y Zoom»/, c);
+  for (const c of ['Flete MRW de la compra', 'MRW mercancía', 'Zoom proveedor', 'Aduana', 'agente de carga', 'Nacionalización']) assert.match(expenseHint(c), /^¿Es de una compra\?/, c);
+  for (const c of ['Zoomlion', 'Compra de bolsas', 'Curso', '']) assert.equal(expenseHint(c), undefined, c);
+});

@@ -77,6 +77,7 @@ import { MyRidersPage } from './pages/agency/MyRidersPage';
 import { ControlTower } from './pages/logistics/ControlTower';
 import { PiecesOnStreet } from './pages/admin/PiecesOnStreet';
 import { AgencyCounts } from './pages/admin/AgencyCounts';
+import { NotFound } from './pages/NotFound';
 
 const useGetTheme = () => {
   const user = useUserStore((state) => state.user);
@@ -263,6 +264,9 @@ function App() {
               {isLite ? <SalesLite /> : <Dashboard />}
             </RequireRole>
           } />
+
+          {/* Fallas viejas 17/12, 5: una dirección que no es de ninguna pantalla ya no deja la página en blanco. Siempre la última */}
+          <Route path="*" element={<NotFound />} />
         </Routes>
       </BrowserRouter>
     </ThemeProvider>
