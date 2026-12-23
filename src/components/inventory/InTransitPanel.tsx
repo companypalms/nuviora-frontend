@@ -19,6 +19,7 @@ import { toast } from "react-toastify";
 import { Currency, api, errorMessage, money, todayCaracas } from "../finance/finance";
 import { PurchaseFields } from "../finance/PurchaseFields";
 import { PurchaseValue, emptyPurchase, purchasePayload, purchaseReady, uploadPurchaseReceipt } from "../finance/purchase";
+import { DriverTripsPanel } from "./driver/DriverTripsPanel";
 import { useUserStore } from "../../store/user/UserStore";
 
 // S10 «a ciegas»: lo que viene hacia una agencia que cuenta lo que le llega, ella lo ve sin cantidades (quantity y units null, blind)
@@ -29,6 +30,7 @@ type Transfer = {
     notes: string | null; dispatched_at: string | null; created_at: string | null; created_by: string | null;
     purchase_id: number | null; purchase_status: string | null; waiting_purchase: boolean;
     awaiting_count?: boolean;
+    driver_trip_id?: number | null; // .295: va en un viaje del chofer
 };
 type Purchase = {
     id: number; supplier_id: number; supplier: string; product: string; warehouse: string; quantity: number; total_amount: number;
@@ -106,11 +108,12 @@ export const InTransitPanel: React.FC = () => {
 
     return (
         <Stack spacing={3}>
+            {isAdmin && <DriverTripsPanel onChanged={load} />}
             {pendingTransfers.length > 0 && (
                 <Paper variant="outlined" sx={{ p: 2 }}>
                     <Typography variant="h6">Traslados pendientes de salir</Typography>
                     <Typography variant="body2" color="text.secondary" sx={{ mb: 1.5 }}>
-                        Vienen de un plan de inventario aprobado. Márcalos "Salió" cuando el chofer los retire: ahí salen del origen y quedan en tránsito.
+                        Vienen de un plan de inventario aprobado. Con chofer, arma el viaje arriba. Sin chofer, márcalos "Salió" cuando los retiren: ahí salen del origen y quedan en tránsito.
                     </Typography>
                     <TableContainer>
                         <Table size="small">
@@ -130,6 +133,7 @@ export const InTransitPanel: React.FC = () => {
                                         <TableCell>
                                             <b>{t.from_warehouse}</b> → <b>{t.to_warehouse}</b>
                                             {t.notes && <Typography variant="caption" color="text.secondary" display="block">{t.notes}</Typography>}
+                                            {t.driver_trip_id && <Chip size="small" variant="outlined" sx={{ mt: 0.5 }} label="En el viaje del chofer" />}
                                             {t.waiting_purchase && (
                                                 <Chip size="small" color="warning" sx={{ mt: 0.5 }}
                                                     label={role === "Agencia" ? "Todavía no sale" // la agencia no sabe de la compra ni del proveedor (el servidor tampoco se lo manda)
@@ -144,7 +148,7 @@ export const InTransitPanel: React.FC = () => {
                                         <TableCell align="right">{t.units === null ? <Typography component="span" variant="body2" color="text.secondary">Por contar</Typography> : t.units}</TableCell>
                                         {canReceive && (
                                             <TableCell align="right" sx={{ whiteSpace: "nowrap" }}>
-                                                <Button size="small" variant="contained" disabled={busy !== null || t.waiting_purchase} onClick={() => sendTransfer(t)}>Salió</Button>
+                                                <Button size="small" variant="contained" disabled={busy !== null || t.waiting_purchase || !!t.driver_trip_id} onClick={() => sendTransfer(t)}>Salió</Button>
                                                 <Button size="small" color="inherit" disabled={busy !== null}
                                                     onClick={() => setCancelling({ kind: "transfer", id: t.id, label: `el traslado de ${t.from_warehouse} a ${t.to_warehouse} (todavía no salió)` })}>
                                                     Cancelar
@@ -185,6 +189,7 @@ export const InTransitPanel: React.FC = () => {
                                         <TableCell>
                                             <b>{t.from_warehouse}</b> → <b>{t.to_warehouse}</b>
                                             {t.notes && <Typography variant="caption" color="text.secondary" display="block">{t.notes}</Typography>}
+                                            {t.driver_trip_id && <Chip size="small" variant="outlined" sx={{ mt: 0.5, mr: 0.5 }} label="Lo lleva el chofer" />}
                                             {t.awaiting_count && <Chip size="small" variant="outlined" sx={{ mt: 0.5 }} label={t.blind ? "Cuéntalo pieza por pieza en «Por recibir» cuando llegue" : "Esperando que la agencia lo cuente"} />}
                                         </TableCell>
                                         <TableCell>

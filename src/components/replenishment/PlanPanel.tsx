@@ -11,6 +11,7 @@ import {
     Alert, Box, Button, Chip, Collapse, MenuItem, Paper, Stack, Table, TableBody, TableCell, TableContainer, TableHead, TableRow,
     TextField, ToggleButton, ToggleButtonGroup, Typography,
 } from "@mui/material";
+import { Link } from "react-router-dom";
 import { toast } from "react-toastify";
 import { Panel, PanelHeader } from "../ui/surface/Panel";
 import { api, errorMessage, money, num } from "../finance/finance";
@@ -185,7 +186,9 @@ export const PlanPanel: React.FC<{ config: ReplConfig }> = ({ config }) => {
                         {plan.approved_at ? (
                             <>
                                 <Chip color="success" label={`Aprobado el ${plan.approved_at}${plan.approved_by ? ` por ${plan.approved_by}` : ""}`} />
-                                <Button variant="contained" onClick={() => downloadRoutePdf(plan.id)}>Descargar PDF de ruta</Button>
+                                {/* .295: el viaje con chofer (él firma cada paso en su teléfono) se arma en «En camino», con los traslados de este plan */}
+                                <Button variant="contained" component={Link} to="/inventory/in-transit?armar=1">Armar el viaje</Button>
+                                <Button variant="outlined" onClick={() => downloadRoutePdf(plan.id)}>Descargar PDF de ruta</Button>
                             </>
                         ) : plan.state && plan.state !== "live" ? (
                             <>

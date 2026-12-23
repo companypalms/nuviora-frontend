@@ -51,6 +51,7 @@ import { orderNo } from "../../lib/functions";
 import { RiderBar } from '../../components/orders/custody/RiderBar';
 import { CustodyMorningGate } from '../../components/orders/custody/CustodyMorningGate';
 import { ShelfCheckGate } from '../../components/orders/custody/ShelfCheckGate';
+import { PickupGate } from '../../components/orders/custody/PickupGate';
 import { ResetCountGate } from '../../components/inventory/counts/ResetCount';
 import { AnnouncementGate } from '../../components/announcements/AnnouncementGate';
 import { ReturnsColumn } from '../../components/orders/custody/ReturnsColumn';
@@ -667,6 +668,7 @@ export const SalesLite = () => {
                 <AnnouncementGate>
                     <CustodyMorningGate />
                     <ShelfCheckGate />
+                    <PickupGate />
                     <ResetCountGate />
                 </AnnouncementGate>
             )}
