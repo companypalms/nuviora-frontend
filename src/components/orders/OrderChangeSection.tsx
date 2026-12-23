@@ -336,7 +336,7 @@ export const OrderChangeSection: React.FC<OrderChangeSectionProps> = ({ order, o
 
     // El botón se bloquea si es parcial y la suma no cuadra, o si no hay vuelto que registrar pero alguien intenta forzarlo,
     // o si faltan métodos de pago requeridos.
-    const inEuros = eurosOf(order.payments); // los euros se dicen en euros; lo que se guarda no cambia
+    const inEuros = eurosOf(payments?.length ? payments : order.payments); // los euros se dicen en euros; lo que se guarda no cambia
     const isSaveDisabled = loading || !isSumCorrect || !isMethodSelected || !form.change_covered_by || (changeAmountNum <= 0 && form.cash_received === order.cash_received);
 
     const currentRate = Number(form.change_rate) || Number(euroRate) || 0;

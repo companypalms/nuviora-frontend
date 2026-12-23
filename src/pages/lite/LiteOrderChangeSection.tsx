@@ -223,7 +223,7 @@ export const LiteOrderChangeSection: React.FC<OrderChangeSectionProps> = ({ orde
                 form.change_covered_by === 'partial' ? (!!form.change_method_company && !!form.change_method_agency && isDetailsFilled()) :
                     false);
 
-    const inEuros = eurosOf(order.payments); // los euros se dicen en euros; lo que se guarda no cambia
+    const inEuros = eurosOf(payments?.length ? payments : order.payments); // los euros se dicen en euros; lo que se guarda no cambia
     const isSaveDisabled = loading || !isSumCorrect || !isMethodSelected || !form.change_covered_by || (changeAmountNum <= 0 && form.cash_received === order.cash_received);
 
     const currentRate = Number(form.change_rate) || Number(euroRate) || 0;
