@@ -66,7 +66,7 @@ export const ForecastCard: React.FC<{ f: Forecast | null | undefined; compact?: 
                 {/* .175: lo de verdad contra la meta, para que la lentitud no se vea como "falta gente" */}
                 {i.pace && i.pace.goal > 0 && (
                     <Typography sx={{ fontSize: 13, mt: 0.5, color: (i.pace.pct ?? 0) >= 100 ? t.green : (i.pace.pct ?? 0) >= 80 ? t.ink : t.red }}>
-                        Las últimas 2 semanas el equipo entregó {i.pace.done} de {i.pace.goal}: va al {num(i.pace.pct ?? 0)} % de su meta.
+                        Las últimas 2 semanas al equipo le aprobaron {i.pace.done} de {i.pace.goal}: va al {num(i.pace.pct ?? 0)} % de su meta.
                     </Typography>
                 )}
             </>}

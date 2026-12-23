@@ -69,13 +69,13 @@ export type EditorOption = { id: number; name: string; leader: boolean; open?: n
 export type EditorToday = {
     state: "no_schedule" | "day_off" | "rest" | "before" | "in" | "after"; left: number | null; start: string | null; end: string | null;
     /** Cuántos lleva hoy y la meta: solo para el líder (al editor de video no le llegan). */
-    done?: number; goal?: number; open: number; free: boolean; schedule_text: string | null;
+    done?: number; review?: number; goal?: number; open: number; free: boolean; schedule_text: string | null;
 };
 /** .175: el horario de un editor (0 = domingo … 6 = sábado; horas de Venezuela). */
 export type Schedule = { days: number[]; start: string; end: string };
 /** .175: un editor en la franja del equipo (el líder y el dueño). */
 export type TeamMember = EditorToday & {
-    done: number; goal: number; id: number; name: string; leader: boolean; schedule: Schedule | null; free_since: string | null; can_edit?: boolean; days_off?: { date: string; note: string | null }[];
+    done: number; review?: number; goal: number; id: number; name: string; leader: boolean; schedule: Schedule | null; free_since: string | null; can_edit?: boolean; days_off?: { date: string; note: string | null }[];
 };
 /** .175: lo que el líder puede adelantar (AdvanceRules del servidor). */
 export type AdvanceItem = { key: string; kind: "next" | "new"; product_id: number; product: string; left: number; next: string | null; why: string;
