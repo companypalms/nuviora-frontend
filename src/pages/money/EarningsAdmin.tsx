@@ -15,7 +15,7 @@ import dayjs from "dayjs";
 import { request } from "../../common/request";
 import { RequireRole } from "../../components/auth/RequireRole";
 import { IResponse } from "../../interfaces/response-type";
-import { fmtMoney } from "../../lib/money";
+import { euros, fmtMoney } from "../../lib/money";
 import { Layout } from "../../components/ui/Layout";
 import { ButtonCustom } from "../../components/custom";
 import { useValidateSession } from "../../hooks/useValidateSession";
@@ -507,6 +507,7 @@ const AgencySettlementTable = ({ settlement, openOrder, canVoid, onChanged }: Se
             "Total Orden": d.total_price,
             "Cobrado USD (Efec)": d.collected_usd,
             "Cobrado VES (Efec)": d.collected_ves,
+            "Cobrado EUR (Efec)": d.collected_eur ?? 0,
             "Vuelto Agencia USD": d.change_usd,
             "Vuelto Agencia VES": d.change_ves,
             "Tasa Usada (Bs)": d.rate_ves ?? 0,
@@ -514,6 +515,7 @@ const AgencySettlementTable = ({ settlement, openOrder, canVoid, onChanged }: Se
             "Vuelto Empresa (Método)": d.method_company,
             "Saldo Final USD": d.net_usd,
             "Saldo Final VES": d.net_ves,
+            "Saldo Final EUR": d.net_eur ?? 0,
         }));
 
         const ws = XLSX.utils.json_to_sheet(worksheetData);
@@ -548,6 +550,7 @@ const AgencySettlementTable = ({ settlement, openOrder, canVoid, onChanged }: Se
                             <TableCell align="right" sx={{ fontWeight: 'bold' }}>A Pagar (Carreras)</TableCell>
                             <TableCell align="right" sx={{ fontWeight: 'bold' }}>Saldo Final (USD)</TableCell>
                             <TableCell align="right" sx={{ fontWeight: 'bold' }}>Saldo Final (BS)</TableCell>
+                            <TableCell align="right" sx={{ fontWeight: 'bold' }}>Saldo Final (€)</TableCell>
                             <TableCell align="center" sx={{ fontWeight: 'bold' }}>Acciones</TableCell>
                         </TableRow>
                     </TableHead>
@@ -579,6 +582,9 @@ const AgencySettlementTable = ({ settlement, openOrder, canVoid, onChanged }: Se
                                     <TableCell align="right">
                                         <Typography variant="h6" fontWeight="900" color="primary.main">{fmtMoney(a.balance_ves, 'VES')}</Typography>
                                     </TableCell>
+                                    <TableCell align="right">
+                                        <Typography variant="h6" fontWeight="900" color="text.primary">{euros(a.balance_eur ?? 0)}</Typography>
+                                    </TableCell>
                                     <TableCell align="center">
                                         <Stack direction="row" spacing={1} justifyContent="center">
                                             <Tooltip title="Descargar Detalle Excel">
@@ -595,7 +601,7 @@ const AgencySettlementTable = ({ settlement, openOrder, canVoid, onChanged }: Se
                                     </TableCell>
                                 </TableRow>
                                 <TableRow>
-                                    <TableCell colSpan={7} sx={{ py: 0, borderBottom: expanded === a.agency_id ? undefined : 'none' }}>
+                                    <TableCell colSpan={8} sx={{ py: 0, borderBottom: expanded === a.agency_id ? undefined : 'none' }}>
                                         <Collapse in={expanded === a.agency_id} unmountOnExit>
                                             <Table size="small" sx={{ my: 2 }}>
                                                 <TableHead>

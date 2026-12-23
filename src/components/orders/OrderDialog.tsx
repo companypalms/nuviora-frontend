@@ -28,7 +28,7 @@ import { OrderCostsCard } from "./OrderCostsCard";
 import { RefundDialog } from "./RefundDialog";
 import { ExchangeDialog } from "./ExchangeDialog";
 import { exchangeSummary } from "../../common/returnReasons";
-import { fmtMoney } from "../../lib/money";
+import { euros, fmtMoney, isEuros } from "../../lib/money";
 import { pagoMovilBlock } from "../../lib/paymentAccount";
 import { courierSummaryBlock } from "../../lib/courier";
 import { ButtonCustom } from "../custom";
@@ -235,7 +235,7 @@ export const OrderDialog: FC<OrderDialogProps> = ({ id, open, setOpen }) => {
                 const amountBs = Number(p.amount) * rate;
                 return `• ${p.method}: ${fmtMoney(amountBs, 'VES')}`;
             }
-            return `• ${p.method}: $${Number(p.amount).toFixed(2)}`;
+            return `• ${p.method}: ${isEuros(p.method) ? euros(p.amount) : `$${Number(p.amount).toFixed(2)}`}`;
         }).join('\n') : "Pendiente"}`;
 
         // Reemplazo completo de líneas 151-195 en OrderDialog.tsx

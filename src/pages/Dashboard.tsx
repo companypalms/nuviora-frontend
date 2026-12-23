@@ -29,6 +29,7 @@ import { changeReceiptUrl } from "../common/receipts";
 import { IResponse } from "../interfaces/response-type";
 import { OrderDialog } from "../components/orders/OrderDialog";
 import { orderNo } from "../lib/functions";
+import { euros } from "../lib/money";
 import { AdminDashboard } from "../components/dashboard/admin/AdminDashboard";
 import { DaySummary } from "../components/dashboard/admin/DaySummary";
 import { ClosureReminder } from "../components/agency-closures/ClosureReminder";
@@ -147,6 +148,7 @@ export const Dashboard = () => {
             "Total Orden": d.total_price,
             "Cobrado USD (Efec)": d.collected_usd,
             "Cobrado VES (Efec)": d.collected_ves,
+            "Cobrado EUR (Efec)": d.collected_eur ?? 0,
             "Vuelto Agencia USD": d.change_usd,
             "Vuelto Agencia VES": d.change_ves,
             "Tasa Usada (Bs)": d.rate_ves ?? 0,
@@ -154,6 +156,7 @@ export const Dashboard = () => {
             "Vuelto Empresa (Método)": d.method_company,
             "Saldo Final USD": d.net_usd,
             "Saldo Final VES": d.net_ves,
+            "Saldo Final EUR": d.net_eur ?? 0,
         }));
 
         const ws = XLSX.utils.json_to_sheet(worksheetData);
@@ -505,6 +508,15 @@ export const Dashboard = () => {
                                         </TypographyCustom>
                                         <TypographyCustom variant="caption" color="text.secondary">Saldo Final Bs</TypographyCustom>
                                     </Box>
+                                    {/* Los euros, solo si cobró en euros (dueño, 17/12/2026: «a juro tienen que salir los euros») */}
+                                    {!fetchingSettlement && Number(agencySettlement[0]?.total_net_eur || 0) > 0 && (
+                                        <Box textAlign="center">
+                                            <TypographyCustom variant="h4" fontWeight="bold" color="text.primary">
+                                                {euros(agencySettlement[0].total_net_eur)}
+                                            </TypographyCustom>
+                                            <TypographyCustom variant="caption" color="text.secondary">Saldo Final €</TypographyCustom>
+                                        </Box>
+                                    )}
                                 </Stack>
                                 <Divider sx={{ my: 2 }} />
                                 <Stack spacing={2} sx={{ mb: 3 }}>

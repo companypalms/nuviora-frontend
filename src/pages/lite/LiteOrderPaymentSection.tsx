@@ -29,6 +29,7 @@ import { ReceiptChecksPanel } from "../../components/orders/receipt-checks/Recei
 import { canSavePayments, savePaymentsError } from "../../components/orders/payment_method/paymentRules";
 import { badForCourier, COURIER_PAY_NOTE, methodOptions } from "../../components/orders/payment_method/courierMethods";
 import { LOSES_PREPAID_ASK, losesPrepaid } from "../../components/orders/payment_method/prepaidToCash";
+import { isEuros } from "../../lib/money";
 import { PayerPhoneLine } from "../../components/orders/PayerPhoneLine";
 import { payerPhoneOf } from "../../lib/payerPhone";
 
@@ -308,7 +309,7 @@ export const LiteOrderPaymentSection: React.FC<OrderPaymentSectionProps> = ({ or
                                         type="number"
                                         variant="standard"
                                         InputProps={{
-                                            startAdornment: <InputAdornment position="start"><Typography variant="caption">$</Typography></InputAdornment>,
+                                            startAdornment: <InputAdornment position="start"><Typography variant="caption">{isEuros(row.method) ? "€" : "$"}</Typography></InputAdornment>,
                                             sx: { fontSize: '0.9rem' }
                                         }}
                                     />

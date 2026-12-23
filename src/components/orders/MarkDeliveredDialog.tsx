@@ -1,6 +1,6 @@
 import React from "react";
 import { Dialog, DialogTitle, DialogContent, DialogActions, Button, Typography, Box, Divider } from "@mui/material";
-import { fmtMoney } from "../../lib/money";
+import { euros, fmtMoney, isEuros } from "../../lib/money";
 import { CASH_METHODS, paymentKind } from "../../lib/changeRules";
 
 interface MarkDeliveredDialogProps {
@@ -23,6 +23,12 @@ export const MarkDeliveredDialog: React.FC<MarkDeliveredDialogProps> = ({
     // Sumamos el efectivo REAL registrado en los pagos
     const cashReceived = order.payments?.filter((p: any) => CASH_METHODS.includes(p.method))
         .reduce((acc: number, p: any) => acc + Number(p.amount), 0) || 0;
+
+    // Los euros se dicen en euros, aparte (se manda el total de siempre)
+    const eurosReceived = order.payments?.filter((p: any) => isEuros(p.method)).reduce((acc: number, p: any) => acc + Number(p.amount), 0) || 0;
+    const restReceived = cashReceived - eurosReceived;
+    const cashText = [restReceived > 0.005 || eurosReceived <= 0 ? fmtMoney(restReceived, 'USD') : null, eurosReceived > 0 ? euros(eurosReceived) : null]
+        .filter(Boolean).join(" y ");
 
     const totalPaid = order.payments?.reduce((acc: number, p: any) => acc + Number(p.amount), 0) || 0;
     const totalUSD = Number(order.current_total_price || 0);
@@ -67,7 +73,7 @@ export const MarkDeliveredDialog: React.FC<MarkDeliveredDialogProps> = ({
                     <Divider sx={{ my: 1 }} />
                     <Box sx={{ display: 'flex', justifyContent: 'space-between' }}>
                         <Typography variant="body2" color="text.secondary">Efectivo Recibido:</Typography>
-                        <Typography variant="body2" fontWeight="bold" color="primary">{fmtMoney(cashReceived, 'USD')}</Typography>
+                        <Typography variant="body2" fontWeight="bold" color="primary">{cashText}</Typography>
                     </Box>
                 </Box>
 

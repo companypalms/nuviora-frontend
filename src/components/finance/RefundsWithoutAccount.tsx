@@ -56,7 +56,8 @@ const RefundAccountDialog: React.FC<{ refund: RefundWithoutAccount; options: Fin
                         Reembolso de {money(refund.amount_usd)} de {refund.order ?? `la orden ${refund.order_id}`}{refund.method ? ` por ${refund.method}` : ""}, el {day(refund.refunded_at)}.
                     </Typography>
                     <TextField select label="Cuenta" value={account} onChange={(e) => setAccount(e.target.value)} required>
-                        {options.financial_accounts.map((a) => <MenuItem key={a.id} value={String(a.id)}>{a.name} ({a.currency})</MenuItem>)}
+                        {/* nunca una en euros: el reembolso se anota en dólares */}
+                        {options.financial_accounts.filter((a) => a.currency !== "EUR").map((a) => <MenuItem key={a.id} value={String(a.id)}>{a.name} ({a.currency})</MenuItem>)}
                     </TextField>
                     {chosen?.currency === "VES" && (
                         <TextField label="Bolívares que salieron (opcional)" value={bolivares} onChange={(e) => setBolivares(e.target.value)} inputMode="decimal"

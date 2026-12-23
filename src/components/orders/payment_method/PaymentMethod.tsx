@@ -36,6 +36,7 @@ import { IResponse } from "../../../interfaces/response-type";
 import { green, blue, purple, grey, red } from "@mui/material/colors";
 import { darken, lighten } from "@mui/material/styles";
 import { badForCourier, COURIER_PAY_NOTE, methodOptions } from "./courierMethods";
+import { isEuros } from "../../../lib/money";
 
 export type PaymentMethodType =
     | "DOLARES_EFECTIVO"
@@ -394,7 +395,7 @@ const PaymentMethodsSelector: React.FC<PaymentMethodsSelectorProps> = ({
                                         onChange={(e: any) => handleRowChange(index, "amount", e.target.value)}
                                         error={amountError}
                                         InputProps={{
-                                            startAdornment: <InputAdornment position="start" sx={{ opacity: 0.5 }}>$</InputAdornment>,
+                                            startAdornment: <InputAdornment position="start" sx={{ opacity: 0.5 }}>{isEuros(row.method) ? "€" : "$"}</InputAdornment>,
                                         }}
                                         sx={{ mt: 1 }}
                                     />
