@@ -6,6 +6,7 @@ import React, { useState } from "react";
 import { Box, Button, Checkbox, FormControlLabel, MenuItem, Stack, TextField, Typography } from "@mui/material";
 import { toast } from "react-toastify";
 import { request } from "../../common/request";
+import { badForCourier } from "./payment_method/courierMethods";
 import { LOSES_PREPAID_ASK_COURIER, losesPrepaid } from "./payment_method/prepaidToCash";
 import { COURIER_COMPANIES, COURIER_EDITORS as EDITORS } from "../../lib/courier";
 
@@ -73,6 +74,11 @@ const CourierShipmentForm: React.FC<Props> = ({ order, user, onSaved, dense }) =
         <Box>
             <FormControlLabel
                 control={<Checkbox checked={checked} disabled={saving} onChange={(e) => {
+                    // dueño, 23/12/2026: una encomienda no se paga en efectivo: se avisa antes de llenar los datos (el servidor también lo frena)
+                    if (e.target.checked && !order.courier_shipment && badForCourier(order.payments)) {
+                        toast.error("Este pedido tiene pagos que una encomienda no acepta. Se paga solo con dinero digital: primero corrige los pagos y después márcala.");
+                        return;
+                    }
                     // con los pagos en efectivo, a domicilio deja de estar «Ya pagó»: se pregunta antes, como en «Guardar Pagos»
                     if (!e.target.checked && order.courier_shipment && losesPrepaid({ ...order, courier_shipment: false }, order.payments ?? [])
                         && !window.confirm(LOSES_PREPAID_ASK_COURIER)) return;

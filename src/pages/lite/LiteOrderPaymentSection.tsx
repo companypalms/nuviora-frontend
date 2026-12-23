@@ -27,6 +27,7 @@ import { green, red, blue, grey } from "@mui/material/colors";
 import { adminOnlyDeleteText, approvable, notifyReceiptChecksChanged, receiptChecksKey, STATUS_META, useCanApprove, useReceiptChecks } from "../../components/orders/receipt-checks/receiptChecks";
 import { ReceiptChecksPanel } from "../../components/orders/receipt-checks/ReceiptCheckViews";
 import { canSavePayments, savePaymentsError } from "../../components/orders/payment_method/paymentRules";
+import { badForCourier, COURIER_PAY_NOTE, methodOptions } from "../../components/orders/payment_method/courierMethods";
 import { LOSES_PREPAID_ASK, losesPrepaid } from "../../components/orders/payment_method/prepaidToCash";
 import { PayerPhoneLine } from "../../components/orders/PayerPhoneLine";
 import { payerPhoneOf } from "../../lib/payerPhone";
@@ -265,6 +266,10 @@ export const LiteOrderPaymentSection: React.FC<OrderPaymentSectionProps> = ({ or
                 </Box>
             )}
 
+            {!!order.courier_shipment && canEditPayments && (
+                <Typography variant="body2" color={badForCourier(rows) ? "error.main" : "text.secondary"} sx={{ mb: 1 }}>{COURIER_PAY_NOTE}</Typography>
+            )}
+
             {/* List of Payments - Minimalist Table-like rows */}
             <Box sx={{ display: 'flex', flexDirection: 'column', gap: 1 }}>
                 {rows.map((row, index) => {
@@ -287,8 +292,8 @@ export const LiteOrderPaymentSection: React.FC<OrderPaymentSectionProps> = ({ or
                                         sx={{ '& .MuiSelect-select': { py: 0.5, fontSize: '0.9rem' } }}
                                     >
                                         <MenuItem value="" disabled>Método...</MenuItem>
-                                        {PAYMENT_OPTIONS.map(opt => (
-                                            <MenuItem key={opt.value} value={opt.value}>{opt.label}</MenuItem>
+                                        {methodOptions(PAYMENT_OPTIONS, !!order.courier_shipment, row.method).map(opt => (
+                                            <MenuItem key={opt.value} value={opt.value} disabled={opt.disabled}>{opt.label}</MenuItem>
                                         ))}
                                     </SelectCustom>
                                 </Grid>

@@ -379,6 +379,7 @@ export const OrderPaymentSection: React.FC<OrderPaymentSectionProps> = ({ order,
                         key={JSON.stringify(order.payments)} // Force re-render when payments change due to fetch
                         onSave={handleSavePayments}
                         saving={savingPayments}
+                        courier={!!order.courier_shipment}
                         onChange={onPaymentsChange}
                         initialValue={initialPayments}
                         totalPrice={Number(order.current_total_price)}

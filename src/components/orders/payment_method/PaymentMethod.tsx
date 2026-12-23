@@ -35,6 +35,7 @@ import { request } from "../../../common/request";
 import { IResponse } from "../../../interfaces/response-type";
 import { green, blue, purple, grey, red } from "@mui/material/colors";
 import { darken, lighten } from "@mui/material/styles";
+import { badForCourier, COURIER_PAY_NOTE, methodOptions } from "./courierMethods";
 
 export type PaymentMethodType =
     | "DOLARES_EFECTIVO"
@@ -61,6 +62,8 @@ interface PaymentMethodsSelectorProps {
     binanceRate?: number;
     /** .266 (revisión en pantalla): mientras el servidor guarda (puede esperar hasta 20 s el candado del pedido), el botón dice «Guardando…» y se apaga. */
     saving?: boolean;
+    /** Es una encomienda: solo métodos digitales (dueño, 23/12/2026) */
+    courier?: boolean;
 }
 
 interface PaymentRowState {
@@ -87,6 +90,7 @@ const PaymentMethodsSelector: React.FC<PaymentMethodsSelectorProps> = ({
     totalPrice = 0,
     binanceRate,
     saving = false,
+    courier = false,
 }) => {
     const [rows, setRows] = useState<PaymentRowState[]>(() => {
         if (initialValue && initialValue.length > 0) {
@@ -297,6 +301,8 @@ const PaymentMethodsSelector: React.FC<PaymentMethodsSelectorProps> = ({
                     Métodos de pago
                 </Typography>
                 <Stack direction="row" spacing={1}>
+                    {/* «Cálculo Mixto» anota dólares en efectivo: en una encomienda no va */}
+                    {!courier && (
                     <Tooltip title="Cálculo Mixto">
                         <IconButton size="small" onClick={() => setShowMixedCalc(true)} sx={{
                             bgcolor: isDark ? darken(green[900], 0.5) : green[50],
@@ -306,6 +312,7 @@ const PaymentMethodsSelector: React.FC<PaymentMethodsSelectorProps> = ({
                             <CalculateIcon fontSize="small" />
                         </IconButton>
                     </Tooltip>
+                    )}
                     <IconButton size="small" onClick={handleAddRow} sx={{
                         bgcolor: user.color + (isDark ? '44' : '22'),
                         color: isDark ? lighten(user.color, 0.5) : user.color,
@@ -316,6 +323,9 @@ const PaymentMethodsSelector: React.FC<PaymentMethodsSelectorProps> = ({
                 </Stack>
             </Box>
 
+            {courier && (
+                <Typography variant="body2" color={badForCourier(rows) ? "error.main" : "text.secondary"} sx={{ mb: 1.5 }}>{COURIER_PAY_NOTE}</Typography>
+            )}
             <Stack spacing={2}>
                 {rows.map((row, index) => {
                     const selectedOption = PAYMENT_METHOD_OPTIONS.find(o => o.value === row.method);
@@ -363,8 +373,8 @@ const PaymentMethodsSelector: React.FC<PaymentMethodsSelectorProps> = ({
                                             sx={{ mt: 1 }}
                                         >
                                             <MenuItem value="" disabled>Selecciona método</MenuItem>
-                                            {PAYMENT_METHOD_OPTIONS.map((opt) => (
-                                                <MenuItem key={opt.value} value={opt.value}>
+                                            {methodOptions(PAYMENT_METHOD_OPTIONS, courier, row.method).map((opt) => (
+                                                <MenuItem key={opt.value} value={opt.value} disabled={opt.disabled}>
                                                     <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
                                                         <Box sx={{ display: 'flex', color: isDark ? lighten(opt.color, 0.3) : opt.color }}>{opt.icon}</Box>
                                                         {opt.label}
