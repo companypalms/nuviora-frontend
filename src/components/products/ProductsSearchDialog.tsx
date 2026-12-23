@@ -99,7 +99,7 @@ export const ProductSearchDialog: FC<Props> = ({ open, onClose, onPick }) => {
                                                 <Box sx={{ display: "flex", flexWrap: "wrap", gap: 0.5 }}>
                                                     {p.sku && <Chip size="small" variant="outlined" label={`SKU: ${p.sku}`} />}
                                                     {typeof p.price !== "undefined" && <Chip size="small" color="primary" variant="outlined" label={`Precio: $${p.price}`} />}
-                                                    {typeof p.stock !== "undefined" && <Chip size="small" color={p.stock > 0 ? "success" : "error"} variant="outlined" label={`Stock: ${p.stock}`} />}
+                                                    {typeof p.available_now !== "undefined" && <Chip size="small" color={p.available_now > 0 ? "success" : "error"} variant="outlined" label={`Libres para vender: ${p.available_now}`} />}
                                                 </Box>
                                                 {p.inventories && p.inventories.length > 0 && (
                                                     <Box sx={{ mt: 0.5, p: 0.5, bgcolor: 'action.hover', borderRadius: 1 }}>
