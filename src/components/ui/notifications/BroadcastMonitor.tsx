@@ -113,7 +113,7 @@ export const BroadcastMonitor = () => {
                     bgColor = '#d32f2f';
                     break;
                 case 'store_blind':
-                    // el filtro contra robots de Shopify no deja revisar las landings (a los Admin): no es una caída, en ámbar
+                    // Shopify frena la revisión automática de las landings (a los Admin): no es una caída, en ámbar
                     Icon = <WarningAmberRounded />;
                     bgColor = '#ed6c02';
                     break;
