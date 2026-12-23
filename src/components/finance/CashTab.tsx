@@ -6,12 +6,13 @@
 //   (anticipo, §76), con su estado (§75); el efectivo entra al entregar a "Efectivo pendiente" de su agencia (§42).
 // - Cada movimiento dice de dónde salió y llega hasta la orden. Nada se borra (§83): lo anulado se puede ver.
 // Solo el Admin (§81).
-import React, { useCallback, useEffect, useState } from "react";
+import React, { useCallback, useEffect, useRef, useState } from "react";
 import {
     Alert, Box, Button, Chip, Dialog, DialogActions, DialogContent, DialogTitle, FormControlLabel, Link, MenuItem, Stack, Switch, Table, TableBody,
     TableCell, TableContainer, TableHead, TableRow, TextField, Tooltip, Typography,
 } from "@mui/material";
 import { toast } from "react-toastify";
+import { COURIER_PAYMENT } from "../../common/courierPayments";
 import { Panel, PanelHeader } from "../ui/surface/Panel";
 import { AuditHistoryDialog } from "./AuditHistoryDialog";
 import { CashAccountDialog } from "./CashAccountDialog";
@@ -22,6 +23,7 @@ import { RefundsWithoutAccount } from "./RefundsWithoutAccount";
 import { ChangesWithoutAccount } from "./ChangesWithoutAccount";
 import { RiderPayoutsWithoutAccount } from "./RiderPayoutsWithoutAccount";
 import { CenterCashWithoutAccount } from "./CenterCashWithoutAccount";
+import { CourierPaymentsCard } from "./CourierPaymentsCard";
 import { OpeningBalancesDialog } from "./OpeningBalancesDialog";
 import { OrderEconomicsDialog } from "./OrderEconomicsDialog";
 import { PeriodPicker } from "./PeriodPicker";
@@ -39,27 +41,40 @@ const Stat: React.FC<{ label: string; value: React.ReactNode; hint: string; warn
 
 const STATUS_COLOR: Record<string, "success" | "warning" | "error"> = { confirmed: "success", pending: "warning", not_found: "error" };
 
-/** §83: anular un movimiento a mano, con el motivo. */
-const VoidMovementDialog: React.FC<{ target: CashTransaction | null; onClose: () => void; onDone: () => void }> = ({ target, onClose, onDone }) => {
+type VoidTarget = { title: string; text: string; url: string };
+
+/** Lo que se puede anular desde «Movimientos»: uno a mano, o un pago a MRW o Zoom. Null = se corrige donde nació. */
+const voidTarget = (x: CashTransaction): VoidTarget | null => {
+    if (x.voided_at) return null;
+    if (x.source_type === COURIER_PAYMENT) {
+        return { title: x.kind_label, text: "El dinero vuelve a la caja y las guías quedan por registrar.", url: `/finance/courier-payments/${x.source_id}/void` };
+    }
+    if (!x.movement || x.movement.voided) return null;
+    return {
+        title: x.movement.kind_label, url: `/finance/cash/movements/${x.movement.id}/void`,
+        text: "Se anulan todas sus partes (lo que salió, lo que entró y la comisión, si la hay). Quedan a la vista como anuladas. Si estaba mal, se registra de nuevo.",
+    };
+};
+
+/** §83: anular un movimiento, con el motivo. */
+const VoidMovementDialog: React.FC<{ target: VoidTarget | null; onClose: () => void; onDone: () => void }> = ({ target, onClose, onDone }) => {
     const [reason, setReason] = useState("");
     const [saving, setSaving] = useState(false);
-    if (!target?.movement) return null;
+    if (!target) return null;
     const save = async () => {
         setSaving(true);
         try {
-            toast.success((await api<{ message: string }>(`/finance/cash/movements/${target.movement!.id}/void`, "POST", { reason: reason.trim() })).message);
+            toast.success((await api<{ message: string }>(target.url, "POST", { reason: reason.trim() })).message);
             setReason("");
             onDone();
         } catch (e) { toast.error(errorMessage(e)); } finally { setSaving(false); }
     };
     return (
         <Dialog open onClose={onClose} fullWidth maxWidth="xs">
-            <DialogTitle>Anular: {target.movement.kind_label}</DialogTitle>
+            <DialogTitle>Anular: {target.title}</DialogTitle>
             <DialogContent>
                 <Stack spacing={2} sx={{ pt: 1 }}>
-                    <Typography variant="body2" color="text.secondary">
-                        Se anulan todas sus partes (lo que salió, lo que entró y la comisión, si la hay). Quedan a la vista como anuladas. Si estaba mal, se registra de nuevo.
-                    </Typography>
+                    <Typography variant="body2" color="text.secondary">{target.text}</Typography>
                     <TextField label="¿Por qué se anula?" value={reason} onChange={(e) => setReason(e.target.value)} required autoFocus inputProps={{ maxLength: 500 }} />
                 </Stack>
             </DialogContent>
@@ -127,7 +142,8 @@ export const CashTab: React.FC<{ options: FinanceOptions }> = ({ options }) => {
     const [history, setHistory] = useState<CashAccount | null>(null);
     const [orderId, setOrderId] = useState<number | null>(null);
     const [moving, setMoving] = useState(false);
-    const [voiding, setVoiding] = useState<CashTransaction | null>(null);
+    const [voiding, setVoiding] = useState<VoidTarget | null>(null);
+    const movements = useRef<HTMLDivElement>(null);
     // §46: el tablero tiene su propio período (las entradas y salidas); "version" lo vuelve a pedir cuando la caja cambia
     const [[dashFrom, dashTo], setDashRange] = useState<[string, string]>(monthRange());
     const [version, setVersion] = useState(0);
@@ -143,6 +159,13 @@ export const CashTab: React.FC<{ options: FinanceOptions }> = ({ options }) => {
     useEffect(() => { loadTxs(); }, [loadTxs]);
 
     const refresh = () => { load(); loadTxs(); setVersion((v) => v + 1); };
+    /** «Ver los pagos» a MRW y Zoom: «Movimientos» con ese tipo, desde la primera página y de todas las cuentas. */
+    const showCourierPayments = () => {
+        setKind(COURIER_PAYMENT);
+        setAccountId("");
+        setPage(1);
+        movements.current?.scrollIntoView({ behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth", block: "start" });
+    };
     const link = async (companyAccountId: number, financialAccountId: string) => {
         try {
             toast.success((await api<{ message: string }>(`/finance/cash/company-accounts/${companyAccountId}`, "PUT",
@@ -160,6 +183,7 @@ export const CashTab: React.FC<{ options: FinanceOptions }> = ({ options }) => {
 
     return (
         <Stack spacing={2}>
+            <CourierPaymentsCard options={options} refreshKey={version} onChanged={refresh} onShowPayments={showCourierPayments} />
             <Alert severity="info">
                 La caja arranca con el saldo del negocio al cierre del <b>{day(data.start_date)}</b>: lo de antes ya está en ese saldo. Los pagos digitales
                 entran desde la conciliación el día que se pagaron, aunque la orden no esté entregada (es un anticipo hasta que se entrega). El efectivo
@@ -213,7 +237,7 @@ export const CashTab: React.FC<{ options: FinanceOptions }> = ({ options }) => {
                 </Panel>
             )}
 
-            <Panel>
+            <Panel ref={movements} sx={{ scrollMarginTop: 16 }}>
                 <PanelHeader title="Movimientos" subtitle={txs ? `Entró ${money(txs.inflow_usd)} y salió ${money(Math.abs(txs.outflow_usd))} (en USD, sin lo anulado ni lo no encontrado).` : undefined} />
                 <Stack spacing={1.5}>
                     <PeriodPicker value={[from, to]} onChange={(v) => { setRange(v); setPage(1); }}>
@@ -264,7 +288,7 @@ export const CashTab: React.FC<{ options: FinanceOptions }> = ({ options }) => {
                                                 {x.movement?.has_receipt && (
                                                     <Button size="small" onClick={() => download(`/finance/cash/movements/${x.movement!.id}/receipt`, `movimiento-${x.movement!.id}`)}>Comprobante</Button>
                                                 )}
-                                                {x.movement && !x.movement.voided && <Button size="small" color="error" onClick={() => setVoiding(x)}>Anular</Button>}
+                                                {voidTarget(x) && <Button size="small" color="error" onClick={() => setVoiding(voidTarget(x))}>Anular</Button>}
                                             </TableCell>
                                         </TableRow>
                                     ))}
@@ -323,7 +347,7 @@ export const CashTab: React.FC<{ options: FinanceOptions }> = ({ options }) => {
             <AuditHistoryDialog subject={history ? { type: "financial_account", id: history.id, title: history.name } : null} onClose={() => setHistory(null)} />
             <CashMovementDialog open={moving} accounts={data.accounts} kinds={data.movement_kinds} onClose={() => setMoving(false)}
                 onSaved={() => { setMoving(false); refresh(); }} />
-            <VoidMovementDialog target={voiding} onClose={() => setVoiding(null)} onDone={() => { setVoiding(null); refresh(); }} />
+            <VoidMovementDialog key={voiding?.url ?? ""} target={voiding} onClose={() => setVoiding(null)} onDone={() => { setVoiding(null); refresh(); }} />
             <OrderEconomicsDialog orderId={orderId} onClose={() => setOrderId(null)} />
         </Stack>
     );
