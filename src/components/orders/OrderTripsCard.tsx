@@ -3,26 +3,31 @@ import { Box, Button, Chip, Paper, Stack, Typography } from "@mui/material";
 import { toast } from "react-toastify";
 import { request } from "../../common/request";
 import { AgencyTrip, tripResultColor } from "../../common/agencyTrips";
-import { runText, voidNote } from "../../common/courierRun";
+import { runOptions, runText, voidNote } from "../../common/courierRun";
+import { todayCaracas } from "../delivery-tariffs/deliveryTariffs";
 import { money } from "../finance/finance";
+import { TextAction } from "../ui/designParts";
+import { CourierRunDialog } from "./CourierRunDialog";
 
 type Props = {
     orderId: number;
     /** Solo el administrador anula carreras. */
     canVoid: boolean;
-    /** Se anuló una: lo que cuesta el pedido cambió */
-    onVoided?: () => void;
+    /** Se anuló una o pasó a otro viaje: lo que cuesta el pedido cambió */
+    onChanged?: () => void;
 };
 
 /**
  * Carreras de la agencia en esta orden (tarea 5): cada intento de entrega se paga, también los que
  * terminan en novedad y las re-entregas. Una anulada queda a la vista pero ya no se paga.
- * Las encomiendas del mismo día van en una sola carrera (dueño, 22/12/2026): cada pedido muestra su parte.
+ * Las encomiendas del mismo día van en una sola carrera (dueño, 22/12/2026): cada pedido muestra su parte. Si una salió en otro viaje,
+ * el Admin la separa («Salió en otro viaje»; el servidor le manda los viajes de ese día solo a él).
  */
-export const OrderTripsCard: FC<Props> = ({ orderId, canVoid, onVoided }) => {
+export const OrderTripsCard: FC<Props> = ({ orderId, canVoid, onChanged }) => {
     const [trips, setTrips] = useState<AgencyTrip[]>([]);
     const [total, setTotal] = useState(0);
     const [loaded, setLoaded] = useState(false);
+    const [moving, setMoving] = useState<AgencyTrip | null>(null);
 
     const load = useCallback(async () => {
         const { ok, response } = await request(`/orders/${orderId}/trips`, 'GET');
@@ -48,7 +53,7 @@ export const OrderTripsCard: FC<Props> = ({ orderId, canVoid, onVoided }) => {
         if (ok && json.status) {
             toast.success('Carrera anulada');
             load();
-            onVoided?.();
+            onChanged?.();
         } else {
             toast.error(json.message || 'No se pudo anular');
         }
@@ -79,6 +84,9 @@ export const OrderTripsCard: FC<Props> = ({ orderId, canVoid, onVoided }) => {
                                 {t.trip_date} · {t.agency_name}{t.deliverer_name ? ` · ${t.deliverer_name}` : ''}
                             </Typography>
                             {lines[i] && <Typography variant="caption" color="text.secondary" display="block">{lines[i]}</Typography>}
+                            {runOptions(t, trips, todayCaracas()).length > 0 && (
+                                <TextAction sx={{ fontSize: 13, minHeight: { xs: 48, sm: 28 } }} onClick={() => setMoving(t)}>Salió en otro viaje</TextAction>
+                            )}
                             {t.voided_at && (
                                 <Typography variant="caption" color="error.main" display="block">
                                     Anulada{t.voided_by ? ` por ${t.voided_by}` : ''}: {t.void_reason}
@@ -93,6 +101,14 @@ export const OrderTripsCard: FC<Props> = ({ orderId, canVoid, onVoided }) => {
                     </Stack>
                 ))}
             </Stack>
+            {moving && (
+                <CourierRunDialog trip={moving} trips={trips} onClose={() => setMoving(null)} onMoved={(data) => {
+                    setMoving(null);
+                    setTrips(data.trips);
+                    setTotal(Number(data.total_usd));
+                    onChanged?.();
+                }} />
+            )}
         </Paper>
     );
 };

@@ -23,7 +23,7 @@ import { Section, TextAction } from "../ui/designParts";
 
 const ACTION_LABEL: Record<string, string> = {
     closure_file_uploaded: "Subió el archivo", closure_file_replaced: "Reemplazó el archivo", closure_reprocessed: "Volvió a procesar",
-    discrepancy_resolved: "Resolvió un caso", closure_bulk_approved: "Aprobó el cierre completo", discrepancy_reopened: "Reabrió un caso", discrepancy_note: "Anotó", row_linked: "Enlazó una fila a mano",
+    discrepancy_resolved: "Resolvió un caso", closure_bulk_approved: "Aprobó el cierre completo", discrepancy_reopened: "Reabrió un caso", discrepancy_note: "Anotó", row_linked: "Enlazó una fila a mano", courier_trip_moved: "Pasó una encomienda a otro viaje",
     closure_approved: "Monto final aprobado", closure_reopened: "Volvió a revisión", closure_paid: "Registró el pago",
 };
 
