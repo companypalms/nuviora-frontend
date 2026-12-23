@@ -27,6 +27,7 @@ import { green, red, blue, grey } from "@mui/material/colors";
 import { adminOnlyDeleteText, approvable, notifyReceiptChecksChanged, receiptChecksKey, STATUS_META, useCanApprove, useReceiptChecks } from "../../components/orders/receipt-checks/receiptChecks";
 import { ReceiptChecksPanel } from "../../components/orders/receipt-checks/ReceiptCheckViews";
 import { canSavePayments, savePaymentsError } from "../../components/orders/payment_method/paymentRules";
+import { LOSES_PREPAID_ASK, losesPrepaid } from "../../components/orders/payment_method/prepaidToCash";
 import { PayerPhoneLine } from "../../components/orders/PayerPhoneLine";
 import { payerPhoneOf } from "../../lib/payerPhone";
 
@@ -133,6 +134,7 @@ export const LiteOrderPaymentSection: React.FC<OrderPaymentSectionProps> = ({ or
             });
 
         if (payments.length === 0 || savingRef.current) return;
+        if (losesPrepaid(order, payments) && !window.confirm(LOSES_PREPAID_ASK)) return;
 
         savingRef.current = true;
         setSaving(true);
@@ -148,7 +150,8 @@ export const LiteOrderPaymentSection: React.FC<OrderPaymentSectionProps> = ({ or
 
             const { status, response } = await request(`/orders/${order.id}/payment`, "PUT", body);
             if (status === 200) {
-                toast.success("Pagos guardados");
+                const data = await response.json().catch(() => null);
+                toast.success(data?.message || "Pagos guardados"); // también si el pedido dejó de estar «Ya pagó»
                 if (onUpdate) onUpdate();
                 notifyReceiptChecksChanged(); // efectivo sin validar (paso 1): la revisión se pone al día con los pagos nuevos
             } else {

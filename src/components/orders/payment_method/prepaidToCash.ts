@@ -1,0 +1,20 @@
+// src/components/orders/payment_method/prepaidToCash.ts
+const CASH = ["DOLARES_EFECTIVO", "BOLIVARES_EFECTIVO", "EUROS_EFECTIVO"];
+
+interface PrepaidOrder {
+    courier_shipment?: boolean | number | null;
+    is_return?: boolean | number | null;
+    is_exchange?: boolean | number | null;
+    prepaid?: { source?: string } | null;
+}
+
+/**
+ * Dueño, 23/12/2026 («Sí, quítala»): el pedido del formulario, a domicilio y pagado por adelantado, que se pasa a efectivo pierde
+ * «Ya pagó» y la agencia le cobra. Lo decide el servidor (DeliveryCase::syncFormPrepaid); aquí solo se sabe cuándo avisar antes.
+ */
+export const losesPrepaid = (order: PrepaidOrder | null | undefined, payments: { method: string }[]): boolean =>
+    order?.prepaid?.source === "form" && !order.courier_shipment && !order.is_return && !order.is_exchange
+    && payments.length > 0 && payments.every((p) => CASH.includes(p.method));
+
+export const LOSES_PREPAID_ASK = "Este cliente ya pagó por adelantado. Si pasas el pedido a efectivo, se quita «Ya pagó» y la agencia le va a cobrar al entregar.\n\n"
+    + "Hazlo solo si ese pago no llegó o ya se le devolvió. ¿Pasarlo a efectivo?";

@@ -13,6 +13,7 @@ import DeleteRounded from "@mui/icons-material/DeleteRounded";
 import LockRounded from "@mui/icons-material/LockRounded";
 import PaymentMethodsSelector, { PaymentMethod } from "./payment_method/PaymentMethod";
 import { canSavePayments, savePaymentsError } from "./payment_method/paymentRules";
+import { LOSES_PREPAID_ASK, losesPrepaid } from "./payment_method/prepaidToCash";
 import { request } from "../../common/request";
 import { receiptUrl, orderPaymentReceiptUrl } from "../../common/receipts";
 import { toast } from "react-toastify";
@@ -60,6 +61,7 @@ export const OrderPaymentSection: React.FC<OrderPaymentSectionProps> = ({ order,
 
     const handleSavePayments = async (payments: PaymentMethod[]) => {
         if (savingRef.current) return;
+        if (losesPrepaid(order, payments) && !window.confirm(LOSES_PREPAID_ASK)) return;
         const body = new URLSearchParams();
 
         payments.forEach((payment, index) => {
