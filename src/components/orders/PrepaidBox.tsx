@@ -20,8 +20,7 @@ import { toast } from "react-toastify";
 import { request } from "../../common/request";
 import { useUserStore } from "../../store/user/UserStore";
 import { inkSx, lineSx, tapSx, useTokens } from "../ui/design";
-import { fmtMoney } from "../../lib/money";
-import { isUndelivered } from "./undeliveredRefund";
+import { dollars, isUndelivered } from "./undeliveredRefund";
 import { notifyReceiptChecksChanged } from "./receipt-checks/receiptChecks";
 
 export interface PrepaidInfo {
@@ -94,7 +93,7 @@ export const PrepaidBox: React.FC<{ prepaid: PrepaidInfo; orderId?: number; stat
         return (
             <Box role="status" sx={{ p: 2, borderRadius: 3, border: 1, borderColor: "divider" }}>
                 <Typography variant="subtitle1" fontWeight={800} sx={{ lineHeight: 1.25 }}>
-                    {back > 0 ? `El cliente pagó y se le devolvieron ${fmtMoney(back, "USD")}` : "El cliente pagó por adelantado y el pedido no se entregó"}
+                    {back > 0 ? `El cliente pagó y se le devolvieron ${dollars(back)}` : "El cliente pagó por adelantado y el pedido no se entregó"}
                 </Typography>
                 <Typography variant="body2" sx={{ mt: 0.5 }}>{back > 0 ? "El pedido no se entregó." : "No se le cobra ni se le lleva nada."}</Typography>
             </Box>

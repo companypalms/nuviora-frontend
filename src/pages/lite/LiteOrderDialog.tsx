@@ -75,7 +75,7 @@ import { RelocateDialog } from "../../components/orders/RelocateDialog";
 import { canRelocate } from "../../common/relocate";
 import { RefundDialog } from "../../components/orders/RefundDialog";
 import { UndeliveredRefundDialog } from "../../components/orders/UndeliveredRefundDialog";
-import { isUndelivered } from "../../components/orders/undeliveredRefund";
+import { dollars, isUndelivered } from "../../components/orders/undeliveredRefund";
 import { ExchangeDialog } from "../../components/orders/ExchangeDialog";
 import { exchangeSummary } from "../../common/returnReasons";
 import { orderNo } from "../../lib/functions";
@@ -448,10 +448,10 @@ export const LiteOrderDialog: FC<LiteOrderDialogProps> = ({ id, open, setOpen, o
                     </Alert>
                 )}
 
-                {Number(order.refunded_usd) > 0 && (
+                {closedUnpaid && Number(order.refunded_usd) > 0 && (
                     <Alert severity="warning" sx={{ mb: 2, borderRadius: 2, maxWidth: '1000px', margin: '0 auto 16px auto' }}>
-                        <Typography variant="body2" fontWeight="bold">Se le devolvieron {fmtMoney(Number(order.refunded_usd), 'USD')} al cliente</Typography>
-                        <Typography variant="body2">{closedUnpaid ? 'El pedido no se entregó.' : 'El producto se quedó con el cliente.'}</Typography>
+                        <Typography variant="body2" fontWeight="bold">Se le devolvieron {dollars(Number(order.refunded_usd))} al cliente</Typography>
+                        <Typography variant="body2">El pedido no se entregó.</Typography>
                     </Alert>
                 )}
 

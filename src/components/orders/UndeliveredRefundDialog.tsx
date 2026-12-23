@@ -7,13 +7,13 @@ import { Box, Button, Checkbox, Dialog, DialogActions, DialogContent, FormContro
 import { toast } from "react-toastify";
 import { request } from "../../common/request";
 import { REFUND_METHODS } from "../../common/refunds";
-import { fmtMoney } from "../../lib/money";
 import { orderNo } from "../../lib/functions";
+import { payerPhoneText } from "../../lib/payerPhone";
 import { todayCaracas } from "../delivery-tariffs/deliveryTariffs";
 import { cardSx, geist, inkSx, lineSx, tapSx, useTokens } from "../ui/design";
 import { Dot } from "../ui/designParts";
 import { notifyReceiptChecksChanged } from "./receipt-checks/receiptChecks";
-import { PAID_STATE, amountInput, missingRefund, paidLineText, parseAmount, sameBolivares, type PaidLine, type UndeliveredInfo } from "./undeliveredRefund";
+import { PAID_STATE, amountInput, bolivaresHelp, dollars, missingRefund, paidLineText, parseAmount, sameBolivares, type PaidLine, type UndeliveredInfo } from "./undeliveredRefund";
 
 type Accounts = { options: { id: number; name: string; currency: string }[]; by_method: Record<string, number | null> };
 type Props = { open: boolean; onClose: () => void; order: { id: number; name: string }; onSaved: () => void };
@@ -31,6 +31,7 @@ export const UndeliveredRefundDialog: React.FC<Props> = ({ open, onClose, order,
     const [vesMethods, setVesMethods] = useState<string[]>(["Pago móvil", "Transferencia"]);
     const [loadError, setLoadError] = useState(false);
     const [usd, setUsd] = useState("");
+    const [usdTouched, setUsdTouched] = useState(false);
     const [bs, setBs] = useState("");
     const [bsTouched, setBsTouched] = useState(false);
     const [method, setMethod] = useState("");
@@ -43,33 +44,34 @@ export const UndeliveredRefundDialog: React.FC<Props> = ({ open, onClose, order,
     const [problem, setProblem] = useState<string | null>(null);
     const [busy, setBusy] = useState(false);
     const key = useRef("");
+    const photo = useRef<HTMLInputElement>(null); // un botón de verdad: también se abre con el teclado
 
-    const load = useCallback(async (fresh: boolean) => {
+    const load = useCallback(async (): Promise<UndeliveredInfo | null> => {
         setLoadError(false);
         const { ok, response } = await request(`/orders/${order.id}/refunds`, "GET");
         const data = ok ? await response.json().catch(() => null) : null;
         if (!data?.data?.undelivered) {
             setLoadError(true);
-            return;
+            return null;
         }
         const next: UndeliveredInfo = data.data.undelivered;
         setInfo(next);
         setAccounts(data.data.accounts ?? null);
         if (data.data.ves_methods?.length) setVesMethods(data.data.ves_methods);
-        if (fresh) {
-            setUsd(next.remaining_usd > 0 ? amountInput(next.remaining_usd) : "");
-            setBs(sameBolivares(next.remaining_usd, next.bs_per_usd));
-            setBsTouched(false);
-        }
+        return next;
     }, [order.id]);
+    const start = useCallback(async () => {
+        const next = await load();
+        if (next) setUsd(next.remaining_usd > 0 ? amountInput(next.remaining_usd) : "");
+    }, [load]);
 
     useEffect(() => {
         if (!open) return;
         key.current = `${Date.now()}-${Math.random().toString(36).slice(2)}`; // si se manda dos veces, el servidor anota una
         setInfo(null); setMethod(""); setAccount(""); setDate(todayCaracas()); setNotes(""); setFile(null);
-        setAccepted(false); setTried(false); setProblem(null);
-        load(true);
-    }, [open, load]);
+        setUsd(""); setUsdTouched(false); setBs(""); setBsTouched(false); setAccepted(false); setTried(false); setProblem(null);
+        start();
+    }, [open, start]);
 
     const needsBs = vesMethods.includes(method);
     const showBs = needsBs || method === "Efectivo" || method === "Otro";
@@ -81,13 +83,14 @@ export const UndeliveredRefundDialog: React.FC<Props> = ({ open, onClose, order,
 
     const changeUsd = (value: string) => {
         setUsd(value);
-        if (!bsTouched && info && showBs && needsBs) setBs(sameBolivares(parseAmount(value), info.bs_per_usd));
+        setUsdTouched(true);
+        if (!bsTouched && info && needsBs) setBs(sameBolivares(parseAmount(value), info));
     };
     const changeMethod = (value: string) => {
         setMethod(value);
         setAccount("");
         // en efectivo no se supone que fueron bolívares: el campo empieza vacío
-        setBs(vesMethods.includes(value) && info ? sameBolivares(usdValue, info.bs_per_usd) : "");
+        setBs(vesMethods.includes(value) && info ? sameBolivares(usdValue, info) : "");
         setBsTouched(false);
     };
 
@@ -103,7 +106,12 @@ export const UndeliveredRefundDialog: React.FC<Props> = ({ open, onClose, order,
             }
             toast.success(data?.message ?? "Comprobante aprobado.");
             notifyReceiptChecksChanged();
-            await load(true);
+            const next = await load();
+            // lo que la persona ya escribió no se toca; los bolívares, solo si el método elegido es en bolívares
+            if (next && !usdTouched) {
+                setUsd(next.remaining_usd > 0 ? amountInput(next.remaining_usd) : "");
+                if (needsBs && !bsTouched) setBs(sameBolivares(next.remaining_usd, next));
+            }
             onSaved();
         } catch {
             setProblem(NO_ANSWER);
@@ -163,7 +171,7 @@ export const UndeliveredRefundDialog: React.FC<Props> = ({ open, onClose, order,
                 {loadError && (
                     <Box role="alert">
                         <Typography sx={{ fontSize: 14, mb: 1.5 }}>No se pudo cargar lo que pagó el cliente. Revisa tu conexión y vuelve a intentar.</Typography>
-                        <Button variant="outlined" onClick={() => load(true)} sx={{ ...lineSx(t), ...tapSx, textTransform: "none" }}>Reintentar</Button>
+                        <Button variant="outlined" onClick={start} sx={{ ...lineSx(t), ...tapSx, textTransform: "none" }}>Reintentar</Button>
                     </Box>
                 )}
 
@@ -175,11 +183,11 @@ export const UndeliveredRefundDialog: React.FC<Props> = ({ open, onClose, order,
                             {info.lines.map((line, i) => (
                                 <Box key={i} sx={{ mt: i ? 1.5 : 0 }}>
                                     <Typography sx={{ fontSize: 14, fontWeight: 600 }}>{paidLineText(line)}</Typography>
-                                    <Stack direction="row" gap={0.75} alignItems="center">
-                                        <Dot color={t[PAID_STATE[line.state].tone]} size={8} />
+                                    <Stack direction="row" gap={0.75} alignItems="flex-start">
+                                        <Box sx={{ display: "flex", pt: "6px" }}><Dot color={t[PAID_STATE[line.state].tone]} size={8} /></Box>
                                         <Typography sx={{ fontSize: 13, color: t.muted }}>{PAID_STATE[line.state].text}</Typography>
                                     </Stack>
-                                    {line.state === "unchecked" && line.check_id && (line.approve_problem && !info.can_void
+                                    {line.state === "unchecked" && line.check_id && (line.approve_problem
                                         ? <Typography sx={{ fontSize: 13, mt: 0.5 }}>{line.approve_problem}</Typography>
                                         : <Box sx={{ mt: 1 }}>
                                             <Typography sx={{ fontSize: 13, mb: 1 }}>Mira su foto en los pagos del pedido y busca el pago en el banco. Si el dinero llegó, apruébalo.</Typography>
@@ -191,10 +199,10 @@ export const UndeliveredRefundDialog: React.FC<Props> = ({ open, onClose, order,
                             ))}
                             {info.refunded_usd > 0 && (
                                 <Typography sx={{ fontSize: 14, mt: 1.5 }}>
-                                    Ya se le devolvieron {fmtMoney(info.refunded_usd, "USD")}. {info.remaining_usd > 0 ? `Quedan ${fmtMoney(info.remaining_usd, "USD")}.` : "No queda nada por devolver."}
+                                    Ya se le devolvieron {dollars(info.refunded_usd)}. {info.remaining_usd > 0 ? `Quedan ${dollars(info.remaining_usd)}.` : "No queda nada por devolver."}
                                 </Typography>
                             )}
-                            {info.payer_phone && info.can_register && <Typography sx={{ fontSize: 14, mt: 1.5 }}>Pagó desde el teléfono <b>{info.payer_phone}</b>.</Typography>}
+                            {info.payer_phone && info.can_register && <Typography sx={{ fontSize: 14, mt: 1.5 }}>Pagó desde el teléfono <b>{payerPhoneText(info.payer_phone)}</b>.</Typography>}
                             {info.later && <Typography sx={{ fontSize: 13, color: t.muted, mt: 0.5 }}>Su pago entra a la caja mañana a las 6:00 a. m. (hora de Venezuela). Puedes anotar la devolución ya.</Typography>}
                         </Box>
 
@@ -209,11 +217,11 @@ export const UndeliveredRefundDialog: React.FC<Props> = ({ open, onClose, order,
                                     {REFUND_METHODS.map((m) => <MenuItem key={m} value={m} sx={{ minHeight: { xs: 48, sm: 36 } }}>{m}</MenuItem>)}
                                 </TextField>
                                 <TextField {...field} label="Cuánto se le devolvió ($)" value={usd} onChange={(e) => changeUsd(e.target.value)} inputProps={{ inputMode: "decimal" }}
-                                    error={tried && (!usdValue || usdValue > info.remaining_usd + 0.001)} helperText={`Queda por devolver: ${fmtMoney(info.remaining_usd, "USD")}`} />
+                                    error={tried && (!usdValue || usdValue > info.remaining_usd + 0.001)} helperText={`Queda por devolver: ${dollars(info.remaining_usd)}`} />
                                 {showBs && (
                                     <TextField {...field} label={needsBs ? "Bolívares que se le mandaron" : "Bolívares que se le dieron (si fue en bolívares)"} value={bs}
                                         onChange={(e) => { setBs(e.target.value); setBsTouched(true); }} inputProps={{ inputMode: "decimal" }} error={tried && ((needsBs && !bsValue) || !!badBs)}
-                                        helperText={needsBs && info.bs_per_usd ? "Son los mismos bolívares que pagó. Cámbialos si le mandaste otro monto." : undefined} />
+                                        helperText={needsBs ? bolivaresHelp(usdValue, info) : undefined} />
                                 )}
                                 {accounts && method && (
                                     <TextField {...field} select label="¿De qué cuenta salió?" value={account} onChange={(e) => setAccount(e.target.value)} SelectProps={{ displayEmpty: true }} InputLabelProps={{ shrink: true }}
@@ -224,10 +232,10 @@ export const UndeliveredRefundDialog: React.FC<Props> = ({ open, onClose, order,
                                 )}
                                 <TextField {...field} type="date" label="Fecha de la devolución" value={date} onChange={(e) => setDate(e.target.value)} inputProps={{ max: todayCaracas() }} InputLabelProps={{ shrink: true }} />
                                 <Box>
-                                    <Button component="label" variant="outlined" disabled={busy} sx={{ ...lineSx(t), ...tapSx, textTransform: "none", ...(tried && !file && method !== "Efectivo" ? { borderColor: t.red } : {}) }}>
+                                    <Button variant="outlined" disabled={busy} onClick={() => photo.current?.click()} sx={{ ...lineSx(t), ...tapSx, textTransform: "none", ...(tried && !file && method !== "Efectivo" ? { borderColor: t.red } : {}) }}>
                                         {file ? "Cambiar la foto" : "Subir la foto de la transferencia"}
-                                        <input hidden type="file" accept="image/*,application/pdf" onChange={(e) => setFile(e.target.files?.[0] ?? null)} />
                                     </Button>
+                                    <input ref={photo} hidden type="file" accept="image/*,application/pdf" onChange={(e) => setFile(e.target.files?.[0] ?? null)} />
                                     <Typography sx={{ fontSize: 13, color: t.muted, mt: 0.5, overflowWrap: "anywhere" }}>{file ? file.name : method === "Efectivo" ? "En efectivo no hace falta." : "Obligatoria: es la prueba de que le devolviste."}</Typography>
                                 </Box>
                                 <TextField {...field} label="Nota (opcional)" value={notes} onChange={(e) => setNotes(e.target.value)} multiline minRows={2} inputProps={{ maxLength: 1000 }} />
@@ -243,13 +251,13 @@ export const UndeliveredRefundDialog: React.FC<Props> = ({ open, onClose, order,
 
                 {shownProblem && (
                     <Stack direction="row" gap={0.75} alignItems="flex-start" role="alert" sx={{ mt: 2 }}>
-                        <Box sx={{ pt: "6px" }}><Dot color={t.red} size={8} /></Box>
+                        <Box sx={{ display: "flex", pt: "7px" }}><Dot color={t.red} size={8} /></Box>
                         <Typography sx={{ fontSize: 14, color: t.red, overflowWrap: "anywhere" }}>{shownProblem}</Typography>
                     </Stack>
                 )}
             </DialogContent>
             <DialogActions sx={{ p: 2, gap: 1 }}>
-                <Button variant="outlined" onClick={onClose} disabled={busy} sx={{ ...lineSx(t), ...tapSx, textTransform: "none", flex: { xs: 1, sm: "none" } }}>Volver</Button>
+                <Button variant="outlined" onClick={onClose} disabled={busy} sx={{ ...lineSx(t), ...tapSx, textTransform: "none", flex: { xs: info?.can_register ? "none" : 1, sm: "none" } }}>Volver</Button>
                 {info?.can_register && (
                     <Button variant="contained" disableElevation onClick={save} disabled={busy} sx={{ ...inkSx(t), ...tapSx, textTransform: "none", flex: { xs: 1, sm: "none" }, "&:focus-visible": { outline: `2px solid ${t.ink}`, outlineOffset: 2 } }}>
                         {busy ? "Anotando…" : "Anotar la devolución"}
@@ -299,7 +307,7 @@ export const VoidRefundDialog: React.FC<{ refund: { id: number; amount_usd: numb
         <Dialog open={!!refund} onClose={busy ? undefined : onClose} fullScreen={phone} fullWidth maxWidth="xs" aria-labelledby={titleId}
             PaperProps={{ sx: { ...geist, color: t.ink, borderRadius: phone ? 0 : "12px" } }}>
             <DialogContent sx={{ pt: 2.5 }}>
-                <Typography id={titleId} component="h2" sx={{ fontSize: 20, fontWeight: 600 }}>¿Anular la devolución de {fmtMoney(refund?.amount_usd ?? 0, "USD")}?</Typography>
+                <Typography id={titleId} component="h2" sx={{ fontSize: 20, fontWeight: 600 }}>¿Anular la devolución de {dollars(refund?.amount_usd ?? 0)}?</Typography>
                 <Typography sx={{ fontSize: 14, color: t.muted, mt: 0.5, mb: 2 }}>Úsalo si se anotó por error. El dinero vuelve a contar en la caja y queda escrito quién la anuló y por qué.</Typography>
                 <TextField autoFocus fullWidth multiline minRows={2} label="¿Por qué la anulas?" value={reason} onChange={(e) => setReason(e.target.value)} inputProps={{ maxLength: 500 }} disabled={busy} error={!!problem} />
                 {problem && <Typography role="alert" sx={{ fontSize: 14, color: t.red, mt: 1.5 }}>{problem}</Typography>}

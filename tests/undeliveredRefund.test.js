@@ -1,7 +1,7 @@
 // Dueño, 23/12/2026: devolver el dinero de un pedido pagado que no se entregó. Lo que se escribe y lo que falta en la ventana.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { amountInput, isUndelivered, missingRefund, parseAmount, sameBolivares } from '../src/components/orders/undeliveredRefund.ts';
+import { amountInput, bolivaresHelp, isUndelivered, missingRefund, paidLineText, parseAmount, sameBolivares } from '../src/components/orders/undeliveredRefund.ts';
 import { pagoMovilBlock } from '../src/lib/paymentAccount.ts';
 
 test('los montos como se escriben aquí', () => {
@@ -14,10 +14,18 @@ test('los montos como se escriben aquí', () => {
 });
 
 test('los mismos bolívares que pagó', () => {
-  assert.equal(sameBolivares(20, 40), '800');
-  assert.equal(sameBolivares(5, 40), '200');
-  assert.equal(sameBolivares(20, null), '');
-  assert.equal(sameBolivares(null, 40), '');
+  const all = { bs_per_usd: 40, paid_bs: 800, paid_bs_usd: 20, bs_left_usd: 20 };
+  assert.equal(sameBolivares(20, all), '800');
+  assert.equal(sameBolivares(5, all), '200');
+  assert.equal(sameBolivares(20, { ...all, bs_per_usd: null }), '');
+  assert.equal(sameBolivares(null, all), '');
+  assert.match(bolivaresHelp(20, all), /mismos bolívares/);
+  // parte en dólares: $30 de los $50 fueron Bs 1.200
+  const mixed = { bs_per_usd: 40, paid_bs: 1200, paid_bs_usd: 30, bs_left_usd: 30 };
+  assert.equal(sameBolivares(50, mixed), '');
+  assert.equal(sameBolivares(30, mixed), '1200');
+  assert.equal(bolivaresHelp(50, mixed), 'Pagó Bs 1.200,00 por $30,00. Escribe cuántos le mandaste.');
+  assert.equal(paidLineText({ usd: 20, bs: 9000, label: 'pago móvil' }), '$20,00 (Bs 9.000,00) por pago móvil');
 });
 
 test('lo que falta para anotarla', () => {

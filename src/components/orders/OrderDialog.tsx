@@ -27,7 +27,7 @@ import { OrderTripsCard } from "./OrderTripsCard";
 import { OrderCostsCard } from "./OrderCostsCard";
 import { RefundDialog } from "./RefundDialog";
 import { UndeliveredRefundDialog } from "./UndeliveredRefundDialog";
-import { isUndelivered } from "./undeliveredRefund";
+import { dollars, isUndelivered } from "./undeliveredRefund";
 import { ExchangeDialog } from "./ExchangeDialog";
 import { exchangeSummary } from "../../common/returnReasons";
 import { euros, fmtMoney, isEuros } from "../../lib/money";
@@ -703,7 +703,7 @@ export const OrderDialog: FC<OrderDialogProps> = ({ id, open, setOpen }) => {
                         {/* 💸 REEMBOLSADA (devolución, tarea 3b) */}
                         {Number(order.refunded_usd) > 0 && (
                             <Alert severity="warning" sx={{ mb: 3, borderRadius: 3 }}>
-                                <AlertTitle sx={{ fontWeight: 'bold' }}>💸 Devolución: se reembolsaron {fmtMoney(Number(order.refunded_usd), 'USD')}</AlertTitle>
+                                <AlertTitle sx={{ fontWeight: 'bold' }}>💸 {closedUnpaid ? `Se le devolvieron ${dollars(Number(order.refunded_usd))} al cliente` : `Devolución: se reembolsaron ${fmtMoney(Number(order.refunded_usd), 'USD')}`}</AlertTitle>
                                 <Typography variant="body2">
                                     {closedUnpaid ? 'El pedido no se entregó.' : 'El producto se quedó con el cliente.'} El detalle está en la pestaña <b>Finanzas</b>.
                                 </Typography>

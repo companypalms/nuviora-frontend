@@ -6,7 +6,7 @@ import { request } from "../../common/request";
 import { fmtMoney } from "../../lib/money";
 import { RefundDialog } from "./RefundDialog";
 import { UndeliveredRefundDialog, VoidRefundDialog } from "./UndeliveredRefundDialog";
-import { PAID_STATE, isUndelivered, paidLineText, type UndeliveredInfo } from "./undeliveredRefund";
+import { PAID_STATE, bolivares, dollars, isUndelivered, paidLineText, type UndeliveredInfo } from "./undeliveredRefund";
 import { REFUND_METHODS } from "../../common/refunds";
 
 type Refund = {
@@ -85,7 +85,7 @@ export const OrderRefundsCard: FC<Props> = ({ order, canRegister, onChange }) =>
                         {closed || refunds.some((r) => r.undelivered) ? 'El dinero que se le devuelve al cliente.' : 'Reembolsos al cliente. El producto se queda con él.'}
                     </Typography>
                 </Box>
-                {refunded > 0 && <Chip color="warning" label={`Reembolsado ${fmtMoney(refunded, 'USD')}`} sx={{ fontWeight: 'bold' }} />}
+                {refunded > 0 && <Chip color="warning" label={closed ? `Se le devolvió ${dollars(refunded)}` : `Reembolsado ${fmtMoney(refunded, 'USD')}`} sx={{ fontWeight: 'bold' }} />}
             </Stack>
 
             {closed && (
@@ -94,21 +94,21 @@ export const OrderRefundsCard: FC<Props> = ({ order, canRegister, onChange }) =>
                     {closed.lines.map((line, i) => (
                         <Typography key={i} variant="body2" color="text.secondary">{paidLineText(line)} · {PAID_STATE[line.state].text}</Typography>
                     ))}
-                    {closed.remaining_usd > 0 && <Typography variant="body2" sx={{ mt: 0.5 }}>Queda por devolver: <b>{fmtMoney(closed.remaining_usd, 'USD')}</b></Typography>}
+                    {closed.remaining_usd > 0 && <Typography variant="body2" sx={{ mt: 0.5 }}>Queda por devolver: <b>{dollars(closed.remaining_usd)}</b></Typography>}
                     {closed.blocked && <Typography variant="body2" sx={{ mt: 0.5 }}>{closed.blocked}</Typography>}
                     {!closed.can_open && closed.remaining_usd > 0 && <Typography variant="caption" color="text.secondary">La anota el Admin o el Gerente.</Typography>}
                 </Box>
             )}
 
             {refunds.length === 0 ? (
-                <Typography variant="body2" color="text.secondary">Sin reembolsos.</Typography>
+                <Typography variant="body2" color="text.secondary">{closed ? 'Todavía no se le ha devuelto nada.' : 'Sin reembolsos.'}</Typography>
             ) : (
                 <Stack spacing={1}>
                     {refunds.map((r) => (
                         <Stack key={r.id} direction="row" spacing={1} alignItems="center" sx={{ p: 1.5, borderRadius: 2, bgcolor: 'action.hover' }}>
                             <Box sx={{ flex: 1, minWidth: 0 }}>
                                 <Typography variant="body2" fontWeight="bold" sx={r.voided_at ? { textDecoration: 'line-through', color: 'text.secondary' } : undefined}>
-                                    {fmtMoney(r.amount_usd, 'USD')}{r.amount_bs ? ` (${fmtMoney(r.amount_bs, 'VES')})` : ''}{r.method ? ` · ${r.method}` : ''}
+                                    {r.undelivered ? dollars(r.amount_usd) : fmtMoney(r.amount_usd, 'USD')}{r.amount_bs ? ` (${bolivares(r.amount_bs)})` : ''}{r.method ? ` · ${r.method}` : ''}
                                 </Typography>
                                 <Typography variant="caption" color="text.secondary" display="block">
                                     {r.refunded_at}{r.user_name ? ` · registró ${r.user_name}` : ''}

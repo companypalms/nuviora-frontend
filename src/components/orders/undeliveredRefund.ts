@@ -1,7 +1,11 @@
 // src/components/orders/undeliveredRefund.ts
 // Devolver el dinero de un pedido pagado que no se entregó (dueño, 23/12/2026: «Sí, apruebo la ficha»; secciones/dinero). Cuánto pagó,
 // si llegó, cuánto queda y quién la anota lo manda el servidor (App\Services\Payments\UndeliveredRefunds): aquí solo se dice.
-import { fmtMoney } from "../../lib/money.ts";
+
+const number = (value: number) => new Intl.NumberFormat("es-VE", { minimumFractionDigits: 2, maximumFractionDigits: 2, useGrouping: "always" as unknown as boolean }).format(value);
+/** «$20,00» y «Bs 9.000,00». */
+export const dollars = (value: number): string => `$${number(value)}`;
+export const bolivares = (value: number): string => `Bs ${number(value)}`;
 
 export type PaidState = "bank" | "validated" | "no_cash" | "no_receipt" | "unchecked" | "not_found" | "not_received";
 
@@ -24,6 +28,10 @@ export interface UndeliveredInfo {
     remaining_usd: number;
     refunded_usd: number;
     bs_per_usd: number | null;
+    /** lo que pagó en bolívares, cuántos dólares fueron y cuántos de esos faltan por devolver */
+    paid_bs: number;
+    paid_bs_usd: number;
+    bs_left_usd: number;
     later: boolean;
     blocked: string | null;
     admin_only: boolean;
@@ -50,7 +58,7 @@ export const PAID_STATE: Record<PaidState, { text: string; tone: "green" | "ambe
 
 /** «$20,00 (Bs 800,00) por Pago móvil». */
 export const paidLineText = (line: Pick<PaidLine, "usd" | "bs" | "label">): string =>
-    `${fmtMoney(line.usd, "USD")}${line.bs ? ` (${fmtMoney(line.bs, "VES")})` : ""} por ${line.label}`;
+    `${dollars(line.usd)}${line.bs ? ` (${bolivares(line.bs)})` : ""} por ${line.label}`;
 
 /** Lo que escribe la persona: «1.234,50», «1234,50» o «1234.50». null si no es un número. */
 export const parseAmount = (value: string): number | null => {
@@ -64,14 +72,26 @@ export const parseAmount = (value: string): number | null => {
 /** Para el campo: «800» o «20,50». */
 export const amountInput = (value: number): string => String(Math.round(value * 100) / 100).replace(".", ",");
 
-/** Los mismos bolívares que pagó por esos dólares (decisión 2 de la ficha), o "" si no pagó en bolívares. */
-export const sameBolivares = (usd: number | null, bsPerUsd: number | null): string =>
-    usd && bsPerUsd ? amountInput(usd * bsPerUsd) : "";
+type BsInfo = Pick<UndeliveredInfo, "bs_per_usd" | "paid_bs" | "paid_bs_usd" | "bs_left_usd">;
+
+/**
+ * Los mismos bolívares que pagó por esos dólares (decisión 2 de la ficha). "" si no pagó en bolívares o si el monto pasa de lo que
+ * pagó en bolívares (el resto fue en dólares): esos los escribe la persona.
+ */
+export const sameBolivares = (usd: number | null, info: BsInfo): string =>
+    usd && info.bs_per_usd && usd <= info.bs_left_usd + 0.001 ? amountInput(usd * info.bs_per_usd) : "";
+
+/** La ayuda del campo de los bolívares. */
+export const bolivaresHelp = (usd: number | null, info: BsInfo): string | undefined => {
+    if (!info.bs_per_usd) return undefined;
+    return sameBolivares(usd, info) || !usd ? "Son los mismos bolívares que pagó. Cámbialos si le mandaste otro monto."
+        : `Pagó ${bolivares(info.paid_bs)} por ${dollars(info.paid_bs_usd)}. Escribe cuántos le mandaste.`;
+};
 
 /** Lo primero que falta, o null si ya se puede anotar. */
 export const missingRefund = (f: { usd: number | null; remaining: number; method: string; needsBs: boolean; bs: number | null; date: string; today: string; hasPhoto: boolean; mustAccept: boolean; accepted: boolean }): string | null => {
     if (!f.usd) return "Escribe cuánto se le devolvió.";
-    if (f.usd > f.remaining + 0.001) return `No puede pasar de lo que queda por devolver (${fmtMoney(f.remaining, "USD")}).`;
+    if (f.usd > f.remaining + 0.001) return `No puede pasar de lo que queda por devolver (${dollars(f.remaining)}).`;
     if (!f.method) return "Elige por dónde se le devolvió.";
     if (f.needsBs && !f.bs) return "Escribe cuántos bolívares se le mandaron.";
     if (!f.date) return "Elige la fecha de la devolución.";
