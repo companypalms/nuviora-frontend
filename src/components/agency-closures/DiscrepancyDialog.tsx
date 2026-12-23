@@ -118,7 +118,7 @@ export const DiscrepancyDialog: React.FC<{ closureId: number; row: ClosureRow; e
                         <Fact label="Link del cliente">{row.order?.location ? <Link href={row.order.location} target="_blank" rel="noreferrer">Abrir en Maps</Link> : "—"}</Fact>
                         <Fact label="Teléfono">{row.order?.phone || row.phone || "—"}</Fact>
                     </Box>
-                    {(row.match_note || d?.reason) && <Alert severity={row.match_status === "possible_match" ? "warning" : "info"} sx={{ py: 0 }}>{[row.match_note, d?.status === "open" ? d?.reason : null].filter(Boolean).join(" ")}</Alert>}
+                    {(row.match_note || (open && d?.reason)) && <Alert severity={row.match_status === "possible_match" ? "warning" : "info"} sx={{ py: 0 }}>{[row.match_note, d?.status === "open" ? d?.reason : null].filter(Boolean).join(" ")}</Alert>}
                     <Box>
                         <Typography variant="caption" color="text.secondary">Lo que dice el archivo ({row.raw.fila ? `fila ${row.raw.fila}` : `línea ${row.position}`})</Typography>
                         <Typography variant="body2" sx={{ fontFamily: "monospace", fontSize: 12, wordBreak: "break-word" }}>{raw}</Typography>
