@@ -1,0 +1,52 @@
+// src/components/driver/manual.tsx
+// .298: el manual del chofer, palabra por palabra como lo aprobó el dueño (guias/trabajo/FICHA-CHOFER.md, punto 5). Cada situación:
+// un dibujo y tres pasos como mucho. HELP_FOR dice cuál sale primero según la pantalla en la que está.
+import type { ReactNode } from "react";
+import {
+    AddShoppingCartRounded, BatteryAlertRounded, BrokenImageRounded, CarCrashRounded, CarRepairRounded, DoNotDisturbOnRounded, EditOffRounded,
+    HelpCenterRounded, HomeRounded, Inventory2Rounded, KeyRounded, LocalShippingRounded, LockClockRounded, PersonOffRounded, RemoveShoppingCartRounded,
+    RouteRounded, RuleRounded, UndoRounded, UnarchiveRounded, WifiOffRounded,
+} from "@mui/icons-material";
+import type { Screen } from "./trip";
+
+export type Help = { key: string; title: string; steps: string[]; icon: ReactNode };
+
+export const GOLDEN = "Si no sabes qué hacer, no te vayas y no dejes las cajas. Toca Llamar.";
+
+export const MANUAL: Help[] = [
+    { key: "salir", title: "Antes de salir de casa", icon: <HomeRounded />, steps: ["Carga el teléfono.", "Abre esta página.", "Mira a dónde vas primero."] },
+    { key: "recoger", title: "Llegué a recoger", icon: <Inventory2Rounded />, steps: ["Toca «Ya llegué».", "Pide lo que sale en el teléfono.", "Cuenta cada cosa con tus manos."] },
+    { key: "menos", title: "Me dan menos", icon: <RemoveShoppingCartRounded />, steps: ["Cuenta otra vez.", "Toca «No son».", "Pon cuántas te dieron. Puedes seguir."] },
+    { key: "mas", title: "Me dan más", icon: <AddShoppingCartRounded />, steps: ["Lleva solo lo que dice el teléfono.", "Devuelve lo que sobra."] },
+    { key: "otra", title: "Me dan algo que no sale en el teléfono", icon: <HelpCenterRounded />, steps: ["No lo lleves.", "Toca «Llamar»."] },
+    { key: "rota", title: "Una pieza está rota", icon: <BrokenImageRounded />, steps: ["No la lleves.", "No la cuentes.", "Di cuántas buenas te dieron."] },
+    { key: "cerrada", title: "La agencia está cerrada", icon: <LockClockRounded />, steps: ["Espera 10 minutos.", "Toca «Llamar».", "No te vayas sin que te digan."] },
+    { key: "no-dan", title: "No me quieren dar las cajas", icon: <DoNotDisturbOnRounded />, steps: ["Enséñales el teléfono.", "Si dicen que no, toca «Llamar»."] },
+    { key: "carretera", title: "Voy por la carretera", icon: <RouteRounded />, steps: ["No uses el teléfono manejando.", "No dejes el carro solo con las cajas."] },
+    { key: "carro", title: "Se dañó el carro", icon: <CarRepairRounded />, steps: ["Párate en un sitio seguro.", "Toca «Llamar».", "Quédate con las cajas."] },
+    { key: "accidente", title: "Tuve un accidente o me robaron", icon: <CarCrashRounded />, steps: ["Primero cuídate tú.", "Busca un sitio seguro.", "Toca «Llamar» cuando puedas."] },
+    { key: "entregar", title: "Llegué a entregar", icon: <UnarchiveRounded />, steps: ["Toca «Ya llegué».", "Baja solo lo de esta parada.", "Quédate hasta que cuenten."] },
+    { key: "cuentan-menos", title: "Ellos cuentan menos que yo", icon: <RuleRounded />, steps: ["Cuenten juntos otra vez.", "Busca en el carro.", "Si sigue faltando, toca «Ya contamos» y sigue."] },
+    { key: "no-cuentan", title: "No quieren contar", icon: <EditOffRounded />, steps: ["Diles que tienen que contar delante de ti.", "Si dicen que no, toca «Llamar». No dejes las cajas sin firma."] },
+    { key: "nadie", title: "No hay nadie para recibir", icon: <PersonOffRounded />, steps: ["No dejes las cajas.", "Toca «Llamar»."] },
+    { key: "internet", title: "No tengo internet", icon: <WifiOffRounded />, steps: ["Sigue igual. El teléfono guarda todo.", "No cierres la página."] },
+    { key: "apagado", title: "Se me apagó el teléfono", icon: <BatteryAlertRounded />, steps: ["Cárgalo.", "Abre la página. Sigue donde la dejaste."] },
+    { key: "equivoque", title: "Toqué lo que no era", icon: <UndoRounded />, steps: ["Toca «Me equivoqué».", "Si no sale, toca «Llamar»."] },
+    { key: "clave", title: "Me pide la clave y no la sé", icon: <KeyRounded />, steps: ["Toca «Llamar»."] },
+    { key: "sobro", title: "Me sobró una caja al final", icon: <LocalShippingRounded />, steps: ["No la dejes en ningún lado.", "Toca «Llamar»."] },
+];
+
+/** La ayuda del paso en el que está. */
+export const helpFor = (s: Screen, counting: boolean): string => {
+    switch (s.kind) {
+        case "go": return s.drops > 0 ? "entregar" : "recoger";
+        case "count": return counting ? "menos" : "recoger";
+        case "leave": return "carretera";
+        case "hand": return "entregar";
+        case "wait": return "no-cuentan";
+        case "recount": return "cuentan-menos";
+        case "ok": return "carretera";
+        case "done": return "sobro";
+        default: return "salir";
+    }
+};

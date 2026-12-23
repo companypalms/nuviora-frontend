@@ -4,9 +4,14 @@ import { SignInCard } from '../../components/auth/SingInCard';
 // import { Content } from '../../components/auth/Content';
 import { useUserStore } from '../../store/user/UserStore';
 import { LoginHero } from '../../components/auth/LoginHero';
+import { Navigate } from 'react-router-dom';
+import { getCookieValue } from '../../lib/functions';
+import { DRIVER_PHONE } from '../../components/driver/useDriverTrip';
 
 export const Login = () => {
     const user = useUserStore(state => state.user)
+    // .298: el chofer abre la página y va directo a su viaje, sin escribir la clave otra vez
+    if (getCookieValue('token') && localStorage.getItem(DRIVER_PHONE)) return <Navigate to="/chofer" replace />;
     return (
         <>
             <ToastContainer
