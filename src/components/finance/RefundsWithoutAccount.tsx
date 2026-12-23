@@ -32,7 +32,7 @@ export const RefundsWithoutAccount: React.FC<{ refunds: RefundWithoutAccount[]; 
 
 const RefundAccountDialog: React.FC<{ refund: RefundWithoutAccount; options: FinanceOptions; onClose: () => void; onSaved: () => void }> = ({ refund, options, onClose, onSaved }) => {
     const [account, setAccount] = useState("");
-    const [bolivares, setBolivares] = useState("");
+    const [bolivares, setBolivares] = useState(refund.amount_bs ? String(refund.amount_bs).replace(".", ",") : "");
     const [saving, setSaving] = useState(false);
     const chosen = options.financial_accounts.find((a) => String(a.id) === account);
 
@@ -61,7 +61,7 @@ const RefundAccountDialog: React.FC<{ refund: RefundWithoutAccount; options: Fin
                     </TextField>
                     {chosen?.currency === "VES" && (
                         <TextField label="Bolívares que salieron (opcional)" value={bolivares} onChange={(e) => setBolivares(e.target.value)} inputMode="decimal"
-                            helperText="Si se deja vacío, se usa la tasa del pago de la orden." />
+                            helperText={refund.amount_bs ? "Son los que se anotaron en el pedido." : "Si se deja vacío, se usa la tasa del pago de la orden."} />
                     )}
                 </Stack>
             </DialogContent>

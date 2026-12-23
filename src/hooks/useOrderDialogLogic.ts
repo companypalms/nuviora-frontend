@@ -6,6 +6,7 @@ import { IResponse } from "../interfaces/response-type";
 import { useOrdersStore } from "../store/orders/OrdersStore";
 import { useUserStore } from "../store/user/UserStore";
 import { orderNo } from "../lib/functions";
+import { isUndelivered } from "../components/orders/undeliveredRefund";
 
 /** El motivo que da el servidor (por ejemplo "No se puede modificar una orden entregada."), o el texto por defecto. */
 const serverMessage = async (response: Response, fallback: string) => {
@@ -134,17 +135,22 @@ export const useOrderDialogLogic = (
             targetsKey.current = null; // al volver a abrirla, la primera lista la trae fetchOrder
             return;
         }
-        if (!opts.postponeTargets || !watchedId || !targetsKey.current?.startsWith(`${watchedId}:`)) return;
+        if (!watchedId || !targetsKey.current?.startsWith(`${watchedId}:`)) return;
         const key = `${watchedId}:${watchedStatus}`;
-        if (targetsKey.current === key && hasTargets) return;
+        if (targetsKey.current === key && (hasTargets || !opts.postponeTargets)) return;
+        // 23/12/2026 (devolver lo pagado): lo que pagó el cliente (undelivered_refund) y el recuadro «Ya pagó» tampoco vienen en esas
+        // respuestas. La vista simple solo lo vuelve a pedir cuando el pedido entra o sale de «Cancelado» o «Rechazado».
+        const before = targetsKey.current.slice(`${watchedId}:`.length);
         targetsKey.current = key;
+        if (!opts.postponeTargets && !isUndelivered(before) && !isUndelivered(watchedStatus)) return;
         (async () => {
             try {
                 const { status, response }: IResponse = await request(`/orders/${watchedId}`, "GET");
                 if (status !== 200 || targetsKey.current !== key) return;
                 const data = await response.json();
                 const current = useOrdersStore.getState().selectedOrder;
-                if (current?.id === watchedId) setSelectedOrder({ ...current, postpone_targets: data.order?.postpone_targets ?? [] });
+                if (current?.id === watchedId) setSelectedOrder({ ...current, postpone_targets: data.order?.postpone_targets ?? [],
+                    ...(data.order ? { undelivered_refund: data.order.undelivered_refund, prepaid: data.order.prepaid, refunded_usd: data.order.refunded_usd } : {}) });
             } catch {
                 // se queda la lista de antes
             }

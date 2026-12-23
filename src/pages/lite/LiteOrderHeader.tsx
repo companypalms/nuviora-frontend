@@ -69,7 +69,7 @@ export const LiteOrderHeader: React.FC<LiteOrderHeaderProps> = ({
             {order.prepaid && (
                 <Grid size={{ xs: 12 }}>
                     {/* .234: «Aprobar el pago» (solo el Admin) deja el pedido con su recuadro nuevo */}
-                    <PrepaidBox prepaid={order.prepaid} orderId={order.id} onApproved={(prepaid) => onOrderSaved?.({ ...order, prepaid })} />
+                    <PrepaidBox prepaid={order.prepaid} orderId={order.id} status={order.status?.description} onApproved={(prepaid) => onOrderSaved?.({ ...order, prepaid })} />
                 </Grid>
             )}
 
