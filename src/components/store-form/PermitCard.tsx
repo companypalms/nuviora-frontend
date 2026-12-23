@@ -54,7 +54,7 @@ const Row: React.FC<{ p: ShopifyPermit; first: boolean; busy: string | null; not
                         {field("Signature-Input", input, setInput)}
                         {field("Signature", signature, setSignature)}
                     </Stack>
-                    <Typography sx={{ fontSize: 13, color: t.muted, mt: 0.75 }}>Se guarda cifrada y nunca vuelve a mostrarse. {has && "La de antes sigue puesta hasta que esta funcione."}</Typography>
+                    <Typography sx={{ fontSize: 13, color: t.muted, mt: 0.75 }}>Se guarda cifrada y nunca vuelve a mostrarse. {has && "Si Shopify no acepta la nueva, sigue la de antes."}</Typography>
                     <Stack direction="row" spacing={1} sx={{ mt: 1.5 }}>
                         <Button type="submit" variant="contained" disableElevation disabled={busy !== null || !input.trim() || !signature.trim()} sx={{ ...inkSx(t), ...tapSx }}>{mine ? "Probando…" : "Probar y guardar"}</Button>
                         <Button variant="outlined" onClick={close} disabled={mine} sx={{ ...lineSx(t), ...tapSx }}>Cancelar</Button>
