@@ -42,11 +42,40 @@ export const EditorQuality: FC<{ filters: Filters }> = ({ filters }) => {
     );
     const line = (key: string, text: React.ReactNode) => <Typography key={key} component="li" variant="body2" sx={{ overflowWrap: "anywhere" }}>{text}</Typography>;
 
+    const goalText = (g: Goal) => (g.better === "higher" ? `${g.goal} % o más` : `${g.goal} % o menos`);
+    const value = (g: Goal, w: Data["windows"][number], i: number) => {
+        const v = w.values?.[g.key];
+        if (!w.started) return <Typography variant="caption" color="text.secondary">Desde el {day(w.from)}</Typography>;
+        if (v?.pct == null) return <Typography variant="caption" color="text.secondary">{i === 0 && g.key === "sample" ? "No había" : "Sin datos"}</Typography>;
+        const good = g.better === "higher" ? v.pct >= g.goal : v.pct <= g.goal;
+        return (
+            <>
+                <Box component="span" sx={{ display: "inline-flex", alignItems: "center", gap: 0.75, fontWeight: 700 }}>{i > 0 && <Dot color={good ? t.green : t.amber} size={8} />}{v.pct} %</Box>
+                <Typography component="div" variant="caption" color="text.secondary">{v.ok} de {v.total}{i > 0 && !w.done ? " · en curso" : ""}</Typography>
+            </>
+        );
+    };
+
     return (
         <Panel sx={{ minWidth: 0 }}>
-            <BoxTitle title="¿Está funcionando?" subtitle={data.since ? `Cómo salen los creativos desde el ${day(data.since)}, comparado con las 4 semanas de antes. La primera fila es la que manda: no mejora aunque nadie mire.` : "Se empieza a comparar cuando se publique."} />
+            <BoxTitle title="¿Está funcionando?" subtitle={data.since ? `Cómo salen los creativos desde el ${day(data.since)}, comparado con las 4 semanas de antes. La primera fila es la que manda: son las que miras tú, elegidas al azar.` : "Se empieza a comparar cuando se publique."} />
+            {/* En el teléfono la tabla escondía lo de ahora: va una lista por meta */}
+            <Stack spacing={2} sx={{ display: { xs: "flex", sm: "none" } }}>
+                {data.windows.length > 0 && data.goals.map((g) => (
+                    <Box key={g.key}>
+                        <Typography variant="body2" fontWeight={700}>{g.label}</Typography>
+                        <Typography variant="caption" color="text.secondary">Meta: {goalText(g)}</Typography>
+                        {data.windows.map((w, i) => (
+                            <Stack key={w.label} direction="row" justifyContent="space-between" alignItems="center" gap={2} sx={{ py: 0.75, borderTop: `1px solid ${t.line}`, mt: i === 0 ? 0.75 : 0 }}>
+                                <Box><Typography variant="body2">{w.label}</Typography><Typography variant="caption" color="text.secondary">{day(w.from)} al {day(w.to)}</Typography></Box>
+                                <Box sx={{ textAlign: "right" }}>{value(g, w, i)}</Box>
+                            </Stack>
+                        ))}
+                    </Box>
+                ))}
+            </Stack>
             {data.windows.length > 0 && (
-                <Box sx={{ overflowX: "auto" }}>
+                <Box sx={{ overflowX: "auto", display: { xs: "none", sm: "block" } }}>
                     <Table size="small" sx={{ minWidth: 560 }}>
                         <TableHead><TableRow><TableCell />{data.windows.map((w) => <TableCell key={w.label} align="right" sx={{ verticalAlign: "bottom" }}>{w.label}<Typography component="div" variant="caption" color="text.secondary">{day(w.from)} al {day(w.to)}</Typography></TableCell>)}<TableCell align="right">Meta</TableCell></TableRow></TableHead>
                         <TableBody>
@@ -54,20 +83,9 @@ export const EditorQuality: FC<{ filters: Filters }> = ({ filters }) => {
                                 <TableRow key={g.key}>
                                     <TableCell component="th" scope="row">{g.label}</TableCell>
                                     {data.windows.map((w, i) => {
-                                        const v = w.values?.[g.key];
-                                        const good = v?.pct != null && (g.better === "higher" ? v.pct >= g.goal : v.pct <= g.goal);
-                                        return (
-                                            <TableCell key={w.label} align="right">
-                                                {!w.started ? <Typography variant="caption" color="text.secondary">Desde el {day(w.from)}</Typography> : v?.pct == null ? <Typography variant="caption" color="text.secondary">{i === 0 && g.key === "sample" ? "No había" : "Sin datos"}</Typography> : (
-                                                    <>
-                                                        <Box component="span" sx={{ display: "inline-flex", alignItems: "center", gap: 0.75, fontWeight: 700 }}>{i > 0 && <Dot color={good ? t.green : t.amber} size={8} />}{v.pct} %</Box>
-                                                        <Typography component="div" variant="caption" color="text.secondary">{v.ok} de {v.total}{i > 0 && !w.done ? " · en curso" : ""}</Typography>
-                                                    </>
-                                                )}
-                                            </TableCell>
-                                        );
+                                        return <TableCell key={w.label} align="right">{value(g, w, i)}</TableCell>;
                                     })}
-                                    <TableCell align="right" sx={{ whiteSpace: "nowrap" }}>{g.better === "higher" ? `${g.goal} % o más` : `${g.goal} % o menos`}</TableCell>
+                                    <TableCell align="right" sx={{ whiteSpace: "nowrap" }}>{goalText(g)}</TableCell>
                                 </TableRow>
                             ))}
                         </TableBody>
@@ -81,7 +99,7 @@ export const EditorQuality: FC<{ filters: Filters }> = ({ filters }) => {
                 {list("Los avisos que salen solos", "", [
                     line("hits", data.alerts.all.pct === null ? "Todavía nadie dijo si acertaron." : `Acertaron ${data.alerts.all.ok} de ${data.alerts.all.total} (${data.alerts.all.pct} %). La meta es 70 %.`),
                     ...(data.alerts.ai.pct === null ? [] : [line("ai", `Los de la IA: ${data.alerts.ai.ok} de ${data.alerts.ai.total} (${data.alerts.ai.pct} %).`)]),
-                    line("usd", `La IA gastó este mes $${data.alerts.month.usd.toFixed(2)} de $${data.alerts.month.max}, en ${plural(data.alerts.month.files, "archivo", "archivos")}.`),
+                    line("usd", `La IA gastó este mes $${data.alerts.month.usd.toFixed(2).replace(".", ",")} de $${data.alerts.month.max}, en ${plural(data.alerts.month.files, "archivo", "archivos")}.`),
                 ])}
             </Stack>
         </Panel>

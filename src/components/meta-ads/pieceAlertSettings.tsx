@@ -69,7 +69,7 @@ export const PieceAlertSettings: React.FC<{ values: Record<string, unknown>; onS
             <Stack spacing={0.75}>
                 {toggle("piece_measure", on.measure, data.installed ? null : "Todavía no se puede encender: faltan los programas que miden los videos en el servidor.", "Medir cada video",
                     `Las tomas, los espacios sin voz, la música y si cambió lo que tenía que cambiar.${data.installed && !data.voice ? " Falta el programa que reconoce la voz: un espacio con música de fondo no se nota." : ""}`)}
-                {toggle("piece_ai", on.ai, data.ai_problem, "Que la IA mire cada creativo", `Este mes: $${data.ai_month.usd.toFixed(2)} de $${data.ai_month.max} en ${plural(data.ai_month.files, "archivo", "archivos")}.`)}
+                {toggle("piece_ai", on.ai, data.ai_problem, "Que la IA mire cada creativo", `Este mes: $${data.ai_month.usd.toFixed(2).replace(".", ",")} de $${data.ai_month.max} en ${plural(data.ai_month.files, "archivo", "archivos")}.`)}
                 {toggle("piece_ai_editor", on.editor, data.ai_problem ?? (on.ai ? null : "Primero enciende la de arriba."), "Que lo de la IA le llegue al editor", "Solo los avisos que pongas abajo en «Al editor». Lee un texto fijo, nunca lo que escribió la IA.")}
             </Stack>
             {Object.keys(files).length > 0 && <Typography sx={{ fontSize: 13, color: t.muted, mt: 1 }}>En 30 días: {plural(files.done ?? 0, "video medido", "videos medidos")}{files.failed ? ` · ${files.failed} no se pudieron` : ""}{files.skipped ? ` · ${files.skipped} muy largos` : ""}{files.pending ? ` · ${files.pending} en espera` : ""}.</Typography>}
