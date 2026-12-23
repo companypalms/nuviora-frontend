@@ -87,7 +87,7 @@ export const DriverTripsPanel = ({ onChanged }: { onChanged: () => void }) => {
             )}
             {data && missing !== "driver" && (
                 <Typography sx={{ fontSize: 14, mt: 1.5, display: "flex", alignItems: "center", gap: 1, flexWrap: "wrap" }}>
-                    {data.call.phone ? <>El botón «Llamar» del chofer llama a <b>{data.call.name}</b> ({data.call.phone}).</> : <><Dot color={t.amber} />Falta escribir a quién llama el chofer si necesita ayuda.</>}
+                    {data.call.phone ? <span>El botón «Llamar» del chofer llama a <b>{data.call.name}</b> ({data.call.phone}).</span> : <><Dot color={t.amber} />Falta escribir a quién llama el chofer si necesita ayuda.</>}
                     <TextAction onClick={() => setCalling(true)} sx={{ fontSize: 14 }}>{data.call.phone ? "Cambiar" : "Escribirlo"}</TextAction>
                 </Typography>
             )}
@@ -113,6 +113,9 @@ export const DriverTripsPanel = ({ onChanged }: { onChanged: () => void }) => {
     );
 };
 
+/** Lo que va a esta parada y todavía no ha recogido. */
+const toCome = (trip: OwnerTrip, x: OwnerStop) => trip.lines.reduce((n, l) => n + (l.drop === x.id && !l.left && !l.gone ? l.taken ?? l.planned : 0), 0);
+
 /** Un viaje: por dónde va y qué dijo cada uno en cada parada. */
 const TripCard = ({ trip, onHelp, onCancel }: { trip: OwnerTrip; onHelp?: () => void; onCancel?: () => void }) => {
     const t = useTokens();
@@ -126,12 +129,13 @@ const TripCard = ({ trip, onHelp, onCancel }: { trip: OwnerTrip; onHelp?: () => 
             </Stack>
             {trip.status !== "cancelled" && trip.status !== "done" && <Typography sx={{ fontSize: 14, mt: 0.5 }}>Ahora: <b>{nowText(trip)}</b></Typography>}
             {trip.to_decide > 0 && (
-                <Typography sx={{ fontSize: 14, mt: 0.5, display: "flex", alignItems: "center", gap: 1 }}><Dot color={t.red} />{trip.to_decide === 1 ? "Falta 1 pieza" : `Faltan ${trip.to_decide} piezas`}: decídelo en <Link to="/piezas-en-la-calle" style={{ color: "inherit", fontWeight: 600 }}>Piezas en la calle</Link></Typography>
+                <Typography sx={{ fontSize: 14, mt: 0.5, display: "flex", alignItems: "center", gap: 1 }}><Dot color={t.red} /><span>{trip.to_decide === 1 ? "Falta 1 pieza" : `Faltan ${trip.to_decide} piezas`}: decídelo en <Link to="/piezas-en-la-calle" style={{ color: "inherit", fontWeight: 600 }}>Piezas en la calle</Link></span></Typography>
             )}
             <Box component="ol" sx={{ listStyle: "none", p: 0, m: 0, mt: 1 }}>
                 {trip.stops.filter((x) => x.pickup.length || x.drop.length || trip.lines.some((l) => l.drop === x.id && !l.gone)).map((x) => (
                     <Box component="li" key={x.id} sx={{ borderTop: `1px solid ${t.line}`, py: 1, borderLeft: `3px solid ${x.id === at ? t.ink : "transparent"}`, pl: 1 }}>
                         <Typography sx={{ fontSize: 14, fontWeight: 600 }}>{x.warehouse}<Box component="span" sx={{ fontWeight: 400, color: t.muted }}>{x.done ? ` · listo ${x.done_at ?? ""}` : x.arrived ? ` · llegó ${x.arrived_at ?? ""}` : ""}</Box></Typography>
+                        {toCome(trip, x) > 0 && <Line>Va a entregar {pieces(toCome(trip, x))}</Line>}
                         {x.drop.map((d) => (
                             <Line key={`d${d.item}`} bad={d.counted !== null && d.counted !== d.quantity}>
                                 Entrega {nameOf(d)}: {d.quantity}{d.counted !== null ? ` · contaron ${d.counted}` : d.handed ? " · falta que cuenten" : ""}
@@ -251,7 +255,7 @@ const BuildDialog = ({ data, onClose, onDone }: { data: Data; onClose: () => voi
                     </Box>
                 ))}
             </Box>
-            {units > 0 && units < data.min_pieces && <Line soft>Van {pieces(units)}: con menos de {data.min_pieces}, el viaje no se paga. Puedes armarlo igual.</Line>}
+            {units > 0 && units < data.min_pieces && <Line soft>Van {pieces(units)}: con menos de {data.min_pieces}, el viaje cuesta más de lo que ahorra. Puedes armarlo igual.</Line>}
             {others.length > 0 && (
                 <Box>
                     <Typography sx={{ fontSize: 13, fontWeight: 600, color: t.muted }}>No pueden ir en este viaje</Typography>

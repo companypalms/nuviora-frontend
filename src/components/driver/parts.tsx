@@ -95,7 +95,7 @@ export const Shell = ({ id, step, title, say, children, actions, onUndo, onHelp,
                         <ButtonBase onClick={onUndo} sx={{ minHeight: 48, px: 1, ml: -1, borderRadius: "12px", fontSize: 18, fontWeight: 600, gap: 0.75, color: t.ink, textDecoration: "underline", textUnderlineOffset: "4px", ...focus(t.ink) }}>
                             <UndoRounded aria-hidden />Me equivoqué
                         </ButtonBase>
-                    ) : <Typography sx={{ fontSize: 18, color: t.muted }}>{step}</Typography>}
+                    ) : <Typography sx={{ flex: 1, minWidth: 0, fontSize: 18, lineHeight: 1.3, color: t.muted }}>{step}</Typography>}
                     <Listen text={[title, say].filter(Boolean).join(". ")} />
                 </Box>
                 <Box ref={body} sx={{ flex: 1, minHeight: 0, overflowY: "auto", px: 2, pt: 1, pb: 2, display: "flex", flexDirection: "column" }}>

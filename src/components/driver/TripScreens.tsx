@@ -64,7 +64,7 @@ export const TripScreens = ({ trip, onAct, call, online, saved, message, undoing
 
     const n = trip && stop ? stopNumber(trip, stop) : null;
     const place = stop ? stop.city || stop.place : "";
-    const common = { ...base, onUndo: trip?.can_undo ? () => setUndo(true) : undefined, step: n ? `${place} · Parada ${n.n} de ${n.of}` : undefined };
+    const common = { ...base, onUndo: trip?.can_undo ? () => setUndo(true) : undefined, step: n ? `${place} · Parada\u00a0${n.n}\u00a0de\u00a0${n.of}` : undefined };
     const act = (a: Action) => () => onAct({ stop_id: stop?.id, ...a });
     const compare = (diffs: Diff[]) => diffs.map((d) => (
         <Box key={d.item.item} sx={{ mb: 1 }}>
@@ -97,7 +97,7 @@ export const TripScreens = ({ trip, onAct, call, online, saved, message, undoing
         case "go": {
             const what = [s.drops > 0 && `Ahí entregas ${pieces(s.drops)}.`, s.picks > 0 && `${s.drops > 0 ? "Después" : "Ahí"} te dan ${pieces(s.picks)}.`].filter(Boolean).join(" ");
             return (
-                <Shell {...common} step={n ? `Parada ${n.n} de ${n.of}` : undefined} title={`Ve a ${place}`} say={`${s.stop.place}. ${s.stop.address ?? ""} ${what}`}
+                <Shell {...common} step={n ? `Parada\u00a0${n.n}\u00a0de\u00a0${n.of}` : undefined} title={`Ve a ${place}`} say={`${s.stop.place}. ${s.stop.address ?? ""} ${what}`}
                     actions={<>
                         {s.stop.maps && <BigButton second onClick={() => window.open(s.stop.maps!, "_blank", "noopener")}>Ver el mapa</BigButton>}
                         <BigButton onClick={act({ action: "arrive" })}>Ya llegué</BigButton>

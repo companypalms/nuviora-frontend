@@ -36,6 +36,7 @@ const STATUS: Record<string, string> = {
     pending: "Por devolver", extended: "Plazo extra", late: "Vencida", missing: "Perdida en la calle",
     returned: "Llegó", reclaimed: "Volvió a salir con su pedido", found: "Apareció", lost: "Pérdida", charged: "Descontada a la agencia",
     // .204: lo que no cuadró al recibir
+    driver: "Es del chofer", // .295
     origin: "Se quedó en el origen", added: "Sumada", ignored: "No se sumó", settled: "Resuelta",
     // Revisión de la .224: la pieza que el pedido volvió a usar sin que la agencia la confirmara
     owed: "La agencia no la ha confirmado", owed_missing: "Falta",
@@ -336,7 +337,8 @@ const PieceRow = ({ piece: p, decide, confirm, showNoRider, onChanged }: { piece
     const falta = p.status === "owed_missing"; // P1S2 (P1): ya apartada
     const held = p.owed?.held ?? 0;
     const shortNow = falta && held < p.quantity; // revisión de la P1S2 (regresiones 4): no se pudo apartar todo
-    const primary = p.driver ? "driver" : decisions.some((d) => d.key === "charge") ? "charge" : decisions.some((d) => d.key === "add") ? "add"
+    // .295: si la agencia y el chofer no dicen lo mismo al recoger, no se resalta ninguna: la culpa la decide el dueño
+    const primary = p.kind === "pickup_short" ? "" : p.driver ? "driver" : decisions.some((d) => d.key === "charge") ? "charge" : decisions.some((d) => d.key === "add") ? "add"
         : decisions.some((d) => d.key === "owed_brought") ? "owed_brought" : hold ? "found" : "counted";
     const who = p.rider ?? "el motorizado";
     const titles: Record<string, string> = {
@@ -388,7 +390,7 @@ const PieceRow = ({ piece: p, decide, confirm, showNoRider, onChanged }: { piece
                         <Typography sx={{ fontSize: 13, color: t.ink }}>{p.rider ? <>{STILL_OUT.includes(p.status) ? "Lo tiene" : "Lo tenía"}: <b>{p.rider}</b></> : NO_RIDER}</Typography>
                     )}
                     {/* .295: iba en el viaje del chofer: queda a su nombre hasta que el dueño decida */}
-                    {p.driver && <Typography sx={{ fontSize: 13, color: t.ink }}>La llevaba el chofer: <b>{p.driver}</b></Typography>}
+                    {p.driver && <Typography sx={{ fontSize: 13, color: t.ink }}>{p.kind === "pickup_short" ? "Recogió el chofer" : "La llevaba el chofer"}: <b>{p.driver}</b></Typography>}
                     {/* Revisión de la .224: el pedido volvió a usar la pieza sin que la agencia la confirmara (o ya se cerró: cómo) */}
                     {p.owed?.text && <Typography sx={{ fontSize: 13, color: isOwed(p) ? t.ink : t.muted }}>{p.owed.text}</Typography>}
                     <Typography sx={{ fontSize: 12, color: t.muted }}>
