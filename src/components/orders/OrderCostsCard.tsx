@@ -30,7 +30,8 @@ type CourierCost = {
     photo_changed: boolean;
     /** Corregido, pero con el mismo número de guía que ese otro pedido */
     repeated_in: string | null;
-    history: { at: string | null; user: string | null; before_usd: number; after_usd: number; reason: string | null }[];
+    /** before_usd null: antes no se sabía cuánto cobraron */
+    history: { at: string | null; user: string | null; before_usd: number | null; after_usd: number; reason: string | null }[];
 };
 
 type Profit = {
@@ -76,6 +77,7 @@ const isReal = (source: string | null) => source === "guide" || source === "corr
 /** Cuándo suma lo del envío, en un pedido que no está entregado. */
 const countsText = (c: CourierCost) => {
     if (c.counts === "later") return isReal(c.source) ? "Se suma cuando el pedido termine, se entregue o no." : "Se suma cuando el pedido se entregue.";
+    if (isReal(c.source) && c.usd === 0) return "No suma nada: quedó en $0.";
     if (isReal(c.source)) return "Se suma aunque el pedido no se entregó: ya lo cobraron.";
     return c.has_guide ? "Por ahora no se suma nada." : "No se suma nada. Si llegó a salir por la oficina, escribe cuánto cobraron con «Corregir».";
 };
@@ -185,7 +187,7 @@ const CourierSection: React.FC<{ orderId: number; c: CourierCost; onSaved: (c: C
             {history && (
                 <Stack spacing={0.75} sx={{ mt: 1 }}>
                     {c.history.map((h, i) => (
-                        <Typography key={i} sx={{ fontSize: 13, color: t.muted }}>{[when(h.at), h.user].filter(Boolean).join(" · ")}: de {money(h.before_usd)} a {money(h.after_usd)}. {h.reason}</Typography>
+                        <Typography key={i} sx={{ fontSize: 13, color: t.muted }}>{[when(h.at), h.user].filter(Boolean).join(" · ")}: {h.before_usd === null ? `antes no se sabía; quedó en ${money(h.after_usd)}` : `de ${money(h.before_usd)} a ${money(h.after_usd)}`}. {h.reason}</Typography>
                     ))}
                 </Stack>
             )}
@@ -200,7 +202,7 @@ const ProfitSection: React.FC<{ p: Profit; courier: CourierCost | null }> = ({ p
         return (
             <div>
                 <Typography variant="h6" fontWeight="bold">Lo que te deja este pedido</Typography>
-                <Typography sx={{ fontSize: 14, color: t.muted }}>Se calcula cuando se entregue.</Typography>
+                <Typography sx={{ fontSize: 14, color: t.muted }}>Se calcula cuando el pedido termine.</Typography>
             </div>
         );
     }
