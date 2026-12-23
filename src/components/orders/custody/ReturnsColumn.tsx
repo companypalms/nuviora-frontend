@@ -35,6 +35,7 @@ import { useUserStore } from "../../../store/user/UserStore";
 import { ReceiptCountDialog } from "./ReceiptCountDialog";
 import { countsApi, type AgencyCount } from "../../inventory/counts/countsApi";
 import { StockCountDialog } from "../../inventory/counts/StockCountDialog";
+import { ResetCountDialog } from "../../inventory/counts/ResetCount";
 
 /** La señal del plazo: rojo si venció, ámbar en la última hora o con plazo extra, gris si hay tiempo. Siempre con su palabra. */
 const deadlineSignal = (card: Pick<CustodyCard, "overdue" | "deadline" | "deadline_at" | "status">, t: Tokens) => {
@@ -209,7 +210,8 @@ export const ReturnsColumn = ({ embedded = false }: { embedded?: boolean }) => {
             {counting && (
                 <ReceiptCountDialog receipt={counting} onClose={() => setCounting(null)} onDone={() => { setCounting(null); load(); }} />
             )}
-            {countOpen && stockCount && (
+            {countOpen && stockCount?.kind === "reset" && <ResetCountDialog count={stockCount} onClose={() => setCountOpen(false)} onSaved={load} />}
+            {countOpen && stockCount && stockCount.kind !== "reset" && (
                 <StockCountDialog
                     mode="agency"
                     title={stockCount.status === "recount" ? "Cuenta otra vez estas líneas" : stockCount.label}
