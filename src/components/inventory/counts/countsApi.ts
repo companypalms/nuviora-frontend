@@ -4,17 +4,21 @@
 // Las reglas, en el servidor (app/Services/Inventory/StockCounts.php).
 import { request } from "../../../common/request";
 
-export type CountProduct = { product_id: number; product: string; sizes: { variant_id: number | null; size: string | null }[] };
+export type CountProduct = { product_id: number; product: string; sizes: { variant_id: number | null; size: string | null; expected?: number; counted?: number }[];
+    /** El inventario completo, en la segunda vuelta: qué pudo pasar (y en cada talla, lo que dice el sistema y lo que contó) */
+    hints?: string[] };
 
 /** El conteo abierto de la agencia (sin lo que debería haber: los campos van vacíos). */
 export type AgencyCount = {
     id: number;
-    kind: "weekly" | "spot" | "check"; // S10: check = el conteo corto de la pregunta de un número
+    kind: "weekly" | "spot" | "check" | "reset"; // S10: check = el conteo corto de la pregunta de un número; reset = el inventario completo (ResetCount.tsx)
     label: string;
     status: "open" | "recount";
     due: string;
     overdue: boolean;
     products: CountProduct[];
+    /** Solo en el inventario completo: lo que su bodega tuvo y no está en la lista */
+    others?: CountProduct[];
     street: string[];
 };
 

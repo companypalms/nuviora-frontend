@@ -16,6 +16,7 @@ import { Novedades231 } from "./Novedades231";
 import { Novedades276Editor, Novedades276Leader } from "./Novedades276";
 import { Novedades278Editor, Novedades278Leader } from "./Novedades278";
 import { Novedades279Editor, Novedades279Leader } from "./Novedades279";
+import { ReseteoInventarioAgencia, ReseteoInventarioLider } from "./ReseteoInventario";
 
 export type Announcement = {
     /** La clave, igual que en el servidor («novedades-224»). */
@@ -54,6 +55,9 @@ export const ANNOUNCEMENTS: Announcement[] = [
     // .279: el resto de PLAN-CALIDAD-DE-CREATIVOS (pasos 6 a 22), una sola por rol
     { key: "novedades-279-editor", roles: ["Editor de video"], Content: Novedades279Editor, showMe: "/editor" },
     { key: "novedades-279-lider", roles: ["Editor líder"], Content: Novedades279Leader, showMe: "/editor/equipo" },
+    // El reseteo del inventario del 23/12/2026: a las agencias y, de las vendedoras, solo a la líder (lo decide el servidor)
+    { key: "reseteo-inventario-agencia", roles: ["Agencia"], Content: ReseteoInventarioAgencia },
+    { key: "reseteo-inventario-lider", roles: ["Vendedor"], Content: ReseteoInventarioLider },
 ];
 
 /** Las claves que esta persona todavía no leyó. null: no llegó la respuesta (no se traba a nadie: se pregunta otra vez después). */
