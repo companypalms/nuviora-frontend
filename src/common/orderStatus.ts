@@ -68,15 +68,17 @@ export const sendOrderStatus = async (orderId: number | string, body: URLSearchP
     // misma). Primero se pregunta al servidor si salió y si el Master ya eligió un motivo (GET /orders/{id}/door-reasons).
     const cancelling = body.get("status") === "Cancelado" && (!body.get("cancel_reason") || !body.get("cancel_category"));
     const rejecting = body.get("status") === "Rechazado" && !body.get("reject_reason");
+    let paid: Awaited<ReturnType<typeof loadDoorInfo>>["paid"] = null; // 23/12/2026: el aviso «ya pagó, queda por devolver»
     if (cancelling || rejecting) {
         const info = await loadDoorInfo(orderId);
+        paid = info.paid;
         if (cancelling) {
-            const answer = await askCancelReason({ door: info.wentOut });
+            const answer = await askCancelReason({ door: info.wentOut, paid });
             if (!answer) return null;
             body.set("cancel_reason", answer.reason);
             body.set("cancel_category", answer.category);
         } else {
-            const answer = await askRejectReason({ suggested: info.suggested, suggestedNote: info.suggestedNote });
+            const answer = await askRejectReason({ suggested: info.suggested, suggestedNote: info.suggestedNote, paid });
             if (!answer) return null;
             body.set("reject_reason", answer.reason);
             body.set("reject_note", answer.note);
@@ -108,12 +110,12 @@ export const sendOrderStatus = async (orderId: number | string, body: URLSearchP
                 putRiderChoice(body, choice);
             } else if (reason?.kind === "cancel") {
                 // panel-y-reportes-12: el servidor pidió la otra lista (el pedido salió o no) o el motivo no le sirvió
-                const answer = await askCancelReason({ door: reason.door, error: reason.message });
+                const answer = await askCancelReason({ door: reason.door, error: reason.message, paid });
                 if (!answer) return null;
                 body.set("cancel_reason", answer.reason);
                 body.set("cancel_category", answer.category);
             } else if (reason?.kind === "reject") {
-                const answer = await askRejectReason({ suggested: reason.suggested, error: reason.message });
+                const answer = await askRejectReason({ suggested: reason.suggested, error: reason.message, paid });
                 if (!answer) return null;
                 body.set("reject_reason", answer.reason);
                 body.set("reject_note", answer.note);

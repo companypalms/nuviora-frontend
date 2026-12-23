@@ -15,6 +15,8 @@ import { useOrdersStore } from "../../store/orders/OrdersStore";
 import { CancelReasonField } from "./CancelReasonField";
 import { isValidCancel, MIN_CANCEL_REASON } from "./cancelReason";
 import { loadDoorInfo } from "../../common/doorReasons";
+import { ClientPaidNotice } from "./ClientPaidNotice";
+import type { RefundDebt } from "./undeliveredRefund";
 
 interface CancelOrderDialogProps {
     open: boolean;
@@ -35,13 +37,15 @@ export const CancelOrderDialog: FC<CancelOrderDialogProps> = ({
     const [loading, setLoading] = useState(false);
     // panel-y-reportes-12 (la pregunta 59): si el pedido ya salió con el motorizado, la lista es la de la puerta
     const [door, setDoor] = useState(false);
+    const [paid, setPaid] = useState<RefundDebt | null>(null); // 23/12/2026: el cliente ya pagó: queda por devolver
     const { updateOrderInColumns } = useOrdersStore();
 
     useEffect(() => {
         if (!open || !orderId) return;
         let alive = true;
         setCategory("");
-        loadDoorInfo(orderId).then((info) => { if (alive) setDoor(info.wentOut); });
+        setPaid(null);
+        loadDoorInfo(orderId).then((info) => { if (alive) { setDoor(info.wentOut); setPaid(info.paid); } });
         return () => { alive = false; };
     }, [open, orderId]);
 
@@ -103,6 +107,7 @@ export const CancelOrderDialog: FC<CancelOrderDialogProps> = ({
             </DialogTitle>
 
             <DialogContent>
+                <ClientPaidNotice debt={paid} />
                 <CancelReasonField value={reason} onChange={setReason} category={category} onCategory={setCategory} disabled={loading} door={door} />
             </DialogContent>
 

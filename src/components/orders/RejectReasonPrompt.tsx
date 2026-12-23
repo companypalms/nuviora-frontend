@@ -10,13 +10,14 @@ import { geist, inkSx, lineSx, tapSx, useTokens } from "../ui/design";
 import { Dot } from "../ui/designParts";
 import { DOOR_OTHER, type DoorReason } from "../../common/doorReasons";
 import { DoorReasonPicker } from "./DoorReasonPicker";
+import { ClientPaidNotice } from "./ClientPaidNotice";
 import { useRejectReasonPrompt } from "./rejectReason";
 
 export const RejectReasonPrompt: FC = () => {
     const t = useTokens();
     const phone = useMediaQuery(useTheme().breakpoints.down("sm"));
     const titleId = useId();
-    const { open, suggested, suggestedNote, error, resolve } = useRejectReasonPrompt();
+    const { open, suggested, suggestedNote, error, paid, resolve } = useRejectReasonPrompt();
     const [reason, setReason] = useState<DoorReason | "">("");
     const [note, setNote] = useState("");
 
@@ -28,7 +29,7 @@ export const RejectReasonPrompt: FC = () => {
     }, [open, suggested, suggestedNote]);
 
     const finish = (value: { reason: DoorReason; note: string } | null) => {
-        useRejectReasonPrompt.setState({ open: false, suggested: null, suggestedNote: null, error: null, resolve: null });
+        useRejectReasonPrompt.setState({ open: false, suggested: null, suggestedNote: null, error: null, paid: null, resolve: null });
         resolve?.(value);
     };
 
@@ -44,6 +45,7 @@ export const RejectReasonPrompt: FC = () => {
                     Elige lo que pasó en la puerta. Se guarda en el historial del pedido y en «Pérdidas».
                     {suggested ? " Ya está marcado el motivo que pidió el Master: cámbialo si no es ese." : ""}
                 </Typography>
+                <ClientPaidNotice debt={paid} />
                 <DoorReasonPicker label="Motivo" value={reason} onChange={setReason} />
                 <TextField label={other ? "Escribe qué pasó" : "Nota (opcional)"} value={note} onChange={(e) => setNote(e.target.value)} fullWidth multiline
                     minRows={2} inputProps={{ maxLength: 255 }} sx={{ mt: 2 }} error={other && note.trim() === ""}

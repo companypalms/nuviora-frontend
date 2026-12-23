@@ -76,7 +76,9 @@ export const onAngleDecided = (fn: () => void) => {
  * El detalle de un pago de la semana: cada vendedora o agencia, su monto y una nota (de qué sale, en qué estado está). Plan
  * .250: en los pagos al equipo, pay («Registrar pago» a esa persona) o paid (su pago ya registrado, con «Anular»).
  */
-export type ItemLine = { label: string; value: string; note: string | null; pay?: TeamPayTarget; paid?: TeamPaid };
+export type ItemLine = { label: string; value: string; note: string | null; pay?: TeamPayTarget; paid?: TeamPaid;
+    /** 23/12/2026: el pedido de esa línea: la línea lo abre («Dinero por devolver») */
+    order_id?: number };
 
 /** Una cosa del calendario en un día: una nota del dueño o un recordatorio del sistema. */
 export type CalendarItem = {

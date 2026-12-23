@@ -4,6 +4,7 @@
 // con el motorizado. Es la de App\Services\Orders\Rejections en el servidor: si se cambia aquí, se cambia allá. «Otro» pide
 // escribir por qué (su clave no es «otro», que ya es de la lista de siempre al cancelar).
 import { request } from "./request";
+import type { RefundDebt } from "../components/orders/undeliveredRefund";
 
 export type DoorReason = "sin_dinero" | "no_esperaba" | "no_estaba" | "otro_dia" | "no_pidio" | "dice_entregado" | "motorizado_no_llego" | "otro_puerta";
 
@@ -25,7 +26,9 @@ export const isDoorReason = (value?: string | null): value is DoorReason => DOOR
 export const doorReasonLabel = (value?: string | null): string | null => DOOR_REASONS.find((r) => r.value === value)?.label ?? null;
 
 /** Lo que dice el servidor antes de pedir el motivo: si ya salió (al cancelarlo, esta lista) y el motivo que eligió el Master. */
-export type DoorInfo = { wentOut: boolean; suggested: DoorReason | null; suggestedNote: string | null };
+export type DoorInfo = { wentOut: boolean; suggested: DoorReason | null; suggestedNote: string | null;
+    /** 23/12/2026: lo que ya pagó el cliente, para avisar que queda por devolver (null si no pagó o si no le toca verlo) */
+    paid: RefundDebt | null };
 
 /** GET /orders/{id}/door-reasons. Si falla, como si no hubiera salido (el servidor igual pide la lista correcta: 422 con door_reasons). */
 export const loadDoorInfo = async (orderId: number | string): Promise<DoorInfo> => {
@@ -33,8 +36,9 @@ export const loadDoorInfo = async (orderId: number | string): Promise<DoorInfo> 
         const { status, response } = await request(`/orders/${orderId}/door-reasons`, "GET");
         if (status !== 200) throw new Error();
         const data = await response.json();
-        return { wentOut: !!data.went_out, suggested: isDoorReason(data.suggested) ? data.suggested : null, suggestedNote: data.suggested_note ?? null };
+        return { wentOut: !!data.went_out, suggested: isDoorReason(data.suggested) ? data.suggested : null, suggestedNote: data.suggested_note ?? null,
+            paid: data.client_paid ?? null };
     } catch {
-        return { wentOut: false, suggested: null, suggestedNote: null };
+        return { wentOut: false, suggested: null, suggestedNote: null, paid: null };
     }
 };

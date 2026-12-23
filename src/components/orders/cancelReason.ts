@@ -5,6 +5,7 @@
 // lista es de la lista de la puerta (common/doorReasons.ts), la misma de «Rechazado». El motivo escrito se pide igual.
 import { create } from "zustand";
 import { isDoorReason } from "../../common/doorReasons";
+import type { RefundDebt } from "./undeliveredRefund";
 
 export const MIN_CANCEL_REASON = 5;
 
@@ -34,14 +35,16 @@ type PromptState = {
     door: boolean;
     /** lo que dijo el servidor si no aceptó el anterior */
     error: string | null;
+    /** 23/12/2026: el cliente ya pagó: queda por devolver */
+    paid: RefundDebt | null;
     resolve: ((answer: CancelAnswer | null) => void) | null;
 };
 
 /** La ventana que pide el motivo (CancelReasonPrompt, montada una vez en App). */
-export const useCancelReasonPrompt = create<PromptState>(() => ({ open: false, door: false, error: null, resolve: null }));
+export const useCancelReasonPrompt = create<PromptState>(() => ({ open: false, door: false, error: null, paid: null, resolve: null }));
 
 /** Abre la ventana y espera: el motivo de la lista y el escrito, o null si la persona cerró sin cancelar. */
-export const askCancelReason = (opts: { door?: boolean; error?: string | null } = {}): Promise<CancelAnswer | null> => {
+export const askCancelReason = (opts: { door?: boolean; error?: string | null; paid?: RefundDebt | null } = {}): Promise<CancelAnswer | null> => {
     if (useCancelReasonPrompt.getState().open) return Promise.resolve(null);
-    return new Promise((resolve) => useCancelReasonPrompt.setState({ open: true, door: !!opts.door, error: opts.error ?? null, resolve }));
+    return new Promise((resolve) => useCancelReasonPrompt.setState({ open: true, door: !!opts.door, error: opts.error ?? null, paid: opts.paid ?? null, resolve }));
 };
