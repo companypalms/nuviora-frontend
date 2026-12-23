@@ -33,6 +33,7 @@ export const PieceLook: React.FC<{ file: StoredFile | null; look: Look; onChange
     /** Un aviso llevó a ese segundo. */ seek?: { at: number; n: number } | null }> = ({ file, look, onChange, tried, seek }) => {
     const t = useTokens();
     const video = useRef<HTMLVideoElement | null>(null);
+    const section = useRef<HTMLElement | null>(null);
     const [playing, setPlaying] = useState(false);
     const [tall, setTall] = useState(false);
     const [cover, setCover] = useState(true);
@@ -55,8 +56,10 @@ export const PieceLook: React.FC<{ file: StoredFile | null; look: Look; onChange
     const go = (at: number) => { const v = video.current; if (v) { v.currentTime = Math.max(0, at - 0.5); v.play().catch(() => undefined); } };
     useEffect(() => {
         const v = video.current;
-        if (!seek || !v) return;
-        v.scrollIntoView({ block: "center", behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
+        // Sin video que mostrar, lleva a donde se explica cómo mirarlo
+        if (!seek || !(v ?? section.current)) return;
+        (v ?? section.current)?.scrollIntoView({ block: "center", behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
+        if (!v) return;
         v.currentTime = Math.max(0, seek.at - 0.5);
         v.play().catch(() => undefined);
     }, [seek]);
@@ -76,7 +79,7 @@ export const PieceLook: React.FC<{ file: StoredFile | null; look: Look; onChange
     const done = seen && LOOK_PARTS.every((p) => lookPartDone(aida[p.key]));
 
     return (
-        <Box component="section" aria-label="Mira tu video completo" data-field="look" sx={{ mt: 2.5 }}>
+        <Box component="section" ref={section} aria-label="Mira tu video completo" data-field="look" sx={{ mt: 2.5 }}>
             <Box data-guide="entregar-mirar">
                 <Stack direction="row" justifyContent="space-between" alignItems="baseline" spacing={1}>
                     <Typography component="h3" sx={{ fontSize: 16, fontWeight: 600 }}>Mira tu video completo</Typography>

@@ -310,6 +310,10 @@ export const DeliverDialog = <B,>({ open, code, product, pieces, angle, concept,
     const [uploadFor, setUploadFor] = useState<{ piece: number; hook: boolean } | null>(null);
     // .93: la pieza que se está comparando con su referencia
     const [comparing, setComparing] = useState<number | null>(null);
+    // Lo que se va encontrando en lo que subió (pieceWatch.tsx): se pregunta cada 5 segundos mientras falte algo
+    const [watch, setWatch] = useState<Record<number, WatchData | null>>(() => Object.fromEntries(pieces.map((x) => [x.id as number, x.draft?.watch ?? null])));
+    const [asking, setAsking] = useState(true);
+    const [seek, setSeek] = useState<{ at: number; n: number } | null>(null);
     useEffect(() => {
         if (!open) return;
         api<ReferenceLibraryData>(`/editor/references${productId ? `?product_id=${productId}` : ""}`).then(setLib).catch(() => setLib(null));
@@ -479,10 +483,6 @@ export const DeliverDialog = <B,>({ open, code, product, pieces, angle, concept,
         if (a) points[key] = a; else delete points[key];
         return { ...p, points };
     }) }));
-    // Lo que se va encontrando en lo que subió (pieceWatch.tsx): se pregunta cada 5 segundos mientras falte algo
-    const [watch, setWatch] = useState<Record<number, WatchData | null>>(() => Object.fromEntries(pieces.map((x) => [x.id as number, x.draft?.watch ?? null])));
-    const [asking, setAsking] = useState(true);
-    const [seek, setSeek] = useState<{ at: number; n: number } | null>(null);
     /** Lo que se midió y está bien se marca solo, una vez. */
     const takeWatch = (all: Record<number, WatchData | null>) => {
         setWatch((w) => ({ ...w, ...all }));
