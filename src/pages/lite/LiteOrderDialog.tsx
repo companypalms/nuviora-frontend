@@ -455,7 +455,7 @@ export const LiteOrderDialog: FC<LiteOrderDialogProps> = ({ id, open, setOpen, o
                             Atendida en día{order.reset_count > 1 ? 's' : ''} anterior{order.reset_count > 1 ? 'es' : ''} ({order.reset_count}x)
                         </AlertTitle>
                         <Typography variant="body2">
-                            Esta orden no fue concretada en {order.reset_count} {order.reset_count === 1 ? 'día anterior' : 'días anteriores'}. Si la tienda cierra sin concretarla, será <strong>cancelada automáticamente</strong>.
+                            Esta orden no fue concretada en {order.reset_count} {order.reset_count === 1 ? 'día anterior' : 'días anteriores'}.{!order.prepaid_at && !order.received_at && <> Si la tienda cierra sin concretarla, será <strong>cancelada automáticamente</strong>.</>}
                         </Typography>
                     </Alert>
                 )}

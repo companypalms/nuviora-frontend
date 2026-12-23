@@ -71,7 +71,7 @@ export const CloseDayDialog: React.FC<{
                         { label: "Vuelven a «Nuevo»", value: preview.to_new,
                             help: "Los que siguen en Asignado a vendedor, un Llamado, Esperando Ubicacion o Programado para mas tarde: vuelven a «Nuevo» sin vendedora y mañana se reparten de nuevo." },
                         { label: "Se cancelan", value: preview.to_cancel, color: preview.to_cancel > 0 ? t.red : undefined,
-                            help: "Los que ya habían llegado a otro cierre sin resolverse y nunca se confirmaron. Los que ya fueron a la agencia nunca se cancelan al cerrar." },
+                            help: "Los que ya habían llegado a otro cierre sin resolverse y nunca se confirmaron. Los que ya fueron a la agencia y los que ya pagaron por adelantado nunca se cancelan al cerrar." },
                     ]} />
                     {preview.to_cancel > 0 && (
                         <Stack direction="row" spacing={1} alignItems="flex-start" sx={{ mt: 1.5 }}>
