@@ -5,7 +5,7 @@
  */
 export const COURIER_METHODS = ["PAGOMOVIL", "TRANSFERENCIA_BANCARIA_BOLIVARES", "BINANCE", "ZINLI", "PAYPAL"];
 
-export const COURIER_PAY_NOTE = "Una encomienda se paga antes de salir y solo con dinero digital: no acepta efectivo.";
+export const COURIER_PAY_NOTE = "Una encomienda se paga antes de salir y solo con pago móvil, transferencia, Binance, Zinli o PayPal. No acepta efectivo ni Zelle.";
 
 /** Las opciones de una fila: en una encomienda, solo las digitales; un método viejo que ya no vale se ve, apagado, para cambiarlo. */
 export function methodOptions<T extends { value: string }>(options: T[], courier: boolean, current: string): (T & { disabled: boolean })[] {
