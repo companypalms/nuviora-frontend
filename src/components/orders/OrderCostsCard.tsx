@@ -20,15 +20,18 @@ type CourierCost = {
     company: string | null; usd: number; source: "guide" | "corrected" | "estimated" | "review"; label: string;
     /** No hay ningún número: ni la guía leída ni el promedio puesto */
     missing: boolean;
-    /** Si ya suma en los números: «later» (cuando se entregue) o «no» (no se entregó) */
+    /** «yes» (entregado), «later» (no ha terminado) o «no» (no se entregó: suma solo lo que cobraron de verdad, nunca el promedio) */
     counts: "yes" | "later" | "no";
+    /** Si se subió la foto de la guía */
+    has_guide: boolean;
     reading: boolean; note: string | null; reasons: string[];
     amount: number | null; currency: "USD" | "VES" | null; rate: number | null; amount_usd: number | null; guide_number: string | null; rate_for_day: number | null;
     corrected: { by: string | null; at: string | null; reason: string | null } | null;
     photo_changed: boolean;
     /** Corregido, pero con el mismo número de guía que ese otro pedido */
     repeated_in: string | null;
-    history: { at: string | null; user: string | null; before_usd: number; after_usd: number; reason: string | null }[];
+    /** before_usd null: antes no se sabía cuánto cobraron */
+    history: { at: string | null; user: string | null; before_usd: number | null; after_usd: number; reason: string | null }[];
 };
 
 type Profit = {
@@ -67,6 +70,17 @@ const Signal: React.FC<{ color: string; children: React.ReactNode }> = ({ color,
         <span>{children}</span>
     </Stack>
 );
+
+/** Lo que cobraron de verdad: leído de la guía o corregido. */
+const isReal = (source: string | null) => source === "guide" || source === "corrected";
+
+/** Cuándo suma lo del envío, en un pedido que no está entregado. */
+const countsText = (c: CourierCost) => {
+    if (c.counts === "later") return isReal(c.source) ? "Se suma cuando el pedido termine, se entregue o no." : "Se suma cuando el pedido se entregue.";
+    if (isReal(c.source) && c.usd === 0) return "No suma nada: quedó en $0.";
+    if (isReal(c.source)) return "Se suma aunque el pedido no se entregó: ya lo cobraron.";
+    return c.has_guide ? "Por ahora no se suma nada." : "No se suma nada. Si llegó a salir por la oficina, escribe cuánto cobraron con «Corregir».";
+};
 
 const CorrectDialog: React.FC<{ open: boolean; orderId: number; courier: CourierCost; onClose: () => void; onSaved: (c: Costs) => void }> = ({ open, orderId, courier, onClose, onSaved }) => {
     const t = useTokens();
@@ -145,23 +159,26 @@ const CourierSection: React.FC<{ orderId: number; c: CourierCost; onSaved: (c: C
     const t = useTokens();
     const [open, setOpen] = useState(false);
     const [history, setHistory] = useState(false);
-    const real = c.source === "guide" || c.source === "corrected";
+    const real = isReal(c.source);
+    // No se entregó y no se sabe cuánto cobraron: no suma nada, y el promedio ni se enseña
+    const unknown = c.counts === "no" && !real;
+    const write = c.missing || unknown ? "Escribe cuánto fue con «Corregir»." : null;
     const read = !real && c.amount !== null ? (c.currency === "VES" ? `Bs ${number(c.amount)}` : c.currency === "USD" ? money(c.amount) : number(c.amount)) : null;
 
     return (
         <div>
-            <Row label={`Envío por ${c.company ?? "MRW o Zoom"}`} value={c.missing ? "Falta" : money(c.usd)} strong
-                note={c.missing ? "Sin la guía leída y sin el promedio puesto" : [c.label, inBs(real ? c : { ...c, amount: null })].filter(Boolean).join(" · ")} />
-            {c.reading && <Typography role="status" sx={{ fontSize: 13, color: t.muted, mt: 0.5 }}>Leyendo la guía… Mientras tanto cuenta el promedio.</Typography>}
+            <Row label={`Envío por ${c.company ?? "MRW o Zoom"}`} value={unknown ? (c.has_guide ? "Falta" : "Sin dato") : c.missing ? "Falta" : money(c.usd)} strong
+                note={unknown ? (c.has_guide ? "Falta saber cuánto cobraron" : "No tiene foto de la guía") : c.missing ? "Sin la guía leída y sin el promedio puesto" : [c.label, inBs(real ? c : { ...c, amount: null })].filter(Boolean).join(" · ")} />
+            {c.reading && <Typography role="status" sx={{ fontSize: 13, color: t.muted, mt: 0.5 }}>Leyendo la guía…{unknown ? "" : " Mientras tanto cuenta el promedio."}</Typography>}
             {c.source === "review" && (
                 <Signal color={t.amber}>
-                    <b>Por revisar.</b> {c.reasons.join(" ")}{read ? ` En la guía se leyó ${read}.` : ""} {c.missing ? "Escribe cuánto fue con «Corregir»." : "Mientras tanto cuenta el promedio."}
+                    <b>Por revisar.</b> {c.reasons.join(" ")}{read ? ` En la guía se leyó ${read}.` : ""} {write ?? "Mientras tanto cuenta el promedio."}
                 </Signal>
             )}
-            {c.note && <Signal color={t.gray}>{c.note} {c.missing ? "Escribe cuánto fue con «Corregir»." : "Cuenta el promedio."}</Signal>}
+            {c.note && <Signal color={t.gray}>{c.note} {write ?? "Cuenta el promedio."}</Signal>}
             {c.corrected && <Typography sx={{ fontSize: 13, color: t.muted, mt: 0.5 }}>{[c.corrected.by, when(c.corrected.at)].filter(Boolean).join(", ")}: {c.corrected.reason}</Typography>}
             {c.repeated_in && <Signal color={t.amber}>Ese número de guía también está en el pedido {c.repeated_in}. Revisa que no se cuente dos veces.</Signal>}
-            {c.counts !== "yes" && <Typography sx={{ fontSize: 13, color: t.muted, mt: 0.5 }}>{c.counts === "no" ? "No se suma: el pedido no se entregó." : "Se suma cuando el pedido se entregue."}</Typography>}
+            {c.counts !== "yes" && <Typography sx={{ fontSize: 13, color: t.muted, mt: 0.5 }}>{countsText(c)}</Typography>}
             {c.photo_changed && <Signal color={t.amber}>Cambiaron la foto de la guía después de esta corrección. Mírala por si el monto es otro.</Signal>}
             <Stack direction="row" gap={2} alignItems="center" flexWrap="wrap" sx={{ mt: 1.25 }}>
                 <Button variant="outlined" onClick={() => setOpen(true)} sx={{ ...lineSx(t), ...tapSx, textTransform: "none" }}>Corregir</Button>
@@ -170,7 +187,7 @@ const CourierSection: React.FC<{ orderId: number; c: CourierCost; onSaved: (c: C
             {history && (
                 <Stack spacing={0.75} sx={{ mt: 1 }}>
                     {c.history.map((h, i) => (
-                        <Typography key={i} sx={{ fontSize: 13, color: t.muted }}>{[when(h.at), h.user].filter(Boolean).join(" · ")}: de {money(h.before_usd)} a {money(h.after_usd)}. {h.reason}</Typography>
+                        <Typography key={i} sx={{ fontSize: 13, color: t.muted }}>{[when(h.at), h.user].filter(Boolean).join(" · ")}: {h.before_usd === null ? `antes no se sabía; quedó en ${money(h.after_usd)}` : `de ${money(h.before_usd)} a ${money(h.after_usd)}`}. {h.reason}</Typography>
                     ))}
                 </Stack>
             )}
@@ -185,7 +202,7 @@ const ProfitSection: React.FC<{ p: Profit; courier: CourierCost | null }> = ({ p
         return (
             <div>
                 <Typography variant="h6" fontWeight="bold">Lo que te deja este pedido</Typography>
-                <Typography sx={{ fontSize: 14, color: t.muted }}>Se calcula cuando se entregue.</Typography>
+                <Typography sx={{ fontSize: 14, color: t.muted }}>Se calcula cuando el pedido termine.</Typography>
             </div>
         );
     }
@@ -196,11 +213,11 @@ const ProfitSection: React.FC<{ p: Profit; courier: CourierCost | null }> = ({ p
             <Row label="Producto" value={less(p.product)} note={p.product_missing ? "Falta el costo: registra su compra en Inventario" : p.product_provisional ? "Con el costo de la última compra" : null} />
             <Row label={p.trips_count > 1 ? `Carreras (${p.trips_count})` : "Carrera"} value={less(p.trips)}
                 note={[shareText(p.trip_shares), p.trips_missing > 0 ? `${p.trips_missing === 1 ? "Una carrera no tiene" : `${p.trips_missing} carreras no tienen`} costo todavía: en promedio serían ${money(p.trips_missing_usd)} más` : null].filter(Boolean).join(" · ")} />
-            {courier && <Row label={`Envío por ${courier.company ?? "MRW o Zoom"}`} value={less(p.courier)} note={p.courier_source === null ? "No se suma: el pedido no se entregó" : courier.missing ? "Falta" : courier.label} />}
+            {courier && <Row label={`Envío por ${courier.company ?? "MRW o Zoom"}`} value={less(p.courier)} note={p.courier_source === null ? (isReal(courier.source) ? "Se suma en el recálculo de la madrugada" : courier.has_guide ? "Falta saber cuánto cobraron" : "Sin foto de la guía: no se suma nada") : courier.missing ? "Falta" : courier.label} />}
             <Row label="Comisiones" value={less(p.commissions)} />
             <Divider sx={{ my: 0.5, borderColor: t.line }} />
             <Row label="Te queda, antes de publicidad" value={money(p.result)} strong bad={p.result < 0}
-                note={p.product_missing || p.trips_missing > 0 || (courier?.missing && p.courier_source !== null) ? "Faltan costos por sumar (arriba): va a ser menos" : null} />
+                note={p.product_missing || p.trips_missing > 0 || (courier && (p.courier_source === null ? courier.has_guide || isReal(courier.source) : courier.missing)) ? "Faltan costos por sumar (arriba): va a ser menos" : null} />
         </div>
     );
 };

@@ -46,7 +46,7 @@ test('lo que sale, en la moneda de la cuenta, y lo que se le confirma al servido
 
 test('los avisos del pago, solo los que aplican', () => {
   assert.deepEqual(payNotes(group(), 'VES'), []);
-  assert.deepEqual(payNotes(group({ not_delivered_usd: 6 }), 'USD'), ['$6,00 son de pedidos que no se entregaron: salen de la caja y no restan en la ganancia.']);
+  assert.deepEqual(payNotes(group({ not_delivered_usd: 6 }), 'USD'), ['$6,00 son de pedidos que no se entregaron: ya restan en la ganancia, igual que su carrera.']);
   const approx = group({ ves_approx: ['#103'] });
   assert.deepEqual(payNotes(approx, 'VES'), ['#103 está en dólares: sus bolívares son aproximados, a la Binance de ese día. Si salieron otros, corrige ese pedido en bolívares.']);
   assert.deepEqual(payNotes(approx, 'USD'), []);
