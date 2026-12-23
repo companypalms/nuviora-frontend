@@ -1,6 +1,6 @@
 
 import { orderNo } from "../lib/functions";
-import type { CourierRun } from "./courierRun";
+import type { CourierRun, OtherRun } from "./courierRun";
 
 /** Carreras de las agencias (tarea 5): nombres para mostrar y filas para Excel. */
 
@@ -24,6 +24,8 @@ export type AgencyTrip = {
     void_reason?: string | null;
     /** Su viaje de encomiendas (null o sin venir: una carrera como siempre) */
     courier_run?: CourierRun | null;
+    /** Una encomienda que todavía no va en un viaje: los de ese día, a los que el Admin la puede sumar */
+    courier_others?: OtherRun[];
 };
 
 /** Fila de carrera en la liquidación (sale de las ganancias de la agencia en el período). */
