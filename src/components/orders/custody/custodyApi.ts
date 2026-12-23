@@ -9,7 +9,9 @@ import type { AlarmsState } from "../../inventory/counts/countsApi";
 export type CustodyPiece = {
     id: number;
     /** S1: street_hold = «Por confirmar» (volvió de la calle como novedad o reprogramado; la pieza sigue apartada para su pedido) */
-    kind: "return" | "exchange" | "street_hold" | "transfer_short" | "transfer_over" | "purchase_short" | "purchase_diff" | "count_short";
+    kind: "return" | "exchange" | "street_hold" | "transfer_short" | "transfer_over" | "purchase_short" | "purchase_diff" | "count_short" | "pickup_short";
+    /** .298: el chofer que la llevaba (null: no iba con chofer) */
+    driver?: string | null;
     /** Revisión en pantalla (16/12/2026): la pieza de un cambio por talla está buena y vuelve a la venta (un servidor de antes no la manda) */
     restocks?: boolean;
     order_id: number;
@@ -101,6 +103,9 @@ export type Statement = {
 export type AgencyChargeRow = { id: number; case_id: number | null; description: string; quantity: number; amount: number; status: string; status_label: string; closure_id: number | null; created: string;
     /** CLIENTE (S5): un faltante o una venta no reportada (charge), lo retenido (hold) o lo devuelto de lo retenido (release, monto negativo) */
     kind?: "charge" | "hold" | "release"; sale?: boolean; releasable?: boolean };
+
+/** .298: lo que el chofer dice que se llevó de la bodega de la agencia */
+export type PickupQuestion = { id: number; when: string; items: { item: string; product: string; size: string | null; image: string | null; quantity: number }[] };
 
 /** .204: lo que viene hacia la agencia y espera que lo cuente (sin cantidades: los campos van vacíos). */
 export type Receipt = {
@@ -336,9 +341,12 @@ export const custodyApi = {
     cancelCharge: (id: number, reason?: string) => call<null>(`/custody/charges/${id}/cancel`, "POST", { reason }),
     // .204
     receipts: () => call<Receipt[]>("/custody/receipts", "GET"),
+    // .298: «El chofer dice que se llevó… ¿Es así?» (counts: las que dice la agencia que le dio; sin counts, es así)
+    pickups: () => call<PickupQuestion[]>("/custody/pickups", "GET"),
+    answerPickup: (id: number, counts?: { item: string; quantity: number }[]) => call<null>(`/custody/pickups/${id}/answer`, "POST", { same: !counts, counts }),
     // S10: «Acepto y firmo»: además de «Conté yo estas piezas», el compromiso
     count: (type: Receipt["type"], id: number, counts: { product_id: number; variant_id: number | null; quantity: number }[]) =>
-        call<null>("/custody/receipts/count", "POST", { type, id, counts, signed: true, pledge: true }),
+        call<{ recount?: boolean } | null>("/custody/receipts/count", "POST", { type, id, counts, signed: true, pledge: true }),
     // S10: el interruptor de cada agencia (solo el dueño) y la pregunta de un número (null: «No puedo contar ahora»)
     receiptsSwitch: (agencyId: number, on: boolean) => call<ReceiptsSwitch>("/custody/receipts/switch", "POST", { agency_id: agencyId, on }),
     // Revisión de la S10: done = ya no hay nada que responder (respondida, deshecha o la agencia se apagó): la ventana se cierra

@@ -78,6 +78,7 @@ import { ControlTower } from './pages/logistics/ControlTower';
 import { PiecesOnStreet } from './pages/admin/PiecesOnStreet';
 import { AgencyCounts } from './pages/admin/AgencyCounts';
 import { NotFound } from './pages/NotFound';
+import { DriverPage } from './pages/driver/DriverPage';
 
 const useGetTheme = () => {
   const user = useUserStore((state) => state.user);
@@ -107,6 +108,8 @@ function App() {
   const isLeader = useUserStore((s) => s.user.role?.description === 'Editor líder');
   // Ni el editor de landings: su pantalla son sus encargos de landing (paso 6b)
   const isLandingEditor = useUserStore((s) => s.user.role?.description === LANDING_EDITOR_ROLE);
+  // .298: ni el chofer entre ciudades: su pantalla es su viaje, sin menú
+  const isDriver = useUserStore((s) => s.user.role?.description === 'Chofer');
 
   return (
     <ThemeProvider theme={theme}>
@@ -127,10 +130,12 @@ function App() {
           <Route path="/recover-password" element={<RecoverPassword />} />
           <Route path="/app" element={<RiderApp />} />
           <Route path="/reset-password" element={<ResetPassword />} />
+          {/* .298: el viaje del chofer. Sin RequireRole: sin señal, esa saca a la entrada. El servidor solo le contesta al rol Chofer */}
+          <Route path="/chofer" element={<DriverPage />} />
 
           <Route path="/dashboard" element={
             <RequireRole>
-              {isLite ? <SalesLite /> : isOperator ? <Navigate to="/logistica" replace /> : isEditor ? <Navigate to={isLeader ? "/editor/equipo" : "/editor"} replace /> : isLandingEditor ? <Navigate to="/editor-landings" replace /> : <Dashboard />}
+              {isLite ? <SalesLite /> : isOperator ? <Navigate to="/logistica" replace /> : isEditor ? <Navigate to={isLeader ? "/editor/equipo" : "/editor"} replace /> : isLandingEditor ? <Navigate to="/editor-landings" replace /> : isDriver ? <Navigate to="/chofer" replace /> : <Dashboard />}
             </RequireRole>
           } />
 

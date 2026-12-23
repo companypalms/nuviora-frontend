@@ -23,6 +23,8 @@ export const ReceiptCountDialog = ({ receipt, onClose, onDone }: { receipt: Rece
     const [values, setValues] = useState<Record<string, string>>({});
     const [signed, setSigned] = useState(false);
     const [saving, setSaving] = useState(false);
+    // .298: lo trae el chofer y no dio igual: se cuenta otra vez, juntos, y vale la segunda (no dice cuántas vienen)
+    const [again, setAgain] = useState<string | null>(null);
 
     const fields = receipt.products.flatMap((p) => p.sizes.map((s) => ({ product: p, size: s, k: key(p.product_id, s.variant_id) })));
     const missing = fields.filter((f) => (values[f.k] ?? "").trim() === "").length;
@@ -41,6 +43,12 @@ export const ReceiptCountDialog = ({ receipt, onClose, onDone }: { receipt: Rece
         const res = await custodyApi.count(receipt.type, receipt.id,
             fields.map((f) => ({ product_id: f.product.product_id, variant_id: f.size.variant_id, quantity: Number(values[f.k]) })));
         setSaving(false);
+        if (!res.ok && res.data?.recount) {
+            setValues({});
+            setSigned(false);
+            setAgain(res.message ?? "Cuéntenlas juntos otra vez y firma de nuevo.");
+            return;
+        }
         if (!res.ok) {
             toast.error(res.message);
             return;
@@ -61,6 +69,10 @@ export const ReceiptCountDialog = ({ receipt, onClose, onDone }: { receipt: Rece
                         Te lo mandamos nosotros · salió {receipt.since}{String(receipt.since ?? "").endsWith(".") ? "" : "."} Cuenta pieza por pieza y escribe cuántas hay de cada talla. Entra a la venta cuando firmes.
                     </Typography>
                 </Box>
+
+                {again && (
+                    <Box role="alert" sx={{ px: 1.5, py: 1.25, borderRadius: "10px", border: `1px solid ${t.line}`, borderLeft: `4px solid ${t.amber}`, bgcolor: t.soft, fontSize: 14, fontWeight: 500 }}>{again}</Box>
+                )}
 
                 <Box sx={{ flex: phone ? 1 : "none", overflowY: "auto", display: "flex", flexDirection: "column", gap: 2 }}>
                     {receipt.products.map((p) => (
