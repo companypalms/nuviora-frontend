@@ -2,6 +2,7 @@ import { create } from "zustand";
 import { sendOrderStatus } from "../../common/orderStatus";
 import { toast } from "react-toastify";
 import { keepPayerPhones } from "../../lib/payerPhone";
+import { withPrepaidBox } from "../../components/orders/payment_method/prepaidToCash";
 import type { ClientHistory } from "../../components/orders/clientHistory";
 
 // Estructura de cada columna
@@ -237,7 +238,7 @@ export const useOrdersStore = create<OrdersState>((set, get) => ({
 
             // 3. Tambien actualizar selectedOrder si es el mismo
             const newSelected = state.selectedOrder?.id === order.id
-                ? { ...state.selectedOrder, ...keepPayerPhones(state.selectedOrder, order) } // 2A: el aviso no trae el teléfono del pago
+                ? { ...state.selectedOrder, ...withPrepaidBox(state.selectedOrder, keepPayerPhones(state.selectedOrder, order)) } // «Ya pagó» al día; 2A: el aviso no trae el teléfono del pago
                 : state.selectedOrder;
 
             return { columns: newCols, selectedOrder: newSelected };

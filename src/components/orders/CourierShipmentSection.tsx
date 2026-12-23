@@ -6,6 +6,8 @@ import React, { useState } from "react";
 import { Box, Button, Checkbox, FormControlLabel, MenuItem, Stack, TextField, Typography } from "@mui/material";
 import { toast } from "react-toastify";
 import { request } from "../../common/request";
+import { badForCourier, COURIER_PAY_NOTE } from "./payment_method/courierMethods";
+import { LOSES_PREPAID_ASK_COURIER, losesPrepaid } from "./payment_method/prepaidToCash";
 import { COURIER_COMPANIES, COURIER_EDITORS as EDITORS } from "../../lib/courier";
 
 type CourierOrder = {
@@ -16,6 +18,8 @@ type CourierOrder = {
     courier_recipient_phone?: string | null;
     courier_company?: string | null;
     courier_office?: string | null;
+    prepaid?: { source?: string } | null;
+    payments?: { method: string }[] | null;
     client?: { first_name?: string | null; last_name?: string | null; phone?: string | null } | null;
 };
 
@@ -70,6 +74,14 @@ const CourierShipmentForm: React.FC<Props> = ({ order, user, onSaved, dense }) =
         <Box>
             <FormControlLabel
                 control={<Checkbox checked={checked} disabled={saving} onChange={(e) => {
+                    // dueño, 23/12/2026: una encomienda no se paga en efectivo: se avisa antes de llenar los datos (el servidor también lo frena)
+                    if (e.target.checked && !order.courier_shipment && badForCourier(order.payments)) {
+                        toast.error(`${COURIER_PAY_NOTE} Primero corrige los pagos de este pedido y después márcala.`);
+                        return;
+                    }
+                    // con los pagos en efectivo, a domicilio deja de estar «Ya pagó»: se pregunta antes, como en «Guardar Pagos»
+                    if (!e.target.checked && order.courier_shipment && losesPrepaid({ ...order, courier_shipment: false }, order.payments ?? [])
+                        && !window.confirm(LOSES_PREPAID_ASK_COURIER)) return;
                     setChecked(e.target.checked);
                     if (!e.target.checked && order.courier_shipment) save(false);
                 }} />}

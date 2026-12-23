@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React, { useRef, useState } from "react";
 import { Box, Typography, CircularProgress, Card, CardMedia, Dialog, IconButton, Zoom, Backdrop } from "@mui/material";
 import CloudUploadIcon from "@mui/icons-material/CloudUpload";
 import CloseIcon from "@mui/icons-material/Close";
@@ -12,13 +12,15 @@ import ArrowForwardIosIcon from '@mui/icons-material/ArrowForwardIos';
 import DeleteRounded from "@mui/icons-material/DeleteRounded";
 import LockRounded from "@mui/icons-material/LockRounded";
 import PaymentMethodsSelector, { PaymentMethod } from "./payment_method/PaymentMethod";
+import { canSavePayments, savePaymentsError } from "./payment_method/paymentRules";
+import { LOSES_PREPAID_ASK, losesPrepaid } from "./payment_method/prepaidToCash";
 import { request } from "../../common/request";
 import { receiptUrl, orderPaymentReceiptUrl } from "../../common/receipts";
 import { toast } from "react-toastify";
 import { IResponse } from "../../interfaces/response-type";
 import { ButtonCustom } from "../custom";
 import { useUserStore } from "../../store/user/UserStore";
-import { adminOnlyDeleteText, approvable, useCanApprove, useReceiptChecks } from "./receipt-checks/receiptChecks";
+import { adminOnlyDeleteText, approvable, notifyReceiptChecksChanged, receiptChecksKey, useCanApprove, useReceiptChecks } from "./receipt-checks/receiptChecks";
 import { ReceiptCheckChip, ReceiptChecksPanel } from "./receipt-checks/ReceiptCheckViews";
 import { PayerPhoneLine } from "./PayerPhoneLine";
 
@@ -52,7 +54,14 @@ export const OrderPaymentSection: React.FC<OrderPaymentSectionProps> = ({ order,
         }))
         : [{ method: "", amount: 0 }];
 
+    // .266 (revisión en pantalla): «Guardar Pagos» espera al «Cambiar estado» del mismo pedido (el candado del servidor, hasta
+    // 20 segundos). Mientras espera, el botón dice «Guardando…» y se apaga: así se ve que el toque hizo algo y no se manda dos veces
+    const [savingPayments, setSavingPayments] = useState(false);
+    const savingRef = useRef(false);
+
     const handleSavePayments = async (payments: PaymentMethod[]) => {
+        if (savingRef.current) return;
+        if (losesPrepaid(order, payments) && !window.confirm(LOSES_PREPAID_ASK)) return;
         const body = new URLSearchParams();
 
         payments.forEach((payment, index) => {
@@ -63,6 +72,8 @@ export const OrderPaymentSection: React.FC<OrderPaymentSectionProps> = ({ order,
             }
         });
 
+        savingRef.current = true;
+        setSavingPayments(true);
         try {
             const { status, response }: IResponse = await request(
                 `/orders/${order.id}/payment`,
@@ -74,13 +85,18 @@ export const OrderPaymentSection: React.FC<OrderPaymentSectionProps> = ({ order,
                 const data = await response.json();
                 toast.success(data.message || "Pagos actualizados correctamente");
                 if (onUpdate) onUpdate();
+                notifyReceiptChecksChanged(); // efectivo sin validar (paso 1): la revisión se pone al día con los pagos nuevos
             } else {
-                const errorData = await response.json().catch(() => ({ message: "Error al guardar los pagos" }));
-                toast.error(errorData.message || "Error al guardar los pagos");
+                // Efectivo sin validar (paso 1): el motivo claro de un 403, 409 o 422 (nunca un texto de Laravel en inglés)
+                const errorData = await response.json().catch(() => null);
+                toast.error(savePaymentsError(status, errorData));
             }
         } catch (error) {
             console.error(error);
             toast.error("Error de conexión");
+        } finally {
+            savingRef.current = false;
+            setSavingPayments(false);
         }
     };
 
@@ -120,8 +136,8 @@ export const OrderPaymentSection: React.FC<OrderPaymentSectionProps> = ({ order,
 
     const receipts = getReceiptsList();
     const currentImage = receipts[viewerIndex]?.url;
-    // Revisión de cada comprobante con IA (Fran, 2026-10-03)
-    const receiptChecks = useReceiptChecks(order.id, receipts.map((r) => r.id).join(","), receipts.length > 0 && order.receipt_checks_mode !== "off");
+    // Revisión de cada comprobante con IA (Fran, 2026-10-03); efectivo sin validar (paso 1): también se pone al día con los pagos
+    const receiptChecks = useReceiptChecks(order.id, receiptChecksKey(receipts.map((r) => r.id), order.payments), receipts.length > 0 && order.receipt_checks_mode !== "off");
 
     const handleReceiptUpload = async (event: React.ChangeEvent<HTMLInputElement>) => {
         const files = event.target.files;
@@ -353,7 +369,8 @@ export const OrderPaymentSection: React.FC<OrderPaymentSectionProps> = ({ order,
                 )}
             </Box>
 
-            {!['Repartidor', 'Agencia'].includes(user.role?.description || '') && canEdit && (
+            {/* Efectivo sin validar (paso 1, pregunta 2): solo los roles que el servidor deja guardar pagos (antes: todos menos la Agencia y el Repartidor) */}
+            {canSavePayments(user.role?.description) && canEdit && (
                 <>
                     <Typography variant="subtitle2" sx={{ mt: 1, mb: 0.5 }}>
                         Editar / Agregar Pagos:
@@ -361,6 +378,8 @@ export const OrderPaymentSection: React.FC<OrderPaymentSectionProps> = ({ order,
                     <PaymentMethodsSelector
                         key={JSON.stringify(order.payments)} // Force re-render when payments change due to fetch
                         onSave={handleSavePayments}
+                        saving={savingPayments}
+                        courier={!!order.courier_shipment}
                         onChange={onPaymentsChange}
                         initialValue={initialPayments}
                         totalPrice={Number(order.current_total_price)}
@@ -405,7 +424,7 @@ export const OrderPaymentSection: React.FC<OrderPaymentSectionProps> = ({ order,
                                     <IconButton
                                         size="small"
                                         aria-label="Solo el Admin puede borrar este comprobante"
-                                        onClick={(e) => { e.stopPropagation(); const c = receiptChecks.byReceipt(receipt.id); toast.info(adminOnlyDeleteText(c, !!c && approvable(c) && canApprove(c))); }}
+                                        onClick={(e) => { e.stopPropagation(); const c = receiptChecks.byReceipt(receipt.id); toast.info(adminOnlyDeleteText(c, !receiptChecks.cashOnly && !!c && approvable(c) && canApprove(c), receiptChecks.cashOnly)); }}
                                         sx={{ position: 'absolute', top: 5, right: 5, bgcolor: 'rgba(255,255,255,0.8)', '&:hover': { bgcolor: 'white' }, zIndex: 2, boxShadow: 1 }}
                                     >
                                         <LockRounded fontSize="small" />
@@ -438,7 +457,7 @@ export const OrderPaymentSection: React.FC<OrderPaymentSectionProps> = ({ order,
                                         backgroundColor: '#f5f5f5'
                                     }}
                                 />
-                                <ReceiptCheckChip check={receiptChecks.byReceipt(receipt.id)} />
+                                <ReceiptCheckChip check={receiptChecks.byReceipt(receipt.id)} muted={receiptChecks.cashOnly} />
                             </Card>
                         ))}
                     </Box>
@@ -454,6 +473,7 @@ export const OrderPaymentSection: React.FC<OrderPaymentSectionProps> = ({ order,
                     checks={receiptChecks.checks}
                     block={receiptChecks.block}
                     mode={receiptChecks.mode}
+                    cashOnly={receiptChecks.cashOnly}
                     onChanged={() => { receiptChecks.reload(); onUpdate?.(); }}
                 />
 
