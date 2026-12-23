@@ -98,7 +98,7 @@ export const ProofForm: React.FC<{ r: Provable; base: string; onSaved: (r: Prove
             <Stack direction={{ xs: "column", sm: "row" }} spacing={1.25} sx={{ mt: 1.25 }}>
                 <TextField type="date" label="Activo desde" value={form.started_on} onChange={(e) => edit({ started_on: e.target.value })} disabled={busy} fullWidth InputLabelProps={{ shrink: true }}
                     inputProps={{ max: localToday() }} error={!!errors.started_on} />
-                <TextField label="Cuántos anuncios lo usan" placeholder="8" value={form.copies} onChange={(e) => edit({ copies: whole(e.target.value) })} disabled={busy} fullWidth InputLabelProps={{ shrink: true }} inputProps={{ inputMode: "numeric" }} />
+                <TextField label="Cuántos anuncios" placeholder="8" value={form.copies} onChange={(e) => edit({ copies: whole(e.target.value) })} disabled={busy} fullWidth InputLabelProps={{ shrink: true }} inputProps={{ inputMode: "numeric" }} />
                 <TextField label="Vistas" placeholder="600000" value={form.views} onChange={(e) => edit({ views: whole(e.target.value) })} disabled={busy} fullWidth InputLabelProps={{ shrink: true }} inputProps={{ inputMode: "numeric" }} />
             </Stack>
             {fail(errors.started_on ?? errors.proof)}

@@ -90,7 +90,7 @@ export const PieceLook: React.FC<{ file: StoredFile | null; look: Look; onChange
             {file?.url && !watch.broken && (
                 <>
                     <Box sx={{ mt: 1.25, bgcolor: "common.black", borderRadius: "10px", overflow: "hidden", display: "flex", justifyContent: "center" }}>
-                        <Box sx={{ position: "relative", display: "flex", height: "min(58vh, 520px)", maxWidth: "100%" }}>
+                        <Box sx={{ position: "relative", display: "flex", height: "min(44vh, 440px)", maxWidth: "100%" }}>
                             <video ref={video} key={file.id} src={file.url} controls preload="metadata" playsInline aria-label={`Tu video ${file.name}`} style={{ display: "block", height: "100%", maxWidth: "100%", objectFit: "contain" }}
                                 {...watch.video}
                                 onLoadedMetadata={(e) => { watch.video.onLoadedMetadata?.(e); const v = e.currentTarget; setTall(v.videoHeight > 0 && Math.abs(v.videoWidth / v.videoHeight - 9 / 16) < 0.03); }}
@@ -104,12 +104,6 @@ export const PieceLook: React.FC<{ file: StoredFile | null; look: Look; onChange
                             ))}
                         </Box>
                     </Box>
-                    {tall && (
-                        <Box sx={{ mt: 0.5 }}>
-                            <FormControlLabel control={<Switch size="small" checked={cover} onChange={(e) => setCover(e.target.checked)} />} label="Ver lo que tapa Meta" sx={{ "& .MuiFormControlLabel-label": { fontSize: 13 } }} />
-                            {cover && <Typography sx={{ fontSize: 13, color: t.muted }}>En lo oscuro Meta pone su botón y su texto. Mejor los subtítulos más arriba.</Typography>}
-                        </Box>
-                    )}
                     <Typography role="status" sx={{ fontSize: 13, color: watch.hint ? t.red : seen ? t.green : tried ? t.red : t.muted, mt: 0.75 }}>
                         {watch.hint ?? (seen ? "Lo viste completo." : watch.pct > 0 ? `Viste el ${watch.pct} %. Te faltan ${watch.left} segundos.` : "Todavía no lo has visto completo.")}
                     </Typography>
@@ -118,6 +112,12 @@ export const PieceLook: React.FC<{ file: StoredFile | null; look: Look; onChange
                             <Button fullWidth variant={playing ? "contained" : "outlined"} disableElevation onClick={mark} startIcon={playing ? undefined : <PlayArrowRounded />}
                                 sx={{ ...(playing ? inkSx(t) : lineSx(t)), ...tapSx, minHeight: 52, fontSize: 16 }}>{playing ? next.button : "Darle play para marcar las partes"}</Button>
                             <Typography sx={{ fontSize: 14, mt: 0.75 }}>{next.help}</Typography>
+                        </Box>
+                    )}
+                    {tall && (
+                        <Box sx={{ mt: 0.5 }}>
+                            <FormControlLabel control={<Switch size="small" checked={cover} onChange={(e) => setCover(e.target.checked)} />} label="Ver lo que tapa Meta" sx={{ "& .MuiFormControlLabel-label": { fontSize: 13 } }} />
+                            {cover && <Typography sx={{ fontSize: 13, color: t.muted }}>En lo oscuro Meta pone su botón y su texto. Mejor los subtítulos más arriba.</Typography>}
                         </Box>
                     )}
                 </>

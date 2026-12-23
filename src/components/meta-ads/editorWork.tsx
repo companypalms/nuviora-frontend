@@ -726,8 +726,8 @@ export const DeliverDialog = <B,>({ open, code, product, pieces, angle, concept,
                 <Stack direction="row" spacing={1} justifyContent="flex-end">
                     <Button onClick={close} disabled={busy} sx={{ color: t.muted, ...tapSx }}>Cerrar</Button>
                     {/* Mientras falte algo dice qué y lleva ahí; con todo listo se enciende */}
-                    {!lesson && <Button data-guide="entregar-boton" variant={next ? "outlined" : "contained"} disableElevation disabled={busy || (uploading && !next)} onClick={send}
-                        sx={{ ...(next ? lineSx(t) : inkSx(t)), ...tapSx, flex: { xs: 1, sm: "none" } }} startIcon={busy ? <CircularProgress size={14} sx={{ color: "inherit" }} /> : undefined}>
+                    {!lesson && <Button data-guide="entregar-boton" variant={next || keptCount > 0 ? "outlined" : "contained"} disableElevation disabled={busy || (uploading && !next)} onClick={send}
+                        sx={{ ...(next || keptCount > 0 ? lineSx(t) : inkSx(t)), ...tapSx, flex: { xs: 1, sm: "none" } }} startIcon={busy ? <CircularProgress size={14} sx={{ color: "inherit" }} /> : undefined}>
                         {busy ? "Entregando…" : next ? next.text : uploading ? "Esperando la subida…"
                             : keptCount > 0 ? `Entregar con ${plural(keptCount, "aviso", "avisos")} sin corregir`
                                 : notesCount > 0 ? `Entregar con ${plural(notesCount, "nota", "notas")} para ${own ? "el dueño" : "tu líder"}` : `Entregar ${code}`}
