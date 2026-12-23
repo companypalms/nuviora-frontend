@@ -11,6 +11,7 @@
 // en cada ciudad: a domicilio, por encomienda pagada antes, o sin stock y a «Sin Stock» (stockLines).
 
 import { contrast, mix, readable } from "./landingLook.ts"; // con .ts: así las pruebas de node lo leen sin compilar
+import type { ShopifyPermit } from "./shopifyPermit.ts";
 
 /**
  * «Otra tienda»: sus productos y su Meta. En la pantalla, shop_id es null mientras se elige; la clave solo se escribe
@@ -396,6 +397,8 @@ export interface StoreFormData {
     abandoned?: StoreFormAbandoned;
     /** La 5B: los mensajes de WhatsApp (null si Meta no contestó; un servidor de antes no la manda) */
     abandoned_whatsapp?: StoreFormAbandonedWhatsapp | null;
+    /** El permiso de Shopify de cada dominio, sin la firma (null si falló; un servidor de antes no lo manda) */
+    shopify_permits?: ShopifyPermit[] | null;
 }
 
 /** «Otra tienda»: cuántas caben (el mismo tope del servidor). */
