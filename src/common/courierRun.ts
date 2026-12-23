@@ -65,9 +65,20 @@ export const runOptions = (trip: MovableTrip, trips: RunTrip[], today: string): 
     }
     if (!alone) {
         options.push({ key: "nuevo", run: null, current: false, label: "En otro viaje, sola", note: !run ? "Cuenta como otra carrera de encomiendas de ese día, ella sola."
-            : `Se cuenta otra carrera de ${usd(run.total_usd)} y se reparte de nuevo entre las demás.${trip.trip_date === today ? " Si la anulas y sale otra vez hoy, vuelve al viaje del día." : ""}` });
+            : `Se cuenta otra carrera de ${usd(run.total_usd)}${run.orders.some((o) => o.id !== trip.order_id) ? " y se reparte de nuevo entre las demás." : ": este pedido carga las dos."}${trip.trip_date === today ? " Si la anulas y sale otra vez hoy, vuelve al viaje del día." : ""}` });
     }
     return options;
+};
+
+/**
+ * Lo que se dice si el cambio no salió bien. Solo un «no» del servidor (4xx) es seguro que no cambió nada; sin respuesta, o si el
+ * servidor falló, puede que sí. answered = llegó una respuesta; message = el motivo, que solo viene en español con un 422 o un 403.
+ */
+export const moveError = (answered: boolean, status: number, message?: string): string => {
+    if (!answered || status < 400 || status >= 500) {
+        return `${answered ? "El servidor falló" : "No llegó la respuesta del servidor"} y no sabemos si se cambió. Cierra, recarga la página y revisa las carreras antes de intentar otra vez.`;
+    }
+    return `No se cambió. ${(status === 422 || status === 403) && message ? message : "Recarga la página y vuelve a intentar."}`;
 };
 
 /** En «Lo que te deja este pedido»: «Su parte: $3,00 ÷ 4». Sola, carga la carrera entera y no hace falta decirlo. */

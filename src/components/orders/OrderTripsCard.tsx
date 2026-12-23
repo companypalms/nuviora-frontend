@@ -27,7 +27,7 @@ export const OrderTripsCard: FC<Props> = ({ orderId, canVoid, onChanged }) => {
     const [trips, setTrips] = useState<AgencyTrip[]>([]);
     const [total, setTotal] = useState(0);
     const [loaded, setLoaded] = useState(false);
-    const [moving, setMoving] = useState<AgencyTrip | null>(null);
+    const [movingId, setMovingId] = useState<number | null>(null);
 
     const load = useCallback(async () => {
         const { ok, response } = await request(`/orders/${orderId}/trips`, 'GET');
@@ -61,6 +61,7 @@ export const OrderTripsCard: FC<Props> = ({ orderId, canVoid, onChanged }) => {
 
     if (!loaded || trips.length === 0) return null;
     const lines = trips.map((t) => runText(t, trips));
+    const moving = trips.find((t) => t.id === movingId);
     const paid = trips.filter((t) => !t.voided_at).length;
 
     return (
@@ -85,7 +86,7 @@ export const OrderTripsCard: FC<Props> = ({ orderId, canVoid, onChanged }) => {
                             </Typography>
                             {lines[i] && <Typography variant="caption" color="text.secondary" display="block">{lines[i]}</Typography>}
                             {runOptions(t, trips, todayCaracas()).length > 0 && (
-                                <TextAction sx={{ fontSize: 13, minHeight: { xs: 48, sm: 28 } }} onClick={() => setMoving(t)}>Salió en otro viaje</TextAction>
+                                <TextAction sx={{ fontSize: 13, minHeight: { xs: 48, sm: 28 } }} onClick={() => setMovingId(t.id)}>Salió en otro viaje</TextAction>
                             )}
                             {t.voided_at && (
                                 <Typography variant="caption" color="error.main" display="block">
@@ -102,8 +103,8 @@ export const OrderTripsCard: FC<Props> = ({ orderId, canVoid, onChanged }) => {
                 ))}
             </Stack>
             {moving && (
-                <CourierRunDialog trip={moving} trips={trips} onClose={() => setMoving(null)} onMoved={(data) => {
-                    setMoving(null);
+                <CourierRunDialog trip={moving} trips={trips} onClose={() => setMovingId(null)} onFailed={() => { load(); onChanged?.(); }} onMoved={(data) => {
+                    setMovingId(null);
                     setTrips(data.trips);
                     setTotal(Number(data.total_usd));
                     onChanged?.();

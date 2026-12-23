@@ -2,7 +2,7 @@
 //   node --test "tests/*.test.js"   (con Node 23 o más nuevo, que lee .ts solo)
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { closureRunText, runOptions, runText, shareText, voidNote } from '../src/common/courierRun.ts';
+import { closureRunText, moveError, runOptions, runText, shareText, voidNote } from '../src/common/courierRun.ts';
 
 const run = (ids, x = {}) => ({ number: 1, total_usd: 3, orders: ids.map((id) => ({ id, name: `#${id}` })), frozen: false, ...x });
 const trip = (x = {}) => ({ id: 1, order_id: 104, agency_id: 5, trip_date: '2026-12-22', voided_at: null, courier_run: run([101, 102, 103, 104]), ...x });
@@ -68,8 +68,18 @@ test('la segunda salida del mismo pedido se puede separar y devolver', () => {
   const first = admin([104]);
   const second = { ...first, id: 2 };
   assert.deepEqual(runOptions(second, [first, second], HOY).map((o) => o.label), ['Viaje 1, con este mismo pedido', 'En otro viaje, sola']);
+  // sin otras encomiendas en el viaje no hay «las demás»: las dos carreras son de este pedido
+  assert.equal(runOptions(second, [first, second], '2026-12-23')[1].note, 'Se cuenta otra carrera de $3,00: este pedido carga las dos.');
   const apart = { ...admin([104], [{ number: 1, orders: ['#104'] }], { number: 2 }), id: 2 };
   assert.deepEqual(runOptions(apart, [first, apart], HOY).map((o) => o.label), ['Viaje 1, con este mismo pedido', 'Viaje 2, sola']);
+});
+
+test('si falla, solo dice «No se cambió» cuando es seguro', () => {
+  assert.equal(moveError(true, 422, 'Ya va sola.'), 'No se cambió. Ya va sola.');
+  assert.equal(moveError(true, 404, 'No query results for model'), 'No se cambió. Recarga la página y vuelve a intentar.');
+  assert.match(moveError(true, 500, 'Server Error'), /^El servidor falló y no sabemos si se cambió\./);
+  assert.match(moveError(true, 200), /no sabemos si se cambió/); // llegó cortada
+  assert.match(moveError(false, 500), /^No llegó la respuesta del servidor y no sabemos si se cambió\./);
 });
 
 test('una encomienda sin viaje se suma a uno de ese día o cuenta aparte', () => {
