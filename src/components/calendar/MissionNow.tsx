@@ -14,12 +14,13 @@ import PlayArrowRounded from "@mui/icons-material/PlayArrowRounded";
 import { appear, cardSx, inkSx, lineSx, useTokens } from "../ui/design";
 import { Dot, TextAction } from "../ui/designParts";
 import { CalendarItem, ItemTimer, StageKey, TimerAction, isDecisions, locked, minutesText, payTarget, stageColor, teamTarget, whereOf } from "./calendar";
+import { hourText } from "./hours";
 import { ItemParts } from "./ItemParts";
 import { PlanChip } from "./PlanMenu";
 import { DoneButton, ItemDetails, RowHandlers } from "./TaskRow";
 import { clockOf, clockText, useTick } from "./timer";
 
-type Props = Pick<RowHandlers, "onDone" | "onUndo" | "onDismiss" | "onPay" | "onPlan" | "onStage" | "onTeamPay" | "onTeamVoid"> & {
+type Props = Pick<RowHandlers, "onDone" | "onUndo" | "onDismiss" | "onPay" | "onPlan" | "onStage" | "onTeamPay" | "onTeamVoid" | "onHour"> & {
     item: CalendarItem;
     reason: string;
     stage: { key: StageKey; label: string };
@@ -43,7 +44,7 @@ type Props = Pick<RowHandlers, "onDone" | "onUndo" | "onDismiss" | "onPay" | "on
 /** Lo que se le dice al lector de pantalla: solo a los 5 minutos y al acabarse (no cada segundo). */
 const milestone = (left: number) => (left <= 0 ? "Se acabó el tiempo." : left <= 300 ? "Quedan 5 minutos." : "");
 
-export const MissionNow: FC<Props> = ({ item, reason, stage, n, total, busy, busyKey, picked, onBackToOrder, onDone, onUndo, onDismiss, onPay, onTeamPay, onTeamVoid, onPlan, onStage, timer, offset = 0, usual, onTimer, zoneLabel = "Venezuela" }) => {
+export const MissionNow: FC<Props> = ({ item, reason, stage, n, total, busy, busyKey, picked, onBackToOrder, onDone, onUndo, onDismiss, onPay, onTeamPay, onTeamVoid, onPlan, onStage, onHour, timer, offset = 0, usual, onTimer, zoneLabel = "Venezuela" }) => {
     const t = useTokens();
     const [why, setWhy] = useState(false);
     const links = item.actions.filter((a) => a.link || a.angle || a.review || a.security || a.retry || a.transfers); // S8: «Decidir aquí»; .234: «Revisar otra vez todos»; .249: «Resolver aquí»
@@ -68,9 +69,9 @@ export const MissionNow: FC<Props> = ({ item, reason, stage, n, total, busy, bus
                     <Dot color={stageColor(stage.key, t)} size={9} />
                     <Typography sx={{ fontSize: 13, color: t.muted, overflowWrap: "anywhere" }}>Ahora · misión {n} de {total} · {stage.label}</Typography>
                 </Stack>
-                {!started && <PlanChip item={item} onSave={onPlan} onStage={onStage} disabled={busy} />}
+                {!started && <PlanChip item={item} onHour={onHour} onSave={onPlan} onStage={onStage} disabled={busy} />}
             </Stack>
-            <Typography sx={{ fontSize: 14, fontWeight: 500, color: t.muted, mt: 1.25 }}>{whereOf(item)}{item.time ? ` · a las ${item.time} (hora de ${zoneLabel})` : ""}</Typography>
+            <Typography sx={{ fontSize: 14, fontWeight: 500, color: t.muted, mt: 1.25 }}>{whereOf(item)}{item.start != null ? ` · a las ${hourText(item.start)} (hora de ${zoneLabel})` : ""}</Typography>
             <Typography component="h2" sx={{ fontSize: 20, fontWeight: 600, lineHeight: 1.3, mt: 0.25, overflowWrap: "anywhere" }}>{item.title}</Typography>
 
             {/* .108: el reloj */}
