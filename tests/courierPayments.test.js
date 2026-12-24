@@ -4,7 +4,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  amountFrom, changedLines, dayText, expenseHint, guideText, guidesText, heldText, heldTitle, outText, payAccounts, payNotes, paymentsPeriod, readingText, refreshText, sameGroup, splitHeld,
+  adjustedText, amountFrom, apartText, autoSum, autoText, changedLines, dayText, expenseHint, groupState, guideText, guidesText, heldText, heldTitle, outText, payAccounts, payNotes, paymentsPeriod, pendingGuides, readingText, refreshText, sameGroup, splitHeld, staysBecause,
 } from '../src/common/courierPayments.ts';
 
 const guide = (n, x = {}) => ({ order_id: n, order: `#${n}`, guide_number: '0012345', usd: 6.5, ves: 1300, source_label: 'Leído de la guía', counts: 'yes', same_guide_as: null, ...x });
@@ -99,4 +99,51 @@ test('«Registrar gasto»: el envío de un pedido, lo de traer una compra, o nad
   for (const c of ['MRW', 'zoom 23/12', 'Pago Zoom']) assert.match(expenseHint(c), /^¿Es el envío de un pedido\? .*«Pagado a MRW y Zoom»/, c);
   for (const c of ['Flete MRW de la compra', 'MRW mercancía', 'Zoom proveedor', 'Aduana', 'agente de carga', 'Nacionalización']) assert.match(expenseHint(c), /^¿Es de una compra\?/, c);
   for (const c of ['Zoomlion', 'Compra de bolsas', 'Curso', '']) assert.equal(expenseHint(c), undefined, c);
+});
+
+// Versión D: se registra solo
+test('de qué cuenta sale lo de cada empresa', () => {
+  assert.deepEqual(autoText(null), { text: 'lo registras tú', alert: false });
+  assert.deepEqual(autoText({ id: 1, name: 'Banesco', currency: 'VES', problem: null }), { text: 'sale solo de Banesco, cada madrugada', alert: false });
+  assert.deepEqual(autoText({ id: 1, name: 'Banesco', currency: 'VES', problem: 'La cuenta Banesco está inactiva: elige otra.' }), { text: 'La cuenta Banesco está inactiva: elige otra.', alert: true });
+});
+
+test('la fila dice si sale sola, si algo la frena o si falta registrarla', () => {
+  const with_ = (...xs) => group({ guides: xs.map((x, i) => guide(i, x)) });
+  const yes = { alone: true, why: null };
+  const no = { alone: false, why: 'Se anuló su pago.' };
+  const none = { alone: false, why: null };
+  assert.deepEqual(groupState(with_(yes, yes), '2026-12-24'), { text: 'sale sola esta madrugada', alert: false });
+  assert.deepEqual(groupState(with_(yes, no), '2026-12-24'), { text: '1 de 2 no sale sola: revísala', alert: true });
+  assert.deepEqual(groupState(with_(no, no), '2026-12-23'), { text: 'no sale sola: revísala', alert: true });
+  assert.deepEqual(groupState(with_(none), '2026-12-23'), { text: '', alert: false });
+  assert.deepEqual(groupState(with_(none), '2026-12-24'), { text: 'sin registrar', alert: true });
+});
+
+test('al elegir la cuenta: qué guías hay, cuáles no saldrían y cuánto suma', () => {
+  const same = 'Su guía 1 también está en el pedido #9: revisa que no sea el mismo cobro.';
+  const d = {
+    groups: [group({ day: '2026-12-24', guides: [guide(103, { why: same })] }), group({ guides: [guide(101, { why: null })] }), group({ company: 'Zoom' })],
+    apart: [{ company: 'MRW', day: '2026-12-23', order_id: 100, order: '#100', guide_number: '1', usd: 2, ves: null }],
+  };
+  const list = pendingGuides(d, 'MRW');
+  assert.deepEqual(list.map((g) => [g.order_id, g.day, g.apart]), [[100, '2026-12-23', true], [101, '2026-12-23', false], [103, '2026-12-24', false]]);
+  const bank = { name: 'Banesco', currency: 'VES', opening: '2026-12-01' };
+  assert.equal(staysBecause(list[0], bank), 'Falta la tasa Binance de ese día.');
+  assert.equal(staysBecause(list[0], { ...bank, currency: 'USD' }), null);
+  assert.equal(staysBecause(list[1], bank), null);
+  assert.equal(staysBecause(list[1], { ...bank, opening: '2026-12-23' }), 'Ya está en el saldo inicial de esa cuenta.');
+  assert.equal(staysBecause(list[2], bank), same);
+  assert.equal(staysBecause({ ...list[1], why: 'Se anuló su pago.' }, bank), null); // al dejarla marcada, vuelve a salir sola
+  assert.equal(autoSum([], 'VES'), 'Esta madrugada no sale nada: empieza con las próximas guías.');
+  assert.equal(autoSum([list[1]], 'VES'), 'Esta madrugada salen Bs 1.300,00 por 1 guía.');
+  assert.equal(autoSum([list[0], list[1]], 'USD'), 'Esta madrugada salen $8,50 por 2 guías.');
+  assert.match(adjustedText('Banesco', '2026-12-23'), /a Banesco el 23\/12\. .*desmárcala\.$/);
+  assert.match(apartText(1), /^1 guía la pagaste aparte/);
+  assert.match(apartText(2), /^2 guías las pagaste aparte/);
+});
+
+test('un pago que se ajusta solo lo dice, y pocos bolívares se dicen en bolívares', () => {
+  assert.equal(changedLines(changed({ alone: true }))[0].text, 'MRW · 21/12: salieron $18,00 y sus guías suman $19,00. Se ajusta sola esta madrugada.');
+  assert.equal(changedLines(changed({ now_amount: 3600.5, now_usd: 18 }))[0].text, 'MRW · 21/12: salieron Bs 3.600,00 y sus guías suman Bs 3.600,50.');
 });

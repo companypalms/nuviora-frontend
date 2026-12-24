@@ -4,14 +4,17 @@
 // escribir ningún monto: si está mal, se corrige la guía en su pedido. Pagar mueve la caja y nunca la ganancia (el envío ya se
 // restó al entregar cada pedido). Lo que no se sabe cuánto costó queda detenido y no sale de la caja; un pago cuyas guías
 // cambiaron después se avisa y se pone al día con «Actualizar la caja». Se anula en «Movimientos», más abajo.
+// Versión D (dueño, 23/12/2026: «mientras más automático sea todo mejor»): elige una vez la cuenta de cada empresa y desde entonces el
+// pago se registra solo cada madrugada. Lo dudoso no sale solo: su fila lo dice y se registra aquí, como siempre.
 // Los textos y las cuentas que sirven, en common/courierPayments.ts. Solo el Admin.
 import React, { FC, ReactNode, useCallback, useEffect, useRef, useState } from "react";
-import { Alert, Box, Button, Dialog, DialogActions, DialogContent, DialogTitle, MenuItem, Skeleton, Stack, TextField, Typography, useMediaQuery } from "@mui/material";
+import { Alert, Box, Button, Checkbox, Dialog, DialogActions, DialogContent, DialogTitle, MenuItem, Skeleton, Stack, TextField, Typography, useMediaQuery } from "@mui/material";
 import { Theme } from "@mui/material/styles";
 import { toast } from "react-toastify";
 import {
-    ChangedPayment, CourierPayments, CourierPaymentsResponse, HeldGuide, PayGroup, amountFrom, changedLines, dayText, guideText, guidesText, heldText, heldTitle,
-    outText, payAccounts, payNotes, readingText, refreshText, sameGroup, splitHeld,
+    AutoPay, COMPANIES, ChangedPayment, CourierCompany, CourierPayments, CourierPaymentsResponse, HeldGuide, PayGroup, PendingGuide, adjustedText, amountFrom,
+    apartText, autoSum, autoText, changedLines, dayText, groupState, guideText, guidesText, heldText, heldTitle, outText, payAccounts, payNotes, pendingGuides,
+    readingText, refreshText, sameGroup, splitHeld, staysBecause,
 } from "../../common/courierPayments";
 import { UNREADABLE, loadErrorMessage, readJson } from "../../common/loadError";
 import { request } from "../../common/request";
@@ -25,6 +28,8 @@ import { FinanceOptions, api, dayMonth, errorMessage, money, todayCaracas } from
 /** Cuántas filas de pago se ven antes de «Ver todos». Los pagos que no coinciden se ven siempre todos. */
 const VISIBLE = 5;
 const TITLE = "Pagado a MRW y Zoom";
+/** La opción «Ninguna» al elegir la cuenta. */
+const NONE = "none";
 
 const usePhone = () => useMediaQuery((th: Theme) => th.breakpoints.down("sm"));
 const paperSx = (phone: boolean) => ({ sx: { ...geist, borderRadius: phone ? 0 : "12px" } });
@@ -75,7 +80,7 @@ const PayDialog: FC<{
     const [account, setAccount] = useState(lastAccount ? String(lastAccount) : "");
     const [paidAt, setPaidAt] = useState(group.day);
     const [otherDay, setOtherDay] = useState(false);
-    const [open, setOpen] = useState(false);
+    const [open, setOpen] = useState(group.guides.some((g) => g.why !== null)); // por qué alguna no salió sola
     const [error, setError] = useState<string | null>(null);
     const [saving, setSaving] = useState(false);
 
@@ -119,7 +124,10 @@ const PayDialog: FC<{
                         {open && (
                             <Box component="ul" aria-label="Las guías de este pago" sx={{ m: 0, p: 0, listStyle: "none" }}>
                                 {group.guides.map((g) => (
-                                    <Typography component="li" key={g.order_id} sx={{ fontSize: 14, py: 0.75, borderTop: `1px solid ${t.line}`, overflowWrap: "anywhere" }}>{guideText(g)}</Typography>
+                                    <Typography component="li" key={g.order_id} sx={{ fontSize: 14, py: 0.75, borderTop: `1px solid ${t.line}`, overflowWrap: "anywhere" }}>
+                                        {guideText(g)}
+                                        {g.why && <Box sx={{ fontSize: 13, color: t.muted }}>{g.why}</Box>}
+                                    </Typography>
                                 ))}
                             </Box>
                         )}
@@ -229,6 +237,96 @@ const HeldDialog: FC<{ held: HeldGuide[]; opening: number | null; onOpenOrder: (
     );
 };
 
+/**
+ * «Elegir la cuenta» de una empresa, una sola vez: de cuál sale, y qué guías de las que ya están por registrar salen esta madrugada. Se
+ * desmarca la que ya se pagó desde otra cuenta o ya se anotó. Con «Ninguna» vuelve a registrarse a mano.
+ */
+const AutoDialog: FC<{
+    company: CourierCompany; guides: PendingGuide[]; auto: AutoPay; options: FinanceOptions; onClose: () => void; onFailed: () => void; onDone: () => void;
+}> = ({ company, guides, auto, options, onClose, onFailed, onDone }) => {
+    const t = useTokens();
+    const phone = usePhone();
+    const now = auto.accounts[company];
+    const [account, setAccount] = useState(now && !now.problem ? String(now.id) : "");
+    const [apart, setApart] = useState(() => new Set(guides.filter((g) => g.apart).map((g) => g.order_id)));
+    const [error, setError] = useState<string | null>(null);
+    const [saving, setSaving] = useState(false);
+
+    const accounts = payAccounts(options.financial_accounts, 0).flatMap((a) => auto.info.filter((i) => i.id === a.id).map((i) => ({ ...a, opening: i.opening, adjusted: i.adjusted })));
+    const chosen = accounts.find((a) => String(a.id) === account) ?? null;
+    const none = account === NONE;
+    const go = chosen ? guides.filter((g) => !apart.has(g.order_id) && staysBecause(g, chosen) === null) : [];
+    const toggle = (id: number) => setApart((old) => { const next = new Set(old); if (!next.delete(id)) next.add(id); return next; });
+
+    const save = async () => {
+        setSaving(true);
+        setError(null);
+        try {
+            toast.success((await api<{ message: string }>("/finance/courier-payments/auto", "PUT", {
+                company, financial_account_id: chosen?.id ?? null, order_ids: chosen ? guides.map((g) => g.order_id) : [],
+                apart_ids: chosen ? guides.filter((g) => apart.has(g.order_id)).map((g) => g.order_id) : [],
+            })).message);
+            onDone();
+        } catch (e) {
+            setError(errorMessage(e));
+            setSaving(false);
+            onFailed();
+        }
+    };
+
+    return (
+        <Dialog open onClose={saving ? undefined : onClose} fullWidth maxWidth="sm" fullScreen={phone} PaperProps={paperSx(phone)} aria-labelledby="courier-auto-title">
+            <DialogTitle id="courier-auto-title" sx={{ fontSize: 18, fontWeight: 600 }}>¿De qué cuenta le pagas a {company}?</DialogTitle>
+            <DialogContent>
+                <Stack spacing={2}>
+                    <Typography sx={{ fontSize: 14, color: t.muted }}>La eliges una vez. Cada madrugada, lo que cobró por las guías del día sale solo de esa cuenta.</Typography>
+                    <TextField select label="Cuenta" value={chosen || none ? account : ""} onChange={(e) => setAccount(e.target.value)} fullWidth
+                        helperText={accounts.length === 0 ? "No hay cuentas de la caja en dólares, USDT o bolívares." : undefined}>
+                        {accounts.map((a) => <MenuItem key={a.id} value={String(a.id)}>{a.name} ({a.currency})</MenuItem>)}
+                        {now && <MenuItem value={NONE}>Ninguna: lo registro yo</MenuItem>}
+                    </TextField>
+                    {none && <Typography sx={{ fontSize: 14 }}>Lo que ya se registró queda igual. Desde ahora, lo registras tú aquí mismo.</Typography>}
+                    {chosen && guides.length > 0 && (
+                        <Box>
+                            <Typography component="h3" sx={{ fontSize: 14, fontWeight: 600 }}>Por registrar</Typography>
+                            <Typography sx={{ fontSize: 13, color: t.muted }}>Desmarca las que ya pagaste desde otra cuenta o ya anotaste.</Typography>
+                            <Box component="ul" aria-label="Las guías por registrar" sx={{ m: 0, mt: 1, p: 0, listStyle: "none" }}>
+                                {guides.map((g) => {
+                                    const stays = apart.has(g.order_id) ? null : staysBecause(g, chosen);
+                                    return (
+                                        <Box component="li" key={g.order_id} sx={{ borderTop: `1px solid ${t.line}` }}>
+                                            <Stack component="label" direction="row" alignItems="center" gap={1} sx={{ minHeight: { xs: 48, sm: 40 }, py: 0.5, cursor: "pointer" }}>
+                                                <Checkbox checked={!apart.has(g.order_id)} onChange={() => toggle(g.order_id)} disabled={saving}
+                                                    sx={{ p: 0.5, color: t.muted, "&.Mui-checked": { color: t.ink } }} />
+                                                <Box sx={{ fontSize: 14, minWidth: 0, overflowWrap: "anywhere" }}>
+                                                    {dayMonth(g.day)} · {g.order} · {g.guide_number ? `guía ${g.guide_number}` : "guía sin número"} · {money(g.usd)}
+                                                    {stays && <Box sx={{ fontSize: 13, color: t.muted }}>No sale sola. {stays}</Box>}
+                                                </Box>
+                                            </Stack>
+                                        </Box>
+                                    );
+                                })}
+                            </Box>
+                        </Box>
+                    )}
+                    {chosen?.adjusted && guides.length > 0 && (
+                        <Stack direction="row" gap={1} alignItems="baseline">
+                            <Dot color={t.amber} size={8} />
+                            <Typography sx={{ fontSize: 13, color: t.muted }}>{adjustedText(chosen.name, chosen.adjusted)}</Typography>
+                        </Stack>
+                    )}
+                    {chosen && <Typography aria-live="polite" sx={{ fontSize: 16, fontWeight: 600 }}>{autoSum(go, chosen.currency)}</Typography>}
+                    {error && <Alert severity="error" role="alert">{error}</Alert>}
+                </Stack>
+            </DialogContent>
+            <DialogActions sx={actionsSx}>
+                <Button variant="outlined" onClick={onClose} disabled={saving} sx={{ ...lineSx(t), ...tapSx }}>Cancelar</Button>
+                <Button variant="contained" disableElevation onClick={save} disabled={saving || !(chosen || none)} sx={{ ...inkSx(t), ...tapSx }}>{saving ? "Guardando…" : "Guardar"}</Button>
+            </DialogActions>
+        </Dialog>
+    );
+};
+
 type Props = {
     options: FinanceOptions;
     /** Cambia cuando cambia la caja: se vuelve a pedir. */
@@ -250,6 +348,7 @@ export const CourierPaymentsCard: FC<Props> = ({ options, refreshKey, onChanged,
     const [paying, setPaying] = useState<PayGroup | null>(null);
     const [updating, setUpdating] = useState<ChangedPayment | null>(null);
     const [reviewing, setReviewing] = useState(false);
+    const [choosing, setChoosing] = useState<CourierCompany | null>(null);
     const [orderId, setOrderId] = useState<number | null>(null);
     // OrderDialog no dibuja nada hasta que llega el pedido: mientras tanto, su botón lo dice
     const shownId = useOrdersStore((s) => s.selectedOrder?.id ?? null);
@@ -288,7 +387,7 @@ export const CourierPaymentsCard: FC<Props> = ({ options, refreshKey, onChanged,
     return (
         <Box component="section" aria-label={TITLE} sx={{ ...geist, ...cardSx(t), color: t.ink, p: { xs: "12px 12px", sm: "14px 16px" } }}>
             <Typography component="h2" sx={{ fontSize: 15, fontWeight: 600 }}>{TITLE}</Typography>
-            <Typography sx={{ fontSize: 13, color: t.muted, mt: 0.25 }}>Confirma de qué cuenta salió. Pagar no cambia la ganancia.</Typography>
+            <Typography sx={{ fontSize: 13, color: t.muted, mt: 0.25 }}>{data?.auto ? "Elige la cuenta una vez y se registra solo cada madrugada. Pagar no cambia la ganancia." : "Confirma de qué cuenta salió. Pagar no cambia la ganancia."}</Typography>
 
             {!data && loading && (
                 <Box role="status" aria-label="Cargando las guías" sx={{ mt: 1 }}>
@@ -305,15 +404,29 @@ export const CourierPaymentsCard: FC<Props> = ({ options, refreshKey, onChanged,
 
             {data && (
                 <>
+                    {data.auto && (
+                        <Box component="ul" aria-label="De qué cuenta sale" sx={{ m: 0, mt: 1, p: 0, listStyle: "none" }}>
+                            {COMPANIES.map((c) => {
+                                const now = data.auto?.accounts[c] ?? null;
+                                const { text, alert } = autoText(now);
+                                return (
+                                    <Row key={c} alert={alert} action={<RowButton label={`${now ? "Cambiar" : "Elegir"} la cuenta de ${c}`} onClick={() => setChoosing(c)}>{now ? "Cambiar" : "Elegir cuenta"}</RowButton>}>
+                                        <b>{c}</b>: {text}
+                                    </Row>
+                                );
+                            })}
+                        </Box>
+                    )}
                     {groups.length > 0 && (
                         <Box component="ul" aria-label="Por registrar" sx={{ m: 0, mt: 1, p: 0, listStyle: "none" }}>
                             {(all ? groups : groups.slice(0, VISIBLE)).map((g) => {
                                 const old = g.day < data.today;
+                                const state = groupState(g, data.today);
                                 const when = dayText(g.day, data.today);
                                 return (
-                                    <Row key={`${g.company}-${g.day}`} alert={old}
+                                    <Row key={`${g.company}-${g.day}`} alert={state.alert}
                                         action={<RowButton label={`Registrar pago a ${g.company}, ${old ? `del ${when}` : when}`} onClick={() => setPaying(g)}>Registrar pago</RowButton>}>
-                                        <b>{g.company} · {when}</b> · {guidesText(g.guides.length)} · <b>{money(g.usd)}</b>{old && " · sin registrar"}
+                                        <b>{g.company} · {when}</b> · {guidesText(g.guides.length)} · <b>{money(g.usd)}</b>{state.text && ` · ${state.text}`}
                                     </Row>
                                 );
                             })}
@@ -342,6 +455,8 @@ export const CourierPaymentsCard: FC<Props> = ({ options, refreshKey, onChanged,
                     )}
                     {reading > 0 && <Typography sx={{ fontSize: 13, color: t.muted, mt: 1 }}>{readingText(reading)}</Typography>}
 
+                    {data.apart.length > 0 && <Typography sx={{ fontSize: 13, color: t.muted, mt: 1 }}>{apartText(data.apart.length)}</Typography>}
+
                     {groups.length + changed.length + review.length + reading === 0 && (
                         <Typography sx={{ fontSize: 14, mt: 1 }}>Nada por registrar. Las guías salen aquí cuando se sube su foto.</Typography>
                     )}
@@ -353,6 +468,11 @@ export const CourierPaymentsCard: FC<Props> = ({ options, refreshKey, onChanged,
                 <PayDialog group={payingNow ?? paying} gone={!payingNow} lastAccount={data.last_accounts?.[paying.company] ?? null} options={options}
                     onClose={() => setPaying(null)} onFailed={load}
                     onPaid={() => { setData({ ...data, groups: groups.filter((g) => !sameGroup(g, paying)) }); setPaying(null); onChanged(); }} />
+            )}
+            {choosing && data?.auto && (
+                // key: si las guías cambiaron mientras elegía, la lista empieza otra vez con las de ahora
+                <AutoDialog key={pendingGuides(data, choosing).map((g) => g.order_id).join()} company={choosing} guides={pendingGuides(data, choosing)} auto={data.auto} options={options}
+                    onClose={() => setChoosing(null)} onFailed={load} onDone={() => { setChoosing(null); onChanged(); }} />
             )}
             {updating && data && (
                 <RefreshDialog payment={updatingNow ?? updating} gone={!updatingNow} onClose={() => setUpdating(null)} onFailed={load}
