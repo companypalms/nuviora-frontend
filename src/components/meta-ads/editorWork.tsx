@@ -385,7 +385,11 @@ export const DeliverDialog = <B,>({ open, code, product, pieces, angle, concept,
         Object.assign(was.general, general);
         onDraft?.(Object.fromEntries(changed.map((p) => [p.id, choiceOf(p)])), general);
         queue.current = queue.current.then(() => api(`/editor/queue/${batchId}/draft`, "PUT", { ...general, pieces: changed.map((p) => ({ id: p.id, ...choiceOf(p) })) }))
-            .then(() => setSaveError(null))
+            .then(() => {
+                setSaveError(null);
+                // Con otra referencia, un aviso se puede ir: manda el ganador
+                if (changed.some((p) => watch[p.id]?.alerts.some((a) => !a.answer))) setAsking(true);
+            })
             .catch((e: Error & { status?: number }) => {
                 changed.forEach((p) => { was.pieces[p.id] = before.pieces[p.id]; });
                 Object.keys(general).forEach((k) => { was.general[k as keyof BatchDraft] = before.general[k as keyof BatchDraft]; });

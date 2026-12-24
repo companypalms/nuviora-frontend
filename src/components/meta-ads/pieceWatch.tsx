@@ -6,7 +6,7 @@ import React, { useState } from "react";
 import { toast } from "react-toastify";
 import { Box, Button, ButtonBase, CircularProgress, Stack, TextField, Typography } from "@mui/material";
 import { CheckRounded } from "@mui/icons-material";
-import { REASON_MIN, Span, TrialAlert, WatchAlert, WatchData, clock } from "./editorShared";
+import { AlertGroup, REASON_MIN, SameAsWinner, Span, Trial, WatchAlert, WatchData, clock } from "./editorShared";
 import { FileView } from "./fileView";
 import { openWithKeys, type StoredFile } from "./fileUpload";
 import { api } from "./metaAds";
@@ -26,6 +26,38 @@ export const Spans: React.FC<{ spans?: Span[]; onSeek?: (at: number) => void }> 
                     sx={{ px: 1.25, minHeight: { xs: 44, sm: 32 }, fontSize: 13, borderRadius: "999px", border: `1px solid ${t.line}`, bgcolor: t.card, fontFeatureSettings: '"tnum"', "&.Mui-focusVisible": { outline: `2px solid ${t.ink}`, outlineOffset: 2 } }}>▶ {spanText(s)}</ButtonBase>
             ) : <Typography key={i} component="span" sx={{ fontSize: 13, color: t.muted, fontFeatureSettings: '"tnum"' }}>{spanText(s)}</Typography>)}
         </Stack>
+    );
+};
+
+/** El título de un grupo: «Edición · Bien» o «Edición · 2 cosas por mirar». */
+export const GroupTitle: React.FC<{ name: string; count: number }> = ({ name, count }) => {
+    const t = useTokens();
+    return (
+        <Typography component="h4" sx={{ fontSize: 14, fontWeight: 600, mt: 1.5, display: "flex", alignItems: "center", columnGap: 1, flexWrap: "wrap" }}>
+            {name}
+            <Box component="span" sx={{ fontSize: 13, fontWeight: 400, color: t.muted, display: "inline-flex", alignItems: "center", gap: 0.75 }}><Dot color={count ? t.amber : t.green} size={8} />{count ? `${plural(count, "cosa", "cosas")} por mirar` : "Bien"}</Box>
+        </Typography>
+    );
+};
+
+/** Los avisos en sus dos grupos. Un grupo que no se pudo mirar no sale: no se da por bueno. "open": cuántos faltan de verdad. */
+function Grouped<A extends { id: number; group: AlertGroup["key"] }>({ groups, alerts, open = () => true, children }: { groups?: AlertGroup[]; alerts: A[]; open?: (a: A) => boolean; children: (a: A) => React.ReactNode }) {
+    return <>{(groups ?? []).map((g) => {
+        const mine = alerts.filter((a) => a.group === g.key);
+        if (!mine.length && !g.ok) return null;
+        return <Box key={g.key} component="section" aria-label={g.name}><GroupTitle name={g.name} count={mine.filter(open).length} />{mine.map(children)}</Box>;
+    })}</>;
+}
+
+/** «Igual que en el ganador»: lo que no se avisa, para que nadie lo mande a corregir. */
+export const SameNote: React.FC<{ same?: SameAsWinner | null }> = ({ same }) => {
+    const t = useTokens();
+    if (!same?.items.length) return null;
+    const list = same.items.length > 1 ? `${same.items.slice(0, -1).join(", ")} y ${same.items[same.items.length - 1]}` : same.items[0];
+    return (
+        <Typography data-same={same.of} sx={{ fontSize: 14, lineHeight: 1.5, mt: 1.25, pl: 1.25, borderLeft: `3px solid ${t.green}`, overflowWrap: "anywhere" }}>
+            <b>{same.of === "original" ? "Igual que en el original" : "Igual que en la referencia"}:</b> {list}. {same.of === "original" ? "Tenía que quedar así." : "Como ya funcionó así, se deja."}
+        </Typography>
     );
 };
 
@@ -124,7 +156,8 @@ export const WatchBox: React.FC<{ w?: WatchData | null; image: boolean; own: boo
                         : NOTES[w.status] ?? (w.alerts.length ? "Ya contestaste todo." : `Sin avisos. La última palabra es tuya y ${own ? "del dueño" : "de tu líder"}.`)}
             </Typography>
             <Shots w={w} onSeek={onSeek} />
-            {w.alerts.length > 0 && <Box sx={{ mt: 1 }}>{w.alerts.map((a) => <AlertRow key={a.id} a={a} image={image} tried={tried} accept={accept} onSeek={onSeek} onFile={onFile} onAnswered={(r) => onChange(r.watch)} />)}</Box>}
+            <Grouped groups={w.groups} alerts={w.alerts} open={(a) => !a.answer}>{(a) => <AlertRow key={a.id} a={a} image={image} tried={tried} accept={accept} onSeek={onSeek} onFile={onFile} onAnswered={(r) => onChange(r.watch)} />}</Grouped>
+            <SameNote same={w.same} />
         </Box>
     );
 };
@@ -168,11 +201,12 @@ export const HitPills: React.FC<{ value: boolean | null; onSay: (hit: boolean) =
     );
 };
 
-/** En prueba, para quien revisa: ¿acertó? No frena nada y no le salió a quien lo hizo. */
-export const TrialBox: React.FC<{ alerts?: TrialAlert[] | null; base: "/editor" | "/meta"; onSeek?: (at: number) => void }> = ({ alerts, base, onSeek }) => {
+/** Lo que está en prueba, para quien revisa: ¿acertó? No frena nada y no le salió a quien lo hizo. Sin nada que juzgar, dice qué grupos están bien. */
+export const TrialBox: React.FC<{ trial?: Trial | null; base: "/editor" | "/meta"; onSeek?: (at: number) => void }> = ({ trial, base, onSeek }) => {
     const t = useTokens();
     const [said, setSaid] = useState<Record<number, "hit" | "ai_wrong">>({});
-    if (!alerts?.length) return null;
+    const alerts = trial?.alerts ?? [];
+    if (!alerts.length && !trial?.groups.some((g) => g.ok)) return null;
     const say = (id: number, hit: boolean) => {
         const before = said[id];
         setSaid((s) => ({ ...s, [id]: hit ? "hit" : "ai_wrong" }));
@@ -182,10 +216,10 @@ export const TrialBox: React.FC<{ alerts?: TrialAlert[] | null; base: "/editor" 
         });
     };
     return (
-        <Box component="section" aria-label="El sistema está aprendiendo" data-guide="revisar-prueba" sx={{ mt: 2, p: "10px 14px", borderRadius: "10px", border: `1px dashed ${t.faint}` }}>
-            <Typography sx={{ fontSize: 14, fontWeight: 600 }}>El sistema está aprendiendo. ¿Acertó?</Typography>
-            <Typography sx={{ fontSize: 13, color: t.muted }}>Esto lo encontró solo. No frena nada y a quien lo hizo no le salió.</Typography>
-            {alerts.map((a) => {
+        <Box component="section" aria-label={alerts.length ? "El sistema está aprendiendo" : "Lo que revisó el sistema"} data-guide={alerts.length ? "revisar-prueba" : undefined} sx={{ mt: 2, p: "10px 14px", borderRadius: "10px", border: `1px dashed ${t.faint}` }}>
+            <Typography sx={{ fontSize: 14, fontWeight: 600 }}>{alerts.length ? "El sistema está aprendiendo. ¿Acertó?" : "El sistema no encontró nada"}</Typography>
+            <Typography sx={{ fontSize: 13, color: t.muted }}>{alerts.length ? "Esto lo encontró solo. No frena nada y a quien lo hizo no le salió." : "Está aprendiendo y se le puede pasar algo: la última palabra es tuya."}</Typography>
+            <Grouped groups={trial?.groups} alerts={alerts}>{(a) => {
                 const now = said[a.id] ?? a.verdict;
                 return (
                     <Box key={a.id} role="group" aria-label={a.text} sx={{ mt: 1.25 }}>
@@ -195,7 +229,7 @@ export const TrialBox: React.FC<{ alerts?: TrialAlert[] | null; base: "/editor" 
                         <HitPills value={now ? now === "hit" : null} onSay={(hit) => say(a.id, hit)} />
                     </Box>
                 );
-            })}
+            }}</Grouped>
         </Box>
     );
 };
