@@ -69,10 +69,12 @@ export const AssistantCard: FC<Props> = ({ advice, today, writing, firstIsNow, b
             </Stack>
             {!hidden && (
                 <>
-                    <Typography role={writing ? "status" : undefined} sx={{ fontSize: { xs: 16, sm: 18 }, lineHeight: 1.4, mt: 0.5, maxWidth: "36em", textWrap: "pretty", overflowWrap: "anywhere", color: writing ? t.muted : t.ink }}>
-                        {writing ? "Tu asistente está mirando tu día…" : advice.mind}
-                    </Typography>
-                    {advice.off && !first && <Typography sx={{ fontSize: 13, color: t.muted, mt: 0.5 }}>No hay pagos atrasados.</Typography>}
+                    {(writing || advice.mind) && (
+                        <Typography role={writing ? "status" : undefined} sx={{ fontSize: { xs: 16, sm: 18 }, lineHeight: 1.4, mt: 0.5, maxWidth: "36em", textWrap: "pretty", overflowWrap: "anywhere", color: writing ? t.muted : t.ink }}>
+                            {writing ? "Tu asistente está mirando tu día…" : advice.mind}
+                        </Typography>
+                    )}
+                    {advice.off && !first && advice.mind && <Typography sx={{ fontSize: 13, color: t.muted, mt: 0.5 }}>No hay pagos atrasados.</Typography>}
                     {shown.length > 0 && (
                         <Box sx={{ mt: 1.75 }}>
                             {shown.map((r) => <AdviceRow key={r.key} row={r} busy={busy} />)}

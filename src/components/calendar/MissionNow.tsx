@@ -37,6 +37,8 @@ type Props = Pick<RowHandlers, "onDone" | "onUndo" | "onDismiss" | "onPay" | "on
     offset?: number;
     usual?: number;
     onTimer: (action: TimerAction, item: CalendarItem) => void;
+    /** 24/12/2026: a qué meta suma, si lo dijo en su entrevista (null: suma, sin decir a cuál). */
+    goal?: string | null;
     /** .108 "Tu hora": de qué zona son las horas ("Portugal"). */
     zoneLabel?: string;
 };
@@ -44,7 +46,7 @@ type Props = Pick<RowHandlers, "onDone" | "onUndo" | "onDismiss" | "onPay" | "on
 /** Lo que se le dice al lector de pantalla: solo a los 5 minutos y al acabarse (no cada segundo). */
 const milestone = (left: number) => (left <= 0 ? "Se acabó el tiempo." : left <= 300 ? "Quedan 5 minutos." : "");
 
-export const MissionNow: FC<Props> = ({ item, reason, stage, n, total, busy, busyKey, picked, onBackToOrder, onDone, onUndo, onDismiss, onPay, onTeamPay, onTeamVoid, onPlan, onStage, onHour, timer, offset = 0, usual, onTimer, zoneLabel = "Venezuela" }) => {
+export const MissionNow: FC<Props> = ({ item, reason, stage, n, total, busy, busyKey, picked, onBackToOrder, onDone, onUndo, onDismiss, onPay, onTeamPay, onTeamVoid, onPlan, onStage, onHour, timer, offset = 0, usual, onTimer, goal, zoneLabel = "Venezuela" }) => {
     const t = useTokens();
     const [why, setWhy] = useState(false);
     const links = item.actions.filter((a) => a.link || a.angle || a.review || a.security || a.retry || a.transfers); // S8: «Decidir aquí»; .234: «Revisar otra vez todos»; .249: «Resolver aquí»
@@ -73,6 +75,7 @@ export const MissionNow: FC<Props> = ({ item, reason, stage, n, total, busy, bus
             </Stack>
             <Typography sx={{ fontSize: 14, fontWeight: 500, color: t.muted, mt: 1.25 }}>{whereOf(item)}{item.start != null ? ` · a las ${hourText(item.start)} (hora de ${zoneLabel})` : ""}</Typography>
             <Typography component="h2" sx={{ fontSize: 20, fontWeight: 600, lineHeight: 1.3, mt: 0.25, overflowWrap: "anywhere" }}>{item.title}</Typography>
+            {goal !== undefined && <Typography sx={{ fontSize: 14, mt: 0.5 }}>{goal ? `Suma a tu meta «${goal}».` : "Suma a tus metas."}</Typography>}
 
             {/* .108: el reloj */}
             {clock && started && (

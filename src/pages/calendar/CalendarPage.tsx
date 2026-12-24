@@ -24,6 +24,7 @@ import CalendarMonthRounded from "@mui/icons-material/CalendarMonthRounded";
 import CheckCircleRounded from "@mui/icons-material/CheckCircleRounded";
 import EmojiEventsRounded from "@mui/icons-material/EmojiEventsRounded";
 import ExpandMoreRounded from "@mui/icons-material/ExpandMoreRounded";
+import ForumRounded from "@mui/icons-material/ForumRounded";
 import EventAvailableRounded from "@mui/icons-material/EventAvailableRounded";
 import LocalFireDepartmentRounded from "@mui/icons-material/LocalFireDepartmentRounded";
 import NotificationsActiveRounded from "@mui/icons-material/NotificationsActiveRounded";
@@ -39,6 +40,9 @@ import { Layout } from "../../components/ui/Layout";
 import { appear, cardSx, geist, inkSx, plural, useTokens } from "../../components/ui/design";
 import { Scoreboard, Section, TextAction } from "../../components/ui/designParts";
 import { AssistantAiDialog, AssistantCard } from "../../components/calendar/AssistantCard";
+import { Interview } from "../../components/calendar/InterviewFlow";
+import { InterviewAiDialog, InterviewCard } from "../../components/calendar/InterviewCard";
+import { skipInterview, undoInterview } from "../../components/calendar/interview";
 import { AutomationPanel } from "../../components/calendar/AutomationPanel";
 import { DayPhrase } from "../../components/calendar/DayPhrase";
 import { MissionNow } from "../../components/calendar/MissionNow";
@@ -178,6 +182,9 @@ export const CalendarPage: React.FC = () => {
     const [zoneOpen, setZoneOpen] = useState(false);
     const [aiOpen, setAiOpen] = useState(false); // la IA de «Tu asistente»: encenderla o apagarla
     const [writing, setWriting] = useState(false);
+    const [asking, setAsking] = useState(false); // «Tu entrevista de la mañana»: mientras contesta, lo demás del día se esconde
+    const [talkAi, setTalkAi] = useState(false); // la ventana de su IA
+    const [fresh, setFresh] = useState(false); // la acaba de poner en su día
     const [taken, setTaken] = useState<{ row: "wait" | "cross"; at: TodayResponse | null } | null>(null); // consejo recién aceptado: se quita ya, sin esperar lo nuevo del servidor
     const [quiet, setQuiet] = useState(() => assistantHidden(today)); // escondió «Tu asistente» por hoy
     const [month, setMonth] = useState<RangeResponse | null>(null);
@@ -537,6 +544,22 @@ export const CalendarPage: React.FC = () => {
     const take = (row: "wait" | "cross", run: () => Promise<{ message: string; undo: string }>) => void wholeDay(async () => { const r = await run(); setTaken({ row, at: data }); return r; });
     const assistant = said && { ...said, first: said.first && isOpen(said.first.id) ? said.first : null, calm: said.calm && isOpen(said.calm.id) && byKey[said.calm.id].start == null ? said.calm : null,
         wait: said.wait && waits.length > 0 && !tookNow("wait") ? { ...said.wait, items: waits } : null, cross: tookNow("cross") ? null : said.cross };
+    // «Tu entrevista de la mañana»: antes de hacerla ocupa el lugar de «Tu asistente» (una cosa a la vez);
+    // ya puesta en su día, dice cuánto suma a sus metas, y de «Tu asistente» quedan solo sus avisos
+    const talk = data?.interview ?? null;
+    const talked = !!talk?.day;
+    const pending = !!talk && !talked && talk.status !== "skipped";
+    const helper = !assistant || pending ? null : !talked ? assistant : assistant.full || assistant.cross ? { ...assistant, mind: "", first: null, calm: null, wait: null } : null;
+    const interviewing = asking && view === "dia" && !otherDay;
+    const startTalk = () => { setFresh(false); if (view !== "dia" || otherDay) select(today); setAsking(true); };
+    const skipTalk = async () => {
+        setBusy("day");
+        try { toast.info((await skipInterview()).message + " Si cambias de idea, está en ⋮.", { autoClose: 4000 }); changed(); } catch (e) { toast.error((e as Error).message); } finally { setBusy(null); }
+    };
+    const undoTalk = async (undo: string) => {
+        setBusy("day");
+        try { toast.success((await undoInterview(undo)).message, { autoClose: 2500 }); setFresh(false); pick(null); changed(); } catch (e) { toast.error((e as Error).message); changed(); } finally { setBusy(null); }
+    };
     /** La guía espera a que se vea lo que señala. */
     const guideReady = !!data && (view === "semana" ? weekViews.every((d) => d.items) : view === "mes" ? month?.from === monthDays[0] : !otherDay || !!week);
     const nextSource = tomorrowInWeek ? week : nextDay;
@@ -545,12 +568,14 @@ export const CalendarPage: React.FC = () => {
     const nextMinutes = nextPlan.reduce((n, s) => n + s.minutes, 0);
 
     return (
-        <Layout>
+        <Layout sticky={interviewing}>
             <Box data-guide-root sx={{ ...geist, color: t.ink, maxWidth: 1040, mx: "auto", px: { xs: 0, sm: 1 }, pb: 6 }}>
                 {/* 24/12/2026 («pop-ups que me vayan guiando»): la primera vez que ve el día, la semana o el mes. Cuando ya cargó */}
-                {guideReady && <Guide key={view} guide={`calendario-${view}`} moment={selected} />}
+                {guideReady && !interviewing && <Guide key={view} guide={`calendario-${view}`} moment={selected} />}
                 {/* 0. Su frase (24/12/2026) */}
                 <Box data-guide="dia-frase"><DayPhrase phrase={data?.phrase} loading={!data && !error} onSaved={(phrase) => { setData((d) => d && { ...d, phrase }); notifyCalendarChanged(); }} /></Box>
+                {/* «Tu entrevista de la mañana»: una pregunta a la vez y nada más a la vista */}
+                {interviewing ? <Interview onClose={() => { setAsking(false); changed(); window.scrollTo({ top: 0 }); }} onSaved={() => { setAsking(false); setFresh(true); pick(null); changed(); window.scrollTo({ top: 0 }); }} /> : <>
                 {/* 1. Día, semana o mes (24/12/2026) */}
                 <Stack direction="row" justifyContent="space-between" alignItems="center" flexWrap="wrap" gap={1.25} sx={{ mb: 1.75 }}>
                     <Box data-guide="dia-vistas" role="group" aria-label="Qué ver" sx={{ display: "flex", bgcolor: t.soft, borderRadius: "10px", p: "3px", width: { xs: "100%", sm: "auto" } }}>
@@ -572,6 +597,8 @@ export const CalendarPage: React.FC = () => {
                     <MenuItem onClick={() => { setMenu(null); setRemindersOpen(true); }}><ListItemIcon><TuneRounded fontSize="small" /></ListItemIcon>Recordatorios fijos</MenuItem>
                     <MenuItem onClick={() => { setMenu(null); setZoneOpen(true); }}><ListItemIcon><PublicRounded fontSize="small" /></ListItemIcon>Tu hora: {zone.label}</MenuItem>
                     {data?.advice && <MenuItem onClick={() => { setMenu(null); setAiOpen(true); }}><ListItemIcon><AutoAwesomeRounded fontSize="small" /></ListItemIcon>La IA de tu asistente: {data.advice.ai ? "encendida" : "apagada"}</MenuItem>}
+                    {talk && talk.status !== "new" && <MenuItem onClick={() => { setMenu(null); startTalk(); }}><ListItemIcon><ForumRounded fontSize="small" /></ListItemIcon>{talked ? "Volver a hacer mi entrevista" : "Hacer mi entrevista de hoy"}</MenuItem>}
+                    {talk && <MenuItem onClick={() => { setMenu(null); setTalkAi(true); }}><ListItemIcon><AutoAwesomeRounded fontSize="small" /></ListItemIcon>La IA de tu entrevista: {talk.ai ? "encendida" : "apagada"}</MenuItem>}
                     <MenuItem onClick={backToAuto}><ListItemIcon><ReplayRounded fontSize="small" /></ListItemIcon>Volver al orden automático</MenuItem>
                 </Menu>
 
@@ -643,6 +670,8 @@ export const CalendarPage: React.FC = () => {
                                 {data.holiday ? "Es feriado: no se trabaja." : "Es domingo: no se trabaja."} Abajo queda lo anotado para hoy.
                             </Typography>
                         )}
+                        {/* 24/12/2026: «Tu entrevista de la mañana»: la invitación arriba de todo */}
+                        {talk && pending && <InterviewCard brief={talk} busy={busy !== null} mind={null} fresh={false} onStart={startTalk} onSkip={() => void skipTalk()} onUndo={(u) => void undoTalk(u)} />}
                         {/* 3. El marcador y su barra */}
                         {dayTotal > 0 && (
                             <>
@@ -682,11 +711,12 @@ export const CalendarPage: React.FC = () => {
                         )}
 
                         {/* 24/12/2026: «Tu asistente»: qué va primero, qué hacer con calma y qué puede esperar */}
-                        {assistant && (
-                            <AssistantCard advice={assistant} today={today} writing={writing} busy={busy !== null} hidden={quiet} onHidden={setQuiet}
-                                firstIsNow={!!runningEntry || (!!current && planKey(current) === assistant.first?.id)} onFirst={(id) => pick(id)}
+                        {talk && talked && <InterviewCard brief={talk} busy={busy !== null} mind={allDone || writing ? null : data.advice?.mind ?? null} fresh={fresh} onStart={startTalk} onSkip={() => void skipTalk()} onUndo={(u) => void undoTalk(u)} />}
+                        {helper && (
+                            <AssistantCard advice={helper} today={today} writing={writing} busy={busy !== null} hidden={quiet} onHidden={setQuiet}
+                                firstIsNow={!!runningEntry || (!!current && planKey(current) === helper.first?.id)} onFirst={(id) => pick(id)}
                                 onCalm={(id, start) => { const i = byKey[id]; if (i) void setHour(i, { start }, "day", today); }}
-                                onWait={() => { const w = assistant.wait; if (w) take("wait", () => moveDays(w.items, w.to)); }}
+                                onWait={() => { const w = helper.wait; if (w) take("wait", () => moveDays(w.items, w.to)); }}
                                 onCross={(id, to) => { const i = byKey[id]; if (i) take("cross", () => saveHours(i, today, "day", { start: to }, { whole: true, room: true })); }} />
                         )}
 
@@ -724,7 +754,7 @@ export const CalendarPage: React.FC = () => {
                         ) : current && byKey[planKey(current)] && (
                             <MissionNow key={planKey(current)} item={byKey[planKey(current)]} reason={current.reason} stage={current.stage}
                                 n={closedToday.length + 1} total={closedToday.length + order.length} busy={busy === planKey(current)} busyKey={busy}
-                                picked={!runningEntry && !!pickedEntry && pickedEntry !== usual} onBackToOrder={() => pick(null)} {...handlers}
+                                goal={talk?.day?.marks[planKey(current)]} picked={!runningEntry && !!pickedEntry && pickedEntry !== usual} onBackToOrder={() => pick(null)} {...handlers}
                                 timer={data.timers[planKey(current)]} offset={data.clock_offset} usual={data.usual[current.item_key]} onTimer={onTimer} zoneLabel={zone.label} />
                         )}
 
@@ -732,7 +762,7 @@ export const CalendarPage: React.FC = () => {
                         {(order.length > 0 || closedToday.some((i) => i.start != null)) && (
                             <Box sx={{ mt: 3.5 }}>
                                 <Typography component="h2" sx={{ fontSize: 18, fontWeight: 600 }}>Tus horas</Typography>
-                                <DayBoard stages={data.plan} {...board} {...handlers} quietCross={!!assistant?.cross && !quiet} current={current && !allDone ? planKey(current) : null} onNow={onNow}
+                                <DayBoard stages={data.plan} {...board} {...handlers} quietCross={!!helper?.cross && !quiet} current={current && !allDone ? planKey(current) : null} onNow={onNow}
                                     onReorder={(p, keys, moved, crossed) => reorder(p, keys, moved, crossed, data.plan)} timingOf={(k) => timingText(data.timers[k])} />
                             </Box>
                         )}
@@ -766,7 +796,9 @@ export const CalendarPage: React.FC = () => {
                         <Box data-guide="dia-automatizar"><AutomationPanel /></Box>
                     </>
                 )}
+                </>}
             </Box>
+            <InterviewAiDialog open={talkAi} on={!!talk?.ai} onClose={() => setTalkAi(false)} onSaved={() => { setTalkAi(false); changed(); }} />
             {listOf && view !== "dia" && <DaySheet day={dayView(listOf)} onClose={() => setListOf(null)} onOpen={openItem} onGo={(d) => { setListOf(null); select(d); }} onNew={newNote} />}
             <NoteDialog open={dialog} onClose={() => setDialog(null)} onSaved={() => { setDialog(null); changed(); }} zoneLabel={zone.label} />
             <ZoneDialog open={zoneOpen} onClose={() => setZoneOpen(false)} onSaved={() => { setZoneOpen(false); changed(); }} />
