@@ -11,22 +11,39 @@ export type PayGuide = {
     counts: "yes" | "later" | "no";
     /** El otro pedido que tiene ese mismo número de guía. */
     same_guide_as: string | null;
+    /** Si esta madrugada sale sola de la cuenta elegida; y si no, por qué (null = no hay cuenta elegida). */
+    alone: boolean; why: string | null;
+    /** Aunque todavía no haya cuenta: podría ser el mismo cobro que otra (doubt), o se anuló su pago (skip). */
+    doubt: string | null; skip: string | null;
 };
+/** Una guía que el dueño dijo que pagó aparte: no está por registrar. */
+export type ApartGuide = Pick<PayGuide, "order_id" | "order" | "guide_number" | "usd" | "ves" | "doubt"> & { company: CourierCompany; day: string };
+/** De qué cuenta sale solo lo de una empresa. problem: por qué esa cuenta ya no sirve. */
+export type AutoAccount = { id: number; name: string | null; currency: string | null; problem: string | null };
+/** auto = null: falta su migración y todo se registra a mano. adjusted: el último «Ajuste de saldo» desde que se registran estos pagos. */
+export type AutoPay = { accounts: Record<CourierCompany, AutoAccount | null>; info: { id: number; opening: string; adjusted: string | null }[] };
 /** Las guías listas de una empresa y un día: se pagan juntas. ves = null si a alguna le falta la tasa. */
 export type PayGroup = {
     company: CourierCompany; day: string; usd: number; ves: number | null; ves_approx: string[]; not_delivered_usd: number; guides: PayGuide[];
 };
 export type HeldGuide = {
     order_id: number; order: string; company: string | null; day: string; reading: boolean; text: string; profit_usd?: number | null;
+    guide_number?: string | null; apart?: boolean; skip?: string | null;
+    /** Es de otra empresa (como Tealca): no se paga aquí. */
+    not_ours?: boolean;
 };
 /** Un pago ya hecho cuyas guías cambiaron. Con review, primero hay que revisar esos pedidos y no se sabe la suma de hoy. */
 export type ChangedPayment = {
     id: number; company: CourierCompany; day: string; account: string | null; currency: OutCurrency; amount: number; amount_usd: number;
     now_amount: number | null; now_usd: number | null; review: { order_id: number; order: string; text: string; paid_usd: number }[];
+    /** Lo hizo el sistema y esta madrugada se ajusta solo. */
+    alone: boolean;
+    /** Por qué no se puede ajustar ni a mano. */
+    note?: string | null;
 };
 export type CourierPayments = {
     ready: true; start: string; today: string; groups: PayGroup[]; held: HeldGuide[]; changed: ChangedPayment[];
-    last_accounts: Record<CourierCompany, number | null>;
+    last_accounts: Record<CourierCompany, number | null>; auto: AutoPay | null; apart: ApartGuide[];
 };
 export type CourierPaymentsResponse = CourierPayments | { ready: false };
 
@@ -99,11 +116,86 @@ export const changedLines = (c: ChangedPayment): { text: string; order_id: numbe
     if (c.review.length > 0) {
         return c.review.map((r) => ({ text: `${who}: revisa ${r.order}. ${r.text} Pagaste ${usd(r.paid_usd)}.`, order_id: r.order_id, order: r.order }));
     }
-    return [{ text: `${who}: salieron ${usd(c.amount_usd)} y sus guías suman ${usd(c.now_usd ?? 0)}.`, order_id: null, order: null }];
+    const sum = c.now_usd === c.amount_usd && c.now_amount !== null // cambiaron unos bolívares que no llegan a un centavo de dólar
+        ? `salieron ${inMoney(c.amount, c.currency)} y sus guías suman ${inMoney(c.now_amount, c.currency)}`
+        : `salieron ${usd(c.amount_usd)} y sus guías suman ${usd(c.now_usd ?? 0)}`;
+    return [{ text: `${who}: ${sum}.${c.alone ? " Se ajusta sola esta madrugada." : c.note ? ` ${c.note}` : ""}`, order_id: null, order: null }];
 };
+
+// Versión D (dueño, 23/12/2026): cada madrugada el pago se registra solo, de la cuenta que eligió una vez para cada empresa.
+
+export const COMPANIES: CourierCompany[] = ["MRW", "Zoom"];
+
+/** «Sale solo de Banesco cada madrugada.», «Lo registras tú.» o lo que le pasa a la cuenta (alert). */
+export const autoText = (a: AutoAccount | null): { text: string; alert: boolean } =>
+    a === null ? { text: "lo registras tú", alert: false }
+        : a.problem ? { text: a.problem, alert: true }
+            : { text: `sale solo de ${a.name}, cada madrugada`, alert: false };
+
+/** Cómo va una fila por registrar: sale sola, le falta algo a alguna guía, o hay que registrarla (y si es de otro día, se avisa). */
+export const groupState = (g: PayGroup, today: string): { text: string; alert: boolean } => {
+    const stay = g.guides.filter((x) => !!x.why).length;
+    if (stay > 0) return {
+        text: (stay === g.guides.length ? "" : `${stay} de ${g.guides.length} `) + (stay === 1 ? "no sale sola: revísala" : "no salen solas: revísalas"), alert: true,
+    };
+    if (g.guides.every((x) => x.alone)) return { text: `${g.guides.length === 1 ? "sale sola" : "salen solas"} ${g.day < today ? "esta madrugada" : "cuando termine el día"}`, alert: false };
+    return g.day < today ? { text: "sin registrar", alert: true } : { text: "", alert: false };
+};
+
+export type PendingGuide = Pick<PayGuide, "order_id" | "order" | "guide_number" | "doubt" | "skip"> & {
+    day: string; usd: number | null; ves: number | null; apart: boolean;
+    /** Por qué todavía no se puede pagar: se está leyendo o está por revisar. */
+    held: "reading" | "review" | null;
+};
+/** Lo que se ve al elegir la cuenta de una empresa: sus guías por registrar, las que pagó aparte y las que están por revisar, de la más vieja a la más nueva. */
+export const pendingGuides = (d: Pick<CourierPayments, "groups" | "apart" | "held">, company: CourierCompany): PendingGuide[] => [
+    ...d.groups.filter((g) => g.company === company).flatMap((g) => g.guides.map((x) => ({ ...x, day: g.day, apart: false, held: null }))),
+    ...d.apart.filter((g) => g.company === company).map((x) => ({ ...x, skip: null, apart: true, held: null })),
+    ...d.held.filter((h) => !h.not_ours && (h.company === company || h.company === null)).map((h) => ({
+        order_id: h.order_id, order: h.order, guide_number: h.guide_number ?? null, day: h.day, usd: null, ves: null, doubt: null, skip: h.skip ?? null, apart: !!h.apart, held: h.reading ? "reading" as const : "review" as const,
+    })),
+].sort((a, b) => a.day.localeCompare(b.day) || a.order_id - b.order_id);
+
+/** on: marcada. apart: ya la pagó aparte y sale de la lista. off: su pago se anuló y se queda como está. */
+export type PendingChoice = "on" | "apart" | "off";
+/** Cómo empieza cada una: la de un pago anulado solo sale otra vez si la marca. */
+export const startsAs = (g: PendingGuide): PendingChoice => (g.apart ? "apart" : g.skip ? "off" : "on");
+
+/** Por qué una guía marcada no saldría sola de esa cuenta. Quién decide es el servidor: esto es solo para que el dueño lo vea al elegir. */
+export const staysBecause = (g: PendingGuide, account: { currency: string; opening: string }): string | null => {
+    if (g.day <= account.opening) return "Ya está en el saldo inicial de esa cuenta.";
+    if (g.held) return g.held === "reading" ? "Se está leyendo la guía." : "Está por revisar.";
+    if (g.doubt) return g.doubt;
+    return account.currency === "VES" && g.ves === null ? "Falta la tasa Binance de ese día." : null;
+};
+
+/** Lo que se dice debajo de cada guía al elegir la cuenta (null = sale, sin más). */
+export const pendingNote = (g: PendingGuide, choice: PendingChoice, account: { currency: string; opening: string }): string | null => {
+    if (choice === "on") { const stays = staysBecause(g, account); return stays ? `No sale sola todavía. ${stays}` : null; }
+    return choice === "off" ? "Se anuló su pago. Márcala solo si debe salir otra vez." : "La pagaste aparte: no sale.";
+};
+
+/** Lo que se guarda: las que ya pagó aparte y las anuladas que quiere que salgan otra vez. */
+export const choiceOf = (guides: PendingGuide[], choice: (g: PendingGuide) => PendingChoice) => ({
+    order_ids: guides.map((g) => g.order_id),
+    apart_ids: guides.filter((g) => choice(g) === "apart").map((g) => g.order_id),
+    again_ids: guides.filter((g) => choice(g) === "on" && !!g.skip).map((g) => g.order_id),
+});
+
+/** «Van a salir Bs 3.600,00 por 3 guías.» */
+export const autoSum = (guides: Pick<PendingGuide, "usd" | "ves">[], currency: string): string => {
+    if (guides.length === 0) return "Por ahora no sale nada: empieza con las próximas guías.";
+    const total = guides.reduce((sum, g) => sum + Math.round(((currency === "VES" ? g.ves : g.usd) ?? 0) * 100), 0) / 100;
+    return `Van a salir ${inMoney(total, currency as OutCurrency)} por ${guidesText(guides.length)}.`;
+};
+
+export const adjustedText = (name: string, day: string) =>
+    `Le hiciste un ajuste de saldo a ${name} el ${dm(day)}. Si ya contaba alguna de estas guías, desmárcala.`;
+export const apartText = (n: number) => (n === 1 ? "1 guía la pagaste aparte: no sale de la caja." : `${n} guías las pagaste aparte: no salen de la caja.`);
 
 /** Lo que va a pasar con «Actualizar la caja». ok = false: no se puede todavía. */
 export const refreshText = (c: ChangedPayment): { text: string; ok: boolean } => {
+    if (c.note) return { text: c.note, ok: false };
     if (c.now_amount === null) return { text: "Falta la tasa Binance de ese día.", ok: false };
     const from = c.account ?? "esa cuenta";
     const before = inMoney(c.amount, c.currency);
