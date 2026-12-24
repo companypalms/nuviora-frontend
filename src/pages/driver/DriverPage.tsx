@@ -9,7 +9,7 @@ import { deleteCookie } from "../../lib/functions";
 import { useUserStore } from "../../store/user/UserStore";
 import { Forbidden } from "../../components/auth/Forbidden";
 import { BigButton, Say, Shell } from "../../components/driver/parts";
-import { practiceCount, practiceTrip } from "../../components/driver/practice";
+import { practiceStep, practiceTrip } from "../../components/driver/practice";
 import { TripScreens } from "../../components/driver/TripScreens";
 import { type Action, type Trip, applyAction, screenOf } from "../../components/driver/trip";
 import { forgetDriver, useDriverTrip } from "../../components/driver/useDriverTrip";
@@ -20,10 +20,11 @@ const practiced = () => { try { return localStorage.getItem(PRACTICED) === "1"; 
 const Practice = ({ call, onEnd }: { call: { name: string; phone: string }; onEnd: () => void }) => {
     const [past, setPast] = useState<Trip[]>([practiceTrip()]);
     const trip = past[past.length - 1];
-    const waiting = screenOf(trip).kind === "wait";
+    const now = screenOf(trip);
+    const waiting = now.kind === "wait" || (now.kind === "bad_talk" && now.waiting);
     useEffect(() => {
         if (!waiting) return;
-        const timer = setTimeout(() => setPast((p) => [...p, practiceCount(p[p.length - 1])]), 4000);
+        const timer = setTimeout(() => setPast((p) => [...p, practiceStep(p[p.length - 1])]), 4000);
         return () => clearTimeout(timer);
     }, [waiting]);
     const act = (a: Action) => setPast((p) => {

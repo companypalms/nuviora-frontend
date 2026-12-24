@@ -9,17 +9,18 @@
 // reprogramado y la sigue apartando): «Sí, está aquí» solo anota que volvió a la bodega; no se marcan dañadas.
 // P1S2 (S2, dueño 15/12/2026 con la recomendada): «Vino dañada» pide una foto, y el plazo extra solo se gana respondiendo a
 // tiempo: la pieza que ya venció sin respuesta no lo tiene (el texto lo dice).
+// 24/12/2026 (dueño): si llegó, «Está buena» o «Está mala» hay que contestarlo (ConditionPicker); también la «Por confirmar».
 import { useCallback, useEffect, useState } from "react";
-import { Box, Button, CircularProgress, Dialog, Stack, TextField, Typography } from "@mui/material";
-import { CheckRounded, PhotoCameraOutlined } from "@mui/icons-material";
+import { Box, Button, Dialog, Stack, TextField, Typography } from "@mui/material";
 import { toast } from "react-toastify";
 import { usePermissions } from "../../../hooks/usePermissions";
 import { geist, inkSx, lineSx, plural, tapSx, useTokens } from "../../ui/design";
 import { Dot } from "../../ui/designParts";
-import { CUSTODY_EVENT, HOLD, NO_RIDER, REASONS, custodyApi, pieceLabel, type CustodyPiece, type MorningStreet } from "./custodyApi";
+import { CUSTODY_EVENT, HOLD, NO_RIDER, REASONS, custodyApi, needsPhoto, pieceLabel, type Condition, type CustodyPiece, type MorningStreet } from "./custodyApi";
+import { ConditionPicker } from "./ConditionPicker";
 import { useMorningGate } from "./riderBarStore";
 
-type Answer = { arrived?: boolean; damaged?: boolean; reason?: string; note?: string };
+type Answer = { arrived?: boolean; condition?: Condition; reason?: string; note?: string };
 
 export const CustodyMorningGate = () => {
     const { isAgency } = usePermissions();
@@ -70,11 +71,7 @@ export const CustodyMorningGate = () => {
             return next;
         });
     };
-    const answered = pieces.filter((p) => answers[p.id]?.arrived !== undefined).length;
-    // Revisión de la P1S2 (las tres revisiones, ALTA): la foto la pide la dañada y también la pieza que se retiró en un cambio,
-    // aunque llegue bien (como «Por recibir»: ReturnsColumn). Antes la ventana solo la pedía si se marcaba dañada, el servidor
-    // respondía «Toma una foto…» y la ventana, que no se cierra, dejaba a la agencia trabada
-    const needsPhoto = (p: CustodyPiece, a: Answer | undefined) => !!a?.arrived && p.kind !== HOLD && (!!a.damaged || p.kind === "exchange");
+    const answered = pieces.filter((p) => answers[p.id]?.arrived === false || answers[p.id]?.condition).length;
     const upload = async (id: number, file: File | undefined) => {
         if (!file) return;
         setPhotos((m) => ({ ...m, [id]: "uploading" }));
@@ -101,8 +98,9 @@ export const CustodyMorningGate = () => {
         for (const p of pieces) {
             const a = answers[p.id];
             if (a?.arrived === undefined) problems[p.id] = "Responde si llegó o no.";
-            else if (needsPhoto(p, a) && photos[p.id] !== "ok" && !p.photo_fresh)
-                problems[p.id] = a.damaged ? "Toma una foto de la pieza dañada." : "Toma una foto de la pieza que se retiró en el cambio.";
+            else if (a.arrived && !a.condition) problems[p.id] = "Di si está buena o está mala.";
+            else if (needsPhoto(p, a.condition) && photos[p.id] !== "ok" && !p.photo_fresh)
+                problems[p.id] = a.condition === "bad" ? "Toma una foto de la pieza mala." : "Toma una foto de la pieza que se retiró en el cambio.";
             else if (!a.arrived && !a.reason) problems[p.id] = "Elige por qué no ha llegado.";
             else if (!a.arrived && a.reason === "other" && !a.note?.trim()) problems[p.id] = "Escribe qué pasó.";
         }
@@ -111,7 +109,7 @@ export const CustodyMorningGate = () => {
             return;
         }
         setSaving(true);
-        const res = await custodyApi.answer(pieces.map((p) => ({ case_id: p.id, arrived: !!answers[p.id].arrived, damaged: !!answers[p.id].damaged,
+        const res = await custodyApi.answer(pieces.map((p) => ({ case_id: p.id, arrived: !!answers[p.id].arrived, condition: answers[p.id].condition,
             reason: answers[p.id].reason, note: answers[p.id].note?.trim() || undefined })));
         setSaving(false);
         if (!res.ok) {
@@ -154,30 +152,17 @@ export const CustodyMorningGate = () => {
                                     aria-pressed={a.arrived === true} sx={{ ...(a.arrived === true ? inkSx(t) : lineSx(t)), ...tapSx, textTransform: "none" }}>
                                     Sí, está aquí
                                 </Button>
-                                <Button variant={a.arrived === false ? "contained" : "outlined"} disableElevation onClick={() => set(p.id, { arrived: false, damaged: false })}
+                                <Button variant={a.arrived === false ? "contained" : "outlined"} disableElevation onClick={() => set(p.id, { arrived: false, condition: undefined })}
                                     aria-pressed={a.arrived === false} sx={{ ...(a.arrived === false ? inkSx(t) : lineSx(t)), ...tapSx, textTransform: "none" }}>
                                     No ha llegado
                                 </Button>
                             </Stack>
                         </Stack>
 
-                        {a.arrived === true && p.kind !== HOLD && (
-                            <Button size="small" onClick={() => set(p.id, { damaged: !a.damaged })} aria-pressed={!!a.damaged}
-                                sx={{ mt: 1, textTransform: "none", color: a.damaged ? t.amber : t.muted, px: 0 }}>
-                                {a.damaged ? "Vino dañada (lo decide el dueño) · cambiar" : "¿Vino dañada? Tócalo"}
-                            </Button>
-                        )}
-                        {/* P1S2 (S2): la dañada y la pieza de un cambio, con su foto */}
-                        {needsPhoto(p, a) && (
-                            <Box sx={{ mt: 0.5 }}>
-                                <Button component="label" size="small" variant="outlined" disabled={photos[p.id] === "uploading"}
-                                    startIcon={photos[p.id] === "uploading" ? <CircularProgress size={14} /> : photos[p.id] === "ok" || p.photo_fresh ? <CheckRounded /> : <PhotoCameraOutlined />}
-                                    sx={{ ...lineSx(t), ...tapSx, textTransform: "none" }}>
-                                    {photos[p.id] === "uploading" ? "Subiendo la foto…" : photos[p.id] === "ok" || p.photo_fresh ? "Foto lista · cambiar"
-                                        : a.damaged ? "Tomar foto de la pieza dañada" : "Tomar foto de la pieza del cambio"}
-                                    <input hidden type="file" accept="image/*" capture="environment"
-                                        onChange={(e) => { upload(p.id, e.target.files?.[0]); e.target.value = ""; }} />
-                                </Button>
+                        {a.arrived === true && (
+                            <Box sx={{ bgcolor: t.soft, borderRadius: "8px", p: 1.5, mt: 1 }}>
+                                <ConditionPicker piece={p} name={pieceLabel(p)} value={a.condition} onChange={(condition) => set(p.id, { condition })}
+                                    disabled={saving} photo={photos[p.id]} onPhoto={(file) => upload(p.id, file)} />
                             </Box>
                         )}
 
