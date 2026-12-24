@@ -6,7 +6,7 @@
 // de trabajo que falta y las hechas) con su barra; las etapas del día como un mapa (urgente → alta → normal → baja); la misión
 // de ahora en grande, con "Hecho" (la siguiente entra sola); "Lo que sigue" por etapas, que se acomoda arrastrando (se guarda
 // para todos los días); lo que tiene hora más tarde; lo hecho hoy, plegado; y mañana, plegado. El orden lo arma el backend
-// (Calendar\Rules\DayPlan). Todo se puede deshacer. El mes completo, en "Ver el mes". Solo el Admin (la ruta y el backend).
+// (Calendar\Rules\DayPlan). Todo se puede deshacer. Solo el Admin (la ruta y el backend).
 // .108 (dueño: "un sistema de tiempo de cuánto me debe tomar cada tarea y con notificaciones de que se agotó el tiempo"): la
 // misión tiene su reloj (Empezar, Pausar, +5 min, Más tarde, Hecho; uno a la vez, guardado en el sistema); el marcador dice
 // lo hecho a tiempo y la racha; "Activar avisos en este equipo" pide el permiso del navegador. Los avisos de "se acabó el
@@ -14,8 +14,10 @@
 // 24/12/2026 (dueño: «toda la mañana me aparecen demasiadas tareas… que exclusivamente aparezca lo más esencial»): lo que solo
 // espera un sí o un no va en una línea, «Decisiones de hoy (3)», y se resuelve ahí mismo; arriba, su frase en grande; y cualquier
 // tarea, también una urgente, se pasa a otra prioridad (arrastrando o en su botón de minutos), solo hoy o siempre.
+// Y (dueño: «organizar de manera perfecta mi día, mi semana y mi mes») arriba se elige Día, Semana o Mes: la semana por horas (WeekBoard)
+// y el mes con lo especial de cada fecha (MonthBoard); tocar un día abre su lista (DaySheet).
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Box, Button, Collapse, IconButton, LinearProgress, ListItemIcon, Menu, MenuItem, Skeleton, Stack, Typography } from "@mui/material";
+import { Box, Button, ButtonBase, Collapse, IconButton, LinearProgress, ListItemIcon, Menu, MenuItem, Skeleton, Stack, Typography } from "@mui/material";
 import AddRounded from "@mui/icons-material/AddRounded";
 import CalendarMonthRounded from "@mui/icons-material/CalendarMonthRounded";
 import CheckCircleRounded from "@mui/icons-material/CheckCircleRounded";
@@ -37,7 +39,10 @@ import { Scoreboard, Section, TextAction } from "../../components/ui/designParts
 import { AutomationPanel } from "../../components/calendar/AutomationPanel";
 import { DayPhrase } from "../../components/calendar/DayPhrase";
 import { MissionNow } from "../../components/calendar/MissionNow";
-import { MonthSheet } from "../../components/calendar/MonthSheet";
+import { DaySheet } from "../../components/calendar/DaySheet";
+import { MonthBoard } from "../../components/calendar/MonthBoard";
+import { WeekBoard } from "../../components/calendar/WeekBoard";
+import { DayView, dayChoices } from "../../components/calendar/views";
 import { NoteDialog, NoteOpen } from "../../components/calendar/NoteDialog";
 import { PlanPatch, Scope } from "../../components/calendar/PlanMenu";
 import { RemindersDialog } from "../../components/calendar/RemindersDialog";
@@ -49,13 +54,16 @@ import { useCalendarActions } from "../../components/calendar/useCalendarActions
 import { DayStat, WeekStrip } from "../../components/calendar/WeekStrip";
 import {
     CalendarItem, PlanStage, Priority, RangeResponse, StageKey, TimerAction, TodayResponse, addDays, cap, emptyNote, fetchRange, fetchToday, isClosed, isDecisions,
-    VENEZUELA, WEEKDAYS, longDate, markItem, minutesText, mondayOf, notifyCalendarChanged, onAngleDecided, onToday, planKey, priorityOf, resetOrder, stageOf, saveItemPlan, saveOrder, timerAction, todayCaracas, unmarkItem, weekdayOf,
+    VENEZUELA, WEEKDAYS, longDate, markItem, minutesText, mondayOf, monthStart, monthWeeks, shiftMonth, notifyCalendarChanged, onAngleDecided, onToday, planKey, priorityOf, resetOrder, stageOf, saveItemPlan, saveOrder, timerAction, todayCaracas, unmarkItem, weekdayOf,
 } from "../../components/calendar/calendar";
-import { Block, HourPatch, HourScope, arrangeDay, blocksOf, clearHours, groupKey, hourPad, landing, moveToDay, nextWorkday, saveBlock, saveDayStart, saveHours, undoHours } from "../../components/calendar/hours";
+import { Block, HourPatch, HourScope, arrangeDay, arrangeWeek, blocksOf, clearHours, groupKey, hourPad, landing, moveToDay, nextWorkday, saveBlock, saveDayStart, saveHours, undoHours } from "../../components/calendar/hours";
 import { clockText, hourIn, minuteIn, runningOf } from "../../components/calendar/timer";
 
 const STAGE_ORDER: StageKey[] = ["urgent", "alta", "normal", "baja", "later"];
 const LABELS: Record<StageKey, string> = { urgent: "Urgente", alta: "Alta", normal: "Normal", baja: "Baja", later: "A su hora" };
+/** 24/12/2026: el día, la semana o el mes (en la dirección: ?vista=). */
+type View = "dia" | "semana" | "mes";
+const VIEWS: { key: View; label: string }[] = [{ key: "dia", label: "Día" }, { key: "semana", label: "Semana" }, { key: "mes", label: "Mes" }];
 const isYmd = (v: string | null): v is string => !!v && /^\d{4}-\d{2}-\d{2}$/.test(v);
 const dm = (ymd: string) => `${Number(ymd.slice(8, 10))}/${Number(ymd.slice(5, 7))}`;
 
@@ -146,7 +154,10 @@ export const CalendarPage: React.FC = () => {
     const [params, setParams] = useSearchParams();
     const asked = params.get("dia");
     const selected = isYmd(asked) ? asked : today;
-    const select = (d: string) => setParams(d === today ? {} : { dia: d }, { replace: true });
+    const seen = params.get("vista");
+    const view: View = seen === "semana" || seen === "mes" ? seen : "dia";
+    const go = (v: View, d: string) => setParams({ ...(v === "dia" ? {} : { vista: v }), ...(d === today ? {} : { dia: d }) }, { replace: v === view });
+    const select = (d: string) => go("dia", d);
 
     const [data, setData] = useState<TodayResponse | null>(null);
     const [error, setError] = useState<string | null>(null);
@@ -160,11 +171,12 @@ export const CalendarPage: React.FC = () => {
     const [dialog, setDialog] = useState<NoteOpen | null>(null);
     const [remindersOpen, setRemindersOpen] = useState(false);
     const [zoneOpen, setZoneOpen] = useState(false);
-    const [monthOpen, setMonthOpen] = useState(false);
+    const [month, setMonth] = useState<RangeResponse | null>(null);
+    const [listOf, setListOf] = useState<string | null>(null); // la lista de un día, en la semana o el mes
     const [menu, setMenu] = useState<HTMLElement | null>(null);
     const [doneOpen, setDoneOpen] = useState(false);
     const [nextOpen, setNextOpen] = useState(false);
-    const [hourOf, setHourOf] = useState<string | null>(null); // la ventana de una tarea (planKey)
+    const [hourOf, setHourOf] = useState<{ key: string; date: string } | null>(null); // la ventana de una tarea (planKey y el día en que se mira)
     const [clock, setClock] = useState(() => Date.now()); // la línea roja de las horas
     const [notif, setNotif] = useState(notifPermission);
     const [notifLater, setNotifLater] = useState(skipped);
@@ -213,6 +225,15 @@ export const CalendarPage: React.FC = () => {
         fetchRange(monday, sunday).then((r) => { if (alive) setWeek(r); }).catch(() => undefined);
         return () => { alive = false; };
     }, [monday, sunday, tick]);
+    // El mes que se mira, con los días de las otras semanas que lo completan
+    const monthFirst = monthStart(selected);
+    const monthDays = useMemo(() => monthWeeks(monthFirst).flat(), [monthFirst]);
+    useEffect(() => {
+        if (view !== "mes") return;
+        let alive = true;
+        fetchRange(monthDays[0], monthDays[monthDays.length - 1]).then((r) => { if (alive) setMonth(r); }).catch((e: Error) => toast.error(`No se pudo abrir el mes: ${e.message}`));
+        return () => { alive = false; };
+    }, [view, monthDays, tick]);
     useEffect(() => {
         if (tomorrowInWeek) return;
         let alive = true;
@@ -312,12 +333,17 @@ export const CalendarPage: React.FC = () => {
         if (!ok) back();
     };
     /* 24/12/2026: las horas del día (el que se mira: hoy u otro). Se ve al momento; si no se guarda, vuelve */
-    const changeItems = (fn: (i: CalendarItem) => CalendarItem) => {
-        const [d, w] = [data, week];
-        if (otherDay) { if (w) setWeek({ ...w, days: { ...w.days, [selected]: (w.days[selected] ?? []).map(fn) } }); }
-        else if (d) setData({ ...d, items: d.items.map(fn), overdue: d.overdue.map(fn) });
-        return () => { if (otherDay) setWeek(w); else setData(d); };
+    const changeDays = (fn: (list: CalendarItem[], day: string) => CalendarItem[]) => {
+        const [d, w, m] = [data, week, month];
+        const days = (r: RangeResponse | null) => r && { ...r, days: Object.fromEntries(Object.entries(r.days).map(([day, list]) => [day, fn(list, day)])) };
+        setWeek(days(w));
+        setMonth(days(m));
+        if (d) setData({ ...d, items: fn(d.items, today), overdue: fn(d.overdue, today).filter((i) => d.overdue.some((o) => planKey(o) === planKey(i))) });
+        return () => { setData(d); setWeek(w); setMonth(m); };
     };
+    const changeItems = (fn: (i: CalendarItem) => CalendarItem, date: string) => changeDays((list, day) => (day === date ? list.map(fn) : list));
+    /** Lo de un día: hoy, con lo atrasado; otro, lo que haya llegado (undefined: todavía no). */
+    const itemsOn = (d: string): CalendarItem[] | undefined => (d === today ? data && [...data.overdue, ...data.resolved, ...data.items] : week?.days[d] ?? month?.days[d] ?? nextDay?.days[d]) ?? undefined;
     const hoursToast = useRef<string | null>(null);
     const hoursDone = (r: { message: string; undo: string }, always?: () => void) => {
         // Un aviso a la vez, cada uno con el suyo: con el mismo, el nuevo se pierde mientras el anterior se está yendo
@@ -338,18 +364,31 @@ export const CalendarPage: React.FC = () => {
         toast.success(body, { toastId: id, autoClose: 8000, closeOnClick: false });
         changed();
     };
-    const setHour = async (item: CalendarItem, patch: HourPatch, scope: HourScope) => {
-        const start = patch.start == null ? patch.start : landing(boardItems, { ...item, minutes: patch.minutes ?? item.minutes }, patch.start).start;
+    /** room: desde la semana, las que chocan se corren (no se juntan). */
+    const setHour = async (item: CalendarItem, patch: HourPatch, scope: HourScope, date = selected, room = false) => {
+        const start = patch.start == null || room ? patch.start : landing(itemsOn(date) ?? [], { ...item, minutes: patch.minutes ?? item.minutes }, patch.start).start;
         const back = changeItems((i) => (planKey(i) !== planKey(item) ? i : {
             ...i, ...patch, start: patch.start === undefined ? i.start : start, time: patch.start === undefined ? i.time : start == null ? null : hourPad(start),
             priority: i.priority, day_priority: patch.priority ?? i.day_priority, stage: patch.priority ? stageOf(patch.priority) : i.stage,
-        }));
+        }), date);
         setBusy(planKey(item));
         try {
-            const r = await saveHours(item, selected, scope, patch);
+            const r = await saveHours(item, date, scope, patch, room ? { room } : {});
             const once = item.note_fields?.repeat === "none" || item.status === "overdue";
-            hoursDone(r, scope === "day" && !once ? () => void setHour(item, patch, "always") : undefined);
+            hoursDone(r, scope === "day" && !once ? () => void setHour(item, patch, "always", date, room) : undefined);
         } catch (e) { back(); toast.error(`No se guardó: ${(e as Error).message}`); } finally { setBusy(null); }
+    };
+    /** Pasa una nota a otro día: se ve al momento; si no se guarda, vuelve. */
+    const passDay = async (item: CalendarItem, from: string, to: string, patch: HourPatch = {}) => {
+        const pk = planKey(item);
+        const { priority, start = null, ...rest } = patch;
+        const there: CalendarItem = { ...item, ...rest, date: to, start, time: start === null ? null : hourPad(start), status: "pending", ...(priority ? { day_priority: priority, stage: stageOf(priority) } : {}) };
+        const back = changeDays((list, day) => {
+            const others = day === from || day === to ? list.filter((i) => planKey(i) !== pk) : list;
+            return day === to ? [...others, there] : others;
+        });
+        setBusy(pk);
+        try { hoursDone(await moveToDay(item, to, patch)); } catch (e) { back(); toast.error(`No se guardó: ${(e as Error).message}`); } finally { setBusy(null); }
     };
     const wholeDay = async (run: () => Promise<{ message: string; undo: string }>) => {
         setBusy("day");
@@ -431,7 +470,7 @@ export const CalendarPage: React.FC = () => {
         onPlan: savePlan,
         onStage: (i: CalendarItem, p: Priority, scope: Scope) => void stage(i, p, scope),
         otherDay: selected !== today,
-        onHour: (i: CalendarItem) => setHourOf(planKey(i)),
+        onHour: (i: CalendarItem) => setHourOf({ key: planKey(i), date: selected }),
     };
     const onNow = (i: CalendarItem) => { pick(planKey(i)); window.scrollTo({ top: 0, behavior: "smooth" }); };
 
@@ -448,16 +487,32 @@ export const CalendarPage: React.FC = () => {
     // 24/12/2026: el día por horas (hoy, o el que se planea)
     const boardItems = otherDay ? dayItems ?? [] : [...(data?.overdue ?? []), ...(data?.resolved ?? []), ...(data?.items ?? [])];
     const boardChoices = (otherDay ? week?.choices : data?.choices) ?? [];
-    const minuteNow = otherDay ? null : minuteIn(clock + (data?.clock_offset ?? 0), zone.key, today);
-    const hourItem = hourOf ? boardItems.find((i) => planKey(i) === hourOf) : undefined;
+    const minuteToday = minuteIn(clock + (data?.clock_offset ?? 0), zone.key, today);
+    const minuteNow = otherDay ? null : minuteToday;
+    const hourDate = hourOf?.date ?? selected;
+    const hourItems = itemsOn(hourDate) ?? [];
+    const hourItem = hourOf ? hourItems.find((i) => planKey(i) === hourOf.key) : undefined;
     // «Pasar al…» solo si ese día no sale ya la misma tarea (una que se repite)
-    const dayAfter = nextWorkday(selected, otherDay ? week?.holidays : data?.holidays);
-    const moveTo = hourItem && (week?.days[dayAfter] ?? nextDay?.days[dayAfter] ?? []).some((i) => i.item_key === hourItem.item_key) ? null : dayAfter;
+    const holidays = [...new Set([...(data?.holidays ?? []), ...(week?.holidays ?? []), ...(month?.holidays ?? [])])];
+    const dayAfter = nextWorkday(hourDate < today ? today : hourDate, holidays);
+    const moveTo = hourItem && (itemsOn(dayAfter) ?? []).some((i) => i.item_key === hourItem.item_key) ? null : dayAfter;
     const board = {
         items: boardItems, agent: (otherDay ? week?.agent?.[selected] : data?.agent) ?? [], choices: boardChoices, dayStart: data?.day_start ?? 420, now: minuteNow, busy, zoneLabel: zone.label,
         onDrop: (i: CalendarItem, patch: HourPatch) => void setHour(i, patch, "day"), onOpen: handlers.onHour, onMode: (b: Block) => void setMode(b), onStart: (m: number) => void setStart(m),
         onArrange: () => void wholeDay(() => arrangeDay(selected)), onClear: () => void wholeDay(() => clearHours(selected)),
     };
+    // 24/12/2026: la semana y el mes. Cada día, con lo suyo y si se trabaja
+    const dayView = (d: string): DayView => ({ date: d, items: itemsOn(d), past: d < today, today: d === today, off: weekdayOf(d) === 7 ? "domingo" : holidays.includes(d) ? "feriado" : null });
+    const weekViews = [...weekDays, sunday].map(dayView).filter((d) => d.off !== "domingo" || !!d.items?.length);
+    /** Tocar una cosa: su ventana. Lo que quedó atrasado se resuelve en hoy; lo que pasó sin hacerse se ve en su día. */
+    const openItem = (i: CalendarItem, date: string) => {
+        setListOf(null);
+        if (date >= today || isClosed(i)) setHourOf({ key: planKey(i), date });
+        else if (byKey[planKey(i)]) setHourOf({ key: planKey(i), date: today });
+        else select(date);
+    };
+    const newNote = (date: string, start?: number) => { setListOf(null); setDialog({ id: null, fields: { ...emptyNote(date < today ? today : date), time: start === undefined ? null : hourPad(start) } }); };
+    const refuse = (why: string) => { toast.info(why, { toastId: `tudia-no-${why}`, autoClose: 6000 }); };
     const nextSource = tomorrowInWeek ? week : nextDay;
     const nextItems = nextSource?.days[tomorrow] ?? [];
     const nextPlan = nextSource?.plans?.[tomorrow] ?? [];
@@ -468,34 +523,43 @@ export const CalendarPage: React.FC = () => {
             <Box sx={{ ...geist, color: t.ink, maxWidth: 1040, mx: "auto", px: { xs: 0, sm: 1 }, pb: 6 }}>
                 {/* 0. Su frase (24/12/2026) */}
                 <DayPhrase phrase={data?.phrase} loading={!data && !error} onSaved={(phrase) => { setData((d) => d && { ...d, phrase }); notifyCalendarChanged(); }} />
-                {/* 1. Qué día es y qué tan fresco está */}
-                <Stack direction="row" justifyContent="space-between" alignItems="center" spacing={1}>
-                    <Box sx={{ minWidth: 0 }}>
-                        <Typography component="h1" sx={{ fontSize: 22, fontWeight: 600, letterSpacing: "-0.01em" }}>Tu día</Typography>
-                        <Typography sx={{ fontSize: 13, color: t.muted }}>
-                            {cap(longDate(today))}{fetchedAt ? ` · al día a las ${hourIn(fetchedAt.getTime() + (data?.clock_offset ?? 0), zone.key)}` : ""}
-                            <Box component="span" sx={{ display: { xs: "none", sm: "inline" } }}>{fetchedAt ? ` (hora de ${zone.label})` : ""}</Box>
-                        </Typography>
+                {/* 1. Día, semana o mes (24/12/2026) */}
+                <Stack direction="row" justifyContent="space-between" alignItems="center" flexWrap="wrap" gap={1.25} sx={{ mb: 1.75 }}>
+                    <Box role="group" aria-label="Qué ver" sx={{ display: "flex", bgcolor: t.soft, borderRadius: "10px", p: "3px", width: { xs: "100%", sm: "auto" } }}>
+                        {VIEWS.map((v) => (
+                            <ButtonBase key={v.key} aria-pressed={view === v.key} onClick={() => go(v.key, selected)}
+                                sx={{ ...geist, flex: { xs: 1, sm: "none" }, minHeight: { xs: 48, sm: 38 }, px: 2.25, fontSize: 14, borderRadius: "8px", color: view === v.key ? t.ink : t.muted, fontWeight: view === v.key ? 600 : 400,
+                                    ...(view === v.key ? { bgcolor: t.card, boxShadow: `0 0 0 1px ${t.line}` } : {}), "&.Mui-focusVisible": { outline: `2px solid ${t.ink}`, outlineOffset: 1 } }}>{v.label}</ButtonBase>
+                        ))}
                     </Box>
                     <Stack direction="row" alignItems="center" spacing={0.5} sx={{ flex: "none" }}>
-                        <Button variant="contained" disableElevation startIcon={<AddRounded />} onClick={() => setDialog({ id: null, fields: emptyNote(selected < today ? today : selected) })}
+                        <Button variant="contained" disableElevation startIcon={<AddRounded />} onClick={() => newNote(view === "dia" ? selected : today)}
                             sx={{ ...inkSx(t), minHeight: { xs: 44, sm: 40 } }}>Anotar</Button>
                         <IconButton aria-label="Más opciones del calendario" onClick={(e) => setMenu(e.currentTarget)} sx={{ width: 44, height: 44 }}><MoreVertRounded /></IconButton>
                     </Stack>
                 </Stack>
                 <Menu anchorEl={menu} open={Boolean(menu)} onClose={() => setMenu(null)}>
-                    <MenuItem onClick={() => { setMenu(null); setMonthOpen(true); }}><ListItemIcon><CalendarMonthRounded fontSize="small" /></ListItemIcon>Ver el mes</MenuItem>
+                    <MenuItem onClick={() => { setMenu(null); go("mes", selected); }}><ListItemIcon><CalendarMonthRounded fontSize="small" /></ListItemIcon>Ver el mes</MenuItem>
                     <MenuItem onClick={() => { setMenu(null); setRemindersOpen(true); }}><ListItemIcon><TuneRounded fontSize="small" /></ListItemIcon>Recordatorios fijos</MenuItem>
                     <MenuItem onClick={() => { setMenu(null); setZoneOpen(true); }}><ListItemIcon><PublicRounded fontSize="small" /></ListItemIcon>Tu hora: {zone.label}</MenuItem>
                     <MenuItem onClick={backToAuto}><ListItemIcon><ReplayRounded fontSize="small" /></ListItemIcon>Volver al orden automático</MenuItem>
                 </Menu>
 
-                {/* 2. La semana */}
-                <WeekStrip days={weekDays} stats={stats} today={today} selected={selected} onSelect={select} />
-                <Stack direction="row" justifyContent="space-between" sx={{ mt: 0.75 }}>
-                    {otherDay ? <TextAction onClick={() => select(today)} sx={{ fontSize: 13, color: t.muted }}>Volver a hoy</TextAction> : <span />}
-                    <TextAction onClick={() => setMonthOpen(true)} sx={{ fontSize: 13, color: t.muted }}>Ver el mes</TextAction>
-                </Stack>
+                {view === "dia" && (
+                    <>
+                        {/* 2. Qué día es, qué tan fresco está y la semana */}
+                        <Typography component="h1" sx={{ fontSize: 22, fontWeight: 600, letterSpacing: "-0.01em" }}>Tu día</Typography>
+                        <Typography sx={{ fontSize: 13, color: t.muted }}>
+                            {cap(longDate(today))}{fetchedAt ? ` · al día a las ${hourIn(fetchedAt.getTime() + (data?.clock_offset ?? 0), zone.key)}` : ""}
+                            <Box component="span" sx={{ display: { xs: "none", sm: "inline" } }}>{fetchedAt ? ` (hora de ${zone.label})` : ""}</Box>
+                        </Typography>
+                        <WeekStrip days={weekDays} stats={stats} today={today} selected={selected} onSelect={select} />
+                        <Stack direction="row" justifyContent="space-between" sx={{ mt: 0.75 }}>
+                            {otherDay ? <TextAction onClick={() => select(today)} sx={{ fontSize: 13, color: t.muted }}>Volver a hoy</TextAction> : <span />}
+                            <TextAction onClick={() => go("mes", selected)} sx={{ fontSize: 13, color: t.muted }}>Ver el mes</TextAction>
+                        </Stack>
+                    </>
+                )}
 
                 {!data && !error ? (
                     <Box sx={{ mt: 2 }}>
@@ -510,6 +574,13 @@ export const CalendarPage: React.FC = () => {
                         <Button variant="contained" disableElevation sx={{ ...inkSx(t), mt: 2 }} onClick={() => loadToday(true)}>Reintentar</Button>
                         <Typography sx={{ fontSize: 12, color: t.faint, mt: 2 }}>Detalle técnico: {error}</Typography>
                     </Box>
+                ) : view === "semana" ? (
+                    <WeekBoard days={weekViews} thisWeek={monday === mondayOf(today)} zoneLabel={zone.label} busy={busy} now={minuteToday} onOpen={openItem} onDay={setListOf} onNew={newNote} onRefuse={refuse}
+                        onHour={(i, d, start) => void setHour(i, { start }, "day", d, true)} onPass={(i, from, to, start) => void passDay(i, from, to, { start })}
+                        onArrange={() => void wholeDay(() => arrangeWeek(monday < today ? today : monday, weekDays[5]))} onWeek={(s) => go("semana", s === 0 ? today : addDays(monday, s * 7) === mondayOf(today) ? today : addDays(monday, s * 7))} />
+                ) : view === "mes" ? (
+                    <MonthBoard month={monthFirst} days={monthDays.map(dayView)} thisMonth={monthFirst === monthStart(today)} busy={busy} loading={month?.from !== monthDays[0]} onOpen={openItem} onDay={setListOf} onRefuse={refuse}
+                        onPass={(i, from, to, start) => void passDay(i, from, to, { start })} onMonth={(s) => { const m = shiftMonth(monthFirst, s); go("mes", s === 0 || m === monthStart(today) ? today : m); }} />
                 ) : otherDay ? (
                     /* Otro día: lo que viene (para planearlo) o lo que pasó */
                     <Box sx={{ mt: 2, ...appear }} key={selected}>
@@ -657,15 +728,16 @@ export const CalendarPage: React.FC = () => {
                     </>
                 )}
             </Box>
-            <MonthSheet open={monthOpen} today={today} selected={selected} onClose={() => setMonthOpen(false)} onSelect={select} />
+            {listOf && view !== "dia" && <DaySheet day={dayView(listOf)} onClose={() => setListOf(null)} onOpen={openItem} onGo={(d) => { setListOf(null); select(d); }} onNew={newNote} />}
             <NoteDialog open={dialog} onClose={() => setDialog(null)} onSaved={() => { setDialog(null); changed(); }} zoneLabel={zone.label} />
             <ZoneDialog open={zoneOpen} onClose={() => setZoneOpen(false)} onSaved={() => { setZoneOpen(false); changed(); }} />
             <RemindersDialog open={remindersOpen} onClose={() => setRemindersOpen(false)} onSaved={() => { setRemindersOpen(false); changed(); }} />
             {hourItem && (
-                <HourDialog key={hourOf} item={hourItem} date={selected} items={boardItems} now={minuteNow} zoneLabel={zone.label} busy={busy} {...handlers} onNow={otherDay ? undefined : onNow}
-                    block={blocksOf(boardItems.filter((i) => i.status !== "dismissed"), boardChoices).find((b) => b.items.length > 1 && b.items.includes(hourItem)) ?? null}
-                    next={moveTo} onClose={() => setHourOf(null)} onSave={(i, patch, scope) => void setHour(i, patch, scope)}
-                    onMode={(b) => void setMode(b)} onMoveDay={(i, to) => void wholeDay(() => moveToDay(i, to))} />
+                <HourDialog key={`${hourOf!.key}@${hourDate}`} item={hourItem} date={hourDate} items={hourItems} now={hourDate === today ? minuteToday : null} zoneLabel={zone.label} busy={busy} {...handlers} otherDay={hourDate !== today}
+                    onNow={hourDate === today ? (i) => { if (view !== "dia" || otherDay) select(today); onNow(i); } : undefined} days={dayChoices(today, hourDate, holidays)}
+                    block={blocksOf(hourItems.filter((i) => i.status !== "dismissed"), boardChoices).find((b) => b.items.length > 1 && b.items.includes(hourItem)) ?? null}
+                    next={moveTo} onClose={() => setHourOf(null)} onSave={(i, patch, scope) => void setHour(i, patch, scope, hourDate)}
+                    onMode={(b) => void setMode(b)} onMoveDay={(i, to, patch) => void passDay(i, hourDate, to, patch)} />
             )}
             {payDialog}
         </Layout>

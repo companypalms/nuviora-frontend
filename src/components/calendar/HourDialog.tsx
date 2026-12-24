@@ -1,6 +1,6 @@
 // src/components/calendar/HourDialog.tsx
 // «Tu día» por horas (24/12/2026): la ventana de una tarea. A qué hora va (sola o junto con otra), cuánto toma, su prioridad, su
-// alarma y hasta cuándo vale el cambio: solo hoy, todos los lunes o siempre (dueño: «necesito poder colocar que quiero que cierta
+// alarma, su día (las notas) y hasta cuándo vale el cambio: solo hoy, todos los lunes o siempre (dueño: «necesito poder colocar que quiero que cierta
 // tarea se haga a cierta hora todos los días… mucha flexibilidad»). Una frase dice lo que va a quedar antes de tocar «Listo».
 // También: lo de siempre de la tarea (cómo y por qué, sus botones, «Ya la hice»), hacerla ahora, pasarla a otro día o descartarla.
 // Hace todo lo que se puede hacer arrastrando, para quien no puede o no quiere arrastrar.
@@ -15,6 +15,7 @@ import { CalendarItem, MINUTE_CHOICES, PRIORITIES, Priority, isAutoDone, isClose
 import { ALARMS, Alarm, Block, DAY_END, DAY_START, HourPatch, HourScope, STEP, everyWeekday, hourText, landing, priorityNow } from "./hours";
 import { ItemParts } from "./ItemParts";
 import { ChoiceButton, MinuteChoices, PriorityChoices } from "./PlanMenu";
+import { fixedDay } from "./views";
 import { ItemDetails, RowHandlers } from "./TaskRow";
 
 type Props = RowHandlers & {
@@ -26,10 +27,12 @@ type Props = RowHandlers & {
     zoneLabel: string; busy?: string | null;
     /** Las notas se pueden pasar al día que sigue para trabajar. */
     next: string | null;
+    /** Los días a los que se puede pasar una nota (el suyo incluido). */
+    days: { value: string; label: string }[];
     onClose: () => void;
     onSave: (item: CalendarItem, patch: HourPatch, scope: HourScope) => void;
     onMode: (block: Block) => void;
-    onMoveDay: (item: CalendarItem, to: string) => void;
+    onMoveDay: (item: CalendarItem, to: string, patch?: HourPatch) => void;
 };
 
 const NO_HOUR = -1;
@@ -45,7 +48,7 @@ const Label: FC<{ children: React.ReactNode }> = ({ children }) => {
     return <Typography component="h3" sx={{ fontSize: 13, fontWeight: 500, color: t.muted, mt: 2, mb: 0.75 }}>{children}</Typography>;
 };
 
-export const HourDialog: FC<Props> = ({ item, date, items, block, now, zoneLabel, busy, next, onClose, onSave, onMode, onMoveDay, ...handlers }) => {
+export const HourDialog: FC<Props> = ({ item, date, items, block, now, zoneLabel, busy, next, days, onClose, onSave, onMode, onMoveDay, ...handlers }) => {
     const t = useTokens();
     const phone = useMediaQuery((th: Theme) => th.breakpoints.down("sm"));
     const closed = isClosed(item);
@@ -58,6 +61,8 @@ export const HourDialog: FC<Props> = ({ item, date, items, block, now, zoneLabel
     const [priority, setPriority] = useState<Priority>(priorityNow(item));
     const [alarm, setAlarm] = useState<Alarm>(item.alarm ?? "both");
     const [scope, setScope] = useState<HourScope>("day");
+    const [to, setTo] = useState(date);
+    const away = to !== date; // a otro día: solo esta vez, y las que chocan se corren
     const [why, setWhy] = useState(false);
     const summed = item.children?.some((c) => !isClosed(c)) ?? false;
     const isBusy = busy === planKey(item);
@@ -67,12 +72,12 @@ export const HourDialog: FC<Props> = ({ item, date, items, block, now, zoneLabel
     const options: { value: number; label: string }[] = [];
     for (let m = Math.max(DAY_START, item.earliest ?? 0); m + Math.min(minutes, STEP) <= DAY_END; m += STEP) {
         if (m + minutes > DAY_END && m !== start) break;
-        const s = spot(m);
-        options.push({ value: m, label: `${hourText(m)}${s.with ? ` · junto con «${s.with}»` : now !== null && m + STEP <= now ? " · ya pasó" : ""}` });
+        const s = away ? { with: null } : spot(m);
+        options.push({ value: m, label: `${hourText(m)}${s.with ? ` · junto con «${s.with}»` : !away && now !== null && m + STEP <= now ? " · ya pasó" : ""}` });
     }
     if (start !== NO_HOUR && !options.some((o) => o.value === start)) options.unshift({ value: start, label: hourText(start) });
 
-    const scopes: { key: HourScope; label: string }[] = once || late ? [] : [
+    const scopes: { key: HourScope; label: string }[] = once || late || away ? [] : [
         { key: "day", label: day }, ...(oneWeekday(item) ? [] : [{ key: "weekday" as const, label: everyWeekday(date).replace(/^./, (c) => c.toUpperCase()) }]), { key: "always", label: "Siempre" },
     ];
     const kept = scope !== "day" && item.start != null && item.hour_scope !== scope; // la misma hora, pero para más días
@@ -82,11 +87,13 @@ export const HourDialog: FC<Props> = ({ item, date, items, block, now, zoneLabel
         ...(priority !== priorityNow(item) ? { priority } : {}),
         ...(alarm !== (item.alarm ?? "both") ? { alarm } : {}),
     };
-    const dirty = Object.keys(patch).length > 0;
-    const at = start === NO_HOUR ? null : start === item.start ? { start, with: null } : spot(start);
-    const until = late ? "solo hoy" : once ? null : scope === "day" ? day.toLowerCase() : scope === "weekday" ? everyWeekday(date) : "siempre";
+    const dirty = away || Object.keys(patch).length > 0;
+    const at = start === NO_HOUR ? null : away || start === item.start ? { start, with: null } : spot(start);
+    const dayLabel = days.find((d) => d.value === to)?.label.toLowerCase();
+    const until = away ? (once || late ? null : "solo esta vez") : late ? "solo hoy" : once ? null : scope === "day" ? day.toLowerCase() : scope === "weekday" ? everyWeekday(date) : "siempre";
     const said = [
-        at ? `${at.with ? `Junto con «${at.with}», a` : "A"} las ${hourText(at.start)}` : "Sin hora",
+        away ? `Pasa al ${dayLabel}` : null,
+        at ? `${at.with ? `Junto con «${at.with}», a` : away ? "a" : "A"} las ${hourText(at.start)}` : away ? "sin hora" : "Sin hora",
         minutesText(minutes), PRIORITIES.find((p) => p.key === priority)!.label.toLowerCase(), until,
     ].filter(Boolean).join(" · ") + (at ? `. ${alarm === "both" ? "Te aviso al empezar y al terminar" : alarm === "end" ? "Te aviso al terminar" : "Sin alarma"}.` : ".");
 
@@ -123,13 +130,22 @@ export const HourDialog: FC<Props> = ({ item, date, items, block, now, zoneLabel
                                 </Collapse>
                             </>
                         )}
-                        <Label>¿A qué hora? (hora de {zoneLabel})</Label>
-                        <TextField select fullWidth value={start} onChange={(e) => setStart(Number(e.target.value))} inputProps={{ "aria-label": `Hora de ${item.title}` }}
-                            helperText={item.earliest && item.earliest > DAY_START ? `Está lista desde las ${hourText(item.earliest)}.` : undefined}
-                            SelectProps={{ MenuProps: { slotProps: { paper: { sx: { maxHeight: 360 } } } } }} sx={{ "& .MuiInputBase-root": { minHeight: 48 } }}>
-                            <MenuItem value={NO_HOUR}>Sin hora</MenuItem>
-                            {options.map((o) => <MenuItem key={o.value} value={o.value} sx={{ whiteSpace: "normal" }}>{o.label}</MenuItem>)}
-                        </TextField>
+                        <Box sx={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr) minmax(0, 1.25fr)", columnGap: 1 }}>
+                            <Label>¿Qué día?</Label>
+                            <Label>¿A qué hora? ({zoneLabel})</Label>
+                            <TextField select fullWidth value={to} disabled={!note} onChange={(e) => setTo(e.target.value)} inputProps={{ "aria-label": `Día de ${item.title}` }}
+                                SelectProps={{ MenuProps: { slotProps: { paper: { sx: { maxHeight: 360 } } } } }} sx={{ "& .MuiInputBase-root": { minHeight: 48 } }}>
+                                {(note ? days : days.filter((d) => d.value === date)).map((d) => <MenuItem key={d.value} value={d.value}>{d.label}</MenuItem>)}
+                            </TextField>
+                            <TextField select fullWidth value={start} onChange={(e) => setStart(Number(e.target.value))} inputProps={{ "aria-label": `Hora de ${item.title}` }}
+                                helperText={item.earliest && item.earliest > DAY_START ? `Está lista desde las ${hourText(item.earliest)}.` : undefined}
+                                SelectProps={{ MenuProps: { slotProps: { paper: { sx: { maxHeight: 360 } } } } }} sx={{ "& .MuiInputBase-root": { minHeight: 48 } }}>
+                                <MenuItem value={NO_HOUR}>Sin hora</MenuItem>
+                                {options.map((o) => <MenuItem key={o.value} value={o.value} sx={{ whiteSpace: "normal" }}>{o.label}</MenuItem>)}
+                            </TextField>
+                        </Box>
+                        {away && !once && !late && <Typography sx={{ fontSize: 13, color: t.muted, mt: 1 }}>Pasa de día solo esta vez. Las demás siguen en su día.</Typography>}
+                        {fixedDay(item) && <Typography sx={{ fontSize: 13, color: t.muted, mt: 1 }}>{fixedDay(item)}</Typography>}
                         {scopes.length > 0 && (
                             <>
                                 <Label>¿Para qué días?</Label>
@@ -138,7 +154,7 @@ export const HourDialog: FC<Props> = ({ item, date, items, block, now, zoneLabel
                                 </Box>
                             </>
                         )}
-                        {block && parts.length > 1 && start === item.start && (
+                        {block && parts.length > 1 && !away && start === item.start && (
                             <>
                                 <Label>Va con {parts.filter((i) => i !== item).map((i) => `«${i.title}»`).join(" y ")}</Label>
                                 <Box role="group" aria-label="Cómo se hace el bloque" sx={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 0.75 }}>
@@ -179,7 +195,7 @@ export const HourDialog: FC<Props> = ({ item, date, items, block, now, zoneLabel
                             {team || pay !== null ? "Registrar pago" : "Ya la hice"}
                         </Button>
                     )}
-                <Button variant="contained" disableElevation disabled={isBusy} sx={{ ...inkSx(t), ...tapSx }} onClick={done(() => { if (!closed && dirty) onSave(item, patch, once ? "always" : late ? "day" : scope); })}>
+                <Button variant="contained" disableElevation disabled={isBusy} sx={{ ...inkSx(t), ...tapSx }} onClick={done(() => { if (closed || !dirty) return; if (away) onMoveDay(item, to, { ...patch, start: start === NO_HOUR ? null : start }); else onSave(item, patch, once ? "always" : late ? "day" : scope); })}>
                     {closed || !dirty ? "Cerrar" : "Guardar"}
                 </Button>
             </DialogActions>
