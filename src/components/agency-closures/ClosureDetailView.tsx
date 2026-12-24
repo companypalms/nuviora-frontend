@@ -298,10 +298,11 @@ export const ClosureDetailView: React.FC<{ id: number }> = ({ id }) => {
                                                 {d ? <Chip size="small" color={d.status === "open" ? "warning" : "success"} variant={d.status === "open" ? "filled" : "outlined"} label={d.status === "open" ? d.kind_label : "Resuelto"} />
                                                     : <Chip size="small" color="success" variant="outlined" label="Cuadra" />}
                                             </Stack>
-                                            <Typography variant="caption" color="text.secondary" sx={{ display: "block" }}>{r.order?.client || r.client_name || "—"} · {day(r.trip?.date ?? r.row_date)}</Typography>
+                                            <Typography variant="caption" color="text.secondary" sx={{ display: "block" }}>{r.order?.client || r.client_name || "—"} · {day(r.trip?.date ?? r.row_date)}{r.voided ? " · Carrera anulada" : ""}</Typography>
                                             <Typography variant="body2" sx={{ mt: 0.5 }}>
                                                 Agencia {money(r.reported_cost)} · Sistema {money(d ? d.expected_cost : r.expected_cost)}{d?.difference !== null && d?.difference !== undefined ? ` · ${signedMoney(d.difference)}` : ""}
-                                                {r.approved_cost !== null && <b> · se paga {money(r.approved_cost)}</b>}
+                                                {r.approved_cost !== null && <b> · {c.manual_total !== null ? "aprobado en la fila" : "se paga"} {money(r.approved_cost)}</b>}
+                                                {c.manual_total !== null && r.profit_cost != null && ` · en la ganancia ${money(r.profit_cost)}`}
                                             </Typography>
                                         </Box>
                                     );
@@ -314,7 +315,8 @@ export const ClosureDetailView: React.FC<{ id: number }> = ({ id }) => {
                                         <TableRow>
                                             <TableCell>{view === "rows" ? "Fila" : "Caso"}</TableCell><TableCell>Pedido / cliente</TableCell><TableCell>Fecha</TableCell>
                                             <TableCell align="right">Agencia</TableCell><TableCell align="right">Sistema</TableCell><TableCell align="right">Diferencia</TableCell>
-                                            <TableCell align="right">Se paga</TableCell>
+                                            <TableCell align="right">{c.manual_total !== null ? "Aprobado en la fila" : "Se paga"}</TableCell>
+                                            {c.manual_total !== null && <TableCell align="right">En la ganancia</TableCell>}
                                         </TableRow>
                                     </TableHead>
                                     <TableBody>
@@ -330,12 +332,14 @@ export const ClosureDetailView: React.FC<{ id: number }> = ({ id }) => {
                                                     <TableCell sx={{ minWidth: 170 }}>
                                                         <Typography variant="body2" fontWeight={600}>{rowTitle(r)}{r.repeat_mark ? " (repetida)" : ""}</Typography>
                                                         <Typography variant="caption" color="text.secondary">{r.order?.client || r.client_name || "—"}{r.order && r.client_name ? ` · archivo: ${r.client_name}` : ""}</Typography>
+                                                        {r.voided && <Typography variant="caption" color="error.main" sx={{ display: "block" }}>Carrera anulada</Typography>}
                                                     </TableCell>
                                                     <TableCell sx={{ whiteSpace: "nowrap" }}>{day(r.trip?.date ?? r.row_date)}</TableCell>
                                                     <TableCell align="right">{money(r.reported_cost)}</TableCell>
                                                     <TableCell align="right">{money(d ? d.expected_cost : r.expected_cost)}</TableCell>
                                                     <TableCell align="right" sx={{ whiteSpace: "nowrap" }}>{signedMoney(d?.difference ?? (r.expected_cost !== null && r.reported_cost !== null ? r.reported_cost - r.expected_cost : null))}</TableCell>
                                                     <TableCell align="right"><Typography variant="body2" fontWeight={600}>{money(r.approved_cost)}</Typography></TableCell>
+                                                    {c.manual_total !== null && <TableCell align="right">{money(r.profit_cost ?? null)}</TableCell>}
                                                 </TableRow>
                                             );
                                         })}

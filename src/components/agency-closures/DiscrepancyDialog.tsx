@@ -98,6 +98,7 @@ export const DiscrepancyDialog: React.FC<{ closureId: number; row: ClosureRow; e
                 <Stack direction="row" gap={0.75} sx={{ mt: 0.5 }} flexWrap="wrap">
                     {d && <Chip size="small" color={open ? "warning" : "success"} label={open ? d.kind_label : `Resuelto: ${d.resolution_label}`} />}
                     <Chip size="small" variant="outlined" label={row.match_status_label + (row.match_method_label ? ` · ${row.match_method_label}` : "")} />
+                    {row.voided && <Chip size="small" color="error" variant="outlined" label="Carrera anulada" />}
                 </Stack>
                 <IconButton onClick={onClose} sx={{ position: "absolute", right: 8, top: 8 }} aria-label="Cerrar"><CloseRounded /></IconButton>
             </DialogTitle>
@@ -108,6 +109,7 @@ export const DiscrepancyDialog: React.FC<{ closureId: number; row: ClosureRow; e
                         <Fact label="Agencia reporta">{money(row.reported_cost)}</Fact>
                         <Fact label="Sistema calcula">{money(d ? d.expected_cost : row.expected_cost)}{d?.kind === "duplicate" && row.expected_cost !== null && <Typography variant="caption" color="text.secondary" sx={{ display: "block" }}>ya se cobra en otra fila ({money(row.expected_cost)})</Typography>}</Fact>
                         <Fact label="Diferencia">{signedMoney(d?.difference ?? null)}</Fact>
+                        {row.profit_cost != null && <Fact label="En la ganancia">{money(row.profit_cost)}<Typography variant="caption" color="text.secondary" sx={{ display: "block" }}>su parte del otro monto que pagaste</Typography></Fact>}
                         {row.courier_run ? <Fact label="Carrera de encomiendas" wide>{closureRunText(row.courier_run)}</Fact> : <>
                             <Fact label="Distancia interna">{row.route ? km(row.route.distance_km) : "—"}{row.route && row.route.status !== "calculated" && <Typography variant="caption" color="warning.main" sx={{ display: "block" }}>{row.route.status_label}</Typography>}</Fact>
                             <Fact label="Tarifario aplicado">{row.route?.tariff_version ? `Versión ${row.route.tariff_version} · ${row.route.range ?? ""}` : "—"}</Fact>
@@ -116,7 +118,7 @@ export const DiscrepancyDialog: React.FC<{ closureId: number; row: ClosureRow; e
                         <Fact label="Link del cliente">{row.order?.location ? <Link href={row.order.location} target="_blank" rel="noreferrer">Abrir en Maps</Link> : "—"}</Fact>
                         <Fact label="Teléfono">{row.order?.phone || row.phone || "—"}</Fact>
                     </Box>
-                    {(row.match_note || d?.reason) && <Alert severity={row.match_status === "possible_match" ? "warning" : "info"} sx={{ py: 0 }}>{[row.match_note, d?.status === "open" ? d?.reason : null].filter(Boolean).join(" ")}</Alert>}
+                    {(row.match_note || (open && d?.reason)) && <Alert severity={row.match_status === "possible_match" ? "warning" : "info"} sx={{ py: 0 }}>{[row.match_note, d?.status === "open" ? d?.reason : null].filter(Boolean).join(" ")}</Alert>}
                     <Box>
                         <Typography variant="caption" color="text.secondary">Lo que dice el archivo ({row.raw.fila ? `fila ${row.raw.fila}` : `línea ${row.position}`})</Typography>
                         <Typography variant="body2" sx={{ fontFamily: "monospace", fontSize: 12, wordBreak: "break-word" }}>{raw}</Typography>
@@ -124,7 +126,7 @@ export const DiscrepancyDialog: React.FC<{ closureId: number; row: ClosureRow; e
 
                     {d && !open && (
                         <Alert severity="success" action={editable ? <Button color="inherit" size="small" disabled={busy} onClick={() => run(() => api(`/delivery/closure-discrepancies/${d.id}/reopen`, "POST"))}>Reabrir</Button> : undefined}>
-                            Se paga {money(d.approved_cost)} ({d.resolution_label}){d.reason ? `: ${d.reason}` : ""}. {d.resolved_by} · {dateTime(d.resolved_at)}
+                            {row.profit_cost != null ? "Aprobado en la fila" : "Se paga"} {money(d.approved_cost)} ({d.resolution_label}){d.reason ? `: ${d.reason}` : ""}. {d.resolved_by} · {dateTime(d.resolved_at)}
                         </Alert>
                     )}
 

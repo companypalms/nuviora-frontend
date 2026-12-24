@@ -493,7 +493,7 @@ const AgencySettlementTable = ({ settlement, openOrder, canVoid, onChanged }: Se
         const { ok, response } = await request(`/agency-trips/${t.trip_id}/void`, "POST", { reason: reason.trim() });
         const json = await response.json().catch(() => ({}));
         if (ok && json.status) {
-            toast.success("Carrera anulada");
+            toast.success(json.message || "Carrera anulada");
             onChanged();
         } else {
             toast.error(json.message || "No se pudo anular");
@@ -628,7 +628,8 @@ const AgencySettlementTable = ({ settlement, openOrder, canVoid, onChanged }: Se
                                                             <TableCell align="right">{fmtMoney(t.amount_usd, 'USD')}</TableCell>
                                                             {canVoid && (
                                                                 <TableCell align="right">
-                                                                    {t.trip_id && <ButtonCustom size="small" variant="text" color="error" onClick={() => voidTrip(t)}>Anular</ButtonCustom>}
+                                                                    {t.trip_id && !t.void_blocked && <ButtonCustom size="small" variant="text" color="error" onClick={() => voidTrip(t)}>Anular</ButtonCustom>}
+                                                                    {t.void_blocked && <Typography variant="caption" color="text.secondary">Cierre aprobado</Typography>}
                                                                 </TableCell>
                                                             )}
                                                         </TableRow>

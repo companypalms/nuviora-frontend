@@ -5,6 +5,7 @@
 import React, { useState } from "react";
 import { Alert, Button, Dialog, DialogActions, DialogContent, DialogTitle, InputAdornment, Stack, TextField, Typography } from "@mui/material";
 import { toast } from "react-toastify";
+import { agencyNotes, manualNotes } from "../../common/closureApprove";
 import { ClosureDetail, api, money } from "./closures";
 
 export const ApproveDialog: React.FC<{ closure: ClosureDetail; mode: "agency" | "manual"; onClose: () => void; onApproved: () => void }> = ({ closure, mode, onClose, onApproved }) => {
@@ -31,10 +32,13 @@ export const ApproveDialog: React.FC<{ closure: ClosureDetail; mode: "agency" | 
             <DialogContent>
                 <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>{closure.agency}, semana {closure.week}.</Typography>
                 {mode === "agency" ? (
-                    <Typography variant="body2">
-                        {cases > 0 && <>{cases === 1 ? "La diferencia que queda se aprueba" : `Las ${cases} diferencias que quedan se aprueban`} con lo que cobra la agencia ({money(reported)}). </>}
-                        El cierre queda <b>listo para pago por {money(total)}</b>.
-                    </Typography>
+                    <Stack spacing={2}>
+                        <Typography variant="body2">
+                            {cases > 0 && <>{cases === 1 ? "La diferencia que queda se aprueba" : `Las ${cases} diferencias que quedan se aprueban`} con lo que cobra la agencia ({money(reported)}). </>}
+                            El cierre queda <b>listo para pago por {money(total)}</b>.
+                        </Typography>
+                        {agencyNotes(closure.approve_warnings).map((n) => <Alert key={n} severity="warning" sx={{ py: 0 }}>{n}</Alert>)}
+                    </Stack>
                 ) : (
                     <Stack spacing={2}>
                         <Typography variant="body2">
@@ -45,6 +49,9 @@ export const ApproveDialog: React.FC<{ closure: ClosureDetail; mode: "agency" | 
                             InputProps={{ startAdornment: <InputAdornment position="start">$</InputAdornment> }} inputProps={{ inputMode: "decimal" }} />
                         <TextField label="Motivo" value={reason} onChange={(e) => setReason(e.target.value)} required
                             placeholder="Ej.: lo acordado con la agencia" />
+                        {manualNotes(closure.approve_warnings, closure.summary?.trips_without_row).map((n, i) => (
+                            <Alert key={n} severity={i === 0 ? "info" : "warning"} sx={{ py: 0 }}>{n}</Alert>
+                        ))}
                         <Alert severity="info" sx={{ py: 0 }}>Si después reabres un caso, este monto deja de valer.</Alert>
                     </Stack>
                 )}

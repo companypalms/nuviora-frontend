@@ -30,7 +30,7 @@ test('anulada, sin viaje o con un servidor sin actualizar: nada nuevo', () => {
   for (const x of [{ voided_at: '2026-12-22 10:00:00' }, { courier_run: null }, { courier_run: undefined }]) assert.equal(runText(trip(x), [trip(x)]), null);
   assert.equal(shareText(undefined), null);
   assert.equal(shareText([]), null);
-  assert.equal(voidNote(false), 'Ya no se le pagará a la agencia.');
+  assert.equal(voidNote(false), 'Ya no se le paga a la agencia, salvo que ya la haya cobrado: eso se decide en el cierre de esa semana.');
 });
 
 test('«Lo que te deja este pedido» y el cierre', () => {

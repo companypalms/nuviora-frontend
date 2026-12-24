@@ -20,7 +20,8 @@ const usd = (v: number) => `$${new Intl.NumberFormat("es-VE", { minimumFractionD
 
 /** Lo que pasa al anular, según vaya o no con otras encomiendas. */
 export const voidNote = (inRun: boolean) =>
-    inRun ? "Su parte pasa a las demás encomiendas de ese viaje. Si iba sola, esa carrera ya no se paga." : "Ya no se le pagará a la agencia.";
+    (inRun ? "Su parte pasa a las demás encomiendas de ese viaje. Si iba sola, ya no se le paga a la agencia" : "Ya no se le paga a la agencia")
+    + ", salvo que ya la haya cobrado: eso se decide en el cierre de esa semana.";
 
 /** La línea debajo de cada carrera del pedido; null si está anulada o no va en un viaje. trips = todas las del pedido. */
 export const runText = (trip: RunTrip, trips: RunTrip[]): string | null => {
