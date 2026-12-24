@@ -34,6 +34,7 @@ import { toast } from "react-toastify";
 import { Layout } from "../../components/ui/Layout";
 import { appear, cardSx, geist, inkSx, plural, useTokens } from "../../components/ui/design";
 import { Scoreboard, Section, TextAction } from "../../components/ui/designParts";
+import { AutomationPanel } from "../../components/calendar/AutomationPanel";
 import { DayPhrase } from "../../components/calendar/DayPhrase";
 import { MissionNow } from "../../components/calendar/MissionNow";
 import { MonthSheet } from "../../components/calendar/MonthSheet";
@@ -650,6 +651,9 @@ export const CalendarPage: React.FC = () => {
                                 </Collapse>
                             </Section>
                         )}
+
+                        {/* 7. Qué dejaría de hacer él, y cómo */}
+                        <AutomationPanel />
                     </>
                 )}
             </Box>
