@@ -108,12 +108,16 @@ export const SettingsPanel: React.FC<{ data: ReplConfig; onSaved: () => void }> 
                 <Box>
                     <Typography variant="subtitle2">Plan automático (§66, §107)</Typography>
                     <Stack direction="row" alignItems="center" gap={1}>
-                        <Switch checked={v("auto_plan_before_route") === "1"} onChange={(e) => set("auto_plan_before_route", e.target.checked ? "1" : "0")} />
-                        <Typography variant="body2">Generar el plan solo la noche antes de cada día de ruta</Typography>
+                        <Switch checked={v("order_day_plan") === "1"} onChange={(e) => set("order_day_plan", e.target.checked ? "1" : "0")} />
+                        <Typography variant="body2">Tener el plan listo a las 7:00 a. m. del día del pedido</Typography>
                     </Stack>
                     <Typography variant="caption" color="text.secondary" display="block">
-                        Solo funciona con rutas que tengan días habituales (hoy no tienen: salen cuando lo dices). El plan se genera, pero aprobarlo sigue siendo tuyo.
+                        El día del pedido es el día de trabajo antes de cada viaje (los días de viaje se ponen en «Rutas»). El sistema lo prepara y te avisa: aprobarlo sigue siendo tuyo.
                     </Typography>
+                    <Box sx={{ mt: 1.5 }}>
+                        <NumberField label="Otro proveedor: hasta cuánto más caro" value={v("other_supplier_extra_pct")} onChange={(val) => set("other_supplier_extra_pct", val)} unit="%" width={280}
+                            helper="Si cuesta más que lo aprobado más este porcentaje, te pregunta antes" />
+                    </Box>
                 </Box>
                 <Box>
                     <Typography variant="subtitle2">Valores que el documento no fija</Typography>

@@ -11,17 +11,22 @@
 // Ajuste del dueño 1 (15/12/2026, la (B)): con el interruptor encendido, cada uno dice «Se crea solo cuando registres la
 // compra: 18 a PYP, 4 a Dalgo»; al registrarla nacen esos traslados «Pendiente», atados a la compra. Revisión: pide registrarla
 // con sus tallas (sin la talla, los de esa talla no se crean) y avisa que si al recibirla llega menos, bajan solos.
+// Día del pedido (dueño, 24/12/2026: «es necesario que le escribamos el día anterior»; viajes martes, jueves y sábado): primero se le
+// pregunta a cada proveedor, se anota qué contestó, lo que falta se busca con otro y al final se confirma. La pregunta de arriba: «¿Qué
+// hago ahora para que mañana el chofer solo retire?».
 import React, { useCallback, useEffect, useState } from "react";
 import { Box, Button, Stack, Typography } from "@mui/material";
 import { toast } from "react-toastify";
 import { api, errorMessage, money } from "../finance/finance";
 import { cardSx, geist, inkSx, lineSx, plural, tapSx, useTokens } from "../ui/design";
 import { Dot, Scoreboard, Section } from "../ui/designParts";
+import { type BatchItem, dayMonth, type Shortage } from "./orders";
+import { AnswerRow, ShortageCard } from "./SupplierAnswers";
 
 type Batch = {
     id: number; supplier: string; created_at: string; expected_at: string | null; total_units: number; total_usd: number; sent_at: string | null;
     state: "pending" | "partial" | "received" | "cancelled"; state_text: string; text: string; whatsapp_url: string | null;
-    items: { purchase_id: number; product: string; quantity: number; sizes: string; warehouse: string | null; status: string }[];
+    answered: boolean; trip_date: string | null; confirmed_at: string | null; items: BatchItem[];
 };
 
 /** .217: lo aprobado sin proveedor */
@@ -31,30 +36,43 @@ type ToGet = {
     transfers?: { to: string | null; quantity: number }[];
 };
 
-/** "2026-12-09" → "09/12" */
-const dayMonth = (d: string | null) => (d ? `${d.slice(8, 10)}/${d.slice(5, 7)}` : "—");
+type Trip = { date: string; label: string; order_day: string; order_day_label: string; order_today: boolean };
+type Board = { batches: Batch[]; to_get?: ToGet[]; trip?: Trip | null; shortages?: Shortage[]; suppliers?: { id: number; name: string }[]; today: string };
+
+/** "2026-12-28 08:05" → "28/12 a las 08:05" */
+const stamp = (d: string) => `${dayMonth(d)} a las ${d.slice(11, 16)}`;
 
 export const BatchesPanel: React.FC = () => {
     const t = useTokens();
-    const [rows, setRows] = useState<Batch[] | null>(null);
-    const [toGet, setToGet] = useState<ToGet[]>([]);
+    const [board, setBoard] = useState<Board | null>(null);
     const load = useCallback(() => {
-        api<{ batches: Batch[]; to_get?: ToGet[] }>("/finance/replenishment/batches")
-            .then((r) => { setRows(r.batches); setToGet(r.to_get ?? []); }).catch((e) => toast.error(errorMessage(e)));
+        api<Board>("/finance/replenishment/batches").then(setBoard).catch((e) => toast.error(errorMessage(e)));
     }, []);
     useEffect(() => { load(); }, [load]);
 
-    const send = async (b: Batch) => {
+    const send = (b: Batch) => {
         window.open(b.whatsapp_url!, "_blank", "noopener");
+        void mark(b);
+    };
+    /** Queda anotado que se le preguntó o se le confirmó (también si no tiene teléfono y el dueño lo llamó). */
+    const mark = async (b: Batch) => {
         try {
-            await api(`/finance/replenishment/batches/${b.id}/sent`, "POST");
+            await api(`/finance/replenishment/batches/${b.id}/${b.answered && b.sent_at ? "confirmed" : "sent"}`, "POST");
             load();
         } catch (e) { toast.error(errorMessage(e)); }
     };
 
-    if (!rows) return <Typography color="text.secondary" sx={{ p: 2 }}>Cargando…</Typography>;
+    if (!board) return <Typography color="text.secondary" sx={{ p: 2 }}>Cargando…</Typography>;
+    const { batches: rows, to_get: toGet = [], trip, shortages = [], suppliers = [], today } = board;
     const toSend = rows.filter((b) => !b.sent_at && b.state === "pending");
     const waiting = rows.filter((b) => b.state === "pending" || b.state === "partial");
+    const toAnswer = waiting.filter((b) => b.sent_at && !b.answered && b.trip_date && b.trip_date > today);
+    const toConfirm = waiting.filter((b) => b.sent_at && b.answered && !b.confirmed_at && b.trip_date && b.trip_date > today);
+    const mission = toSend.length ? `Pregúntale a ${plural(toSend.length, "proveedor", "proveedores")} si ${toSend.length === 1 ? "tiene" : "tienen"} todo`
+        : shortages.length ? `Busca ${plural(shortages.length, "producto", "productos")} con otro proveedor`
+            : toAnswer.length ? `Anota qué te ${toAnswer.length === 1 ? "contestó" : "contestaron"} ${plural(toAnswer.length, "proveedor", "proveedores")}`
+                : toConfirm.length ? `Confírmale a ${plural(toConfirm.length, "proveedor", "proveedores")}`
+                    : toGet.length ? `Consigue ${plural(toGet.length, "producto", "productos")} sin proveedor` : "No te falta mandar ningún pedido";
     const dot = (b: Batch) => (b.state === "received" ? t.green : b.state === "cancelled" ? t.gray : !b.sent_at ? t.amber : t.faint);
 
     return (
@@ -62,18 +80,28 @@ export const BatchesPanel: React.FC = () => {
             <Box sx={{ ...cardSx(t), p: { xs: 2, sm: 2.5 } }}>
                 <Typography sx={{ fontSize: 13, color: t.muted }}>Tu misión</Typography>
                 <Typography component="h2" sx={{ fontSize: 20, fontWeight: 600, mt: 0.25 }}>
-                    {toSend.length ? `Manda ${plural(toSend.length, "pedido", "pedidos")} a tus proveedores`
-                        : toGet.length ? `Consigue ${plural(toGet.length, "producto", "productos")} sin proveedor` : "No te falta mandar ningún pedido"}
+                    {mission}
                 </Typography>
                 <Typography sx={{ fontSize: 14, color: t.muted, mt: 0.5 }}>
-                    Nacen al aprobar un plan, uno por proveedor. «Mandar por WhatsApp» abre tu WhatsApp con el pedido escrito: tú tocas enviar.
+                    {!trip ? "Nacen al aprobar un plan, uno por proveedor. " : trip.order_today
+                        ? `Hoy se pide la mercancía del viaje del ${trip.label}: tiene que llegar hoy, para que el chofer solo la retire. `
+                        : `El próximo viaje es el ${trip.label}. Su mercancía se pide el ${trip.order_day_label}. `}
+                    El botón abre tu WhatsApp con el mensaje escrito: tú tocas enviar.
                 </Typography>
                 <Scoreboard tiles={[
-                    { label: "Por mandar", value: toSend.length, help: "Pedidos que todavía no le mandaste al proveedor.", color: toSend.length ? t.amber : undefined },
+                    { label: "Por preguntar", value: toSend.length, help: "Proveedores a los que todavía no les escribiste.", color: toSend.length ? t.amber : undefined },
                     { label: "Por recibir", value: waiting.length, help: "Pedidos que todavía no llegan completos." },
                     { label: "Lo que suman", value: money(waiting.reduce((a, b) => a + b.total_usd, 0)), help: "El total de los pedidos por recibir, al costo esperado." },
                 ]} />
             </Box>
+
+            {shortages.length > 0 && (
+                <Section dot={t.red} name="Búscalo con otro" hint={shortages.length === 1 ? "urgente: falta para el viaje" : "urgente: faltan para el viaje"}>
+                    <Stack spacing={1}>
+                        {shortages.map((s) => <ShortageCard key={`${s.id}-${s.quantity}`} s={s} suppliers={suppliers} today={today} onSaved={load} />)}
+                    </Stack>
+                </Section>
+            )}
 
             {toGet.length > 0 && (
                 <Section name="Por conseguir" hint="sin proveedor: búscalos con el que elijas">
@@ -116,31 +144,33 @@ export const BatchesPanel: React.FC = () => {
                                     <Typography sx={{ fontSize: 13, color: t.muted }}>Pedido #{b.id} · {b.created_at.slice(8, 10)}/{b.created_at.slice(5, 7)}</Typography>
                                     <Stack direction="row" alignItems="center" gap={0.75} sx={{ ml: "auto" }}>
                                         <Dot color={dot(b)} />
-                                        <Typography sx={{ fontSize: 13 }}>{b.state === "pending" && !b.sent_at ? "Por mandar" : b.state_text}</Typography>
+                                        <Typography sx={{ fontSize: 13 }}>{b.state === "pending" && !b.sent_at ? "Por preguntar" : b.state === "pending" && !b.answered ? "Esperando que conteste" : b.state_text}</Typography>
                                     </Stack>
                                 </Stack>
-                                <Box component="ul" sx={{ m: 0, mt: 1, pl: 2.5 }}>
+                                <Box component="ul" sx={{ m: 0, mt: 1, p: 0, listStyle: "none" }}>
                                     {b.items.map((it) => (
-                                        <Typography component="li" key={it.purchase_id} sx={{ fontSize: 14 }}>
-                                            {it.product}: {it.sizes ? `${it.sizes} (${it.quantity})` : it.quantity}
-                                            {it.warehouse && <Box component="span" sx={{ color: t.muted }}> · llega a {it.warehouse}</Box>}
-                                        </Typography>
+                                        <AnswerRow key={`${it.purchase_id}-${it.answer}-${it.quantity}`} item={it} asked={!!b.sent_at} today={today} tripDate={b.trip_date} onSaved={load} />
                                     ))}
                                 </Box>
                                 <Typography sx={{ fontSize: 14, mt: 1 }}>
                                     <b>{plural(b.total_units, "pieza", "piezas")} · {money(b.total_usd)}</b>
-                                    <Box component="span" sx={{ color: t.muted }}> · llega el {dayMonth(b.expected_at)}</Box>
+                                    <Box component="span" sx={{ color: t.muted }}>{b.trip_date ? ` · para el viaje del ${dayMonth(b.trip_date)}` : ` · llega el ${dayMonth(b.expected_at)}`}</Box>
                                 </Typography>
                                 <Stack direction={{ xs: "column", sm: "row" }} gap={1} alignItems={{ sm: "center" }} sx={{ mt: 1.5 }}>
-                                    {b.whatsapp_url ? (
-                                        <Button variant={b.sent_at ? "outlined" : "contained"} disableElevation onClick={() => send(b)}
-                                            sx={{ ...(b.sent_at ? lineSx(t) : inkSx(t)), ...tapSx, textTransform: "none" }}>
-                                            {b.sent_at ? "Mandar otra vez" : "Mandar por WhatsApp"}
+                                    {b.state === "cancelled" ? null : b.whatsapp_url ? (
+                                        <Button variant={!b.sent_at || (b.answered && !b.confirmed_at && b.state === "pending") ? "contained" : "outlined"} disableElevation onClick={() => send(b)}
+                                            sx={{ ...(!b.sent_at || (b.answered && !b.confirmed_at && b.state === "pending") ? inkSx(t) : lineSx(t)), ...tapSx, textTransform: "none" }}>
+                                            {!b.sent_at ? "Preguntar por WhatsApp" : !b.answered ? "Preguntar otra vez" : b.confirmed_at ? "Confirmar otra vez" : "Confirmar por WhatsApp"}
                                         </Button>
                                     ) : (
-                                        <Typography sx={{ fontSize: 13, color: t.amber }}>Falta el teléfono del proveedor: ponlo en Finanzas › Proveedores para mandarlo por WhatsApp.</Typography>
+                                        <>
+                                            <Stack direction="row" alignItems="center" gap={0.75}>
+                                                <Dot color={t.amber} /><Typography sx={{ fontSize: 13 }}>Falta el teléfono del proveedor: ponlo en Finanzas › Proveedores para escribirle por WhatsApp.</Typography>
+                                            </Stack>
+                                            {(!b.sent_at || (b.answered && !b.confirmed_at)) && <Button variant="outlined" onClick={() => mark(b)} sx={{ ...lineSx(t), ...tapSx, textTransform: "none", flex: "none" }}>{b.sent_at ? "Ya le confirmé" : "Ya le pregunté"}</Button>}
+                                        </>
                                     )}
-                                    {b.sent_at && <Typography sx={{ fontSize: 13, color: t.muted }}>Mandado el {b.sent_at.slice(8, 10)}/{b.sent_at.slice(5, 7)} a las {b.sent_at.slice(11, 16)}</Typography>}
+                                    {b.sent_at && <Typography sx={{ fontSize: 13, color: t.muted }}>{b.confirmed_at ? `Confirmado el ${stamp(b.confirmed_at)}` : `Le escribiste el ${stamp(b.sent_at)}`}</Typography>}
                                 </Stack>
                             </Box>
                         ))}
