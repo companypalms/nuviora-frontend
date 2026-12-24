@@ -123,11 +123,16 @@ export const BadPiecesSection = ({ onChanged }: { onChanged: () => void }) => {
     const arrived = data.arrived.reduce((n, a) => n + a.pieces.length, 0);
 
     return (
-        <Section dot={arrived ? t.amber : undefined} name="Piezas malas" hint={arrived ? `${plural(arrived, "llegó", "llegaron")}: bótalas cuando quieras` : undefined}>
-            {data.arrived.map((a) => <ArrivedCard key={a.trip_id} trip={a} warehouses={data.warehouses} busy={busy} save={save} />)}
+        <Section dot={arrived ? t.amber : undefined} name="Piezas malas" hint={arrived ? (data.place.address ? `${plural(arrived, "llegó", "llegaron")}: bótalas cuando quieras` : `${arrived} con el chofer`) : undefined}>
+            {data.arrived.map((a) => <ArrivedCard key={a.trip_id} trip={a} kept={!data.place.address} warehouses={data.warehouses} busy={busy} save={save} />)}
 
             <Box sx={{ ...cardSx(t), p: 2 }}>
-                {data.on ? (
+                {data.on && !data.place.address ? (
+                    <Typography sx={{ fontSize: 14 }}>
+                        El chofer se las lleva y las guarda con él hasta que digas dónde se dejan. <TextAction onClick={() => setPlace(true)} sx={{ fontSize: 14 }}>Escribir la dirección</TextAction>
+                        {" · "}<TextAction onClick={() => setBag(true)} sx={{ fontSize: 14 }}>Que recoja algo que no está en el inventario</TextAction>
+                    </Typography>
+                ) : data.on ? (
                     <Typography sx={{ fontSize: 14 }}>
                         El chofer las deja en <b>{data.place.address}</b>. <TextAction onClick={() => setPlace(true)} sx={{ fontSize: 14 }}>Cambiar</TextAction>
                         {" · "}<TextAction onClick={() => setBag(true)} sx={{ fontSize: 14 }}>Que recoja algo que no está en el inventario</TextAction>
@@ -135,8 +140,8 @@ export const BadPiecesSection = ({ onChanged }: { onChanged: () => void }) => {
                 ) : (
                     <Stack direction={{ xs: "column", sm: "row" }} gap={1.5} alignItems={{ sm: "center" }}>
                         <Box sx={{ flex: 1 }}>
-                            <Stack direction="row" alignItems="center" gap={1}><Dot color={t.amber} /><Typography sx={{ fontSize: 14, fontWeight: 600 }}>Falta decir a dónde se llevan</Typography></Stack>
-                            <Typography sx={{ fontSize: 14, color: t.muted, mt: 0.25 }}>Mientras no lo digas, el chofer no se lleva ninguna y las malas te salen a ti en «Te toca decidir».</Typography>
+                            <Stack direction="row" alignItems="center" gap={1}><Dot color={t.amber} /><Typography sx={{ fontSize: 14, fontWeight: 600 }}>Todavía no hay un chofer</Typography></Stack>
+                            <Typography sx={{ fontSize: 14, color: t.muted, mt: 0.25 }}>Mientras no haya uno, las piezas malas te salen a ti en «Te toca decidir».</Typography>
                         </Box>
                         <Button variant="contained" disableElevation onClick={() => setPlace(true)} sx={{ ...inkSx(t), ...tapSx, textTransform: "none", fontWeight: 600, flex: "none" }}>Escribir la dirección</Button>
                     </Stack>
@@ -229,7 +234,7 @@ const PlaceDialog = ({ place, busy, onClose, onSave }: { place: Data["place"]; b
 };
 
 /** Lo que dejó el chofer en un viaje. Botar no se puede deshacer: se confirma. */
-const ArrivedCard = ({ trip, warehouses, busy, save }: { trip: Arrived; warehouses: Data["warehouses"]; busy: boolean; save: (url: string, body?: unknown) => Promise<boolean> }) => {
+const ArrivedCard = ({ trip, kept, warehouses, busy, save }: { trip: Arrived; kept: boolean; warehouses: Data["warehouses"]; busy: boolean; save: (url: string, body?: unknown) => Promise<boolean> }) => {
     const t = useTokens();
     const [off, setOff] = useState<Set<number>>(new Set());
     const [asking, setAsking] = useState<null | "discard" | { piece: Piece; decision: "sell" | "driver" }>(null);
@@ -249,8 +254,8 @@ const ArrivedCard = ({ trip, warehouses, busy, save }: { trip: Arrived; warehous
         <Box sx={{ ...cardSx(t), p: 2, mb: 1 }}>
             <Stack direction={{ xs: "column", sm: "row" }} gap={1.5} justifyContent="space-between" alignItems={{ sm: "flex-start" }}>
                 <Box>
-                    <Typography component="h3" sx={{ fontSize: 16, fontWeight: 600 }}>{trip.pieces.length === 1 ? "Llegó" : "Llegaron"} {badThings(trip.pieces.filter((p) => !p.bag).length, trip.pieces.filter((p) => p.bag).length)}</Typography>
-                    <Typography sx={{ fontSize: 13, color: t.muted }}>Las dejó {trip.driver}{trip.when ? ` · ${trip.when}` : ""}</Typography>
+                    <Typography component="h3" sx={{ fontSize: 16, fontWeight: 600 }}>{kept ? "El chofer tiene" : trip.pieces.length === 1 ? "Llegó" : "Llegaron"} {badThings(trip.pieces.filter((p) => !p.bag).length, trip.pieces.filter((p) => p.bag).length)}</Typography>
+                    <Typography sx={{ fontSize: 13, color: t.muted }}>{kept ? `Las guarda ${trip.driver} con él hasta que digas dónde se dejan` : `Las dejó ${trip.driver}`}{trip.when ? ` · ${trip.when}` : ""}</Typography>
                 </Box>
                 <Button variant="contained" disableElevation disabled={busy || chosen.length === 0} onClick={() => setAsking("discard")} sx={{ ...inkSx(t), ...tapSx, textTransform: "none", fontWeight: 600, flex: "none" }}>
                     {trip.pieces.length === 1 ? "Botarla" : all ? "Botar todas" : `Botar ${chosen.length}`}
@@ -258,7 +263,7 @@ const ArrivedCard = ({ trip, warehouses, busy, save }: { trip: Arrived; warehous
             </Stack>
             {short > 0 && (
                 <Typography sx={{ fontSize: 14, mt: 1, display: "flex", alignItems: "center", gap: 1 }}><Dot color={t.red} />
-                    <span>Recogió {trip.brought} y dice que dejó {trip.said}. Busca cuál falta y márcala «No llegó: es del chofer».</span></Typography>
+                    <span>Recogió {trip.brought} y dice que {kept ? "tiene" : "dejó"} {trip.said}. Busca cuál falta y márcala «No llegó: es del chofer».</span></Typography>
             )}
             {trip.photo && trip.stop_id && <Box sx={{ mt: 1 }}><PhotoLink path={`/bad-pieces/stops/${trip.stop_id}/photo`} label="Ver la foto de cómo las dejó" title="Cómo las dejó el chofer" /></Box>}
             <Box component="ul" sx={{ listStyle: "none", m: 0, p: 0, mt: 1 }}>

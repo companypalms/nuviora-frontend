@@ -53,9 +53,9 @@ const DriverHome = () => {
     if (d.access === "forbidden") return <Forbidden />;
     if (d.access === "login") {
         return (
-            <Shell id="login" title="Tienes que entrar otra vez" say="Escribe tu correo y tu clave. Si no la sabes, toca Llamar." call={d.call}
+            <Shell id="login" title="Tienes que entrar otra vez" say="Escribe tu correo y tu clave. Si no la sabes, llama al dueño." call={d.call}
                 actions={<BigButton onClick={() => { void deleteCookie("token"); window.location.href = "/"; }}>Entrar</BigButton>}>
-                <Say>Escribe tu correo y tu clave. Si no la sabes, toca «Llamar».</Say>
+                <Say>Escribe tu correo y tu clave. Si no la sabes, llama al dueño.</Say>
             </Shell>
         );
     }

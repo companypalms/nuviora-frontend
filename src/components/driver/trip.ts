@@ -78,10 +78,10 @@ export const currentStop = (t: Trip): TripStop | null =>
     t.status === "done" || t.status === "cancelled" ? null
         : t.stops.find((s) => !s.done && (dropsAt(t, s).length > 0 || pickupsAt(t, s).length > 0 || badLeft(t, s) > 0 || (s.bad_place && badOnBoard(t).length > 0))) ?? null;
 
-/** «Parada 2 de 3»: solo las que tienen algo que hacer. */
+/** «Parada 2 de 3»: solo las que tienen algo que hacer. Guardar las malas con él no es una parada. */
 export const stopNumber = (t: Trip, s: TripStop) => {
     const real = t.stops.filter((x) => t.lines.some((l) => !l.gone && !(l.left && l.taken === 0) && (l.pickup === x.id || l.drop === x.id))
-        || (x.bad_place ? t.bad.some((b) => ["waiting", "asking", "carried", "delivered"].includes(b.state)) : t.bad.some((b) => b.stop === x.id)));
+        || (x.bad_place ? x.address !== null && t.bad.some((b) => ["waiting", "asking", "carried", "delivered"].includes(b.state)) : t.bad.some((b) => b.stop === x.id)));
     return { n: Math.max(1, real.findIndex((x) => x.id === s.id) + 1), of: Math.max(1, real.length) };
 };
 

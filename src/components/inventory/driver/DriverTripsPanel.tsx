@@ -57,13 +57,13 @@ export const DriverTripsPanel = ({ onChanged }: { onChanged: () => void }) => {
     useEffect(() => {
         if (!asked || !data) return;
         box.current?.scrollIntoView({ block: "start" });
-        if (data.drivers.length && data.call.phone) setBuilding(true);
+        if (data.drivers.length) setBuilding(true);
         setParams((p) => { p.delete("armar"); return p; }, { replace: true });
     }, [asked, data, setParams]);
 
     const done = () => { void load(); onChanged(); };
     const ready = data?.candidates.filter((c) => !c.why_not && c.routes.length > 0) ?? [];
-    const missing = !data ? null : !data.drivers.length ? "driver" : !data.call.phone ? "call" : null;
+    const missing = !data ? null : !data.drivers.length ? "driver" : null;
 
     return (
         <Box ref={box} component="section" aria-label="Viajes con chofer" sx={{ ...cardSx(t), ...geist, color: t.ink, p: 2 }}>
@@ -87,8 +87,8 @@ export const DriverTripsPanel = ({ onChanged }: { onChanged: () => void }) => {
             )}
             {data && missing !== "driver" && (
                 <Typography sx={{ fontSize: 14, mt: 1.5, display: "flex", alignItems: "center", gap: 1, flexWrap: "wrap" }}>
-                    {data.call.phone ? <span>El botón «Llamar» del chofer llama a <b>{data.call.name}</b> ({data.call.phone}).</span> : <><Dot color={t.amber} />Falta escribir a quién llama el chofer si necesita ayuda.</>}
-                    <TextAction onClick={() => setCalling(true)} sx={{ fontSize: 14 }}>{data.call.phone ? "Cambiar" : "Escribirlo"}</TextAction>
+                    {data.call.phone ? <span>El botón «Llamar» del chofer llama a <b>{data.call.name}</b> ({data.call.phone}).</span> : <span>Si el chofer necesita ayuda, su manual le dice que te llame. Tu número lo tiene él.</span>}
+                    <TextAction onClick={() => setCalling(true)} sx={{ fontSize: 14 }}>{data.call.phone ? "Cambiar" : "Ponerle un botón «Llamar»"}</TextAction>
                 </Typography>
             )}
             {data && !missing && data.open.length === 0 && (
@@ -173,7 +173,7 @@ const onBoard = (trip: OwnerTrip) => trip.bad.filter((b) => ["carried", "deliver
 
 /** Las piezas malas de una parada: cuántas revisa y qué dijo de cada una; al final, dónde las deja. */
 const BadLines = ({ trip, stop }: { trip: OwnerTrip; stop: OwnerStop }) => {
-    if (stop.bad_place) return <Line>{stop.done ? "Dejó" : "Va a dejar"} {badThings(onBoard(trip).filter((b) => !b.bag).length, onBoard(trip).filter((b) => b.bag).length)}</Line>;
+    if (stop.bad_place) return <Line>{stop.address ? (stop.done ? "Dejó" : "Va a dejar") : stop.done ? "Guardó con él" : "Se queda con"} {badThings(onBoard(trip).filter((b) => !b.bag).length, onBoard(trip).filter((b) => b.bag).length)}</Line>;
     const here = trip.bad.filter((b) => b.stop === stop.id);
     const bags = here.filter((b) => b.bag);
     const all = here.filter((b) => !b.bag);
@@ -195,7 +195,7 @@ const nowText = (trip: OwnerTrip): string => {
     const s = screenOf(trip);
     const place = "stop" in s ? s.stop.place : "";
     switch (s.kind) {
-        case "go": return s.stop.bad_place ? "va a dejar las piezas malas" : `va hacia ${place}`;
+        case "go": return s.stop.bad_place ? (s.stop.address ? "va a dejar las piezas malas" : "guarda las piezas malas con él") : `va hacia ${place}`;
         case "count": return `cuenta ${nameOf(s.item)} en ${place}`;
         case "leave": return s.total ? `le falta firmar lo que se lleva de ${place}` : `de ${place} no lleva nada`;
         case "hand": return `baja ${nameOf(s.item)} en ${place}`;
@@ -207,7 +207,7 @@ const nowText = (trip: OwnerTrip): string => {
         case "bad_talk": return s.waiting ? `habla con ${place}: falta que contesten` : `terminó de hablar con ${place}`;
         case "bad_no": return `${place} dice que ${nameOf(s.piece)} está mala, y él que está buena`;
         case "bad_extra": return `pide la bolsa aparte en ${place}`;
-        case "bad_drop": return `deja ${badThings(s.total - s.bags, s.bags)}`;
+        case "bad_drop": return `${s.stop.address ? "deja" : "guarda con él"} ${badThings(s.total - s.bags, s.bags)}`;
         default: return "terminó";
     }
 };
@@ -321,7 +321,7 @@ const HelpDialog = ({ trip, onClose, onDone }: { trip: OwnerTrip; onClose: () =>
     const [count, setCount] = useState(max === null ? "" : String(max));
     const stop = "stop" in s ? s.stop.id : undefined;
     const step: { ask: string; action: Action } | null = undo ? { ask: "Deshacer el último paso", action: { action: "undo" } }
-        : s.kind === "go" ? { ask: s.stop.bad_place ? "Ya llegó a dejar las piezas malas" : `Ya llegó a ${s.stop.place}`, action: { action: "arrive" } }
+        : s.kind === "go" ? { ask: s.stop.bad_place ? (s.stop.address ? "Ya llegó a dejar las piezas malas" : "Va a guardar las piezas malas con él") : `Ya llegó a ${s.stop.place}`, action: { action: "arrive" } }
         : s.kind === "count" ? { ask: `Le dieron esta cantidad de ${nameOf(s.item)} (hasta ${s.expect})`, action: { action: "take", item: s.item.item, quantity: Number(count) } }
         : s.kind === "leave" ? { ask: s.total ? `Se lleva ${pieces(s.total)} de ${s.stop.place}` : `De ${s.stop.place} no lleva nada`, action: { action: "leave" } }
         : s.kind === "hand" ? { ask: `Ya bajó ${s.quantity} ${nameOf(s.item)} en ${s.stop.place}`, action: { action: "hand", item: s.item.item } }
