@@ -71,7 +71,9 @@ export const TodayBox: FC = () => {
     }
 
     const runAt = running ? order.findIndex((o) => planKey(o) === running.key) : -1;
-    const [first, ...rest] = runAt > 0 ? [order[runAt], ...order.filter((_, i) => i !== runAt)] : order;
+    // 24/12/2026: sin reloj, la de este bloque de horas (la misma que «Tu día»)
+    const nowAt = runAt >= 0 ? runAt : order.findIndex((o) => planKey(o) === data.focus);
+    const [first, ...rest] = nowAt > 0 ? [order[nowAt], ...order.filter((_, i) => i !== nowAt)] : order;
     const item = byKey[planKey(first)];
     const clock = running && runAt >= 0 ? clockOf(running.timer, now + (data.clock_offset ?? 0)) : null;
     const link = item.actions.find((a) => a.link || a.review || a.security || a.transfers);

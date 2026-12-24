@@ -13,7 +13,7 @@ import { Theme } from "@mui/material/styles";
 import { toast } from "react-toastify";
 import { geist, inkSx, useTokens } from "../ui/design";
 import {
-    NOTE_PLAN, NoteFields, NoteKind, Priority, Repeat, WEEKDAYS, WEEKDAYS_SHORT, archiveNote, repeatChoices, repeatDaysOf, repeatSentence, saveNote,
+    NOTE_PLAN, NTH, NoteFields, NoteKind, Priority, Repeat, RepeatPick, WEEKDAYS, WEEKDAYS_SHORT, archiveNote, repeatChoices, repeatDaysOf, repeatSentence, saveNote, nthOf, weekdayOf,
 } from "./calendar";
 import { ChoiceButton, PlanPicker } from "./PlanMenu";
 
@@ -27,6 +27,9 @@ type Props = {
     /** .108 "Tu hora": de qué zona es la hora que se anota ("Portugal"). */
     zoneLabel?: string;
 };
+
+/** ¿Es de lunes a viernes, todas las semanas? */
+const isWeekdays = (f: NoteFields) => f.repeat === "weekly" && (f.repeat_every ?? 1) === 1 && (f.repeat_days ?? []).join() === "1,2,3,4,5";
 
 export const NoteDialog: FC<Props> = (props) => (props.open ? <NoteForm key={`${props.open.id}-${props.open.fields.date}`} {...props} open={props.open} /> : null);
 
@@ -44,11 +47,16 @@ const NoteForm: FC<Props & { open: NoteOpen }> = ({ open, onClose, onSaved, zone
     };
 
     // .129: al cambiar cómo se repite, los días y "cada cuánto" empiezan en lo de siempre (el día de la fecha, cada semana, cada 2 días)
-    const pickRepeat = (r: Repeat) => {
+    // 24/12/2026: «De lunes a viernes» son los cinco días marcados; «Cada mes, un lunes, martes…» empieza en el de la fecha
+    const [weekdays, setWeekdays] = useState(() => isWeekdays(open.fields));
+    const pickRepeat = (p: RepeatPick) => {
+        const r: Repeat = p === "weekdays" ? "weekly" : p;
+        setWeekdays(p === "weekdays");
         setF((x) => ({
             ...x, repeat: r,
-            repeat_days: r === "weekly" ? repeatDaysOf(x) : null,
-            repeat_every: r === "weekly" ? (x.repeat === "weekly" ? x.repeat_every ?? 1 : 1) : r === "every_days" ? (x.repeat === "every_days" ? x.repeat_every ?? 2 : 2) : null,
+            repeat_days: p === "weekdays" ? [1, 2, 3, 4, 5] : r === "weekly" ? (x.repeat === "monthly_weekday" ? null : x.repeat_days) ?? (x.date ? [weekdayOf(x.date)] : []) : r === "monthly_weekday" ? [x.date ? weekdayOf(x.date) : 1] : null,
+            repeat_every: p === "weekdays" ? 1 : r === "weekly" ? (x.repeat === "weekly" ? x.repeat_every ?? 1 : 1) : r === "every_days" ? (x.repeat === "every_days" ? x.repeat_every ?? 2 : 2)
+                : r === "monthly_weekday" ? (x.date ? nthOf(x.date) : 1) : null,
         }));
         setErrors((e) => ({ ...e, repeat: "", repeat_days: "", repeat_every: "" }));
     };
@@ -61,7 +69,7 @@ const NoteForm: FC<Props & { open: NoteOpen }> = ({ open, onClose, onSaved, zone
         try {
             const r = await saveNote(open.id, {
                 ...f, repeat_until: f.repeat === "none" ? null : f.repeat_until,
-                repeat_days: f.repeat === "weekly" ? days : null, repeat_every: f.repeat === "weekly" || f.repeat === "every_days" ? f.repeat_every ?? null : null, ...plan,
+                repeat_days: f.repeat === "weekly" || f.repeat === "monthly_weekday" ? days : null, repeat_every: ["weekly", "every_days", "monthly_weekday"].includes(f.repeat) ? f.repeat_every ?? null : null, ...plan,
             });
             toast.success(r.message);
             onSaved();
@@ -117,7 +125,7 @@ const NoteForm: FC<Props & { open: NoteOpen }> = ({ open, onClose, onSaved, zone
                     </Box>
                     <Stack direction={{ xs: "column", sm: "row" }} spacing={2}>
                         <TextField
-                            select label="¿Se repite?" value={f.repeat} onChange={(e) => pickRepeat(e.target.value as Repeat)}
+                            select label="¿Cada cuánto se hace?" value={weekdays ? "weekdays" : f.repeat} onChange={(e) => pickRepeat(e.target.value as RepeatPick)}
                             error={!!errors.repeat} helperText={errors.repeat || " "} fullWidth
                         >
                             {repeatChoices(f.date).map((c) => <MenuItem key={c.value} value={c.value}>{c.label}</MenuItem>)}
@@ -129,7 +137,7 @@ const NoteForm: FC<Props & { open: NoteOpen }> = ({ open, onClose, onSaved, zone
                             />
                         )}
                     </Stack>
-                    {f.repeat === "weekly" && (
+                    {f.repeat === "weekly" && !weekdays && (
                         <Box>
                             <Typography sx={{ fontSize: 13, color: t.muted, mb: 0.75 }}>¿Qué días?</Typography>
                             <Box role="group" aria-label="Días de la semana" sx={{ display: "grid", gridTemplateColumns: "repeat(7, minmax(0, 1fr))", gap: 0.75 }}>
@@ -147,6 +155,16 @@ const NoteForm: FC<Props & { open: NoteOpen }> = ({ open, onClose, onSaved, zone
                             </Box>
                             {errors.repeat_every && <Typography sx={{ fontSize: 13, color: t.red, mt: 0.5 }}>{errors.repeat_every}</Typography>}
                         </Box>
+                    )}
+                    {f.repeat === "monthly_weekday" && (
+                        <Stack direction="row" spacing={2}>
+                            <TextField select label="¿Cuál del mes?" value={f.repeat_every ?? 1} onChange={(e) => set("repeat_every", Number(e.target.value))} error={!!errors.repeat_every} helperText={errors.repeat_every} fullWidth>
+                                {NTH.map((n, i) => <MenuItem key={n} value={i + 1}>El {n}</MenuItem>)}
+                            </TextField>
+                            <TextField select label="¿Qué día?" value={days[0] ?? 1} onChange={(e) => set("repeat_days", [Number(e.target.value)])} error={!!errors.repeat_days} helperText={errors.repeat_days} fullWidth>
+                                {WEEKDAYS.map((w, i) => <MenuItem key={w} value={i + 1}>{w}</MenuItem>)}
+                            </TextField>
+                        </Stack>
                     )}
                     {f.repeat === "every_days" && (
                         <TextField

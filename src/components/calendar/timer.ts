@@ -44,6 +44,17 @@ export const zonedMs = (date: string, hm: string, zone: string) => {
 /** "13:05" en una zona. */
 export const hourIn = (ms: number, zone: string) => new Date(ms).toLocaleTimeString("es-VE", { timeZone: zone, hour: "2-digit", minute: "2-digit", hour12: false });
 
+/**
+ * Los minutos desde la medianoche en una zona (540 = 9:00), para el día del negocio "date": si allá ya cambió el día, 1439; si
+ * todavía no llega, 0 (como Calendar::minuteOfDay en el servidor).
+ */
+export const minuteIn = (ms: number, zone: string, date: string) => {
+    const there = new Date(ms).toLocaleDateString("en-CA", { timeZone: zone });
+    if (there !== date) return there > date ? 1439 : 0;
+    const [h, m] = hourIn(ms, zone).split(":").map(Number);
+    return (h % 24) * 60 + m;
+};
+
 /** El reloj que corre ahora (uno a la vez), con la clave de su tarea. */
 export const runningOf = (d: TodayResponse | null): { key: string; timer: ItemTimer } | null => {
     const hit = Object.entries(d?.timers ?? {}).find(([, t]) => t.started_at && !t.finished);
