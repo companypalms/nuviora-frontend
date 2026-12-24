@@ -18,7 +18,7 @@ import { Spans } from "./pieceWatch";
 /** Lo que sale debajo de la BOFU elegida: si espera, si la aceptó o si no. */
 const bofuNote = (value: Funnel | "", bofu: BofuAnswer | null, own: boolean): { text: string; color: "amber" | "green" } | null => {
     if (own) return null;
-    if (bofu?.ai && bofu.state === "rejected") return { text: `Tu video se ve como BOFU, y ${bofu.by ?? "tu líder"} prefiere que no${bofu.reason ? `: «${bofu.reason}»` : ""}. Cámbialo y súbelo otra vez.`, color: "amber" };
+    if (bofu?.ai && bofu.state === "rejected") return { text: `Se ve como BOFU, y ${bofu.by ?? "tu líder"} prefiere que no${bofu.reason ? `: «${bofu.reason}»` : ""}. Cámbialo y súbelo otra vez.`, color: "amber" };
     if (value === "bofu") return bofu?.state === "accepted" ? { text: `${bofu.by ?? "Tu líder"} aceptó que sea BOFU.`, color: "green" } : { text: "Tu líder ya lo sabe y te dice si la acepta. Puedes seguir y entregarla.", color: "amber" };
     if (value === "" && bofu?.state === "rejected") return { text: `${bofu.by ?? "Tu líder"} prefiere que no sea BOFU${bofu.reason ? `: «${bofu.reason}»` : ""}. Elige otra.`, color: "amber" };
     return null;
@@ -27,16 +27,13 @@ const bofuNote = (value: Funnel | "", bofu: BofuAnswer | null, own: boolean): { 
 const SURE = "¿Seguro que quieres montar un contenido BOFU?";
 const USUAL = "Lo que usualmente sirve es TOFU o MOFU.";
 
-/** Lo que vio la IA, y en qué segundo. */
-const Seen: React.FC<{ ai?: AiStage | null; onSeek?: (at: number) => void }> = ({ ai, onSeek }) => {
-    if (!ai) return null;
-    return (
-        <>
-            {ai.evidence && <Typography sx={{ fontSize: 14, overflowWrap: "anywhere" }}>Lo que vio la IA: {ai.evidence}</Typography>}
-            {ai.from !== null && <Spans spans={[{ from: ai.from, to: ai.to ?? ai.from }]} onSeek={onSeek} />}
-        </>
-    );
-};
+/** Lo que vio la IA, y en qué segundo. "lead": lo que se dice antes. */
+const Seen: React.FC<{ ai: AiStage; lead: string; onSeek?: (at: number) => void }> = ({ ai, lead, onSeek }) => (
+    <>
+        <Typography sx={{ fontSize: 14, overflowWrap: "anywhere" }}>{ai.evidence ? `${lead}: «${ai.evidence.replace(/[.\s]+$/, "")}».` : `${lead}.`}</Typography>
+        {ai.from !== null && <Spans spans={[{ from: ai.from, to: ai.to ?? ai.from }]} onSeek={onSeek} />}
+    </>
+);
 
 export const FunnelPicker: React.FC<{ value: Funnel | ""; fixed: boolean; bofu: BofuAnswer | null; own: boolean; tried: boolean; onChange: (v: Funnel) => void }> = ({ value, fixed, bofu, own, tried, onChange }) => {
     const t = useTokens();
@@ -115,7 +112,7 @@ export const OwnBofu: React.FC<{ pieceId: number; ai: AiStage; tried: boolean; o
                 <>
                     <Typography role="status" sx={{ fontSize: 15, fontWeight: 600 }}>La IA lo ve como BOFU. {SURE}</Typography>
                     <Typography sx={{ fontSize: 14 }}>{USUAL}</Typography>
-                    <Box sx={{ mt: 0.5 }}><Seen ai={ai} onSeek={onSeek} /></Box>
+                    <Box sx={{ mt: 0.5 }}><Seen ai={ai} lead="Lo que vio" onSeek={onSeek} /></Box>
                     <Stack direction="row" gap={1} flexWrap="wrap" sx={{ mt: 1 }}>
                         <Button variant="outlined" onClick={() => say("no")} disabled={busy} sx={plain}>Lo voy a cambiar</Button>
                         <Button variant="outlined" onClick={() => say("yes")} disabled={busy} sx={plain}>Sí, es BOFU</Button>
@@ -163,10 +160,7 @@ export const BofuButtons: React.FC<{ pieceId: number; ai?: boolean; onAnswered: 
 
 /** Lo que dijo quien la hace y lo que vio la IA, si no es lo mismo. */
 const Versus: React.FC<{ who?: string | null; said?: Funnel | null; ai?: AiStage | null; onSeek?: (at: number) => void }> = ({ who, said, ai, onSeek }) => (!ai ? null : (
-    <>
-        <Typography sx={{ fontSize: 14 }}>{said ? `${who ?? "Quien la hizo"} dijo ${FUNNEL[said].name}. La IA ve ${FUNNEL[ai.stage].name}.` : `La IA ve ${FUNNEL[ai.stage].name}.`}</Typography>
-        <Seen ai={ai} onSeek={onSeek} />
-    </>
+    <Seen ai={ai} lead={`${said ? `${who ?? "Quien la hizo"} dijo ${FUNNEL[said].name}. ` : ""}La IA ve ${FUNNEL[ai.stage].name}`} onSeek={onSeek} />
 ));
 
 /** Una BOFU que espera, con el video a mano. */
@@ -174,6 +168,7 @@ const Waiting: React.FC<{ x: BofuWaiting; onAnswered: (r: Answered) => void }> =
     const t = useTokens();
     const [open, setOpen] = useState(false);
     const video = useRef<HTMLDivElement | null>(null);
+    const differs = !!x.ai && (!!x.said || x.ai.stage !== "bofu");
     const seek = x.file?.url && x.file.type === "video" ? (at: number) => {
         setOpen(true);
         window.setTimeout(() => { const v = video.current?.querySelector("video"); if (v) { v.currentTime = at; void v.play().catch(() => undefined); } }, 60);
@@ -183,8 +178,8 @@ const Waiting: React.FC<{ x: BofuWaiting; onAnswered: (r: Answered) => void }> =
             <Typography sx={{ fontSize: 15, fontWeight: 600 }}>{x.code} {x.said ? "parece" : "es"} BOFU. ¿Lo aceptas?</Typography>
             <Typography sx={{ fontSize: 13, color: t.muted, overflowWrap: "anywhere" }}>{[x.product, x.angle, x.batch, x.editor && `lo hace ${x.editor}`].filter(Boolean).join(" · ")}</Typography>
             <Typography sx={{ fontSize: 13, color: t.muted }}>{FUNNEL.bofu.who}.</Typography>
-            {(x.said || x.ai?.stage !== "bofu") && <Versus who={x.editor} said={x.said} ai={x.ai} onSeek={seek} />}
-            {x.file?.url && <Box sx={{ mt: 0.5, fontSize: 14 }}><TextAction onClick={() => setOpen(!open)} aria-expanded={open}>{open ? "Ocultar" : x.file.type === "image" ? "Ver la imagen" : "Ver el video"}</TextAction></Box>}
+            {differs && <Versus who={x.editor} said={x.said} ai={x.ai} onSeek={seek} />}
+            {x.file?.url && (open || !differs || x.ai?.from === null) && <Box sx={{ mt: 0.5, fontSize: 14 }}><TextAction onClick={() => setOpen(!open)} aria-expanded={open}>{open ? "Ocultar" : x.file.type === "image" ? "Ver la imagen" : "Ver el video"}</TextAction></Box>}
             {open && x.file && <Box ref={video} sx={{ mt: 1 }}><FileView file={x.file} height={320} /></Box>}
             <BofuButtons pieceId={x.piece_id} ai={!!x.said} onAnswered={onAnswered} />
         </>
@@ -221,7 +216,7 @@ export const FunnelCheck: React.FC<{ p: Delivery["pieces"][number]; decide: bool
             {asking && <Typography sx={{ fontSize: 13, color: t.muted }}>{FUNNEL.bofu.who}.</Typography>}
             {/* Lo que ve la IA, si no es lo que dijeron; ya contestada, no hace falta */}
             {p.ai_stage && (asking || !state || state === "pending" ? ai || p.ai_stage.stage !== p.funnel : false) && <Versus said={ai && p.funnel !== "bofu" ? p.funnel : null} ai={p.ai_stage} onSeek={onSeek} />}
-            {said && <Typography sx={{ fontSize: 13, color: t.muted, overflowWrap: "anywhere" }}>{said}</Typography>}
+            {said && !asking && <Typography sx={{ fontSize: 13, color: t.muted, overflowWrap: "anywhere" }}>{said}</Typography>}
             {asking ? <BofuButtons pieceId={p.piece_id} ai={ai} onAnswered={(r) => { setAgain(false); onAnswered(r); }} /> : decide && state && <TextAction onClick={() => setAgain(true)} sx={{ fontSize: 14, color: t.muted, mt: 0.5 }}>Cambiar la respuesta</TextAction>}
         </Box>
     );
