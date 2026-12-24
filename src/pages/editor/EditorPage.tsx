@@ -32,12 +32,13 @@ import { Forecast, ForecastCard, NeedsList, Unfilled } from "../../components/me
 import { BriefDetail, SuggestedRef } from "../../components/meta-ads/briefView";
 import { CareBox, TalkList } from "../../components/meta-ads/pointExamples";
 import { LateAlert, LateAlerts } from "../../components/meta-ads/pieceWatch";
+import { BofuList } from "../../components/meta-ads/pieceFunnel";
 import { OrderList } from "../../components/meta-ads/pieceOrder";
 import { OwnerNotesView } from "../../components/meta-ads/ownerReview";
 import { ReturnedPieceView } from "../../components/meta-ads/pieceFailures";
 import { CommissionBar } from "../../components/meta-ads/commissionBar";
 import { AdvanceDialog, AdvanceList, GoalMeter, TeamStrip } from "../../components/meta-ads/editorTeam";
-import { AdvanceItem, BatchDraft, EditorToday, PieceDraft, TeamMember, hourLabel, leftLabel } from "../../components/meta-ads/editorShared";
+import { AdvanceItem, BatchDraft, BofuWaiting, EditorToday, PieceDraft, TeamMember, hourLabel, leftLabel } from "../../components/meta-ads/editorShared";
 import { appear, cardSx, geist, inkSx, lineSx, plural, tapSx, Tokens, useTokens } from "../../components/ui/design";
 import { Dot, NumberedSteps, Scoreboard, Section, TextAction } from "../../components/ui/designParts";
 
@@ -57,7 +58,7 @@ type Data = {
     /** .175: la meta, cómo va quien mira hoy y, para el líder, su equipo y lo que se puede adelantar. */
     /** A quién se le repitió el mismo punto (solo el líder). */
     /** Avisos que llegaron cuando lo suyo ya estaba en la banca. */
-    late_alerts?: LateAlert[];
+    late_alerts?: LateAlert[]; bofu?: BofuWaiting[];
     talks?: { id: number; name: string; point: string; times: number; nth: number }[];
     goal?: number; me_today?: EditorToday | null; team?: TeamMember[]; advance?: AdvanceItem[]; queued?: number;
 };
@@ -360,6 +361,7 @@ export const EditorPage: React.FC<{ team?: boolean }> = ({ team = false }) => {
                     delivery={reviewBatch.deliveries.find((d) => d.review === "pending") ?? null}
                     batchId={reviewBatch.id} context={reviewContext(reviewBatch)} detail={<BriefDetail b={reviewBatch} hideOrder />} ownerNotes={reviewBatch.owner_notes}
                     next={after[0] ? { code: after[0].code ?? "el siguiente", left: after.length, onOpen: () => setReviewId(after[0].id) } : null}
+                    onBofu={(r) => setData((d) => d && { ...d, bofu: r.bofu })}
                     url={`/editor/queue/${reviewBatch.id}/review`} onClose={() => setReviewId(null)}
                     onDone={(r) => changed(r?.status === "bank" ? `${reviewBatch.code} aprobado: pasa a la banca.` : `${reviewBatch.code} devuelto: le llega al editor con tus cambios.`)} />
             )}
@@ -397,6 +399,7 @@ export const EditorPage: React.FC<{ team?: boolean }> = ({ team = false }) => {
                         { text: `Ganadores del equipo: ${data.game.team.winners}`, help: "Creativos del equipo que ganaron en Meta este mes." },
                     ]} link={<Link component={RouterLink} to="/editor/resultados" sx={{ color: t.ink }}>Ver el equipo</Link>} />
                 )}
+                <BofuList list={data.bofu} onAnswered={(r) => setData((d) => d && { ...d, bofu: r.bofu, batches: d.batches.map((b) => ({ ...b, deliveries: b.deliveries.map((x) => ({ ...x, pieces: x.pieces.map((p) => (p.piece_id === r.piece.id ? { ...p, bofu: r.piece.bofu } : p)) })) })) })} />
                 <TalkList talks={data.talks} onTalked={load} />
                 <LateAlerts alerts={data.late_alerts} onChange={(late_alerts) => setData((d) => d && { ...d, late_alerts })} />
                 {/* .99: lo que está en espera porque el dueño paró su producto (no sale en ninguna lista) */}

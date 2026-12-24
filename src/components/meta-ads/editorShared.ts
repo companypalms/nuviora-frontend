@@ -13,6 +13,10 @@ export type Delivery = {
         style?: string | null; style_label?: string | null;
         /** .92: de dónde salió (una referencia, idea propia o la iteración de un ganador). */
         source?: ReferenceSource | null; reference?: ReferenceBrief | null; hook_reference?: ReferenceBrief | null; source_label?: string | null;
+        /** «Una idea distinta»: su porqué y sus otras referencias. */
+        idea_why?: string | null; idea_references?: ReferenceBrief[];
+        /** Para quién es y, si es BOFU, lo que dijo el líder. */
+        funnel?: Funnel | null; bofu?: BofuAnswer | null;
         /** Lo que quien la hizo avisó al entregar: solo le llega a quien la revisa. */
         alerts?: PieceAlert[] | null;
         /** Los que están en prueba, aparte. */
@@ -187,6 +191,7 @@ export const keptPoints = (points: Points): Points => Object.fromEntries(Object.
 
 /** Lo que el editor ya subió y eligió de una pieza sin entregar (PieceDrafts del servidor): solo le llega a quien tiene el encargo. */
 export type PieceDraft = { file: StoredFile | null; link: string | null; style: string | null; source: ReferenceSource | null; reference_id: number | null; hook_reference_id?: number | null;
+    idea_why?: string | null; idea_reference_ids?: number[]; /** Lo que acaba de elegir (el servidor ya lo guarda en la pieza). */ funnel?: Funnel | null;
     /** Lo contestado de su checklist; "before": se subió antes de que existiera y se entrega sin ella. */
     points?: Points; look?: Look | null; before?: boolean; watch?: WatchData | null };
 /** Y lo que ya escribió del encargo entero. */
@@ -207,7 +212,10 @@ export type EditorPiece = { id: number; code: string | null; change: string | nu
     /** Lo que se revisa antes de entregarla: la de un video y la de una imagen (vale la de lo que suba). Solo para quien la entrega. */
     checklist?: PieceLists | null;
     /** De qué otra referencia salió su hook (null: del mismo video), y si tiene que decirlo. */
-    hook_reference_id?: number | null; asks_hook?: boolean };
+    hook_reference_id?: number | null; asks_hook?: boolean;
+    idea_why?: string | null; idea_reference_ids?: number[];
+    /** Para quién es; "funnel_fixed": lo pone el encargo. Sin "funnel_fixed", el servidor todavía no lo guarda y no se pregunta. */
+    funnel?: Funnel | null; bofu?: BofuAnswer | null; funnel_fixed?: boolean };
 export type EditorBatch = EditorFields & {
     id: number; code: string | null; product_id?: number; product: string; status: EditorStatus; status_label: string; status_at: string | null; position: number | null;
     kind: string; kind_label: string; angle_code: string | null; angle_name: string | null; concept: string | null; audience: string | null;
@@ -238,7 +246,21 @@ export type EditorBatch = EditorFields & {
 };
 
 /** .92: la biblioteca de referencias (ReferenceLibrary del servidor). */
-export type ReferenceSource = "reference" | "own" | "iteration";
+export type ReferenceSource = "reference" | "own" | "idea" | "iteration";
+/** «Una idea distinta» (PieceIdea del servidor): lo menos que se escribe del porqué, y cuántas referencias lleva como mucho. */
+export const IDEA_WHY_MIN = 30;
+export const IDEA_REFS_MAX = 3;
+
+/** ¿Para quién es la pieza? Los textos los aprobó el dueño (24/12/2026); son los mismos de PieceFunnel del servidor. */
+export type Funnel = "tofu" | "mofu" | "bofu";
+export const FUNNEL: Record<Funnel, { name: string; who: string; example: string }> = {
+    tofu: { name: "TOFU", who: "Todavía no conoce el problema ni el producto", example: "¿Te duele el talón al dar el primer paso en la mañana?" },
+    mofu: { name: "MOFU", who: "Conoce el problema y busca cómo resolverlo", example: "Mira cómo se usa esta tobillera en el día" },
+    bofu: { name: "BOFU", who: "Ya conoce el producto y le falta decidirse", example: "Pide la tuya hoy y paga al recibir" },
+};
+export type BofuAnswer = { state: "pending" | "accepted" | "rejected"; by: string | null; reason: string | null };
+/** Una BOFU que espera al líder. */
+export type BofuWaiting = { piece_id: number; batch_id: number; code: string; batch: string | null; product: string | null; angle: string | null; editor: string | null };
 export type ReferenceBrief = { id: number; code: string; type_label: string | null; link: string | null; file: StoredFile | null; why?: string | null;
     /** Por qué se dice que es un ganador, y en cuántas piezas se usó. */
     proof?: ReferenceProofData; uses?: number };
@@ -310,7 +332,7 @@ export const referenceSide = (
         return { label: `La referencia · ${ref.code}`, file: ref.file, lines: [ref.type_label ?? "", ref.why ? `Por qué la eligieron: ${ref.why}` : ""].filter(Boolean),
             link: ref.link ? { href: ref.link, label: "ver el original" } : null };
     }
-    if (iteration && source !== "own" && source !== "reference") {
+    if (iteration && source !== "own" && source !== "reference" && source !== "idea") {
         return { label: `El ganador · ${iteration.code ?? ""}`.replace(/ · $/, ""), file: iteration.file, thumbnail: iteration.thumbnail,
             lines: [iteration.file ? "" : iteration.missing ? `No encontró el original: «${iteration.missing}»` : iteration.video_note ?? "", iteration.script?.hook ? `Su hook: «${iteration.script.hook}»` : "",
                 ...iteration.texts.map((x) => `“${x}”`)].filter(Boolean) };
@@ -325,10 +347,11 @@ export const referenceSide = (
 /** Todo lo que se puede poner a la izquierda de una pieza: si el hook salió de otro video, ese va primero. */
 export const sourceSides = (p: Delivery["pieces"][number], iteration: Iteration | null | undefined): CompareSide[] => [
     ...(p.hook_reference ? [{ ...referenceSide("reference", p.hook_reference, null), label: `De donde salió el hook · ${p.hook_reference.code}`, short: "De donde salió el hook" }] : []),
-    { ...referenceSide(p.source, p.reference, iteration), short: p.source === "reference" ? "La referencia" : "El original" },
+    { ...referenceSide(p.source, p.reference, iteration), short: p.source === "idea" ? "Su referencia" : p.source === "reference" ? "La referencia" : "El original" },
+    ...(p.idea_references ?? []).map((r) => ({ ...referenceSide("reference", r, null), label: `Otra referencia · ${r.code}`, short: r.code })),
 ];
 /** Las referencias de una pieza, sin repetir. */
-export const refsOf = (p: Delivery["pieces"][number]) => [p.reference, p.hook_reference].filter((r, i, all): r is ReferenceBrief => !!r && all.findIndex((x) => x?.id === r.id) === i);
+export const refsOf = (p: Delivery["pieces"][number]) => [p.reference, p.hook_reference, ...(p.idea_references ?? [])].filter((r, i, all): r is ReferenceBrief => !!r && all.findIndex((x) => x?.id === r.id) === i);
 
 /** .93: los motivos rápidos del dueño en «Revisa los batches nuevos» (al revisar una entrega, los puntos de la checklist). */
 
