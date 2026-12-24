@@ -1,10 +1,10 @@
 // src/components/driver/manual.tsx
 // .298: el manual del chofer, palabra por palabra como lo aprobó el dueño (guias/trabajo/FICHA-CHOFER.md, punto 5). Cada situación:
-// un dibujo y tres pasos como mucho. 24/12/2026: las siete de las piezas malas (FICHA-MERCANCIA-MALA.md, punto 3). HELP_FOR dice cuál sale primero según la pantalla en la que está.
+// un dibujo y tres pasos como mucho. 24/12/2026: las diez de las piezas malas (FICHA-MERCANCIA-MALA.md, punto 3). HELP_FOR dice cuál sale primero según la pantalla en la que está.
 import type { ReactNode } from "react";
 import {
-    AddShoppingCartRounded, AssignmentReturnRounded, BatteryAlertRounded, BrokenImageRounded, CarCrashRounded, CarRepairRounded, DoNotDisturbOnRounded, EditOffRounded,
-    HelpCenterRounded, HomeRounded, Inventory2Rounded, KeyRounded, LocalShippingRounded, LockClockRounded, PersonOffRounded, PsychologyAltRounded, RemoveShoppingCartRounded,
+    AddShoppingCartRounded, AssignmentReturnRounded, BatteryAlertRounded, BrokenImageRounded, CarCrashRounded, CarRepairRounded, DoNotDisturbOnRounded, EditOffRounded, ForumRounded,
+    HelpCenterRounded, HomeRounded, HourglassEmptyRounded, Inventory2Rounded, KeyRounded, LocalMallRounded, LocalShippingRounded, LockClockRounded, PersonOffRounded, PsychologyAltRounded, RemoveShoppingCartRounded,
     ReportProblemRounded, RouteRounded, RuleRounded, SearchOffRounded, SearchRounded, ShoppingBagRounded, UndoRounded, UnarchiveRounded, WhereToVoteRounded, WifiOffRounded,
 } from "@mui/icons-material";
 import type { Screen } from "./trip";
@@ -19,12 +19,15 @@ export const MANUAL: Help[] = [
     { key: "menos", title: "Me dan menos", icon: <RemoveShoppingCartRounded />, steps: ["Cuenta otra vez.", "Toca «No son».", "Pon cuántas te dieron. Puedes seguir."] },
     { key: "mas", title: "Me dan más", icon: <AddShoppingCartRounded />, steps: ["Lleva solo lo que dice el teléfono.", "Devuelve lo que sobra."] },
     { key: "otra", title: "Me dan algo que no sale en el teléfono", icon: <HelpCenterRounded />, steps: ["No lo lleves.", "Toca «Llamar»."] },
+    { key: "bolsa-aparte", title: "Me piden recoger una bolsa aparte", icon: <LocalMallRounded />, steps: ["Son cosas que ya no se venden.", "Pide la bolsa que dice el teléfono.", "Llévala con las piezas malas."] },
     { key: "rota", title: "Una pieza buena salió rota", icon: <BrokenImageRounded />, steps: ["No la cuentes con las buenas.", "Dásela a la agencia, para que la marque mala.", "Di cuántas buenas te dieron."] },
     { key: "malas", title: "Hay piezas malas", icon: <ReportProblemRounded />, steps: ["Pide las que salen en el teléfono.", "Míralas una por una.", "Di si está mala o está buena."] },
     { key: "mala-como", title: "Cómo sé si está mala", icon: <SearchRounded />, steps: ["Mira si está rota, sucia o abierta.", "Mira si le falta algo.", "Si prende, pruébala."] },
-    { key: "mala-buena", title: "Creo que está buena", icon: <AssignmentReturnRounded />, steps: ["Toca «No, está buena».", "Tómale una foto.", "Devuélvela a la agencia."] },
+    { key: "mala-buena", title: "Creo que está buena", icon: <AssignmentReturnRounded />, steps: ["Toca «No, está buena» y di por qué.", "Tómale una foto y devuélvela.", "Habla con la agencia: ellos también tienen que decir que está buena."] },
+    { key: "mala-no-acuerdo", title: "La agencia dice que está mala y yo que está buena", icon: <ForumRounded />, steps: ["Mírenla juntos.", "Si tienen razón, toca «Tienen razón» y llévatela.", "Si no, toca «Sigue estando buena» y déjala ahí."] },
+    { key: "mala-no-contestan", title: "La agencia no contesta en su teléfono", icon: <HourglassEmptyRounded />, steps: ["Pídeles que abran su sistema: ahí les sale la pregunta.", "Si no pueden, toca «Seguir». No pasa nada."] },
     { key: "mala-duda", title: "No estoy seguro si está mala", icon: <PsychologyAltRounded />, steps: ["No adivines.", "Toca «Llamar»."] },
-    { key: "mala-no-dan", title: "No me dan la pieza mala", icon: <SearchOffRounded />, steps: ["Enséñales el teléfono.", "Si no aparece, toca «No me la dieron»."] },
+    { key: "mala-no-dan", title: "No me dan la pieza mala", icon: <SearchOffRounded />, steps: ["Enséñales el teléfono.", "Si no aparece, toca «No me la dieron».", "La agencia contesta en su teléfono si la tiene."] },
     { key: "mala-bolsa", title: "Dónde pongo las malas", icon: <ShoppingBagRounded />, steps: ["Ponlas en una bolsa aparte.", "No las mezcles con las buenas."] },
     { key: "mala-dejar", title: "Llegué a dejar las malas", icon: <WhereToVoteRounded />, steps: ["Baja la bolsa de las malas.", "Tómale una foto.", "Toca «Ya las dejé»."] },
     { key: "cerrada", title: "La agencia está cerrada", icon: <LockClockRounded />, steps: ["Espera 10 minutos.", "Toca «Llamar».", "No te vayas sin que te digan."] },
@@ -46,7 +49,7 @@ export const MANUAL: Help[] = [
 /** La ayuda del paso en el que está. */
 export const helpFor = (s: Screen, counting: boolean): string => {
     switch (s.kind) {
-        case "go": return s.stop.bad_place ? "mala-dejar" : s.drops > 0 ? "entregar" : s.picks > 0 ? "recoger" : "malas";
+        case "go": return s.stop.bad_place ? "mala-dejar" : s.drops > 0 ? "entregar" : s.picks > 0 ? "recoger" : s.bad > 0 ? "malas" : "bolsa-aparte";
         case "count": return counting ? "menos" : "recoger";
         case "leave": return "carretera";
         case "hand": return "entregar";
@@ -57,6 +60,9 @@ export const helpFor = (s: Screen, counting: boolean): string => {
         case "bad_check": return "mala-como";
         case "bad_bag": return "mala-bolsa";
         case "bad_back": return "mala-buena";
+        case "bad_talk": return s.waiting ? "mala-no-contestan" : "mala-buena";
+        case "bad_no": return "mala-no-acuerdo";
+        case "bad_extra": return "bolsa-aparte";
         case "bad_drop": return "mala-dejar";
         case "done": return "sobro";
         default: return "salir";

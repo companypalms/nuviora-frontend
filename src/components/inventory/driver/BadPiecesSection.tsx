@@ -7,7 +7,7 @@ import { Alert, Box, Button, Checkbox, Dialog, MenuItem, Skeleton, Stack, TextFi
 import { toast } from "react-toastify";
 import { api, errorMessage } from "../../finance/finance";
 import { request } from "../../../common/request";
-import { type BadPiece, badPieces, nameOf } from "../../driver/trip";
+import { type BadPiece, badThings, nameOf } from "../../driver/trip";
 import { cardSx, geist, inkSx, lineSx, plural, tapSx, useTokens } from "../../ui/design";
 import { Dot, Section, TextAction } from "../../ui/designParts";
 
@@ -70,6 +70,13 @@ const Photos = ({ piece: p }: { piece: Piece }) => (
     </>
 );
 
+/** Quién dijo qué de una que está en la agencia. */
+const whereIs = (p: Piece) => {
+    if (p.bag) return p.state === "asking" ? "Bolsa aparte · no se la dieron al chofer: la pide en el próximo viaje" : "Bolsa aparte · no está en el inventario";
+    if (p.state === "asking") return p.said === "missing" ? "El chofer dice que no se la dieron · falta que la agencia conteste" : `El chofer dice que está buena${p.why ? ` («${p.why}»)` : ""} · falta que la agencia conteste`;
+    return p.agency_said === "good" ? "La agencia dice que está buena, pero el cliente la cambió" : p.agency_said === "bad" ? "La agencia dice que está mala" : "Ya estaba en revisión";
+};
+
 const Thumb = ({ piece: p }: { piece: Piece }) => {
     const t = useTokens();
     return <Box sx={{ width: 40, height: 40, borderRadius: "8px", bgcolor: t.soft, flex: "none", overflow: "hidden" }}>{p.image && <Box component="img" src={p.image} alt="" sx={{ width: "100%", height: "100%", objectFit: "cover" }} />}</Box>;
@@ -86,6 +93,7 @@ export const BadPiecesSection = ({ onChanged }: { onChanged: () => void }) => {
     const [data, setData] = useState<Data | null>(null);
     const [failed, setFailed] = useState<string | null>(null);
     const [place, setPlace] = useState(false);
+    const [bag, setBag] = useState(false);
     const [showWaiting, setShowWaiting] = useState(false);
     const [busy, setBusy] = useState(false);
 
@@ -115,13 +123,14 @@ export const BadPiecesSection = ({ onChanged }: { onChanged: () => void }) => {
     const arrived = data.arrived.reduce((n, a) => n + a.pieces.length, 0);
 
     return (
-        <Section dot={arrived ? t.amber : undefined} name="Piezas malas" hint={arrived ? `${plural(arrived, "llegó", "llegaron")}: decide qué hacer` : undefined}>
+        <Section dot={arrived ? t.amber : undefined} name="Piezas malas" hint={arrived ? `${plural(arrived, "llegó", "llegaron")}: bótalas cuando quieras` : undefined}>
             {data.arrived.map((a) => <ArrivedCard key={a.trip_id} trip={a} warehouses={data.warehouses} busy={busy} save={save} />)}
 
             <Box sx={{ ...cardSx(t), p: 2 }}>
                 {data.on ? (
                     <Typography sx={{ fontSize: 14 }}>
                         El chofer las deja en <b>{data.place.address}</b>. <TextAction onClick={() => setPlace(true)} sx={{ fontSize: 14 }}>Cambiar</TextAction>
+                        {" · "}<TextAction onClick={() => setBag(true)} sx={{ fontSize: 14 }}>Que recoja algo que no está en el inventario</TextAction>
                     </Typography>
                 ) : (
                     <Stack direction={{ xs: "column", sm: "row" }} gap={1.5} alignItems={{ sm: "center" }}>
@@ -134,7 +143,7 @@ export const BadPiecesSection = ({ onChanged }: { onChanged: () => void }) => {
                 )}
                 {data.carried.map((c) => (
                     <Box key={c.trip_id} sx={{ borderTop: `1px solid ${t.line}`, mt: 1.5, pt: 1.5 }}>
-                        <Typography sx={{ fontSize: 14 }}>{c.driver} lleva {badPieces(c.pieces.length)}: {sameKind(c.pieces)}</Typography>
+                        <Typography sx={{ fontSize: 14 }}>{c.driver} lleva {badThings(c.pieces.filter((p) => !p.bag).length, c.pieces.filter((p) => p.bag).length)}: {sameKind(c.pieces)}</Typography>
                         {c.cancelled && (
                             <Stack direction={{ xs: "column", sm: "row" }} gap={1} alignItems={{ sm: "center" }} sx={{ mt: 0.75 }}>
                                 <Typography sx={{ fontSize: 13, color: t.muted, flex: 1 }}>Ese viaje se canceló. Cuando te conste que las dejó, márcalo aquí.</Typography>
@@ -157,10 +166,12 @@ export const BadPiecesSection = ({ onChanged }: { onChanged: () => void }) => {
                                         <Thumb piece={p} />
                                         <Box sx={{ flex: 1, minWidth: 0 }}>
                                             <Typography sx={{ fontSize: 14, overflowWrap: "anywhere" }}>{nameOf(p)}</Typography>
-                                            <Typography sx={{ fontSize: 12, color: t.muted }}>{p.agency_said === "good" ? "La agencia dice que está buena, pero el cliente la cambió" : p.agency_said === "bad" ? "La agencia dice que está mala" : "Ya estaba en revisión"}</Typography>
+                                            <Typography sx={{ fontSize: 12, color: t.muted }}>{whereIs(p)}</Typography>
                                             <Stack direction="row" gap={1.5} flexWrap="wrap">
                                                 <Photos piece={p} />
-                                                <TextAction disabled={busy} onClick={() => void save(`/bad-pieces/${p.id}/take-over`)} sx={{ fontSize: 13 }}>La decido yo</TextAction>
+                                                {p.bag
+                                                    ? <TextAction disabled={busy} onClick={() => void save(`/bad-pieces/${p.id}/remove-bag`)} sx={{ fontSize: 13 }}>Ya no la recoge</TextAction>
+                                                    : <TextAction disabled={busy} onClick={() => void save(`/bad-pieces/${p.id}/take-over`)} sx={{ fontSize: 13 }}>La decido yo</TextAction>}
                                             </Stack>
                                         </Box>
                                     </Stack>
@@ -173,8 +184,29 @@ export const BadPiecesSection = ({ onChanged }: { onChanged: () => void }) => {
                     <Typography sx={{ fontSize: 13, color: t.muted, mt: 0.5 }}>Hoy no hay ninguna pieza mala.</Typography>
                 )}
             </Box>
+            {bag && <BagDialog warehouses={data.warehouses} busy={busy} onClose={() => setBag(false)} onSave={async (body) => { if (await save("/bad-pieces/bags", body)) { setBag(false); setShowWaiting(true); } }} />}
             {place && <PlaceDialog place={data.place} busy={busy} onClose={() => setPlace(false)} onSave={async (body) => { if (await save("/bad-pieces/place", body, "PUT")) setPlace(false); }} />}
         </Section>
+    );
+};
+
+/** Cosas viejas que no se venden (dueño, 24/12/2026: «se lo den al chofer en el próximo viaje»). No tocan el inventario. */
+const BagDialog = ({ warehouses, busy, onClose, onSave }: { warehouses: Data["warehouses"]; busy: boolean; onClose: () => void; onSave: (body: { warehouse_id: number; note: string }) => Promise<void> }) => {
+    const t = useTokens();
+    const [from, setFrom] = useState("");
+    const [note, setNote] = useState("");
+    return (
+        <Frame title="Que el chofer recoja algo más" onClose={busy ? undefined : onClose} actions={
+            <>
+                <Button onClick={onClose} disabled={busy} variant="outlined" sx={{ ...lineSx(t), ...tapSx, textTransform: "none" }}>Volver</Button>
+                <Button onClick={() => void onSave({ warehouse_id: Number(from), note: note.trim() })} disabled={busy || !from || note.trim().length < 3} variant="contained" disableElevation sx={{ ...inkSx(t), ...tapSx, textTransform: "none", fontWeight: 600 }}>{busy ? "Guardando…" : "Guardar"}</Button>
+            </>}>
+            <Typography sx={{ fontSize: 14 }}>Para lo que tiene la agencia y ya no se vende. El chofer lo pide en su próximo viaje y lo deja con las piezas malas. El inventario no cambia.</Typography>
+            <TextField select label="¿En qué agencia está?" size="small" value={from} onChange={(e) => setFrom(e.target.value)}>
+                {warehouses.map((w) => <MenuItem key={w.id} value={String(w.id)}>{w.name}</MenuItem>)}
+            </TextField>
+            <TextField label="¿Qué tiene que pedir?" size="small" multiline minRows={2} value={note} onChange={(e) => setNote(e.target.value)} inputProps={{ maxLength: 300 }} placeholder="1 muñequera, 12 Mavala, 2 cicatrizantes" />
+        </Frame>
     );
 };
 
@@ -217,7 +249,7 @@ const ArrivedCard = ({ trip, warehouses, busy, save }: { trip: Arrived; warehous
         <Box sx={{ ...cardSx(t), p: 2, mb: 1 }}>
             <Stack direction={{ xs: "column", sm: "row" }} gap={1.5} justifyContent="space-between" alignItems={{ sm: "flex-start" }}>
                 <Box>
-                    <Typography component="h3" sx={{ fontSize: 16, fontWeight: 600 }}>{trip.pieces.length === 1 ? "Llegó 1 pieza mala" : `Llegaron ${trip.pieces.length} piezas malas`}</Typography>
+                    <Typography component="h3" sx={{ fontSize: 16, fontWeight: 600 }}>{trip.pieces.length === 1 ? "Llegó" : "Llegaron"} {badThings(trip.pieces.filter((p) => !p.bag).length, trip.pieces.filter((p) => p.bag).length)}</Typography>
                     <Typography sx={{ fontSize: 13, color: t.muted }}>Las dejó {trip.driver}{trip.when ? ` · ${trip.when}` : ""}</Typography>
                 </Box>
                 <Button variant="contained" disableElevation disabled={busy || chosen.length === 0} onClick={() => setAsking("discard")} sx={{ ...inkSx(t), ...tapSx, textTransform: "none", fontWeight: 600, flex: "none" }}>
@@ -242,8 +274,8 @@ const ArrivedCard = ({ trip, warehouses, busy, save }: { trip: Arrived; warehous
                             <Typography sx={{ fontSize: 12, color: t.muted }}>La tenía {p.agency}</Typography>
                             <Stack direction="row" columnGap={1.5} rowGap={0.5} flexWrap="wrap" sx={{ mt: 0.25 }}>
                                 <Photos piece={p} />
-                                <TextAction disabled={busy} onClick={() => setAsking({ piece: p, decision: "sell" })} sx={{ fontSize: 13 }}>Está buena, a la venta</TextAction>
-                                <TextAction disabled={busy} onClick={() => setAsking({ piece: p, decision: "driver" })} sx={{ fontSize: 13 }}>No llegó: es del chofer</TextAction>
+                                {!p.bag && <TextAction disabled={busy} onClick={() => setAsking({ piece: p, decision: "sell" })} sx={{ fontSize: 13 }}>Está buena, a la venta</TextAction>}
+                                {!p.bag && <TextAction disabled={busy} onClick={() => setAsking({ piece: p, decision: "driver" })} sx={{ fontSize: 13 }}>No llegó: es del chofer</TextAction>}
                             </Stack>
                         </Box>
                     </Stack>
@@ -262,7 +294,7 @@ const ArrivedCard = ({ trip, warehouses, busy, save }: { trip: Arrived; warehous
                     {asking === "discard" ? (
                         <>
                             <Typography sx={{ fontSize: 14 }}>{sameKind(chosen)}</Typography>
-                            <Alert severity="warning">{chosen.length === 1 ? "Sale" : "Salen"} del inventario como pérdida. No se puede deshacer.</Alert>
+                            <Alert severity="warning">{chosen.every((p) => p.bag) ? "" : chosen.length === 1 ? "Sale del inventario como pérdida. " : "Salen del inventario como pérdida. "}No se puede deshacer.</Alert>
                         </>
                     ) : (
                         <>

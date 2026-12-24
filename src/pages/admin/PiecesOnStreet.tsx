@@ -62,8 +62,8 @@ const OPEN_RECEIPT: Record<string, string> = {
 const statusText = (p: CustodyPiece) =>
     p.kind === HOLD && p.status === "pending" ? "Por confirmar" // S1
         : p.status === "owed_missing" && p.wait_until ? `Falta · esperando hasta ${p.wait_until}` // P1S2 (P1)
-        : p.driver_check?.said === "good" ? "El chofer dice que está buena"
-        : p.driver_check?.said === "missing" ? "No se la dieron al chofer"
+        : p.driver_check?.said === "good" ? (p.driver_check.answer === "no" ? "No se ponen de acuerdo" : "El chofer dice que está buena")
+        : p.driver_check?.said === "missing" ? (p.driver_check.answer === "no" ? "Nadie dice que la tiene" : "No se la dieron al chofer")
         : p.status === "missing" && p.damaged ? "Llegó mala" // P1S2 (S2)
         : p.status === "missing" && OPEN_RECEIPT[p.kind] ? OPEN_RECEIPT[p.kind]
         : p.no_reason === "client_has" && ["extended", "late"].includes(p.status) ? "La tiene el cliente"
@@ -469,7 +469,14 @@ const PieceRow = ({ piece: p, decide, confirm, showNoRider, onChanged }: { piece
                     {/* P1S2 (S2) */}
                     {decide && p.damaged && (
                         <Typography sx={{ width: "100%", fontSize: 12, color: t.muted }}>
-                            {p.driver_check?.said === "missing" ? `${p.agency} dijo que estaba mala, pero no se la dio al chofer.`
+                            {/* lo que dijo cada uno (dueño, 24/12/2026: «a cada uno… se le pediría en ese caso su punto de vista») */}
+                            {p.driver_check?.said && p.driver_check.said !== "bad" && (
+                                <Box component="span" sx={{ display: "block", fontSize: 14, color: t.ink, mb: 0.5 }}>
+                                    <b>El chofer:</b> {p.driver_check.said === "missing" ? "no se la dieron" : `está buena${p.driver_check.why ? `, «${p.driver_check.why}»` : ""}`}<br />
+                                    <b>{p.agency}:</b> {p.driver_check.answer === "no" ? `${p.driver_check.said === "missing" ? "no la tiene" : "está mala"}${p.driver_check.agency_why ? `, «${p.driver_check.agency_why}»` : ""}` : p.driver_check.said === "missing" ? "dijo que la tenía" : "no ha contestado"}
+                                </Box>
+                            )}
+                            {p.driver_check?.said === "missing" ? "Estaba en revisión: no se vendía."
                                 : p.driver_check?.said === "good" ? `La tiene ${p.agency}, en revisión (no se vende). Mira las dos fotos y decide.`
                                 : `La tiene ${p.agency}, en revisión (no se vende).${p.photo ? " Mira la foto antes de decidir." : ""}`}
                         </Typography>

@@ -1,6 +1,7 @@
 // src/components/driver/practice.ts
 // .298: el viaje de práctica, con cajas de mentira. Usa las mismas reglas que un viaje de verdad (trip.ts) y no manda nada al
 // servidor. 24/12/2026: en la segunda casa hay una pieza mala y una buena de mentira, y al final deja la mala.
+// La agencia de mentira también contesta por las malas: así practica «Habla con la agencia».
 // La agencia la hace el teléfono: la primera vez cuenta una menos, para que practique también «Cuenten juntos otra vez».
 import { type Trip, dropsAt } from "./trip";
 
@@ -29,7 +30,7 @@ export const practiceTrip = (): Trip => ({
 });
 
 /** La agencia de mentira cuenta: la primera vez, una menos; la segunda, lo mismo que lleva. */
-export const practiceCount = (t: Trip): Trip => ({
+const practiceCount = (t: Trip): Trip => ({
     ...t,
     stops: t.stops.map((s) => {
         const drops = dropsAt(t, s);
@@ -40,3 +41,16 @@ export const practiceCount = (t: Trip): Trip => ({
         return { ...s, wait: second ? "signed" as const : "recount" as const, counted };
     }),
 });
+
+/** Contesta por las malas: la que no le dieron aparece, la buena está buena, y si dijo que la rota está buena, le dice que no. */
+const practiceAnswer = (t: Trip): Trip => ({
+    ...t,
+    bad: t.bad.map((b) => {
+        if (b.state !== "asking" || !b.open || b.answer) return b;
+        if (b.said === "missing") return { ...b, state: "waiting" as const, said: null, handled: false, open: false, again: true };
+        return b.id === 1 ? { ...b, answer: "no" as const, agency_why: "Está rota por un lado" } : { ...b, state: "closed" as const, answer: "yes" as const };
+    }),
+});
+
+/** Lo que hace la agencia de mentira unos segundos después. */
+export const practiceStep = (t: Trip): Trip => practiceAnswer(practiceCount(t));

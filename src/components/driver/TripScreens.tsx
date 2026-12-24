@@ -2,13 +2,13 @@
 // .298: las pantallas del viaje, una sola cosa a la vez. La pregunta: «¿Qué hago ahora?». Sirven igual para el viaje de verdad y para
 // la práctica: solo cambian el viaje que reciben y lo que hace onAct.
 import { useEffect, useState } from "react";
-import { Box, ButtonBase, Typography } from "@mui/material";
+import { Box, ButtonBase, TextField, Typography } from "@mui/material";
 import { useTokens } from "../ui/design";
 import { ManualScreens } from "./ManualScreens";
 import { helpFor } from "./manual";
 import { Band, BigButton, BigNumber, CameraButton, Done, Photo, Rows, Say, Shell, TwoPhotos } from "./parts";
 import { shrink } from "./photos";
-import { type Action, type Diff, type Trip, badPieces, nameOf, pieces, screenOf, stopNumber } from "./trip";
+import { type Action, type BadPiece, type Diff, type Trip, badThings, nameOf, pieces, screenOf, stopNumber } from "./trip";
 
 type Props = {
     trip: Trip | null;
@@ -25,6 +25,13 @@ type Props = {
     onPracticeEnd?: () => void;
     onLeave?: () => void;
 };
+
+/** Por qué dice que está buena: con un toque. «Otra cosa» lo escribe. */
+const GOOD_WHY = ["No tiene nada roto", "Solo es la caja", "La probé y funciona"];
+
+/** Cómo va cada pieza que habla con la agencia, en palabras. */
+const talkText = (b: BadPiece) => (b.state === "waiting" || (b.state === "asking" && !b.answer) ? "Falta que contesten"
+    : b.state === "owner" ? "Lo van a revisar. Déjala ahí." : "Dicen que está buena. Déjala ahí.");
 
 const day = (d: string) => new Date(`${d}T12:00:00`).toLocaleDateString("es-VE", { weekday: "long", day: "numeric", month: "long" });
 
@@ -50,7 +57,9 @@ export const TripScreens = ({ trip, onAct, call, online, saved, message, undoing
     const [undo, setUndo] = useState(false);
     const [photo, setPhoto] = useState<string | null>(null); // la que acaba de tomar (piezas malas)
     const [photoFailed, setPhotoFailed] = useState(false);
-    useEffect(() => { setCounting(null); setUndo(false); setPhoto(null); setPhotoFailed(false); }, [id]);
+    const [why, setWhy] = useState<string | null>(null); // «No, está buena»: null, todavía no lo tocó; "": falta decir por qué
+    const [writing, setWriting] = useState(false);
+    useEffect(() => { setWhy(null); setWriting(false); setCounting(null); setUndo(false); setPhoto(null); setPhotoFailed(false); }, [id]);
     const take = async (file: File) => { const ready = await shrink(file); if (ready) setPhoto(ready); setPhotoFailed(!ready); };
 
     if (help) {
@@ -100,7 +109,7 @@ export const TripScreens = ({ trip, onAct, call, online, saved, message, undoing
                 </Shell>
             );
         case "done": {
-            const text = practice ? "Ya sabes hacerlo. En un viaje de verdad es igual." : [s.delivered > 0 && `Entregaste ${pieces(s.delivered)}.`, s.bad > 0 && `Dejaste ${badPieces(s.bad)}.`].filter(Boolean).join(" ") || "Ya no te falta nada.";
+            const text = practice ? "Ya sabes hacerlo. En un viaje de verdad es igual." : [s.delivered > 0 && `Entregaste ${pieces(s.delivered)}.`, s.bad + s.bags > 0 && `Dejaste ${badThings(s.bad, s.bags)}.`].filter(Boolean).join(" ") || "Ya no te falta nada.";
             return (
                 <Shell {...base} onUndo={common.onUndo} title={practice ? "Muy bien. Terminaste." : "Terminaste. Gracias."} say={`${text} ${compareSay(s.diffs)}`}
                     actions={practice ? <><BigButton second onClick={() => onPractice?.()}>Practicar otra vez</BigButton><BigButton onClick={() => onPracticeEnd?.()}>Listo</BigButton></> : undefined}>
@@ -113,18 +122,19 @@ export const TripScreens = ({ trip, onAct, call, online, saved, message, undoing
         case "go": {
             if (s.stop.bad_place) {
                 return (
-                    <Shell {...common} step={n ? `Parada\u00a0${n.n}\u00a0de\u00a0${n.of}` : undefined} title="Ve a dejar las piezas malas" say={`${s.stop.address ?? ""}. Ahí dejas ${badPieces(s.bad)}.`}
+                    <Shell {...common} step={n ? `Parada\u00a0${n.n}\u00a0de\u00a0${n.of}` : undefined} title="Ve a dejar las piezas malas" say={`${s.stop.address ?? ""}. Ahí dejas ${badThings(s.bad, s.bags)}.`}
                         actions={<>
                             {s.stop.maps && <BigButton second onClick={() => window.open(s.stop.maps!, "_blank", "noopener")}>Ver el mapa</BigButton>}
                             <BigButton onClick={act({ action: "arrive" })}>Ya llegué</BigButton>
                         </>}>
                         <Say><b>{s.stop.address ?? "Si no sabes la dirección, toca «Llamar»."}</b></Say>
-                        <Say>Ahí dejas {badPieces(s.bad)}.</Say>
+                        <Say>Ahí dejas {badThings(s.bad, s.bags)}.</Say>
                     </Shell>
                 );
             }
             const what = [s.drops > 0 && `Ahí entregas ${pieces(s.drops)}.`, s.picks > 0 && `${s.drops > 0 ? "Después" : "Ahí"} te dan ${pieces(s.picks)}.`,
-                s.bad > 0 && (s.drops > 0 || s.picks > 0 ? `También revisas ${badPieces(s.bad)}.` : `Ahí revisas ${badPieces(s.bad)}.`)].filter(Boolean).join(" ");
+                s.bad > 0 && (s.drops > 0 || s.picks > 0 ? `También revisas ${badThings(s.bad, 0)}.` : `Ahí revisas ${badThings(s.bad, 0)}.`),
+                s.bags > 0 && (s.drops > 0 || s.picks > 0 || s.bad > 0 ? `También recoges ${badThings(0, s.bags)}.` : `Ahí recoges ${badThings(0, s.bags)}.`)].filter(Boolean).join(" ");
             return (
                 <Shell {...common} step={n ? `Parada\u00a0${n.n}\u00a0de\u00a0${n.of}` : undefined} title={`Ve a ${place}`} say={`${s.stop.place}. ${s.stop.address ?? ""} ${what}`}
                     actions={<>
@@ -226,13 +236,29 @@ export const TripScreens = ({ trip, onAct, call, online, saved, message, undoing
                 </Shell>
             );
         case "bad_check": {
-            const said = s.piece.agency_said === "good" ? "El cliente la devolvió. La agencia dice que está buena." : "La agencia dice que está mala.";
+            if (why !== null) {
+                const good = (reason: string) => onAct({ stop_id: s.stop.id, action: "bad_say", piece: s.piece.id, said: "good", why: reason });
+                return writing ? (
+                    <Shell {...common} id={`${id}-w`} onUndo={() => { setWriting(false); setWhy(""); }} title="¿Por qué está buena?" say="Escríbelo con pocas palabras."
+                        actions={<BigButton disabled={why.trim().length < 3} onClick={() => good(why.trim())}>Listo</BigButton>}>
+                        <Say>Escríbelo con pocas palabras.</Say>
+                        <TextField multiline minRows={3} fullWidth value={why} onChange={(e) => setWhy(e.target.value)} inputProps={{ maxLength: 300, "aria-label": "Por qué está buena" }} sx={{ "& textarea": { fontSize: 22, lineHeight: 1.4 } }} />
+                    </Shell>
+                ) : (
+                    <Shell {...common} id={`${id}-y`} onUndo={() => setWhy(null)} title="¿Por qué está buena?" say={`${GOOD_WHY.join(". ")}. O toca Otra cosa.`}
+                        actions={<>{GOOD_WHY.map((r) => <BigButton second key={r} onClick={() => good(r)}>{r}</BigButton>)}<BigButton second onClick={() => setWriting(true)}>Otra cosa</BigButton></>}>
+                        <Say><b>{nameOf(s.piece)}</b></Say>
+                        <Say>Toca lo que viste.</Say>
+                    </Shell>
+                );
+            }
+            const said = s.piece.again ? "La agencia dice que la tiene. Pídela otra vez." : s.piece.agency_said === "good" ? "El cliente la devolvió. La agencia dice que está buena." : "La agencia dice que está mala.";
             return (
-                <Shell {...common} title="Mírala bien. ¿Está mala?" say={`${nameOf(s.piece)}. ${said} Si no te la dieron, toca No me la dieron.`}
+                <Shell {...common} title={s.piece.again ? "Ya la encontraron. ¿Está mala?" : "Mírala bien. ¿Está mala?"} say={`${nameOf(s.piece)}. ${said} Si no te la dieron, toca No me la dieron.`}
                     actions={<>
                         <Box sx={{ display: "flex", gap: 1.25 }}>
                             <BigButton second onClick={act({ action: "bad_say", piece: s.piece.id, said: "missing" })}>No me la dieron</BigButton>
-                            <BigButton second onClick={act({ action: "bad_say", piece: s.piece.id, said: "good" })}>No, está buena</BigButton>
+                            <BigButton second onClick={() => setWhy("")}>No, está buena</BigButton>
                         </Box>
                         <BigButton onClick={act({ action: "bad_say", piece: s.piece.id, said: "bad" })}>Sí, está mala</BigButton>
                     </>}>
@@ -254,14 +280,55 @@ export const TripScreens = ({ trip, onAct, call, online, saved, message, undoing
             );
         case "bad_back":
             return (
-                <Shell {...common} title="Tómale una foto y devuélvela" say={`${nameOf(s.piece)}. ${photo ? "Devuélvela a la agencia y toca Ya la devolví." : "Toca Tomar la foto."}`}
+                <Shell {...common} title="Tómale una foto y devuélvela" say={`${nameOf(s.piece)}. ${photo ? "Devuélvela, diles por qué está buena y toca Ya la devolví." : "Toca Tomar la foto."}`}
                     actions={photo
                         ? <><CameraButton second onPhoto={take}>Tomar otra foto</CameraButton><BigButton onClick={act({ action: "bad_done", piece: s.piece.id, photo })}>Ya la devolví</BigButton></>
                         : <CameraButton onPhoto={take}>Tomar la foto</CameraButton>}>
                     <Photo src={photo ?? s.piece.image} name={photo ? "La foto que tomaste" : nameOf(s.piece)} />
                     <Say><b>{nameOf(s.piece)}</b></Say>
-                    <Say>{photo ? "Ahora devuélvela a la agencia." : "No te la lleves. Se queda en la agencia."}</Say>
+                    <Say>{photo ? "Ahora devuélvela y diles por qué está buena." : "No te la lleves. Se queda en la agencia."}</Say>
                     {photoFailed && <Say><b>Esa foto no sirvió. Tómala otra vez.</b></Say>}
+                </Shell>
+            );
+        case "bad_talk":
+            return (
+                <Shell {...common} title={s.waiting ? "Habla con la agencia" : "Listo. Ya hablaron."}
+                    say={`${s.waiting ? "Pídeles que contesten en su teléfono." : ""} ${s.pieces.map((b) => `${nameOf(b)}: ${talkText(b)}`).join(" ")}${s.waiting ? " Si no contestan, toca Seguir." : ""}`}
+                    actions={<BigButton second={s.waiting} onClick={act({ action: "bad_leave" })}>{s.waiting ? "No contestan. Seguir." : "Seguir"}</BigButton>}>
+                    {s.waiting && <Say>{online ? "Pídeles que contesten en su teléfono. Esta pantalla cambia sola." : "No hay internet. Diles que contesten después en su teléfono, y sigue."}</Say>}
+                    <Box component="ul" sx={{ listStyle: "none", m: 0, p: 0, mb: 1.5 }}>
+                        {s.pieces.map((b) => (
+                            <Box component="li" key={b.id} sx={{ py: 1.25, borderBottom: "1px solid", borderColor: "divider" }}>
+                                <Typography sx={{ fontSize: 22, fontWeight: 600 }}>{nameOf(b)}</Typography>
+                                <Say>{talkText(b)}</Say>
+                            </Box>
+                        ))}
+                    </Box>
+                </Shell>
+            );
+        case "bad_no":
+            return (
+                <Shell {...common} title="La agencia dice que está mala" say={`${nameOf(s.piece)}. ${s.piece.agency_why ? `Dicen: ${s.piece.agency_why}.` : ""} Mírenla juntos.`}
+                    actions={<>
+                        <BigButton second onClick={act({ action: "bad_keep", piece: s.piece.id })}>Sigue estando buena</BigButton>
+                        <BigButton onClick={act({ action: "bad_agree", piece: s.piece.id })}>Tienen razón, me la llevo</BigButton>
+                    </>}>
+                    <Say><b>{nameOf(s.piece)}</b></Say>
+                    {s.piece.agency_why && <Say>Dicen: <b>«{s.piece.agency_why}»</b></Say>}
+                    <Say>Mírenla juntos otra vez.</Say>
+                    <Photo src={s.piece.image} name={nameOf(s.piece)} />
+                </Shell>
+            );
+        case "bad_extra":
+            return (
+                <Shell {...common} title="Pide esta bolsa aparte" say={`Tiene: ${s.piece.product}. Son cosas que ya no se venden. Ponla con las piezas malas.`}
+                    actions={<>
+                        <BigButton second onClick={act({ action: "bad_say", piece: s.piece.id, said: "missing" })}>No me la dieron</BigButton>
+                        <BigButton onClick={act({ action: "bad_done", piece: s.piece.id })}>Ya la tengo</BigButton>
+                    </>}>
+                    <Say>Tiene:</Say>
+                    <Say><b>{s.piece.product}</b></Say>
+                    <Say>Son cosas que ya no se venden. Ponla con las piezas malas, no con las buenas.</Say>
                 </Shell>
             );
         case "bad_drop": {
@@ -278,7 +345,7 @@ export const TripScreens = ({ trip, onAct, call, online, saved, message, undoing
                 );
             }
             return (
-                <Shell {...common} title={s.total === 1 ? "Baja la pieza mala" : `Baja las ${s.total} piezas malas`} say={photo ? "Si las dejaste todas, toca el botón." : "Cuéntalas y tómales una foto."}
+                <Shell {...common} title={s.bags > 0 ? (s.total === 1 ? "Baja la bolsa aparte" : `Baja las ${s.total} cosas`) : s.total === 1 ? "Baja la pieza mala" : `Baja las ${s.total} piezas malas`} say={photo ? "Si las dejaste todas, toca el botón." : "Cuéntalas y tómales una foto."}
                     actions={photo
                         ? <>
                             <BigButton second onClick={() => setCounting(s.total - 1)}>{s.total === 1 ? "No la tengo" : "No están todas"}</BigButton>
@@ -286,7 +353,7 @@ export const TripScreens = ({ trip, onAct, call, online, saved, message, undoing
                         </>
                         : <CameraButton onPhoto={take}>Tomar la foto</CameraButton>}>
                     {photo ? <><Photo src={photo} name="La foto que tomaste" /><Say>{s.total === 1 ? "¿La dejaste ahí?" : `¿Dejaste las ${s.total}?`}</Say></>
-                        : <><BigNumber n={s.total} /><Say>{s.total === 1 ? "Ponla en su sitio y tómale una foto." : "Cuéntalas, ponlas juntas y tómales una foto."}</Say></>}
+                        : <><BigNumber n={s.total} />{s.bags > 0 && s.total > 1 && <Say><b>{badThings(s.total - s.bags, s.bags)}</b></Say>}<Say>{s.total === 1 ? "Ponla en su sitio y tómale una foto." : "Cuéntalas, ponlas juntas y tómales una foto."}</Say></>}
                     {photoFailed && <Say><b>Esa foto no sirvió. Tómala otra vez.</b></Say>}
                 </Shell>
             );

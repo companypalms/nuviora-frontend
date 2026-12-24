@@ -1,5 +1,5 @@
-// src/components/announcements/Novedades314.tsx
-// .314 «Novedades» para las agencias (dueño, 24/12/2026: «se le debería preguntar a cada agencia: ¿la mercancía llegó buena o llegó
+// src/components/announcements/Novedades315.tsx
+// .315 «Novedades» para las agencias (dueño, 24/12/2026: «se le debería preguntar a cada agencia: ¿la mercancía llegó buena o llegó
 // mala?… A juro debe responderse»): los dos botones de «Por recibir» y dónde se guarda la mala. El texto lo aprueba el dueño (diseño ›
 // regla 55). No dice a dónde van las piezas ni quién revisa a quién. El dibujito copia ConditionPicker (solo dibujo).
 import type { FC } from "react";
@@ -46,7 +46,7 @@ const AsidePicture = () => {
     );
 };
 
-export const Novedades314: FC = () => (
+export const Novedades315: FC = () => (
     <>
         <AnnouncementEyebrow icon={<CampaignOutlined />}>Novedades en tu sistema · 1 minuto</AnnouncementEyebrow>
         <AnnouncementTitle>Di si la pieza está buena o está mala, con un toque</AnnouncementTitle>
@@ -69,7 +69,7 @@ export const Novedades314: FC = () => (
                 },
                 {
                     title: "Guarda las malas aparte",
-                    text: "Ponlas en una bolsa o una caja, lejos de las buenas. Cuando pase el chofer te las va a pedir, las revisa contigo y se las lleva.",
+                    text: "Ponlas en una bolsa o una caja, lejos de las buenas. Cuando pase el chofer te las va a pedir y se las lleva. Si él ve que una está buena, te sale la pregunta en tu pantalla: míralas juntos y contesta.",
                     picture: <AsidePicture />,
                 },
             ]}

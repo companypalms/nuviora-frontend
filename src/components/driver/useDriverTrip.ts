@@ -94,7 +94,7 @@ export const useDriverTrip = () => {
 
     const { data, queue } = memory.current;
     const trip = useMemo(() => (data?.trip ? queue.reduce<Trip>(applyAction, data.trip) : null), [data, queue]);
-    const waiting = ["wait", "recount"].includes(screenOf(trip).kind);
+    const waiting = ["wait", "recount", "bad_talk"].includes(screenOf(trip).kind);
 
     useEffect(() => {
         const look = () => { if (document.visibilityState === "visible") void sync(); };
@@ -109,7 +109,7 @@ export const useDriverTrip = () => {
     const photos = [...(data?.trip?.items ?? []), ...(data?.trip?.bad ?? [])].map((i) => i.image ?? "").join("|");
     useEffect(() => { photos.split("|").filter(Boolean).forEach((src) => { new Image().src = src; }); }, [photos]);
 
-    const agencyPhotos = (data?.trip?.bad ?? []).filter((b) => b.agency_photo && b.state === "waiting").map((b) => b.id).join("|");
+    const agencyPhotos = (data?.trip?.bad ?? []).filter((b) => b.agency_photo && ["waiting", "asking"].includes(b.state)).map((b) => b.id).join("|");
     useEffect(() => { agencyPhotos.split("|").filter(Boolean).forEach((id) => { void agencyPhoto(Number(id)); }); }, [agencyPhotos]);
 
     const act = useCallback((a: Action) => {

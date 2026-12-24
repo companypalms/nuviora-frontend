@@ -6,14 +6,15 @@
 // recibir» hasta que se resuelva. Nada sobre controles, clientes, IA, montos ni descuentos. Los dibujitos copian cómo se ve
 // cada cosa en ReturnsColumn (solo dibujo: no hacen nada).
 // Revisión de la P1S2 (fidelidad 9, lo aprueba el dueño: regla 55 de diseño): el título dice lo que gana la agencia, la nota
-// (.314: con los dos botones, «Está buena» y «Está mala».) La nota final ya no habla de «prueba» (suena a control) y se dice que la ventana de la mañana también pide la foto.
+// La nota final ya no habla de «prueba» (suena a control) y se dice que la ventana de la mañana también pide la foto.
+// .315: con los dos botones, «Está buena» y «Está mala».
 import type { FC } from "react";
 import { Box, Stack, Typography } from "@mui/material";
 import CampaignOutlined from "@mui/icons-material/CampaignOutlined";
 import { cardSx, useTokens } from "../ui/design";
 import { Dot } from "../ui/designParts";
 import { AnnouncementEyebrow, AnnouncementFootnote, AnnouncementIntro, AnnouncementSteps, AnnouncementTitle } from "./AnnouncementParts";
-import { ConditionPicture } from "./Novedades314";
+import { ConditionPicture } from "./Novedades315";
 
 /** La tarjeta gris «Lo decide el dueño» al final de «Por recibir» (ReturnsColumn: OwnerCard). */
 const GrayPicture = () => {

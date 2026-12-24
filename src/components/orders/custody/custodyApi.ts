@@ -74,7 +74,7 @@ export type CustodyPiece = {
     for_driver?: boolean;
     waiting_driver?: boolean;
     /** Lo que dijo el chofer de esta pieza (solo el dueño): está buena, o la agencia no se la dio */
-    driver_check?: { said: "bad" | "good" | "missing" | null; photo: boolean; piece: number } | null;
+    driver_check?: { said: "bad" | "good" | "missing" | null; photo: boolean; piece: number; why?: string | null; answer?: "yes" | "no" | null; agency_why?: string | null } | null;
     /** P1S2 (P1): la «Falta» que el dueño dejó en «Esperar»: hasta cuándo («mañana 4:10 p. m.») */
     wait_until?: string | null;
 };
@@ -111,6 +111,12 @@ export type AgencyChargeRow = { id: number; case_id: number | null; description:
 
 /** .298: lo que el chofer dice que se llevó de la bodega de la agencia */
 export type PickupQuestion = { id: number; when: string; items: { item: string; product: string; size: string | null; image: string | null; quantity: number }[] };
+
+/** Una pieza mala que el chofer dice que está buena, o que no se la dieron: contesta la agencia (24/12/2026). */
+export type BadQuestion = {
+    id: number; product: string; size: string | null; image: string | null; said: "good" | "missing"; why: string | null;
+    agency_photo: boolean; driver_photo: boolean; when: string;
+};
 
 /** .204: lo que viene hacia la agencia y espera que lo cuente (sin cantidades: los campos van vacíos). */
 export type Receipt = {
@@ -352,6 +358,12 @@ export const custodyApi = {
     // .298: «El chofer dice que se llevó… ¿Es así?» (counts: las que dice la agencia que le dio; sin counts, es así)
     pickups: () => call<PickupQuestion[]>("/custody/pickups", "GET"),
     answerPickup: (id: number, counts?: { item: string; quantity: number }[]) => call<null>(`/custody/pickups/${id}/answer`, "POST", { same: !counts, counts }),
+    badQuestions: () => call<BadQuestion[]>("/custody/bad-pieces", "GET"),
+    answerBad: (id: number, ok: boolean, why?: string) => call<null>(`/custody/bad-pieces/${id}/answer`, "POST", { ok, why }),
+    badPhoto: async (id: number, who: "agency" | "driver"): Promise<string | null> => {
+        const { status, response } = await request(`/custody/bad-pieces/${id}/photo/${who}`, "GET");
+        return status === 200 ? URL.createObjectURL(await response.blob()) : null;
+    },
     // S10: «Acepto y firmo»: además de «Conté yo estas piezas», el compromiso
     count: (type: Receipt["type"], id: number, counts: { product_id: number; variant_id: number | null; quantity: number }[]) =>
         call<{ recount?: boolean } | null>("/custody/receipts/count", "POST", { type, id, counts, signed: true, pledge: true }),

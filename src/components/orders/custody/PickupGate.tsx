@@ -2,17 +2,21 @@
 // .298 (dueño, 23/12/2026; ficha del chofer, punto 3): la firma de la agencia que entrega. Cuando el chofer recoge en su bodega, le
 // sale «El chofer dice que se llevó… ¿Es así?». «Sí» lo cierra; «No» pide cuántas le dio de cada una, y lo decide el dueño. No frena
 // nada: «Después» la quita hasta que vuelva a entrar, y si no contesta en un día, vale lo del chofer. No dice a dónde van.
-// Pregunta sola cada minuto, y sale después de la ventana de la mañana, nunca a la vez (como ShelfCheckGate).
+// 24/12/2026: aquí sale también, primero, lo que el chofer dice de una pieza mala (BadPieceQuestion): él está ahí esperando.
+// Pregunta sola cada medio minuto, y sale después de la ventana de la mañana, nunca a la vez (como ShelfCheckGate).
 import { useCallback, useEffect, useState } from "react";
 import { Box, Button, Dialog, Stack, TextField, Typography, useMediaQuery, useTheme } from "@mui/material";
 import { toast } from "react-toastify";
 import { usePermissions } from "../../../hooks/usePermissions";
 import { geist, inkSx, lineSx, tapSx, useTokens } from "../../ui/design";
 import { TextAction } from "../../ui/designParts";
-import { CUSTODY_EVENT, type PickupQuestion, custodyApi } from "./custodyApi";
+import { BadPieceQuestion } from "./BadPieceQuestion";
+import { type BadQuestion, CUSTODY_EVENT, type PickupQuestion, custodyApi } from "./custodyApi";
 import { useMorningGate, useRiderBar } from "./riderBarStore";
 
 const later = new Set<number>(); // «Después»: hasta que vuelva a cargar la página
+const badLater = new Map<number, number>(); // el chofer está esperando: vuelve a salir a los 10 minutos
+const BAD_LATER = 10 * 60_000;
 
 export const PickupGate = () => {
     const { isAgency } = usePermissions();
@@ -23,22 +27,29 @@ export const PickupGate = () => {
     const [asked, setAsked] = useState<PickupQuestion | null>(null);
     const [values, setValues] = useState<Record<string, string> | null>(null); // null: todavía no dijo que no
     const [saving, setSaving] = useState(false);
+    const [bad, setBad] = useState<BadQuestion | null>(null);
 
     const load = useCallback(async () => {
         if (document.visibilityState !== "visible") return;
-        const res = await custodyApi.pickups();
+        const [res, pieces] = await Promise.all([custodyApi.pickups(), custodyApi.badQuestions()]);
+        if (pieces.ok && Array.isArray(pieces.data)) {
+            const free = pieces.data.filter((q) => Date.now() - (badLater.get(q.id) ?? 0) > BAD_LATER);
+            setBad((now) => free.find((q) => q.id === now?.id) ?? free[0] ?? null);
+        }
         if (res.ok && Array.isArray(res.data)) setAsked((now) => res.data!.find((q) => q.id === now?.id) ?? res.data!.find((q) => !later.has(q.id)) ?? null);
     }, []);
     useEffect(() => {
         if (!isAgency) return;
         void load();
-        const timer = setInterval(load, 60_000);
+        const timer = setInterval(load, 30_000);
         document.addEventListener("visibilitychange", load);
         return () => { clearInterval(timer); document.removeEventListener("visibilitychange", load); };
     }, [isAgency, load]);
     useEffect(() => setValues(null), [asked?.id]);
 
-    if (!isAgency || !asked || morningOpen || shelfCheck) return null;
+    if (!isAgency || morningOpen || shelfCheck) return null;
+    if (bad) return <BadPieceQuestion key={bad.id} asked={bad} onDone={() => { setBad(null); void load(); }} onLater={() => { badLater.set(bad.id, Date.now()); setBad(null); void load(); }} />;
+    if (!asked) return null;
 
     const missing = values ? asked.items.some((i) => (values[i.item] ?? "") === "") : false;
     const send = async (counts?: { item: string; quantity: number }[]) => {
