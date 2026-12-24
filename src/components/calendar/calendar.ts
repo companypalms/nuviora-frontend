@@ -7,9 +7,12 @@ export { todayCaracas } from "../finance/finance";
 
 export type ItemType = "payment" | "task" | "review";
 /** .107 "Tu día": la prioridad de cada cosa (la cambia el dueño, para todos los días). */
-export type Priority = "alta" | "normal" | "baja";
+export type Priority = "urgente" | "alta" | "normal" | "baja";
 /** Las etapas del día, en el orden en que se hacen: lo urgente (atrasado o ya es su hora), alta, normal, baja y lo que tiene hora más tarde. */
-export type StageKey = "urgent" | Priority | "later";
+export type StageKey = "urgent" | Exclude<Priority, "urgente"> | "later";
+/** 24/12/2026: la etapa de cada prioridad («urgente» también se elige) y al revés. */
+export const stageOf = (p: Priority): StageKey => (p === "urgente" ? "urgent" : p);
+export const priorityOf = (s: StageKey): Priority | null => (s === "urgent" ? "urgente" : s === "later" ? null : s);
 /** missed: su día pasó sin hacerse, pero no se acumula (las tareas de todos los días). */
 export type ItemStatus = "pending" | "done" | "dismissed" | "overdue" | "missed";
 /** .129: también todos los días (de lunes a sábado), algunos días de la semana y cada cierto número de días. */
@@ -108,7 +111,17 @@ export type CalendarItem = {
      * «Día completo» y sola (un domingo) no lo hace completo; como Calendar::score en el servidor.
      */
     streak?: boolean;
+    /** 24/12/2026 (la prioridad libre): en qué etapa quedó hoy, y la prioridad que tiene «solo hoy» (null: la de siempre). */
+    stage?: StageKey; day_priority?: Priority | null;
+    /** 24/12/2026: lo que va adentro de una línea que junta varias («Decisiones de hoy»; las partes de una revisión). */
+    children?: CalendarItem[];
+    /** En una revisión con partes: lo suyo ya está y falta alguna parte. En una parte: la cerró el dueño junto con la revisión. */
+    own_done?: boolean; closed_with_parent?: boolean;
 };
+
+/** 24/12/2026: «Decisiones de hoy»: no se tilda entera, se resuelve una por una (DayGroups en el servidor). */
+export const DECISIONS = "group:decisions";
+export const isDecisions = (i: { item_key: string }) => i.item_key === DECISIONS;
 
 /** .107: una etapa del día con sus cosas en orden, cada una con por qué va ahí ("Atrasada: era del 4/11."). */
 export type PlanStage = { key: StageKey; label: string; minutes: number; items: { item_key: string; due_date: string; reason: string }[] };
@@ -117,6 +130,8 @@ export type PlanStage = { key: StageKey; label: string; minutes: number; items: 
 export type ReminderSetting = {
     key: string; title: string; help: string; type: ItemType; schedule: string; auto: boolean; on: boolean; weekday: number | null;
     priority: Priority; minutes: number;
+    /** 24/12/2026: dentro de qué línea sale («Decisiones de hoy»; null: siempre en la suya) y si se sacó aparte. */
+    inside: string | null; apart: boolean;
 };
 /** .107 expenses: la prioridad y los minutos de los gastos fijos que no tienen los suyos. */
 export type CalendarSettings = {
@@ -155,6 +170,8 @@ export type TodayResponse = {
     server_now: string;
     /** .108 "Tu hora": la zona de las horas de este calendario (los días siguen siendo los de Venezuela). */
     zone: CalendarZone;
+    /** 24/12/2026: la frase en grande de arriba (vacía: sin frase). */
+    phrase?: string;
     /** Lo calcula la pantalla al recibirlo: cuánto va adelantado el reloj del servidor (ms). */
     clock_offset?: number;
 };
@@ -201,7 +218,7 @@ export const markItem = (item: CalendarItem, status: "done" | "dismissed", note?
 export const unmarkItem = (item: CalendarItem) =>
     api<{ message: string }>("/calendar/marks", "DELETE", { item_key: item.item_key, due_date: item.due_date });
 export const fetchCalendarSettings = () => api<CalendarSettings>("/calendar/settings");
-export const saveCalendarSettings = (rules: Record<string, { on: boolean; weekday?: number }>) =>
+export const saveCalendarSettings = (rules: Record<string, { on: boolean; weekday?: number; apart?: boolean }>) =>
     api<CalendarSettings & { message: string }>("/calendar/settings", "PUT", { rules });
 /** .107: la prioridad o los minutos de una o varias cosas, para todos los días ("expense:*": todos los gastos fijos). */
 export const saveItemPlan = (items: { item_key: string; priority?: Priority; minutes?: number }[]) =>
@@ -209,6 +226,14 @@ export const saveItemPlan = (items: { item_key: string; priority?: Priority; min
 /** .107: el orden arrastrado de un grupo de prioridad, de arriba hacia abajo (la que llegó de otro grupo toma esta prioridad). */
 export const saveOrder = (priority: Priority, itemKeys: string[]) =>
     api<{ message: string }>("/calendar/order", "PUT", { priority, item_keys: itemKeys });
+/**
+ * 24/12/2026, la prioridad libre: pasa una cosa a otra etapa, también desde Urgente. scope: solo ese día (date; hoy si no va) o
+ * siempre. order: el grupo donde se soltó, de arriba hacia abajo (planKey). Devuelve la clave de «Deshacer».
+ */
+export const moveItem = (item: { item_key: string; due_date: string }, priority: Priority, scope: "today" | "always", extra: { order?: string[]; date?: string } = {}) =>
+    api<{ message: string; undo: string }>("/calendar/move", "PUT", { item_key: item.item_key, due_date: item.due_date, priority, scope, ...extra });
+export const undoMove = (undo: string) => api<{ message: string }>("/calendar/move/undo", "POST", { undo });
+export const savePhrase = (phrase: string) => api<{ message: string; phrase: string }>("/calendar/phrase", "PUT", { phrase });
 export const resetOrder = () => api<{ message: string }>("/calendar/order", "DELETE");
 /** .108 "Tu hora": la zona de las horas del calendario (todo lo demás del sistema sigue en hora de Venezuela). */
 export const saveTimezone = (timezone: string) => api<{ message: string }>("/calendar/timezone", "PUT", { timezone });
@@ -219,7 +244,7 @@ export const isRoutine = (i: CalendarItem) => i.group === "daily";
 /** .67: Meta Ads y los editores van en su propio bloque, entre lo propio del día y la rutina. */
 export const isMeta = (i: CalendarItem) => i.group === "meta";
 /** Lo propio del día: notas, pagos y las revisiones de la semana o del mes. */
-export const isOwn = (i: CalendarItem) => i.group === null;
+export const isOwn = (i: CalendarItem) => i.group === null && !isDecisions(i);
 /** Se tildó sola: no se puede deshacer (el sistema la vuelve a mirar). */
 export const isAutoDone = (i: CalendarItem) => i.mark?.source === "auto";
 /** El gasto fijo que se paga con "Registrar pago", si lo tiene. */
@@ -332,6 +357,7 @@ export const isClosed = (i: CalendarItem) => i.status === "done" || i.status ===
 /* ── .107 "Tu día" ── */
 
 export const PRIORITIES: { key: Priority; label: string; hint: string }[] = [
+    { key: "urgente", label: "Urgente", hint: "lo primero" },
     { key: "alta", label: "Alta", hint: "lo importante" },
     { key: "normal", label: "Normal", hint: "lo de siempre" },
     { key: "baja", label: "Baja", hint: "puede esperar" },
@@ -344,7 +370,7 @@ export const planKey = (i: { item_key: string; due_date: string }) => `${i.item_
 export const minutesText = (m: number) => (m < 60 ? `${m} min` : `${Math.floor(m / 60)} h${m % 60 ? ` ${m % 60} min` : ""}`);
 /** Dónde se hace: la rutina, Meta Ads, un pago o una nota tuya. */
 export const whereOf = (i: CalendarItem) =>
-    i.group === "daily" ? "Rutina" : i.group === "meta" ? "Meta Ads y editores" : i.type === "payment" ? "Pago"
+    isDecisions(i) ? "Por decidir" : i.group === "daily" ? "Rutina" : i.group === "meta" ? "Meta Ads y editores" : i.type === "payment" ? "Pago"
         : i.source !== "system" ? (i.source === "assistant" ? "Nota de tu asistente" : "Tu nota") : i.type === "review" ? "Revisión de números" : "Tarea fija";
 
 /** Una nota nueva en esa fecha: una tarea de ese día. */

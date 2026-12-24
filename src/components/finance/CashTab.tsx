@@ -47,7 +47,7 @@ type VoidTarget = { title: string; text: string; url: string };
 const voidTarget = (x: CashTransaction): VoidTarget | null => {
     if (x.voided_at) return null;
     if (x.source_type === COURIER_PAYMENT) {
-        return { title: x.kind_label, text: "El dinero vuelve a la caja y las guías quedan por registrar.", url: `/finance/courier-payments/${x.source_id}/void` };
+        return { title: x.kind_label, text: "El dinero vuelve a la caja y las guías quedan por registrar: el sistema no las registra solo otra vez.", url: `/finance/courier-payments/${x.source_id}/void` };
     }
     if (!x.movement || x.movement.voided) return null;
     return {

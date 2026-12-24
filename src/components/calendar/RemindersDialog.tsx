@@ -10,23 +10,31 @@ import {
 import { Theme } from "@mui/material/styles";
 import { toast } from "react-toastify";
 import { geist, inkSx, useTokens } from "../ui/design";
-import { CalendarSettings, MINUTE_CHOICES, PRIORITIES, Priority, TYPE_META, fetchCalendarSettings, minutesText, saveCalendarSettings, saveItemPlan } from "./calendar";
+import { CalendarSettings, MINUTE_CHOICES, PRIORITIES, Priority, ReminderSetting, TYPE_META, fetchCalendarSettings, minutesText, saveCalendarSettings, saveItemPlan } from "./calendar";
 
 type Props = { open: boolean; onClose: () => void; onSaved: () => void };
 
 /** La prioridad y los minutos de un recordatorio (o de los gastos fijos), en dos listas cortas. */
-const PlanSelects: FC<{ priority: Priority; minutes: number; disabled?: boolean; onChange: (p: { priority?: Priority; minutes?: number }) => void; name: string }> = ({ priority, minutes, disabled, onChange, name }) => (
+const PlanSelects: FC<{ priority: Priority; minutes: number; disabled?: boolean; onlyMinutes?: boolean; onChange: (p: { priority?: Priority; minutes?: number }) => void; name: string }> = ({ priority, minutes, disabled, onlyMinutes, onChange, name }) => (
     <Stack direction="row" spacing={1} sx={{ mt: 1 }}>
-        <TextField select size="small" label="Prioridad" value={priority} disabled={disabled} onChange={(e) => onChange({ priority: e.target.value as Priority })}
+        {!onlyMinutes && <TextField select size="small" label="Prioridad" value={priority} disabled={disabled} onChange={(e) => onChange({ priority: e.target.value as Priority })}
             sx={{ minWidth: 120 }} slotProps={{ htmlInput: { "aria-label": `Prioridad de ${name}` } }}>
             {PRIORITIES.map((p) => <MenuItem key={p.key} value={p.key}>{p.label}</MenuItem>)}
-        </TextField>
+        </TextField>}
         <TextField select size="small" label="Toma" value={minutes} disabled={disabled} onChange={(e) => onChange({ minutes: Number(e.target.value) })}
             sx={{ minWidth: 110 }} slotProps={{ htmlInput: { "aria-label": `Minutos de ${name}` } }}>
             {[...new Set([...MINUTE_CHOICES, minutes])].sort((a, b) => a - b).map((m) => <MenuItem key={m} value={m}>{minutesText(m)}</MenuItem>)}
         </TextField>
     </Stack>
 );
+
+/** 24/12/2026: primero los que salen en su línea; después, los que van adentro de otra. El grupo es el guardado: no saltan al cambiarlos. */
+const OWN = "En tu día";
+const grouped = (rules: ReminderSetting[], saved: ReminderSetting[]) => {
+    const headOf = (r: ReminderSetting) => { const s = saved.find((x) => x.key === r.key) ?? r; return s.inside && !s.apart ? `Dentro de «${s.inside}»` : OWN; };
+    const heads = [OWN, ...new Set(rules.map(headOf).filter((h) => h !== OWN))];
+    return heads.flatMap((head) => rules.filter((r) => headOf(r) === head).map((r, i) => ({ r, head: i === 0 ? head : null })));
+};
 
 export const RemindersDialog: FC<Props> = ({ open, onClose, onSaved }) => {
     const t = useTokens();
@@ -42,14 +50,16 @@ export const RemindersDialog: FC<Props> = ({ open, onClose, onSaved }) => {
         return () => { alive = false; };
     }, [open]);
 
-    const change = (key: string, patch: { on?: boolean; weekday?: number; priority?: Priority; minutes?: number }) =>
+    const change = (key: string, patch: { on?: boolean; weekday?: number; priority?: Priority; minutes?: number; apart?: boolean }) =>
         setData((d) => d && { ...d, rules: d.rules.map((r) => (r.key === key ? { ...r, ...patch } : r)) });
+
+    const rows = (rules: ReminderSetting[]) => grouped(rules, first?.rules ?? rules);
 
     const save = async () => {
         if (!data || !first) return;
         setSaving(true);
         try {
-            const rules = Object.fromEntries(data.rules.map((r) => [r.key, r.weekday ? { on: r.on, weekday: r.weekday } : { on: r.on }]));
+            const rules = Object.fromEntries(data.rules.map((r) => [r.key, { on: r.on, ...(r.weekday ? { weekday: r.weekday } : {}), ...(r.inside ? { apart: r.apart } : {}) }]));
             // .107: la prioridad y los minutos, solo los que cambiaron (para todos los días)
             const before = Object.fromEntries(first.rules.map((r) => [r.key, r]));
             const plans: { item_key: string; priority: Priority; minutes: number }[] = data.rules
@@ -84,8 +94,17 @@ export const RemindersDialog: FC<Props> = ({ open, onClose, onSaved }) => {
                 )}
                 {!data ? <Typography color="text.secondary">Cargando…</Typography> : (
                     <Stack divider={<Divider flexItem />} spacing={1.5}>
-                        {data.rules.map((r) => (
-                            <Stack key={r.key} direction="row" gap={1.5} alignItems="flex-start">
+                        {rows(data.rules).map(({ head, r }) => (
+                            <Box key={r.key}>
+                            {head && (
+                                <Box sx={{ pt: 1, pb: 1.5 }}>
+                                    <Typography component="h3" sx={{ fontSize: 15, fontWeight: 600 }}>{head}</Typography>
+                                    <Typography sx={{ fontSize: 13, color: t.muted }}>
+                                        {head === OWN ? "Cada uno sale en tu día con su línea." : "Salen adentro de esa línea, para no llenar tu día. Al que quieras ver solo, cámbiale «Dónde sale»."}
+                                    </Typography>
+                                </Box>
+                            )}
+                            <Stack direction="row" gap={1.5} alignItems="flex-start">
                                 <Switch
                                     checked={r.on}
                                     onChange={(e) => change(r.key, { on: e.target.checked })}
@@ -99,8 +118,16 @@ export const RemindersDialog: FC<Props> = ({ open, onClose, onSaved }) => {
                                     </Stack>
                                     <Typography variant="caption" color="text.secondary" component="div">{r.schedule}</Typography>
                                     <Typography variant="caption" color="text.secondary" component="div">{r.help}</Typography>
-                                    <PlanSelects name={r.title} priority={r.priority} minutes={r.minutes} disabled={!r.on} onChange={(p) => change(r.key, p)} />
-                                    {r.weekday !== null && (
+                                    <PlanSelects name={r.title} priority={r.priority} minutes={r.minutes} disabled={!r.on} onlyMinutes={!!r.inside && !r.apart} onChange={(p) => change(r.key, p)} />
+                                    {r.inside && (
+                                        <TextField select size="small" label="Dónde sale" value={r.apart ? "apart" : "in"} disabled={!r.on} fullWidth
+                                            onChange={(e) => change(r.key, { apart: e.target.value === "apart" })}
+                                            sx={{ mt: 1.25, maxWidth: 400 }} slotProps={{ htmlInput: { "aria-label": `Dónde sale ${r.title}` } }}>
+                                            <MenuItem value="in">Dentro de «{r.inside}»</MenuItem>
+                                            <MenuItem value="apart">Aparte, en su propia línea</MenuItem>
+                                        </TextField>
+                                    )}
+                                    {r.weekday !== null && (!r.inside || r.apart) && (
                                         <TextField
                                             select size="small" label="Qué día" value={r.weekday} disabled={!r.on}
                                             onChange={(e) => change(r.key, { weekday: Number(e.target.value) })}
@@ -113,6 +140,7 @@ export const RemindersDialog: FC<Props> = ({ open, onClose, onSaved }) => {
                                     )}
                                 </Box>
                             </Stack>
+                            </Box>
                         ))}
                     </Stack>
                 )}

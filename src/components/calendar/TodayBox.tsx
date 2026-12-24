@@ -33,7 +33,7 @@ export const TodayBox: FC = () => {
     const [security, setSecurity] = useState(false); // S8: «Seguridad del inventario», ahí mismo
     const [transfers, setTransfers] = useState(false); // .249: «Traslados olvidados», ahí mismo
     const refresh = useCallback(() => setTick((x) => x + 1), []);
-    const { busy, actions, payDialog } = useCalendarActions(refresh);
+    const { busy, actions, onStage, payDialog } = useCalendarActions(refresh);
 
     useEffect(() => {
         let alive = true;
@@ -56,7 +56,7 @@ export const TodayBox: FC = () => {
     const onPlan = async (item: CalendarItem, patch: PlanPatch) => {
         try { toast.success((await saveItemPlan([{ item_key: item.item_key, ...patch }])).message, { autoClose: 2000 }); refresh(); notifyCalendarChanged(); } catch (e) { toast.error((e as Error).message); }
     };
-    const handlers = { onDone: actions.onToggle, onUndo: actions.onUndo, onDismiss: actions.onDismiss, onEdit: goDay, onPay: actions.onPay, onPlan,
+    const handlers = { onDone: actions.onToggle, onUndo: actions.onUndo, onDismiss: actions.onDismiss, onEdit: goDay, onPay: actions.onPay, onPlan, onStage,
         onTeamPay: actions.onTeamPay, onTeamVoid: actions.onTeamVoid }; // .250
 
     if (order.length === 0) {
