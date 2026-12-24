@@ -27,10 +27,10 @@ const RefPicker: React.FC<{ label: string; field: string; library: ReferenceItem
     return (
         <Box data-field={field}>
             <TextField select label={label} fullWidth sx={{ mt: 1.5 }} value={r || value === "own" || (idea && value === "idea") ? value : ""} onChange={(e) => { setEditing(false); onPick(e.target.value); }} error={!!error} helperText={error}>
-                {idea && <MenuItem value="idea">Una idea distinta</MenuItem>}
                 {own && <MenuItem value="own">Idea propia</MenuItem>}
                 {library.map((x) => <MenuItem key={x.id} value={`ref:${x.id}`} sx={{ whiteSpace: "normal" }}>{referenceOption(x)}</MenuItem>)}
                 {library.length === 0 && <MenuItem disabled value="">{state === "loading" ? "Cargando las referencias…" : state === "error" ? "No se pudieron cargar" : "Todavía no hay referencias: sube la primera"}</MenuItem>}
+                {idea && <MenuItem value="idea">Una idea distinta</MenuItem>}
             </TextField>
             {r?.proof && (unproven(r) || editing ? <ProofForm key={r.id} r={r} base="/editor" onSaved={(x) => { setEditing(false); onProven(x); }} onCancel={editing ? () => setEditing(false) : undefined} /> : (
                 <Box sx={{ mt: 0.75 }}>
@@ -43,7 +43,7 @@ const RefPicker: React.FC<{ label: string; field: string; library: ReferenceItem
 };
 
 export const PieceSource: React.FC<{
-    value: SourceChoice; library: ReferenceItem[]; state: LibraryState; onRetry: () => void; image: boolean; iterationOf?: string | null;
+    value: SourceChoice; /** Las de este producto. */ library: ReferenceItem[]; /** Todas: las que puede llevar «Una idea distinta». */ everything: ReferenceItem[]; state: LibraryState; onRetry: () => void; image: boolean; iterationOf?: string | null;
     /** Una variación de hook: dice de dónde sacó el hook nuevo. */
     asksHook: boolean;
     /** El sistema ya guarda de dónde salió el hook (si no, no se pregunta). */
@@ -53,7 +53,7 @@ export const PieceSource: React.FC<{
     /** Ya se había entregado como idea propia, antes de que un video saliera siempre de una referencia. */
     wasOwn: boolean; tried: boolean; canUpload: boolean;
     onChange: (v: SourceChoice) => void; onProven: (r: Proven) => void; onUpload: (forHook: boolean) => void;
-}> = ({ value, library, state, onRetry, image, iterationOf, asksHook, canHook, canIdea, wasOwn, tried, canUpload, onChange, onProven, onUpload }) => {
+}> = ({ value, library, everything, state, onRetry, image, iterationOf, asksHook, canHook, canIdea, wasOwn, tried, canUpload, onChange, onProven, onUpload }) => {
     const t = useTokens();
     const other = value.hookOther;
     const upload = (hook: boolean) => canUpload && <TextAction onClick={() => onUpload(hook)} sx={{ fontSize: 13, color: t.muted, mt: 0.5 }}>¿No está en la biblioteca? Súbela</TextAction>;
@@ -74,7 +74,7 @@ export const PieceSource: React.FC<{
                 helperText={why >= IDEA_WHY_MIN ? "Se lee antes de ver tu video." : why > 0 ? `Cuenta un poco más: ${why} de ${IDEA_WHY_MIN} letras.` : `Se lee antes de ver tu video. ${IDEA_WHY_MIN} letras o más.`} />
             {ideas.map((id, i) => (
                 <Box key={i}>
-                    <RefPicker label={i === 0 ? "Un video de referencia" : `Referencia ${i + 1}`} field={i === 0 ? "idea_reference" : `idea_reference_${i + 1}`} state={state} library={library.filter((r) => r.id === id || !ideas.includes(r.id))}
+                    <RefPicker label={i === 0 ? "Un video de referencia" : `Referencia ${i + 1}`} field={i === 0 ? "idea_reference" : `idea_reference_${i + 1}`} state={state} library={everything.filter((r) => r.id === id || !ideas.includes(r.id))}
                         value={id ? `ref:${id}` : ""} error={tried && !id ? "Elige la referencia." : undefined} onPick={(v) => setIdeas(ideas.map((x, j) => (j === i ? Number(v.slice(4)) || 0 : x)))} onProven={onProven} />
                     {i > 0 && <TextAction onClick={() => setIdeas(ideas.filter((_, j) => j !== i))} sx={{ fontSize: 13, color: t.muted, mt: 0.5 }}>Quitar esta referencia</TextAction>}
                 </Box>

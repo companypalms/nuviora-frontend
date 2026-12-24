@@ -90,8 +90,8 @@ export const BofuButtons: React.FC<{ pieceId: number; onAnswered: (r: Answered) 
     }
     return (
         <Stack direction="row" gap={1} flexWrap="wrap" sx={{ mt: 1 }}>
-            <Button variant="outlined" onClick={() => say(true)} disabled={busy} sx={{ ...lineSx(t), ...tapSx }} startIcon={busy ? <CircularProgress size={14} sx={{ color: "inherit" }} /> : <CheckRounded sx={{ color: t.green }} />}>Sí, lo acepto</Button>
-            <Button variant="outlined" onClick={() => setNo(true)} disabled={busy} sx={{ ...lineSx(t), ...tapSx }}>No, que lo cambie</Button>
+            <Button variant="outlined" onClick={() => say(true)} disabled={busy} sx={{ ...lineSx(t), ...tapSx, bgcolor: t.card, "&:hover": { borderColor: t.faint, bgcolor: t.card } }} startIcon={busy ? <CircularProgress size={14} sx={{ color: "inherit" }} /> : <CheckRounded sx={{ color: t.green }} />}>Sí, lo acepto</Button>
+            <Button variant="outlined" onClick={() => setNo(true)} disabled={busy} sx={{ ...lineSx(t), ...tapSx, bgcolor: t.card, "&:hover": { borderColor: t.faint, bgcolor: t.card } }}>No, que lo cambie</Button>
         </Stack>
     );
 };

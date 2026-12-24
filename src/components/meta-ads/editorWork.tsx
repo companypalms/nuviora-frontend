@@ -326,12 +326,15 @@ export const DeliverDialog = <B,>({ open, code, product, pieces, angle, concept,
     const [watch, setWatch] = useState<Record<number, WatchData | null>>(() => Object.fromEntries(pieces.map((x) => [x.id as number, x.draft?.watch ?? null])));
     const [asking, setAsking] = useState(true);
     const [seek, setSeek] = useState<{ at: number; n: number } | null>(null);
+    // «Una idea distinta» puede venir de un formato que funciona en otro nicho: para ella, toda la biblioteca
+    const hasIdea = form.pieces.some((p) => p.source === "idea");
     useEffect(() => {
         if (!open) return;
-        api<ReferenceLibraryData>(`/editor/references${productId ? `?product_id=${productId}` : ""}`).then((d) => { setLib(d); setLibFailed(false); }).catch(() => setLibFailed(true));
-    }, [open, productId, libAsk]);
-    const rank = (r: ReferenceLibraryData["references"][number]) => (r.product_id && r.product_id === productId ? (r.angle_code && r.angle_code === angleCode ? 0 : 1) : 2);
+        api<ReferenceLibraryData>(`/editor/references${productId && !hasIdea ? `?product_id=${productId}` : ""}`).then((d) => { setLib(d); setLibFailed(false); }).catch(() => setLibFailed(true));
+    }, [open, productId, libAsk, hasIdea]);
+    const rank = (r: ReferenceLibraryData["references"][number]) => (!r.product_id ? 2 : r.product_id !== productId ? 3 : r.angle_code && r.angle_code === angleCode ? 0 : 1);
     const library = [...(lib?.references ?? [])].sort((a, b) => rank(a) - rank(b));
+    const ofProduct = productId ? library.filter((r) => rank(r) < 3) : library;
     // Al abrir de nuevo se parte de lo último entregado (si se lo devolvieron, cambia solo lo que hace falta)
     const [wasOpen, setWasOpen] = useState(open);
     if (open !== wasOpen) {
@@ -699,7 +702,7 @@ export const DeliverDialog = <B,>({ open, code, product, pieces, angle, concept,
                     <WatchBox key={`avisos-${p.file?.id ?? p.id}`} w={watchOf(p)} image={isImage(p)} own={!!own} tried={tried} accept={ACCEPT.piece} onFile={(f) => upload(idx, f)} onChange={(w) => answered(idx, w)}
                         onSeek={looks(p) ? (at) => setSeek({ at, n: Date.now() }) : undefined} />
                     {/* .92: de dónde salió (para medir qué referencias dan ganadores), con su prueba, y de dónde salió el hook */}
-                    <PieceSource key={`origen-${p.id}`} value={{ source: p.source, ref: p.ref, hookRef: p.hookRef, hookOther: p.hookOther, why: p.why, more: p.more }} library={library} state={lib ? "ready" : libFailed ? "error" : "loading"} onRetry={() => { setLibFailed(false); setLibAsk((n) => n + 1); }} image={isImage(p)} iterationOf={iterationOf}
+                    <PieceSource key={`origen-${p.id}`} value={{ source: p.source, ref: p.ref, hookRef: p.hookRef, hookOther: p.hookOther, why: p.why, more: p.more }} library={ofProduct} everything={library} state={lib ? "ready" : libFailed ? "error" : "loading"} onRetry={() => { setLibFailed(false); setLibAsk((n) => n + 1); }} image={isImage(p)} iterationOf={iterationOf}
                         asksHook={!!original(p)?.asks_hook} canHook={canHook(p)} canIdea={canIdea(p)} wasOwn={wasOwn(p)} tried={tried} canUpload={!!lib?.uploads} onChange={(v) => setPiece(idx, v)}
                         onProven={(r) => setLib((l) => (l ? { ...l, references: l.references.map((x) => (x.id === r.id ? { ...x, link: r.link, proof: r.proof } : x)) } : l))}
                         onUpload={(hook) => setUploadFor({ piece: idx, hook })} />
