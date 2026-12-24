@@ -399,7 +399,7 @@ export const EditorPage: React.FC<{ team?: boolean }> = ({ team = false }) => {
                         { text: `Ganadores del equipo: ${data.game.team.winners}`, help: "Creativos del equipo que ganaron en Meta este mes." },
                     ]} link={<Link component={RouterLink} to="/editor/resultados" sx={{ color: t.ink }}>Ver el equipo</Link>} />
                 )}
-                <BofuList list={data.bofu} onAnswered={(r) => setData((d) => d && { ...d, bofu: r.bofu, batches: d.batches.map((b) => ({ ...b, deliveries: b.deliveries.map((x) => ({ ...x, pieces: x.pieces.map((p) => (p.piece_id === r.piece.id ? { ...p, bofu: r.piece.bofu } : p)) })) })) })} />
+                <BofuList list={data.bofu} onAnswered={(r) => setData((d) => d && { ...d, bofu: r.bofu, batches: d.batches.map((b) => ({ ...b, deliveries: b.deliveries.map((x) => ({ ...x, pieces: x.pieces.map((p) => (p.piece_id === r.piece.id ? { ...p, funnel: r.piece.funnel ?? p.funnel, bofu: r.piece.bofu } : p)) })) })) })} />
                 <TalkList talks={data.talks} onTalked={load} />
                 <LateAlerts alerts={data.late_alerts} onChange={(late_alerts) => setData((d) => d && { ...d, late_alerts })} />
                 {/* .99: lo que está en espera porque el dueño paró su producto (no sale en ninguna lista) */}

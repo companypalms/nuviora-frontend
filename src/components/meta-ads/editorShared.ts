@@ -16,7 +16,7 @@ export type Delivery = {
         /** «Una idea distinta»: su porqué y sus otras referencias. */
         idea_why?: string | null; idea_references?: ReferenceBrief[];
         /** Para quién es y, si es BOFU, lo que dijo el líder. */
-        funnel?: Funnel | null; bofu?: BofuAnswer | null;
+        funnel?: Funnel | null; bofu?: BofuAnswer | null; ai_stage?: AiStage | null;
         /** Lo que quien la hizo avisó al entregar: solo le llega a quien la revisa. */
         alerts?: PieceAlert[] | null;
         /** Los que están en prueba, aparte. */
@@ -168,7 +168,7 @@ export type Span = { from: number; to: number };
 /** Un aviso como lo ve quien va a entregar. */
 export type WatchAlert = { id: number; code: string; point: string; level: "grave" | "red" | "amber"; text: string; do: string; spans: Span[]; origin: string; answer: "kept" | "asked" | "fixed" | null; cause: string | null; reason: string | null };
 /** Cómo va un archivo recién subido. "waiting": hay que esperarlo para entregar; "ok": puntos que se midieron y están bien. */
-export type WatchData = { status: "off" | "pending" | "done" | "failed" | "skipped"; waiting: boolean; shots: [number, number][]; seconds: number | null; ok: string[]; alerts: WatchAlert[] };
+export type WatchData = { status: "off" | "pending" | "done" | "failed" | "skipped"; waiting: boolean; shots: [number, number][]; seconds: number | null; ok: string[]; alerts: WatchAlert[]; /** Al líder, en lo suyo: si la IA lo ve BOFU. */ stage?: AiStage | null };
 /** Un aviso en prueba: quien revisa dice si acertó. */
 export type TrialAlert = { id: number; text: string; spans: Span[]; origin: string; evidence: string | null; verdict: "hit" | "ai_wrong" | null };
 export type Decision = "keep" | "fix" | "ai_wrong";
@@ -258,9 +258,12 @@ export const FUNNEL: Record<Funnel, { name: string; who: string; example: string
     mofu: { name: "MOFU", who: "Conoce el problema y busca cómo resolverlo", example: "Mira cómo se usa esta tobillera en el día" },
     bofu: { name: "BOFU", who: "Ya conoce el producto y le falta decidirse", example: "Pide la tuya hoy y paga al recibir" },
 };
-export type BofuAnswer = { state: "pending" | "accepted" | "rejected"; by: string | null; reason: string | null };
-/** Una BOFU que espera al líder. */
-export type BofuWaiting = { piece_id: number; batch_id: number; code: string; batch: string | null; product: string | null; angle: string | null; editor: string | null };
+/** "ai": la vio la IA en el archivo file_id, y no la marcó quien la hace; "wrong": el líder dijo que la IA se equivocó. */
+export type BofuAnswer = { state: "pending" | "accepted" | "rejected" | "wrong"; by: string | null; reason: string | null; ai?: boolean; file_id?: number | null };
+/** Lo que vio la IA en ese archivo (PieceStage del servidor): solo le llega a quien revisa, y al líder en lo suyo. */
+export type AiStage = { stage: Funnel; from: number | null; to: number | null; evidence: string | null; answer: "yes" | "no" | "wrong" | null };
+/** Una BOFU que espera al líder. "said": lo que dijo quien la hace, si la que la vio fue la IA. */
+export type BofuWaiting = { piece_id: number; batch_id: number; code: string; batch: string | null; product: string | null; angle: string | null; editor: string | null; said?: Funnel | null; ai?: AiStage | null; file?: StoredFile | null };
 export type ReferenceBrief = { id: number; code: string; type_label: string | null; link: string | null; file: StoredFile | null; why?: string | null;
     /** Por qué se dice que es un ganador, y en cuántas piezas se usó. */
     proof?: ReferenceProofData; uses?: number };
