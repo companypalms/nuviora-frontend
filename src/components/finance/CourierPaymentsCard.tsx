@@ -13,8 +13,8 @@ import { Theme } from "@mui/material/styles";
 import { toast } from "react-toastify";
 import {
     AutoPay, COMPANIES, ChangedPayment, CourierCompany, CourierPayments, CourierPaymentsResponse, HeldGuide, PayGroup, PendingGuide, adjustedText, amountFrom,
-    apartText, autoSum, autoText, changedLines, dayText, groupState, guideText, guidesText, heldText, heldTitle, outText, payAccounts, payNotes, pendingGuides,
-    readingText, refreshText, sameGroup, splitHeld, staysBecause,
+    apartText, autoSum, autoText, changedLines, choiceOf, dayText, groupState, guideText, guidesText, heldText, heldTitle, outText, payAccounts, payNotes, pendingGuides, pendingNote,
+    readingText, refreshText, sameGroup, splitHeld, startsOn, staysBecause,
 } from "../../common/courierPayments";
 import { UNREADABLE, loadErrorMessage, readJson } from "../../common/loadError";
 import { request } from "../../common/request";
@@ -80,7 +80,7 @@ const PayDialog: FC<{
     const [account, setAccount] = useState(lastAccount ? String(lastAccount) : "");
     const [paidAt, setPaidAt] = useState(group.day);
     const [otherDay, setOtherDay] = useState(false);
-    const [open, setOpen] = useState(group.guides.some((g) => g.why !== null)); // por qué alguna no salió sola
+    const [open, setOpen] = useState(group.guides.some((g) => !!g.why)); // por qué alguna no salió sola
     const [error, setError] = useState<string | null>(null);
     const [saving, setSaving] = useState(false);
 
@@ -224,6 +224,7 @@ const HeldDialog: FC<{ held: HeldGuide[]; opening: number | null; onOpenOrder: (
                                     <b>{heldTitle(h)}</b>
                                     <Box sx={{ fontSize: 13 }}>{h.text}</Box>
                                     {!!h.profit_usd && <Box sx={{ fontSize: 13, color: t.muted }}>En la ganancia cuenta {money(h.profit_usd)}</Box>}
+                                    {h.apart && <Box sx={{ fontSize: 13, color: t.muted }}>La pagaste aparte: al corregirla solo cambia la ganancia.</Box>}
                                 </Row>
                             ))}
                         </Box>
@@ -248,29 +249,28 @@ const AutoDialog: FC<{
     const phone = usePhone();
     const now = auto.accounts[company];
     const [account, setAccount] = useState(now && !now.problem ? String(now.id) : "");
-    const [apart, setApart] = useState(() => new Set(guides.filter((g) => g.apart).map((g) => g.order_id)));
+    const [touched, setTouched] = useState<Record<number, boolean>>({}); // solo las que tocó: si la lista cambia, lo que eligió sigue
     const [error, setError] = useState<string | null>(null);
     const [saving, setSaving] = useState(false);
 
     const accounts = payAccounts(options.financial_accounts, 0).flatMap((a) => auto.info.filter((i) => i.id === a.id).map((i) => ({ ...a, opening: i.opening, adjusted: i.adjusted })));
     const chosen = accounts.find((a) => String(a.id) === account) ?? null;
     const none = account === NONE;
-    const go = chosen ? guides.filter((g) => !apart.has(g.order_id) && staysBecause(g, chosen) === null) : [];
-    const toggle = (id: number) => setApart((old) => { const next = new Set(old); if (!next.delete(id)) next.add(id); return next; });
+    const isOn = (g: PendingGuide) => touched[g.order_id] ?? startsOn(g);
+    const go = chosen ? guides.filter((g) => isOn(g) && staysBecause(g, chosen) === null) : [];
 
     const save = async () => {
         setSaving(true);
         setError(null);
         try {
             toast.success((await api<{ message: string }>("/finance/courier-payments/auto", "PUT", {
-                company, financial_account_id: chosen?.id ?? null, order_ids: chosen ? guides.map((g) => g.order_id) : [],
-                apart_ids: chosen ? guides.filter((g) => apart.has(g.order_id)).map((g) => g.order_id) : [],
+                company, financial_account_id: chosen?.id ?? null, ...choiceOf(chosen ? guides : [], isOn),
             })).message);
             onDone();
         } catch (e) {
             setError(errorMessage(e));
             setSaving(false);
-            onFailed();
+            onFailed(); // si las guías cambiaron, la lista se pone al día sin perder lo elegido
         }
     };
 
@@ -292,15 +292,15 @@ const AutoDialog: FC<{
                             <Typography sx={{ fontSize: 13, color: t.muted }}>Desmarca las que ya pagaste desde otra cuenta o ya anotaste.</Typography>
                             <Box component="ul" aria-label="Las guías por registrar" sx={{ m: 0, mt: 1, p: 0, listStyle: "none" }}>
                                 {guides.map((g) => {
-                                    const stays = apart.has(g.order_id) ? null : staysBecause(g, chosen);
+                                    const note = pendingNote(g, isOn(g), chosen);
                                     return (
                                         <Box component="li" key={g.order_id} sx={{ borderTop: `1px solid ${t.line}` }}>
                                             <Stack component="label" direction="row" alignItems="center" gap={1} sx={{ minHeight: { xs: 48, sm: 40 }, py: 0.5, cursor: "pointer" }}>
-                                                <Checkbox checked={!apart.has(g.order_id)} onChange={() => toggle(g.order_id)} disabled={saving}
+                                                <Checkbox checked={isOn(g)} onChange={(e) => setTouched({ ...touched, [g.order_id]: e.target.checked })} disabled={saving}
                                                     sx={{ p: 0.5, color: t.muted, "&.Mui-checked": { color: t.ink } }} />
                                                 <Box sx={{ fontSize: 14, minWidth: 0, overflowWrap: "anywhere" }}>
-                                                    {dayMonth(g.day)} · {g.order} · {g.guide_number ? `guía ${g.guide_number}` : "guía sin número"} · {money(g.usd)}
-                                                    {stays && <Box sx={{ fontSize: 13, color: t.muted }}>No sale sola. {stays}</Box>}
+                                                    {dayMonth(g.day)} · {g.order} · {g.guide_number ? `guía ${g.guide_number}` : "guía sin número"}{g.usd !== null && ` · ${money(g.usd)}`}
+                                                    {note && <Box sx={{ fontSize: 13, color: t.muted }}>{note}</Box>}
                                                 </Box>
                                             </Stack>
                                         </Box>
@@ -366,7 +366,8 @@ export const CourierPaymentsCard: FC<Props> = ({ options, refreshKey, onChanged,
         setError(problem);
         if (!json) return;
         setOff(!json.ready);
-        setData(json.ready ? json : null);
+        // un servidor sin la versión D (al publicar o al volver atrás) no manda auto ni apart: todo a mano
+        setData(json.ready ? { ...json, auto: json.auto ?? null, apart: json.apart ?? [] } : null);
     }, []);
     useEffect(() => { load(); }, [load, refreshKey]);
     useEffect(() => () => { last.current++; }, []);
@@ -470,8 +471,7 @@ export const CourierPaymentsCard: FC<Props> = ({ options, refreshKey, onChanged,
                     onPaid={() => { setData({ ...data, groups: groups.filter((g) => !sameGroup(g, paying)) }); setPaying(null); onChanged(); }} />
             )}
             {choosing && data?.auto && (
-                // key: si las guías cambiaron mientras elegía, la lista empieza otra vez con las de ahora
-                <AutoDialog key={pendingGuides(data, choosing).map((g) => g.order_id).join()} company={choosing} guides={pendingGuides(data, choosing)} auto={data.auto} options={options}
+                <AutoDialog company={choosing} guides={pendingGuides(data, choosing)} auto={data.auto} options={options}
                     onClose={() => setChoosing(null)} onFailed={load} onDone={() => { setChoosing(null); onChanged(); }} />
             )}
             {updating && data && (
