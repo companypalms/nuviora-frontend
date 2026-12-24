@@ -17,6 +17,8 @@ export type Delivery = {
         idea_why?: string | null; idea_references?: ReferenceBrief[];
         /** Para quién es y, si es BOFU, lo que dijo el líder. */
         funnel?: Funnel | null; bofu?: BofuAnswer | null; ai_stage?: AiStage | null;
+        /** Lo que dijo la IA de si cumple lo que pedía el batch (solo a quien revisa). */
+        purpose?: Purpose | null;
         /** Lo que quien la hizo avisó al entregar: solo le llega a quien la revisa. */
         alerts?: PieceAlert[] | null;
         /** Los que están en prueba, aparte. */
@@ -261,6 +263,20 @@ export const FUNNEL: Record<Funnel, { name: string; who: string; example: string
 /** "ai": la vio la IA en el archivo file_id, y no la marcó quien la hace; "wrong": el líder dijo que la IA se equivocó. */
 export type BofuAnswer = { state: "pending" | "accepted" | "rejected" | "wrong"; by: string | null; reason: string | null; ai?: boolean; file_id?: number | null };
 /** Lo que vio la IA en ese archivo (PieceStage del servidor): solo le llega a quien revisa, y al líder en lo suyo. */
+/** Un punto de lo que se pidió: ok null si no se pudo saber; "text" ya dice si cumple o qué falta. */
+export type PurposePoint = { ok: boolean | null; text: string; from: number | null; to: number | null; evidence: string };
+/** "id": el archivo mirado; "ask": está en prueba, y quien revisa dice si acertó. */
+export type Purpose = { id: number; value: "pending" | "yes" | "no" | "unknown"; points: PurposePoint[]; why: string[]; answer: "hit" | "wrong" | null; ask: boolean };
+/** «2 de 3 cumplen lo que se pidió»; null si la IA no miró ninguna. */
+export const purposeLine = (pieces: Delivery["pieces"]): string | null => {
+    const n = (v: Purpose["value"]) => pieces.filter((p) => p.purpose?.value === v).length;
+    if (!pieces.some((p) => p.purpose)) return null;
+    const rest = pieces.length - n("yes") - n("no");
+    const waiting = n("pending");
+    return [`Según la IA, ${n("yes")} de ${pieces.length} ${n("yes") === 1 ? "cumple" : "cumplen"} lo que se pidió`,
+        waiting > 0 && `${waiting === 1 ? "falta" : "faltan"} ${waiting} por mirar`, rest - waiting > 0 && `${rest - waiting} no se pudo saber`].filter(Boolean).join(" · ");
+};
+
 export type AiStage = { stage: Funnel; from: number | null; to: number | null; evidence: string | null; answer: "yes" | "no" | "wrong" | null };
 /** Una BOFU que espera al líder. "said": lo que dijo quien la hace, si la que la vio fue la IA. */
 export type BofuWaiting = { piece_id: number; batch_id: number; code: string; batch: string | null; product: string | null; angle: string | null; editor: string | null; said?: Funnel | null; ai?: AiStage | null; file?: StoredFile | null };

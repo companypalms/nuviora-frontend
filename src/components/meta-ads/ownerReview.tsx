@@ -23,9 +23,10 @@ import { FunnelCheck, IdeaWhy } from "./pieceFunnel";
 import { BriefDetail, OwnerAsk, ReviewOrder } from "./briefView";
 import { EditorAlerts } from "./pieceChecklist";
 import { TrialBox } from "./pieceWatch";
+import { PurposeBox } from "./piecePurpose";
 import { FailurePicker, FailureRow, Touched } from "./pieceFailures";
 import {
-    Audience, Delivery, EditorBatch, OwnerMark, OwnerNotePiece, OwnerNotes, OwnerVoice, clock, markLabel, pointsOfAsks, refsOf, reviewContext, sourceSides,
+    Audience, Delivery, EditorBatch, OwnerMark, OwnerNotePiece, OwnerNotes, OwnerVoice, clock, markLabel, pointsOfAsks, refsOf, reviewContext, purposeLine, sourceSides,
 } from "./editorShared";
 import { useVoiceRecorder } from "../internal-chat/chat/useVoiceRecorder";
 import { geist, inkSx, lineSx, plural, tapSx, useTokens } from "../ui/design";
@@ -286,6 +287,7 @@ const BatchReview: React.FC<{
                 <Typography component="span" sx={{ display: "block", fontSize: 13, color: t.muted, mt: 0.25, overflowWrap: "anywhere" }}>
                     {[d.editor ? `Lo hizo ${d.editor}` : b.editor ? `Lo hizo ${b.editor}` : null, b.task?.title].filter(Boolean).join(" · ")}
                 </Typography>
+                {purposeLine(pieces) && <Typography component="span" sx={{ display: "block", fontSize: 14, mt: 0.25 }}>{purposeLine(pieces)}</Typography>}
             </DialogTitle>
             <DialogContent dividers sx={{ borderColor: t.line }}>
                 {!p ? <Typography sx={{ color: t.muted }}>Este batch no tiene piezas para ver.</Typography> : <>
@@ -305,6 +307,7 @@ const BatchReview: React.FC<{
                             );
                         })}
                     </Stack>
+                    <PurposeBox p={p.purpose} base="/meta" onSeek={(at) => setSeek({ at, n: Date.now() })} />
                     <EditorAlerts alerts={p.alerts} onSeek={(at) => setSeek({ at, n: Date.now() })} />
                     <IdeaWhy p={p} />
                     <ReviewOrder c={ctx} pieceId={p.piece_id} code={p.code} detail={<BriefDetail b={b} hideSuggested hideOrder />} parts={p.parts} />
@@ -336,7 +339,7 @@ const BatchReview: React.FC<{
                             ))}
                         </Stack>
                     )}
-                    <TrialBox key={`prueba-${p.piece_id}`} alerts={p.trial} base="/meta" onSeek={(at) => setSeek({ at, n: Date.now() })} />
+                    <TrialBox alerts={p.trial} base="/meta" onSeek={(at) => setSeek({ at, n: Date.now() })} />
                     <UseAsExample key={`ejemplo-${p.piece_id}`} base="/meta" batchId={b.id} file={p.file} points={pointsOfAsks(p.asks)} time={() => time.current?.() ?? null} />
                     <Stack direction="row" spacing={1} sx={{ mt: 1.5 }}>
                         {pick("ok", "Está bien", <CheckRounded />)}

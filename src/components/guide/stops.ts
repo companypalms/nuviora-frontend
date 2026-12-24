@@ -28,6 +28,7 @@ export const GUIDES: Record<GuideName, GuideStop[]> = {
         stop("entregar-boton", "Cuando todo esté listo, entrega aquí. Si falta algo, te decimos qué es."),
     ],
     revisar: [
+        stop("revisar-proposito", "Lo primero: si la IA ve que cumple lo que se pidió. Dinos si acertó: no frena nada."),
         stop("revisar-corregir", "Esto es lo que se pidió cambiar la vez pasada. Toca un segundo para ver cómo estaba."),
         stop("revisar-grave", "Esto es lo más grave. Dinos si se queda así o si hay que corregirlo."),
         stop("revisar-orden", "Esto es lo que se pidió. Con esto en la mente, el resto es fácil de juzgar."),
