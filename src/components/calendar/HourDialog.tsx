@@ -9,12 +9,14 @@ import { Box, Button, Collapse, Dialog, DialogActions, DialogContent, IconButton
 import { Theme } from "@mui/material/styles";
 import CheckRounded from "@mui/icons-material/CheckRounded";
 import CloseRounded from "@mui/icons-material/CloseRounded";
+import { toast } from "react-toastify";
 import { geist, inkSx, lineSx, tapSx, useTokens } from "../ui/design";
 import { TextAction } from "../ui/designParts";
-import { CalendarItem, MINUTE_CHOICES, PRIORITIES, Priority, isAutoDone, isClosed, isDecisions, locked, markLine, minutesText, payTarget, planKey, shortDate, teamTarget, whereOf } from "./calendar";
+import { CalendarItem, MINUTE_CHOICES, PRIORITIES, Priority, isAutoDone, isClosed, isDecisions, locked, markLine, minutesText, notifyCalendarChanged, payTarget, planKey, shortDate, teamTarget, whereOf } from "./calendar";
 import { ALARMS, Alarm, Block, DAY_END, DAY_START, HourPatch, HourScope, STEP, everyWeekday, hourText, landing, priorityNow } from "./hours";
 import { ItemParts } from "./ItemParts";
 import { ChoiceButton, MinuteChoices, PriorityChoices } from "./PlanMenu";
+import { saveWaits } from "./interview";
 import { fixedDay } from "./views";
 import { Guide } from "../guide/Guide";
 import { ItemDetails, RowHandlers } from "./TaskRow";
@@ -98,6 +100,11 @@ export const HourDialog: FC<Props> = ({ item, date, items, block, now, zoneLabel
         minutesText(minutes), PRIORITIES.find((p) => p.key === priority)!.label.toLowerCase(), until,
     ].filter(Boolean).join(" · ") + (at ? `. ${alarm === "both" ? "Te aviso al empezar y al terminar" : alarm === "end" ? "Te aviso al terminar" : "Sin alarma"}.` : ".");
 
+    const [waits, setWaits] = useState(!!item.venezuela);
+    const toggleWaits = async () => {
+        setWaits(!waits);
+        try { toast.success((await saveWaits(item.item_key, !waits)).message, { autoClose: 2500 }); notifyCalendarChanged(); } catch (e) { setWaits(waits); toast.error(`No se guardó: ${(e as Error).message}`); }
+    };
     const done = (run: () => void) => () => { onClose(); run(); };
     const pay = payTarget(item);
     const team = teamTarget(item);
@@ -165,6 +172,11 @@ export const HourDialog: FC<Props> = ({ item, date, items, block, now, zoneLabel
                                 </Box>
                             </>
                         )}
+                        {/* 24/12/2026: lo que espera a alguien de Venezuela no se acomoda antes de las 8:00 de allá; vale para siempre */}
+                        {!decisions && (
+                            <ChoiceButton on={waits} onClick={() => void toggleWaits()} sx={{ mt: 1.5, minHeight: 44, width: "100%", fontSize: 13 }}>{waits ? "✓ Espera respuesta de Venezuela" : "Espera respuesta de Venezuela"}</ChoiceButton>
+                        )}
+                        {waits && <Typography sx={{ fontSize: 13, color: t.muted, mt: 0.75 }}>«Acomodar mi día» no la pone antes de las 8:00 de allá{item.after ? ` (las ${hourText(item.after)} para ti)` : ""}. Tú sí puedes.</Typography>}
                         <Label>¿Cuánto te toma?</Label>
                         {summed ? <Typography sx={{ fontSize: 14 }}>{minutesText(item.minutes)}: es la suma de lo que falta adentro.</Typography> : (
                             <>

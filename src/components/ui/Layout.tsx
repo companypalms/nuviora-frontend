@@ -20,9 +20,11 @@ type Props = {
     children: React.ReactNode;
     noMargin?: boolean;
     container?: boolean;
+    /** 24/12/2026: la pantalla tiene algo pegado abajo (position: sticky) que debe verse siempre; con «hidden» no se pega. */
+    sticky?: boolean;
 }
 
-export const Layout: FC<Props> = ({ children, container = true, noMargin = false }) => {
+export const Layout: FC<Props> = ({ children, container = true, noMargin = false, sticky = false }) => {
     const user = useUserStore((state) => state.user);
     // .96: los editores tienen el botón "¿Dudas?" abajo a la derecha; se deja lugar para que no tape lo último de la pantalla
     const helpRoom = EDITOR_ROLES.includes(user.role?.description ?? '');
@@ -38,7 +40,7 @@ export const Layout: FC<Props> = ({ children, container = true, noMargin = false
             p: noMargin ? 0 : 2,
             ...(helpRoom ? { pb: 10 } : {}),
             background: pageBg,
-            overflowX: 'hidden'
+            overflowX: sticky ? 'clip' : 'hidden'
         }}>
             {children}
         </Box>
