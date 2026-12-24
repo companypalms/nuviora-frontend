@@ -36,6 +36,8 @@ type Props = RowHandlers & {
     onDrop: (item: CalendarItem, patch: HourPatch) => void;
     onOpen: (item: CalendarItem) => void; onMode: (block: Block) => void;
     onStart: (minutes: number) => void; onArrange: () => void; onClear: () => void;
+    /** «Tu asistente» ya dice arriba que dos se cruzan. */
+    quietCross?: boolean;
     timingOf?: (key: string) => string | undefined;
     zoneLabel?: string;
 };
@@ -77,7 +79,7 @@ const GridDrop: FC<React.ComponentProps<typeof HourGrid> & { box: React.RefObjec
     return <HourGrid {...grid} laneRef={(el) => { drop(el); box.current = el; }} />;
 };
 
-export const DayBoard: FC<Props> = ({ stages, items, agent, choices, dayStart, now, busy, current, onReorder, onDrop, onOpen, onMode, onStart, onArrange, onClear, timingOf, zoneLabel = "Venezuela", ...handlers }) => {
+export const DayBoard: FC<Props> = ({ stages, items, agent, choices, dayStart, now, busy, current, onReorder, onDrop, onOpen, onMode, onStart, onArrange, onClear, quietCross, timingOf, zoneLabel = "Venezuela", ...handlers }) => {
     const t = useTokens();
     const small = useMediaQuery((th: Theme) => th.breakpoints.down("md"));
     const quarter = small ? 28 : 24;
@@ -241,7 +243,7 @@ export const DayBoard: FC<Props> = ({ stages, items, agent, choices, dayStart, n
         item: byKey[id], reason: [current === id ? "Es la de ahora." : null, shortReason(reasons[id])].filter(Boolean).join(" ") || undefined, busy: busy === id, busyKey: busy, timing: timingOf?.(id), narrow: true, ...handlers, onHour: onOpen,
     });
     const known = (keys: string[]) => keys.filter((k) => byKey[k]);
-    const crossed = crossings(blocksOf(timed, choices)).slice(0, 2);
+    const crossed = quietCross ? [] : crossings(blocksOf(timed, choices)).slice(0, 2);
     const starts: number[] = [];
     for (let m = DAY_START; m <= 960; m += 30) starts.push(m);
 
