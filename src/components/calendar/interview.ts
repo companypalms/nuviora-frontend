@@ -21,6 +21,8 @@ export type InterviewQuestion = { id: string; kind: "tiempo" | "persona"; title:
 export type InterviewState = {
     status: "new" | "open" | "done" | "skipped"; step: InterviewStep;
     ai: boolean;
+    /** Aquí se puede contestar hablando. */
+    voice: boolean;
     /** La IA dijo qué suma; si no, lo marca él. */
     judged: boolean;
     notice: string | null;
@@ -42,6 +44,14 @@ export const beginInterview = () => api<InterviewState>(URL, "POST");
 export const skipInterview = () => api<{ message: string }>(`${URL}/skip`, "POST");
 export const saveGoals = (goals: string[]) => api<InterviewState>(`${URL}/goals`, "PUT", { goals });
 export const sendSaid = (said: string) => api<InterviewState>(`${URL}/said`, "PUT", { said });
+/** Lo que dijo al micrófono, escrito (el audio no se guarda). «for»: lo que tiene en la cabeza, o una meta. */
+export const sendVoice = (audio: File, seconds: number, target: "todo" | "meta") => {
+    const form = new FormData();
+    form.append("audio", audio, audio.name);
+    form.append("seconds", String(seconds));
+    form.append("for", target);
+    return api<{ text: string; example: boolean }>(`${URL}/voice`, "POST", form);
+};
 export const sendTop = (id: string) => api<InterviewState>(`${URL}/top`, "PUT", { id });
 export const sendAnswers = (answers: Record<string, number | boolean>) => api<InterviewState>(`${URL}/answers`, "PUT", { answers });
 export type TaskPatch = { when?: InterviewWhen; adds?: boolean; venezuela?: boolean; start?: number | null; minutes?: number };

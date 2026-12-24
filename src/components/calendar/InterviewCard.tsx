@@ -52,7 +52,7 @@ export const InterviewCard: FC<Props> = ({ brief, busy, mind, fresh, onStart, on
         <Box component="section" aria-label="Tu entrevista de hoy" data-guide="dia-entrevista" sx={{ ...cardSx(t), borderColor: t.ink, mt: 2, p: { xs: 2, sm: "20px 24px" }, ...appear }}>
             <Typography component="h2" sx={{ fontSize: 20, fontWeight: 600, lineHeight: 1.3 }}>{open ? "Tu entrevista quedó a medias" : "Tu entrevista de hoy"}</Typography>
             <Typography sx={{ fontSize: 15, color: t.muted, mt: 0.5, maxWidth: "58ch", textWrap: "pretty" }}>
-                {open ? `Vas en la pregunta ${NUMBER[brief.step ?? "todo"]} de 5. Lo que contestaste está guardado.` : "Cinco preguntas, unos 10 minutos. Me cuentas qué quieres hacer, vemos qué te acerca a tus metas y te propongo el día con sus horas."}
+                {open ? `Vas en la pregunta ${NUMBER[brief.step ?? "todo"]} de 5. Lo que contestaste está guardado.` : "Cinco preguntas, unos 10 minutos. Me cuentas, hablando o escribiendo, qué quieres hacer, vemos qué te acerca a tus metas y te propongo el día con sus horas."}
             </Typography>
             <Stack direction="row" spacing={2} alignItems="center" sx={{ mt: 2 }}>
                 <Button variant="contained" disableElevation disabled={busy} onClick={onStart} sx={{ ...inkSx(t), ...tapSx, px: 3 }}>{open ? "Seguir donde iba" : "Empezar"}</Button>
@@ -82,7 +82,8 @@ export const InterviewAiDialog: FC<{ open: boolean; on: boolean; onClose: () => 
                     <Line><b>Qué hace:</b> separa lo que escribes en tareas, calcula cuánto toman, ve cuáles esperan a alguien en Venezuela y te dice qué suma a tus metas y por qué.</Line>
                     <Line><b>Qué no hace:</b> no pone las horas ni mueve nada. Eso lo decides tú, con «Ponerlo en mi día».</Line>
                     <Line><b>Qué lee:</b> lo que escribes, con los nombres que uses; los títulos de tus tareas; tus metas en palabras, y si las del mes van a ritmo. Los montos, teléfonos y correos van tapados.</Line>
-                    <Line><b>Cuánto cuesta:</b> alrededor de 1 dólar al mes haciéndola todos los días, calculado. Hace hasta 12 consultas al día.</Line>
+                    <Line><b>Si hablas:</b> tu voz se manda a la IA tal como la dices, para escribirla. Nuviora no guarda el audio. Funciona también con esta IA apagada.</Line>
+                    <Line><b>Cuánto cuesta:</b> alrededor de 1 dólar al mes haciéndola todos los días, o 1 dólar y medio si además hablas 5 minutos cada día. Son cálculos. Tope: 12 consultas y 10 minutos de voz al día.</Line>
                 </Box>
             </DialogContent>
             <DialogActions sx={{ px: 3, pb: 2 }}>
