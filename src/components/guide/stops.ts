@@ -45,6 +45,7 @@ export const GUIDES: Record<GuideName, GuideStop[]> = {
         stop("dia-vistas", "Aquí eliges qué ver: tu día, tu semana o tu mes. La primera vez que entres a cada uno, te lo explico."),
         stop("dia-frase", "Esta frase es tuya. Tócala y escribe la que quieras ver cada mañana."),
         stop("dia-anotar", "Anota aquí lo que tengas que hacer. Le pones hora y cada cuánto se repite."),
+        stop("dia-entrevista", "Empieza aquí tu mañana: cinco preguntas y te propongo el día con sus horas, según tus metas. Si hoy no quieres, toca «Hoy no»."),
         stop("dia-asistente", "Tu asistente te dice qué va primero, qué hacer con calma y qué puede esperar. Nada se mueve solo: tú tocas el botón."),
         stop("dia-ahora", "Esto es lo que te toca ahora. Toca «Empezar» y el reloj te avisa cuando se acabe el tiempo."),
         stop("dia-acomodar", "Elige a qué hora empiezas hoy y toca «Acomodar mi día»: todo queda con su hora. Si no te gusta, se deshace."),

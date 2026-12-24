@@ -4,6 +4,7 @@
 import { api } from "../finance/finance";
 import type { Tokens } from "../ui/design";
 import type { AgentTask, Alarm, HourScope } from "./hours";
+import type { InterviewBrief } from "./interview";
 export { todayCaracas } from "../finance/finance";
 
 export type ItemType = "payment" | "task" | "review";
@@ -120,6 +121,8 @@ export type CalendarItem = {
      * salió esa hora, su alarma, desde qué hora se puede hacer, y con cuál quedó libre si era «una u otra».
      */
     start?: number | null; hour_scope?: HourScope | null; alarm?: Alarm; earliest?: number | null; freed_by?: string;
+    /** 24/12/2026: espera la respuesta de alguien en Venezuela, y desde qué hora se acomoda por eso (en la hora del dueño). */
+    venezuela?: boolean; after?: number | null;
     /** La pasó el dueño a este día (no fue por un domingo o un feriado). */
     moved_by_owner?: boolean;
     /** 24/12/2026: lo que va adentro de una línea que junta varias («Decisiones de hoy»; las partes de una revisión). */
@@ -188,6 +191,8 @@ export type TodayResponse = {
     phrase?: string;
     /** 24/12/2026: los consejos de «Tu asistente», recién calculados (null si fallaron: «Tu día» sale igual). */
     advice?: Advice | null;
+    /** 24/12/2026: «Tu entrevista de la mañana» (null: hoy no toca, o falló: «Tu día» sale igual). */
+    interview?: InterviewBrief | null;
     /** Lo calcula la pantalla al recibirlo: cuánto va adelantado el reloj del servidor (ms). */
     clock_offset?: number;
 };
