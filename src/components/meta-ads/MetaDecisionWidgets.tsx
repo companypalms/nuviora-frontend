@@ -316,8 +316,8 @@ const GROUPS: { title: string; help?: string; fields: [string, string, string?][
         ],
     },
     {
-        title: "Cuándo una referencia está probada", help: "Con los días y las copias queda «Probado». Con una sola señal, «Probado a medias». Sin ninguna, el editor cuenta por qué la usa.", fields: [
-            ["ref_days", "Días activa, al menos", "días"], ["ref_copies", "Anuncios que la usan, al menos", "copias"], ["ref_views", "O estas vistas", "vistas"],
+        title: "Cuándo una referencia es un ganador", help: "Con los días ya es un «Ganador»; si además tiene las copias, un «Súper ganador». Con las vistas, «Vale la pena probarlo». Sin nada de eso, el editor cuenta por qué la usa.", fields: [
+            ["ref_days", "Días activa, al menos", "días"], ["ref_copies", "Súper ganador: anuncios que la usan, al menos", "copias"], ["ref_views", "Vale la pena probarlo: vistas, al menos", "vistas"],
         ],
     },
 ];

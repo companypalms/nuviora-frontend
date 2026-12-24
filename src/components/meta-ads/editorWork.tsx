@@ -20,7 +20,7 @@ import {
 import { toast } from "react-toastify";
 import { api, dateTime } from "./metaAds";
 import {
-    BatchTask, DELIVERY_STYLES, Delivery, EditorOption, Iteration, OwnerNotes, ReferenceLibraryData, ReturnedPiece, ReferenceSource, BatchDraft, CheckGroup, PieceDraft, PieceOrder, PointAnswer, Points,
+    BatchTask, BofuAnswer, DELIVERY_STYLES, Delivery, Funnel, IDEA_REFS_MAX, IDEA_WHY_MIN, EditorOption, Iteration, OwnerNotes, ReferenceLibraryData, ReturnedPiece, ReferenceSource, BatchDraft, CheckGroup, PieceDraft, PieceOrder, PointAnswer, Points,
     EMPTY_LOOK, LOOK_PARTS, PointExample, PointLesson, unproven, Look, PieceLists, WatchData, lookPartDone, driveFileId, keptPoints, pointDone, referenceOption, referenceSide,
 } from "./editorShared";
 import { UploadReferenceDialog } from "./references";
@@ -31,6 +31,7 @@ import { OrderView } from "./pieceOrder";
 import { PieceChecklist } from "./pieceChecklist";
 import { PieceLook } from "./pieceLook";
 import { OriginalBox, PieceSource } from "./pieceSource";
+import { FunnelPicker } from "./pieceFunnel";
 import { CareBox, LessonGate } from "./pointExamples";
 import { ReturnedPieceView } from "./pieceFailures";
 import { OwnerPieceNotes } from "./ownerReview";
@@ -41,7 +42,8 @@ import { WatchBox } from "./pieceWatch";
 import { DialogHelp } from "../help/HelpChat";
 
 type DeliverPiece = { id?: number; code?: string | null; change: string | null; format: string | null; link?: string | null; file?: StoredFile | null; hook?: string | null; style?: string | null;
-    source?: ReferenceSource | null; reference_id?: number | null; order?: PieceOrder | null; draft?: PieceDraft | null; checklist?: PieceLists | null; hook_reference_id?: number | null; asks_hook?: boolean };
+    source?: ReferenceSource | null; reference_id?: number | null; order?: PieceOrder | null; draft?: PieceDraft | null; checklist?: PieceLists | null; hook_reference_id?: number | null; asks_hook?: boolean;
+    idea_why?: string | null; idea_reference_ids?: number[]; funnel?: Funnel | null; bofu?: BofuAnswer | null; funnel_fixed?: boolean };
 
 const linkProblem = (url: string) => (url.includes("/folders/")
     ? "Es una carpeta: pega el enlace de este video."
@@ -241,6 +243,8 @@ type FormPiece = { id: number; code: string | null; change: string | null; link:
     source: ReferenceSource | ""; ref: number | null;
     /** De qué otra referencia salió su hook (null: del mismo video). */
     hookRef: number | null; hookOther: boolean;
+    /** «Una idea distinta»: su porqué y sus otras referencias (0: falta elegirla). Y para quién es. */
+    why: string; more: number[]; funnel: Funnel | "";
     /** Lo contestado de su checklist, y si su archivo es de antes de que existiera (se entrega sin ella). */
     points: Points; before: boolean;
     /** La última mirada de su video. */
@@ -301,6 +305,7 @@ export const DeliverDialog = <B,>({ open, code, product, pieces, angle, concept,
             progress: null, error: null, source: iterationOf ? "iteration" : p.draft?.source ?? p.source ?? (suggestedRef ? "reference" : ""),
             ref: iterationOf ? null : p.draft?.source ? p.draft.reference_id : p.reference_id ?? (!p.source ? suggestedRef ?? null : null),
             ...hookOf(p),
+            why: (p.draft?.source ? p.draft.idea_why : p.idea_why) ?? "", more: (p.draft?.source ? p.draft.idea_reference_ids : p.idea_reference_ids) ?? [], funnel: p.draft?.funnel ?? p.funnel ?? "",
             points: { ...p.draft?.points }, before: !!p.draft?.before, look: p.draft?.look ?? EMPTY_LOOK })),
     });
     const [form, setForm] = useState(fresh);
@@ -347,10 +352,15 @@ export const DeliverDialog = <B,>({ open, code, product, pieces, angle, concept,
     const original = (p: FormPiece) => pieces.find((x) => x.id === p.id);
     const canHook = (p: FormPiece) => original(p)?.asks_hook !== undefined;
     const isImage = (p: FormPiece) => (uploads && p.file ? p.file.type === "image" : p.style === "imagen");
+    const canIdea = (p: FormPiece) => original(p)?.idea_reference_ids !== undefined;
+    const canFunnel = (p: FormPiece) => original(p)?.funnel_fixed !== undefined;
+    /** Lo de su idea, para guardar y para entregar. */
+    const ideaOf = (p: FormPiece) => (canIdea(p) ? { idea_why: p.source === "idea" ? p.why : null, idea_reference_ids: p.source === "idea" ? p.more.filter((x) => x > 0) : [] } : {});
+    const refOf = (p: FormPiece) => (p.source === "reference" || p.source === "idea" ? p.ref : null);
     /** De qué video salió el hook: una imagen no lleva, aunque lo hubiera elegido antes de cambiar el archivo. */
     const hookRefOf = (p: FormPiece) => (isImage(p) ? null : p.hookRef);
     // Se guarda solo lo que cambió: así, lo que ya venía marcado sigue siendo lo que diga el encargo
-    const choiceOf = (p: FormPiece) => ({ style: p.style || null, source: p.source || null, reference_id: p.source === "reference" ? p.ref : null, ...(canHook(p) ? { hook_reference_id: hookRefOf(p) } : {}), ...(uploads ? {} : { link: p.link }),
+    const choiceOf = (p: FormPiece) => ({ style: p.style || null, source: p.source || null, reference_id: refOf(p), ...ideaOf(p), ...(canFunnel(p) && p.funnel ? { funnel: p.funnel } : {}), ...(canHook(p) ? { hook_reference_id: hookRefOf(p) } : {}), ...(uploads ? {} : { link: p.link }),
         ...(original(p)?.checklist ? { points: p.points } : {}), ...(original(p)?.checklist?.look ? { look: p.look } : {}) });
     const generalOf = (f: typeof form) => ({ notes: f.notes, concept: f.concept, angle: f.angle });
     const saved = useRef<{ pieces: Record<number, string>; general: BatchDraft } | null>(null);
@@ -407,19 +417,23 @@ export const DeliverDialog = <B,>({ open, code, product, pieces, angle, concept,
     const stale = (p: FormPiece) => !!fixOf(p)?.new_file && (uploads ? p.file?.id === original(p)?.file?.id : p.link.trim() === (original(p)?.link ?? "").trim());
     const hasFile = (p: FormPiece) => (uploads ? !!p.file && p.progress === null : !linkError(p.link)) && !stale(p);
     const sourced = (p: FormPiece) => !!p.source && (p.source !== "reference" || !!p.ref);
+    /** Lo primero que falta de su idea. */
+    const ideaMissing = (p: FormPiece, name: string): { field: string; text: string } | null => (p.source !== "idea" ? null
+        : p.why.trim().length < IDEA_WHY_MIN ? { field: "idea_why", text: `Falta el porqué de la idea de ${name}` }
+            : !p.ref ? { field: "idea_reference", text: `Falta una referencia para la idea de ${name}` } : null);
     /** Ya se había entregado antes: lo que entonces no se preguntaba no se pide ahora. */
     const old = (p: FormPiece) => (uploads ? !!original(p)?.file : !!original(p)?.link);
     const wasOwn = (p: FormPiece) => old(p) && (original(p)?.source ?? "own") === "own";
     /** Su referencia (o la del hook) todavía no dice por qué es un ganador. */
-    const toProve = (p: FormPiece) => [p.source === "reference" ? p.ref : null, hookRefOf(p)].map((id) => library.find((r) => r.id === id))
-        .find((r) => unproven(r) && (r?.proof?.state === "blocked" || !(old(p) && [original(p)?.reference_id, original(p)?.hook_reference_id].includes(r?.id))));
+    const toProve = (p: FormPiece) => [refOf(p), hookRefOf(p), ...(p.source === "idea" ? p.more : [])].map((id) => library.find((r) => r.id === id))
+        .find((r) => unproven(r) && (r?.proof?.state === "blocked" || !(old(p) && [original(p)?.reference_id, original(p)?.hook_reference_id, ...(original(p)?.idea_reference_ids ?? [])].includes(r?.id))));
     const needsOriginal = uploads && !!iterationOf && !!iteration?.creative_id && !iteration.file && !iteration.missing && !pieces.some((x) => x.file || x.link);
     /** Su lista: solo la lleva un archivo nuevo (el que ya se había entregado, o el de antes de la checklist, no). */
     const groupsOf = (p: FormPiece): CheckGroup[] => {
         const was = original(p);
         if (!was?.checklist || !hasFile(p) || p.before || (uploads ? p.file?.id === was.file?.id : p.link.trim() === (was.link ?? "").trim())) return [];
         const image = uploads ? p.file?.type === "image" : p.style === "imagen";
-        return was.checklist[image ? "image" : "video"].map((g) => ({ ...g, points: g.points.filter((x) => !x.reference || p.source !== "own") }));
+        return was.checklist[image ? "image" : "video"].map((g) => ({ ...g, points: g.points.filter((x) => !x.reference || (p.source !== "own" && p.source !== "idea")) }));
     };
     /** Un video nuevo lleva además la última mirada: verlo completo y marcar dónde empieza cada parte. */
     const looks = (p: FormPiece) => !!original(p)?.checklist?.look && groupsOf(p).length > 0 && (uploads ? p.file?.type !== "image" : p.style !== "imagen");
@@ -446,10 +460,12 @@ export const DeliverDialog = <B,>({ open, code, product, pieces, angle, concept,
             !hasFile(p) && p.progress === null && { piece: i, field: "file", text: stale(p) ? `Falta corregir ${name}` : `Falta ${uploads ? "el archivo" : "el enlace"} de ${name}` },
             open > 0 && { piece: i, field: "alerts", text: `${open === 1 ? "Contesta el aviso" : `Contesta los ${open} avisos`} de ${name}` },
             !sourced(p) && { piece: i, field: "source", text: `Falta decir de dónde salió ${name}` },
-            p.source === "own" && !isImage(p) && canHook(p) && !wasOwn(p) && { piece: i, field: "source", text: `Elige de qué referencia salió ${name}` },
+            !!ideaMissing(p, name) && { piece: i, ...(ideaMissing(p, name) as { field: string; text: string }) },
+            p.source === "own" && (canIdea(p) || !isImage(p)) && canHook(p) && !wasOwn(p) && { piece: i, field: "source", text: `Elige de qué referencia salió ${name}` },
             !!original(p)?.asks_hook && !isImage(p) && !old(p) && !p.hookRef && { piece: i, field: "hook_reference", text: `Falta decir de dónde salió el hook de ${name}` },
             !original(p)?.asks_hook && canHook(p) && !isImage(p) && p.source === "reference" && !!p.ref && p.hookOther && !p.hookRef && { piece: i, field: "hook_reference", text: `Falta decir de qué video salió el hook de ${name}` },
             toProve(p) && { piece: i, field: "proof", text: `Falta decir por qué ${toProve(p)?.code} es un ganador` },
+            canFunnel(p) && !original(p)?.funnel_fixed && !p.funnel && (!old(p) || original(p)?.bofu?.state === "rejected") && { piece: i, field: "funnel", text: `Falta para quién es ${name}` },
             p.style === "" && { piece: i, field: "style", text: `Falta el formato de ${name}` },
             lookMissing(p, name) && { piece: i, field: "look", text: lookMissing(p, name) as string },
             left.length > 0 && { piece: i, field: `point:${left[0].key}`, text: `${left.length === 1 ? "Falta 1 punto" : `Faltan ${left.length} puntos`} de ${name}` },
@@ -534,6 +550,9 @@ export const DeliverDialog = <B,>({ open, code, product, pieces, angle, concept,
         const timer = setInterval(ask, 5000);
         return () => { on = false; clearInterval(timer); };
     }, [open, uploads, batchId, pendingWatch]);
+    /** Subió una referencia para su idea: va en el primer lugar libre. */
+    const ideaWith = (x: FormPiece, id: number): Partial<FormPiece> | null => (x.source !== "idea" ? null : !x.ref ? { ref: id }
+        : x.more.includes(0) ? { more: x.more.map((y, j) => (j === x.more.indexOf(0) ? id : y)) } : x.more.length < IDEA_REFS_MAX - 1 ? { more: [...x.more, id] } : {});
     const setPiece = (i: number, patch: Partial<FormPiece>) => setForm((f) => ({ ...f, pieces: f.pieces.map((p, j) => (j === i ? { ...p, ...patch } : p)) }));
 
     /** Sube el archivo de una pieza (queda con el nombre de su anuncio). */
@@ -569,7 +588,7 @@ export const DeliverDialog = <B,>({ open, code, product, pieces, angle, concept,
             const r = await api<{ batch: B }>(url, "POST", {
                 concept: form.concept, angle: form.angle, notes: form.notes,
                 pieces: form.pieces.map((p) => ({ ...(uploads ? { id: p.id, file_id: p.file?.id ?? null, style: p.style } : { id: p.id, link: p.link, style: p.style }),
-                    source: p.source || null, reference_id: p.source === "reference" ? p.ref : null, ...(canHook(p) ? { hook_reference_id: hookRefOf(p) } : {}), ...(pointsOf(p).length > 0 ? { points: p.points } : {}), ...(looks(p) ? { look: p.look } : {}) })),
+                    source: p.source || null, reference_id: refOf(p), ...ideaOf(p), ...(canFunnel(p) && p.funnel ? { funnel: p.funnel } : {}), ...(canHook(p) ? { hook_reference_id: hookRefOf(p) } : {}), ...(pointsOf(p).length > 0 ? { points: p.points } : {}), ...(looks(p) ? { look: p.look } : {}) })),
             });
             // .89: lo que entrega el editor líder pasa directo a la banca
             toast.success((r.batch as { status?: string } | null)?.status === "bank" ? `${code} entregado: pasa directo a la banca` : `${code} entregado: va a revisión del líder`);
@@ -680,13 +699,13 @@ export const DeliverDialog = <B,>({ open, code, product, pieces, angle, concept,
                     <WatchBox key={`avisos-${p.file?.id ?? p.id}`} w={watchOf(p)} image={isImage(p)} own={!!own} tried={tried} accept={ACCEPT.piece} onFile={(f) => upload(idx, f)} onChange={(w) => answered(idx, w)}
                         onSeek={looks(p) ? (at) => setSeek({ at, n: Date.now() }) : undefined} />
                     {/* .92: de dónde salió (para medir qué referencias dan ganadores), con su prueba, y de dónde salió el hook */}
-                    <PieceSource key={`origen-${p.id}`} value={{ source: p.source, ref: p.ref, hookRef: p.hookRef, hookOther: p.hookOther }} library={library} state={lib ? "ready" : libFailed ? "error" : "loading"} onRetry={() => { setLibFailed(false); setLibAsk((n) => n + 1); }} image={isImage(p)} iterationOf={iterationOf}
-                        asksHook={!!original(p)?.asks_hook} canHook={canHook(p)} wasOwn={wasOwn(p)} tried={tried} canUpload={!!lib?.uploads} onChange={(v) => setPiece(idx, v)}
+                    <PieceSource key={`origen-${p.id}`} value={{ source: p.source, ref: p.ref, hookRef: p.hookRef, hookOther: p.hookOther, why: p.why, more: p.more }} library={library} state={lib ? "ready" : libFailed ? "error" : "loading"} onRetry={() => { setLibFailed(false); setLibAsk((n) => n + 1); }} image={isImage(p)} iterationOf={iterationOf}
+                        asksHook={!!original(p)?.asks_hook} canHook={canHook(p)} canIdea={canIdea(p)} wasOwn={wasOwn(p)} tried={tried} canUpload={!!lib?.uploads} onChange={(v) => setPiece(idx, v)}
                         onProven={(r) => setLib((l) => (l ? { ...l, references: l.references.map((x) => (x.id === r.id ? { ...x, link: r.link, proof: r.proof } : x)) } : l))}
                         onUpload={(hook) => setUploadFor({ piece: idx, hook })} />
                     {/* .93: compararse con la referencia antes de entregar */}
-                    {p.file && p.progress === null && ((p.source === "reference" && p.ref) || (p.source === "iteration" && iteration)) && (() => {
-                        const ref = p.source === "reference" ? library.find((r) => r.id === p.ref) : null;
+                    {p.file && p.progress === null && (refOf(p) || (p.source === "iteration" && iteration)) && (() => {
+                        const ref = refOf(p) ? library.find((r) => r.id === p.ref) : null;
                         return (
                             <Box sx={{ mt: 0.75 }}>
                                 <TextAction onClick={() => setComparing((c) => (c === idx ? null : idx))} aria-expanded={comparing === idx} sx={{ fontSize: 14 }}>
@@ -700,6 +719,7 @@ export const DeliverDialog = <B,>({ open, code, product, pieces, angle, concept,
                             </Box>
                         );
                     })()}
+                    {canFunnel(p) && <FunnelPicker key={`etapa-${p.id}`} value={p.funnel} fixed={!!original(p)?.funnel_fixed} bofu={original(p)?.bofu ?? null} own={!!own} tried={tried} onChange={(funnel) => setPiece(idx, { funnel })} />}
                     {/* .133: ya no se escribe el hook: se elige qué formato es (lo que dice el video lo saca la transcripción) */}
                     <TextField data-field="style" select label="Formato de esta pieza" value={p.style} onChange={(e) => setPiece(idx, { style: e.target.value })} fullWidth sx={{ mt: 1.5 }}
                         error={tried && p.style === ""} helperText={tried && p.style === "" ? "Elige su formato." : "Testimonio, UGC, venta directa, animación con IA…"}>
@@ -762,7 +782,7 @@ export const DeliverDialog = <B,>({ open, code, product, pieces, angle, concept,
                     onClose={() => setUploadFor(null)}
                     onCreated={(r) => {
                         setLib((l) => (l ? { ...l, references: [r, ...l.references] } : l));
-                        if (uploadFor) setPiece(uploadFor.piece, uploadFor.hook ? { hookRef: r.id, hookOther: true } : { source: "reference", ref: r.id });
+                        if (uploadFor) setPiece(uploadFor.piece, uploadFor.hook ? { hookRef: r.id, hookOther: true } : ideaWith(form.pieces[uploadFor.piece], r.id) ?? { source: "reference", ref: r.id });
                     }} />
             )}
         </Dialog>

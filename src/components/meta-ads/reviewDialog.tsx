@@ -10,7 +10,7 @@ import {
 import { CheckCircleRounded, CheckRounded, CloseRounded, RateReviewRounded } from "@mui/icons-material";
 import { toast } from "react-toastify";
 import { api } from "./metaAds";
-import { CompareSide, Decision, Delivery, OTHER_ASK, OwnerNotes, PieceAlert, ReviewContext, clock, pointsOfAsks, refsOf, sourceSides } from "./editorShared";
+import { BofuAnswer, BofuWaiting, CompareSide, Decision, Delivery, OTHER_ASK, OwnerNotes, PieceAlert, ReviewContext, clock, pointsOfAsks, refsOf, sourceSides } from "./editorShared";
 import { CompareMedia } from "./compare";
 import { OwnerAsk, ReviewOrder } from "./briefView";
 import { EditorAlerts } from "./pieceChecklist";
@@ -18,6 +18,7 @@ import { TrialBox } from "./pieceWatch";
 import { FailurePicker, ReturnedPieceView, Touched } from "./pieceFailures";
 import { OwnerNotesView, OwnerPieceNotes } from "./ownerReview";
 import { ProofCheck, Proven } from "./referenceProof";
+import { FunnelCheck, IdeaWhy } from "./pieceFunnel";
 import { UseAsExample } from "./exampleForm";
 import { useWatch } from "./watch";
 import { useUserStore } from "../../store/user/UserStore";
@@ -40,7 +41,7 @@ const beforeSide = (p: Piece): CompareSide | null => (!p.before || p.before.same
 /** "18 s" o "1:05": lo que falta por ver. */
 const leftText = (s: number) => (s >= 60 ? clock(s) : `${s} s`);
 
-export const ReviewDialog = <B,>({ open, title, delivery, url, batchId, context, detail, next, ownerNotes, onClose, onDone }: {
+export const ReviewDialog = <B,>({ open, title, delivery, url, batchId, context, detail, next, ownerNotes, onBofu, onClose, onDone }: {
     open: boolean; title: string; delivery: Delivery | null; url: string;
     /** De qué encargo es, para proponer un ejemplo. */
     batchId?: number;
@@ -50,6 +51,8 @@ export const ReviewDialog = <B,>({ open, title, delivery, url, batchId, context,
     ownerNotes?: OwnerNotes | null;
     /** .93: lo que queda por revisar después de este (null: nada; sin pasarlo, la ventana se cierra al terminar). */
     next?: { code: string; left: number; onOpen: () => void } | null;
+    /** Contestó una BOFU: para que la lista de afuera quede al día. */
+    onBofu?: (r: { bofu: BofuWaiting[] }) => void;
     onClose: () => void; onDone: (b: B) => void;
 }) => {
     const t = useTokens();
@@ -69,6 +72,8 @@ export const ReviewDialog = <B,>({ open, title, delivery, url, batchId, context,
     const [watched, setWatched] = useState<number[]>([]);
     /** Las referencias que comprobó en esta ventana. */
     const [proven, setProven] = useState<Record<number, Proven>>({});
+    /** Las BOFU que contestó aquí. */
+    const [bofu, setBofu] = useState<Record<number, BofuAnswer | null>>({});
     const [general, setGeneral] = useState("");
     const [showGeneral, setShowGeneral] = useState(false);
     const [busy, setBusy] = useState(false);
@@ -79,7 +84,7 @@ export const ReviewDialog = <B,>({ open, title, delivery, url, batchId, context,
     const [wasOpen, setWasOpen] = useState(open);
     if (open !== wasOpen) {
         setWasOpen(open);
-        if (open) { setSeek(null); setIdx(first); setFine([]); setTouched({}); setHeld(null); setDecided({}); setWatched((w) => w.filter((k) => k > 0)); setProven({}); setGeneral(""); setShowGeneral(false); setFinished(null); }
+        if (open) { setSeek(null); setIdx(first); setFine([]); setTouched({}); setHeld(null); setDecided({}); setWatched((w) => w.filter((k) => k > 0)); setProven({}); setBofu({}); setGeneral(""); setShowGeneral(false); setFinished(null); }
     }
 
     const p: Piece | undefined = pieces[Math.min(idx, Math.max(pieces.length - 1, 0))];
@@ -91,11 +96,15 @@ export const ReviewDialog = <B,>({ open, title, delivery, url, batchId, context,
     const refs = (x: Piece) => refsOf(x).map((r) => (proven[r.id] ? { ...r, link: proven[r.id].link, proof: proven[r.id].proof } : r));
     /** Una referencia que no era verdad también se devuelve. */
     const falseOf = (x: Piece) => (refs(x).some((r) => r.proof?.state === "blocked") ? 1 : 0);
-    const changesOf = (x: Piece) => touchedOf(x).length + fixesOf(x).length + falseOf(x);
+    const withBofu = (x: Piece): Piece => (x.piece_id in bofu ? { ...x, bofu: bofu[x.piece_id] } : x);
+    const bofuOf = (x: Piece) => (x.funnel === "bofu" ? withBofu(x).bofu?.state ?? null : null);
+    /** Una BOFU que no aceptó se devuelve con su porqué. */
+    const noBofu = (x: Piece) => (bofuOf(x) === "rejected" ? 1 : 0);
+    const changesOf = (x: Piece) => touchedOf(x).length + fixesOf(x).length + falseOf(x) + noBofu(x);
     const hasChange = (x: Piece) => changesOf(x) > 0;
     const changes = pieces.filter(hasChange);
     const count = changes.reduce((n, x) => n + changesOf(x), 0);
-    const toFix = pieces.some((x) => x.alerts?.some((a) => decisionOf(a) === "fix")) || pieces.some((x) => falseOf(x) > 0);
+    const toFix = pieces.some((x) => x.alerts?.some((a) => decisionOf(a) === "fix")) || pieces.some((x) => falseOf(x) + noBofu(x) > 0);
 
     const unsaved = useRef(new Map<number, () => Promise<void>>());
     /** Terminó de ver una pieza: queda guardado en ese archivo, y no se le pide otra vez. */
@@ -122,6 +131,7 @@ export const ReviewDialog = <B,>({ open, title, delivery, url, batchId, context,
             then?.();
         }, 60);
         if (leader && x.alerts?.some((a) => a.grave && !decisionOf(a))) return { text: "Decide lo grave", go: to(`[data-guide="revisar-grave"]`) };
+        if (leader && bofuOf(x) === "pending") return { text: "Di si aceptas la BOFU", go: to(`[data-funnel="pending"]`) };
         const empty = touchedOf(x).find((k) => k.ask === OTHER_ASK && k.note.trim().length < 3);
         if (empty) return { text: "Escribe qué es la «Otra cosa»", go: to(`[data-ask="${OTHER_ASK}"]`) };
         if (mustSee(x)) {
@@ -260,6 +270,7 @@ export const ReviewDialog = <B,>({ open, title, delivery, url, batchId, context,
                         </Box>
                     )}
                     <EditorAlerts alerts={p.alerts?.filter((a) => a.grave)} title="Decide esto primero" guide="revisar-grave" decided={decided} onDecide={(a, d) => setDecided((s) => ({ ...s, [a.id]: d }))} onSeek={toSeek} />
+                    <IdeaWhy p={p} />
                     {context && <ReviewOrder c={context} pieceId={p.piece_id} code={p.code} detail={detail} parts={p.parts} />}
                     <Box data-compare>
                         <CompareMedia key={`comparar-${p.piece_id}`} onMark={mark} seek={seek} timeRef={time} part={context?.asked[p.piece_id]?.order?.part} watch={watch}
@@ -284,6 +295,7 @@ export const ReviewDialog = <B,>({ open, title, delivery, url, batchId, context,
                             <Button variant="outlined" startIcon={<CheckRounded />} onClick={() => saveSeen(p, 0, true)} sx={{ ...lineSx(t), ...tapSx }}>Lo vi completo en mi programa</Button>
                         </Box>
                     ))}
+                    <FunnelCheck key={`etapa-${p.piece_id}`} p={withBofu(p)} decide={leader} onAnswered={(r) => { setBofu((s) => ({ ...s, [r.piece.id]: r.piece.bofu })); onBofu?.(r); }} />
                     {refs(p).map((r) => <ProofCheck key={r.id} r={r} base={leader ? "/editor" : "/meta"} hook={r.id === p.hook_reference?.id && r.id !== p.reference?.id} onChecked={(x) => setProven((s) => ({ ...s, [x.id]: x }))} />)}
                     {context?.iteration?.missing && <Typography sx={{ fontSize: 14, mt: 1.25, pl: 1.25, borderLeft: `3px solid ${t.amber}` }}>No encontró el original: «{context.iteration.missing}».</Typography>}
                     {p.asks?.length ? (

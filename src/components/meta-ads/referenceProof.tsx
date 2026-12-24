@@ -16,8 +16,8 @@ type Provable = { id: number; code: string; link: string | null; proof?: Referen
 /** Lo que devuelve el servidor al guardar o comprobar: la referencia como sale en la biblioteca. */
 export type Proven = Provable & { proof: ReferenceProofData };
 
-const ORIGINS: [string, string][] = [["library", "Biblioteca de anuncios"], ["tiktok", "TikTok"], ["instagram", "Instagram"], ["other", "Otro"]];
-const EXAMPLES: Record<string, string> = { library: "https://www.facebook.com/ads/library/?id=…", tiktok: "https://www.tiktok.com/@…", instagram: "https://www.instagram.com/reel/…", other: "https://…" };
+const ORIGINS: [string, string][] = [["library", "Biblioteca de anuncios"], ["tiktok", "TikTok"], ["instagram", "Instagram"], ["minea", "Minea"], ["other", "Otro"]];
+const EXAMPLES: Record<string, string> = { library: "https://www.facebook.com/ads/library/?id=…", tiktok: "https://www.tiktok.com/@…", instagram: "https://www.instagram.com/reel/…", minea: "https://app.minea.com/…", other: "https://…" };
 const whole = (v: string) => v.replace(/\D/g, "").slice(0, 12);
 const localToday = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; };
 
@@ -46,7 +46,7 @@ const SHOWN = ["origin", "link", "started_on", "copies", "views", "proof", "reas
 export const ProofForm: React.FC<{ r: Provable; base: string; onSaved: (r: Proven) => void; onCancel?: () => void }> = ({ r, base, onSaved, onCancel }) => {
     const t = useTokens();
     const was = r.proof;
-    const [form, setForm] = useState({ origin: was?.origin ?? (/\/ads\/library/.test(r.link ?? "") ? "library" : /tiktok\.com/.test(r.link ?? "") ? "tiktok" : /instagram\.com/.test(r.link ?? "") ? "instagram" : ""),
+    const [form, setForm] = useState({ origin: was?.origin ?? (/\/ads\/library/.test(r.link ?? "") ? "library" : /tiktok\.com/.test(r.link ?? "") ? "tiktok" : /instagram\.com/.test(r.link ?? "") ? "instagram" : /minea\.com/.test(r.link ?? "") ? "minea" : ""),
         started_on: was?.started_on ?? "", copies: was?.copies ? String(was.copies) : "", views: was?.views ? String(was.views) : "", reason: was?.reason ?? "", link: r.link ?? "" });
     const [result, setResult] = useState<ProofResult | null>(null);
     const [errors, setErrors] = useState<Record<string, string>>({});
@@ -98,7 +98,7 @@ export const ProofForm: React.FC<{ r: Provable; base: string; onSaved: (r: Prove
                     {fail(errors.link)}
                 </>
             )}
-            <Typography sx={{ fontSize: 14, mt: 1.25 }}>¿Qué viste ahí? Con una alcanza; con dos es mejor.</Typography>
+            <Typography sx={{ fontSize: 14, mt: 1.25 }}>¿Qué viste ahí? Lo que más dice es desde cuándo está activo.</Typography>
             <Stack direction={{ xs: "column", sm: "row" }} spacing={1.25} sx={{ mt: 1.25 }}>
                 <TextField type="date" label="Activo desde" value={form.started_on} onChange={(e) => edit({ started_on: e.target.value })} disabled={busy} fullWidth InputLabelProps={{ shrink: true }}
                     inputProps={{ max: localToday() }} error={!!errors.started_on} />

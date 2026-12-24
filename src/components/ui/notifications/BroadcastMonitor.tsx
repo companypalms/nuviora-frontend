@@ -102,6 +102,13 @@ export const BroadcastMonitor = () => {
                     Icon = <WarningAmberRounded />;
                     bgColor = '#e65100';
                     break;
+                case 'bofu_ask':
+                case 'bofu_no':
+                    // Al editor líder: una BOFU espera su «sí». Al editor: su líder prefiere que no sea BOFU
+                    Icon = <WarningAmberRounded />;
+                    bgColor = '#e65100';
+                    break;
+                case 'bofu_yes':
                 case 'piece_clean':
                     // Al editor: se aprobó en su primera entrega, sin nada que corregir
                     Icon = <CheckCircleRounded />;

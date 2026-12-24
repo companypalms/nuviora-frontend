@@ -1,5 +1,6 @@
 // src/components/meta-ads/pieceSource.tsx
-// Entregar: de dónde salió la pieza (PLAN-CALIDAD-DE-CREATIVOS, pasos 11 y 12). Un video siempre sale de una referencia, con su prueba. Si el
+// Entregar: de dónde salió la pieza (PLAN-CALIDAD-DE-CREATIVOS, pasos 11 y 12). Siempre sale de una referencia, con su prueba; o es «Una idea
+// distinta», con su porqué y de 1 a 3 referencias (dueño, 24/12/2026: ya no hay ideas propias sin referencia). Si el
 // hook es de otro video, se dice cuál. En una variación el creativo lo pone el sistema: solo se contesta de dónde salió el hook nuevo, y
 // si el original no está en el sistema se sube una sola vez.
 import React, { useState } from "react";
@@ -7,24 +8,26 @@ import { Box, Button, ButtonBase, CircularProgress, LinearProgress, MenuItem, St
 import { CheckCircleRounded, UploadFileRounded } from "@mui/icons-material";
 import { toast } from "react-toastify";
 import { api } from "./metaAds";
-import { Iteration, ReferenceItem, ReferenceSource, referenceOption, unproven } from "./editorShared";
+import { IDEA_REFS_MAX, IDEA_WHY_MIN, Iteration, ReferenceItem, ReferenceSource, referenceOption, unproven } from "./editorShared";
 import { ACCEPT, StoredFile, fileProblem, openWithKeys, sendFile } from "./fileUpload";
 import { Choice } from "./references";
 import { ProofForm, ProofState, Proven } from "./referenceProof";
 import { lineSx, tapSx, useTokens } from "../ui/design";
 import { TextAction } from "../ui/designParts";
 
-export type SourceChoice = { source: ReferenceSource | ""; ref: number | null; hookRef: number | null; /** Dijo que el hook es de otro video (y todavía puede faltar cuál). */ hookOther: boolean };
+export type SourceChoice = { source: ReferenceSource | ""; ref: number | null; hookRef: number | null; /** Dijo que el hook es de otro video (y todavía puede faltar cuál). */ hookOther: boolean;
+    /** «Una idea distinta»: por qué puede funcionar, y sus otras referencias (0: falta elegirla). */ why: string; more: number[] };
 /** Cómo va la biblioteca: sin ella no se puede elegir, y no es lo mismo que esté vacía. */
 export type LibraryState = "loading" | "error" | "ready";
 
-const RefPicker: React.FC<{ label: string; field: string; library: ReferenceItem[]; state: LibraryState; value: string; own?: boolean; error?: string; onPick: (v: string) => void; onProven: (r: Proven) => void }> = ({ label, field, library, state, value, own, error, onPick, onProven }) => {
+const RefPicker: React.FC<{ label: string; field: string; library: ReferenceItem[]; state: LibraryState; value: string; own?: boolean; /** También se puede elegir «Una idea distinta». */ idea?: boolean; error?: string; onPick: (v: string) => void; onProven: (r: Proven) => void }> = ({ label, field, library, state, value, own, idea, error, onPick, onProven }) => {
     const t = useTokens();
     const [editing, setEditing] = useState(false);
     const r = library.find((x) => `ref:${x.id}` === value);
     return (
         <Box data-field={field}>
-            <TextField select label={label} fullWidth sx={{ mt: 1.5 }} value={r || value === "own" ? value : ""} onChange={(e) => { setEditing(false); onPick(e.target.value); }} error={!!error} helperText={error}>
+            <TextField select label={label} fullWidth sx={{ mt: 1.5 }} value={r || value === "own" || (idea && value === "idea") ? value : ""} onChange={(e) => { setEditing(false); onPick(e.target.value); }} error={!!error} helperText={error}>
+                {idea && <MenuItem value="idea">Una idea distinta</MenuItem>}
                 {own && <MenuItem value="own">Idea propia</MenuItem>}
                 {library.map((x) => <MenuItem key={x.id} value={`ref:${x.id}`} sx={{ whiteSpace: "normal" }}>{referenceOption(x)}</MenuItem>)}
                 {library.length === 0 && <MenuItem disabled value="">{state === "loading" ? "Cargando las referencias…" : state === "error" ? "No se pudieron cargar" : "Todavía no hay referencias: sube la primera"}</MenuItem>}
@@ -32,7 +35,7 @@ const RefPicker: React.FC<{ label: string; field: string; library: ReferenceItem
             {r?.proof && (unproven(r) || editing ? <ProofForm key={r.id} r={r} base="/editor" onSaved={(x) => { setEditing(false); onProven(x); }} onCancel={editing ? () => setEditing(false) : undefined} /> : (
                 <Box sx={{ mt: 0.75 }}>
                     <ProofState p={r.proof} />
-                    {r.proof.editable && r.proof.level !== "green" && <TextAction onClick={() => setEditing(true)} sx={{ fontSize: 13, color: t.muted }}>Cambiar lo que puse</TextAction>}
+                    {r.proof.editable && r.proof.hint && <TextAction onClick={() => setEditing(true)} sx={{ fontSize: 13, color: t.muted }}>Cambiar lo que puse</TextAction>}
                 </Box>
             ))}
         </Box>
@@ -45,10 +48,12 @@ export const PieceSource: React.FC<{
     asksHook: boolean;
     /** El sistema ya guarda de dónde salió el hook (si no, no se pregunta). */
     canHook: boolean;
+    /** El servidor ya guarda «Una idea distinta». */
+    canIdea: boolean;
     /** Ya se había entregado como idea propia, antes de que un video saliera siempre de una referencia. */
     wasOwn: boolean; tried: boolean; canUpload: boolean;
     onChange: (v: SourceChoice) => void; onProven: (r: Proven) => void; onUpload: (forHook: boolean) => void;
-}> = ({ value, library, state, onRetry, image, iterationOf, asksHook, canHook, wasOwn, tried, canUpload, onChange, onProven, onUpload }) => {
+}> = ({ value, library, state, onRetry, image, iterationOf, asksHook, canHook, canIdea, wasOwn, tried, canUpload, onChange, onProven, onUpload }) => {
     const t = useTokens();
     const other = value.hookOther;
     const upload = (hook: boolean) => canUpload && <TextAction onClick={() => onUpload(hook)} sx={{ fontSize: 13, color: t.muted, mt: 0.5 }}>¿No está en la biblioteca? Súbela</TextAction>;
@@ -58,6 +63,27 @@ export const PieceSource: React.FC<{
                 onPick={(v) => onChange({ ...value, hookRef: Number(v.slice(4)) || null })} onProven={onProven} />
             {upload(true)}
         </>
+    );
+    const why = value.why.trim().length;
+    const ideas = [value.ref ?? 0, ...value.more];
+    const setIdeas = (ids: number[]) => onChange({ ...value, ref: ids[0] || null, more: ids.slice(1) });
+    const ideaBox = (
+        <Box sx={{ mt: 1.25, p: "12px 14px", borderRadius: "10px", border: `1px solid ${t.line}` }}>
+            <TextField data-field="idea_why" label="¿Por qué puede funcionar, y con qué datos?" placeholder="Este formato tiene 8 copias en otro nicho y lleva 45 días activo" value={value.why} fullWidth multiline minRows={2}
+                onChange={(e) => onChange({ ...value, why: e.target.value })} error={tried && why < IDEA_WHY_MIN} inputProps={{ maxLength: 500 }} InputLabelProps={{ shrink: true }}
+                helperText={why >= IDEA_WHY_MIN ? "Se lee antes de ver tu video." : why > 0 ? `Cuenta un poco más: ${why} de ${IDEA_WHY_MIN} letras.` : `Se lee antes de ver tu video. ${IDEA_WHY_MIN} letras o más.`} />
+            {ideas.map((id, i) => (
+                <Box key={i}>
+                    <RefPicker label={i === 0 ? "Un video de referencia" : `Referencia ${i + 1}`} field={i === 0 ? "idea_reference" : `idea_reference_${i + 1}`} state={state} library={library.filter((r) => r.id === id || !ideas.includes(r.id))}
+                        value={id ? `ref:${id}` : ""} error={tried && !id ? "Elige la referencia." : undefined} onPick={(v) => setIdeas(ideas.map((x, j) => (j === i ? Number(v.slice(4)) || 0 : x)))} onProven={onProven} />
+                    {i > 0 && <TextAction onClick={() => setIdeas(ideas.filter((_, j) => j !== i))} sx={{ fontSize: 13, color: t.muted, mt: 0.5 }}>Quitar esta referencia</TextAction>}
+                </Box>
+            ))}
+            <Stack direction="row" columnGap={2} rowGap={0.5} flexWrap="wrap" sx={{ mt: 0.75 }}>
+                {ideas.every((x) => x > 0) && ideas.length < IDEA_REFS_MAX && <TextAction onClick={() => setIdeas([...ideas, 0])} sx={{ fontSize: 13, color: t.muted }}>Agregar otra referencia</TextAction>}
+                {upload(false)}
+            </Stack>
+        </Box>
     );
     return (
         <Box data-guide="entregar-origen">
@@ -72,10 +98,13 @@ export const PieceSource: React.FC<{
                 </Box>
             ) : (
                 <>
-                    <RefPicker label="¿De dónde salió?" field="source" state={state} library={library} own={image || wasOwn || !canHook} value={value.source === "reference" && value.ref ? `ref:${value.ref}` : value.source}
+                    <RefPicker label="¿De dónde salió?" field="source" state={state} library={library} idea={canIdea} own={wasOwn || (!canIdea && (image || !canHook))} value={value.source === "reference" && value.ref ? `ref:${value.ref}` : value.source}
                         error={tried && (!value.source || (value.source === "reference" && !value.ref)) ? "Elige la referencia de la que salió." : undefined}
-                        onPick={(v) => onChange(v.startsWith("ref:") ? { ...value, source: "reference", ref: Number(v.slice(4)) } : { source: "own", ref: null, hookRef: null, hookOther: false })} onProven={onProven} />
-                    {upload(false)}
+                        onPick={(v) => onChange(v.startsWith("ref:") ? { ...value, source: "reference", ref: Number(v.slice(4)) }
+                            // La referencia que ya había elegido queda como la primera de su idea
+                            : v === "idea" ? { ...value, source: "idea", hookRef: null, hookOther: false } : { ...value, source: "own", ref: null, hookRef: null, hookOther: false })} onProven={onProven} />
+                    {value.source !== "idea" && upload(false)}
+                    {value.source === "idea" && ideaBox}
                 </>
             )}
             {asksHook && !image && hookPicker("¿De dónde sacaste el hook nuevo?", "Elige el video de donde salió el hook.")}
