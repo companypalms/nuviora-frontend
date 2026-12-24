@@ -253,7 +253,7 @@ export const RoutesPanel: React.FC<{ data: ReplConfig; onSaved: () => void }> = 
                         </Box>
                         <Typography variant="caption" color="text.secondary">
                             Tarda {r.lead_time_days} {r.lead_time_days === 1 ? "día" : "días"}
-                            {" · "}{r.usual_days.length ? `sale los ${r.usual_days.map((d) => data.days[d]?.toLowerCase()).join(" y ")}` : "sin días fijos: sale cuando lo dices"}
+                            {" · "}{r.usual_days.length ? `sale los ${new Intl.ListFormat("es").format(r.usual_days.map((d) => data.days[d]?.toLowerCase()))}` : "sin días fijos: sale cuando lo dices"}
                             {r.cost_usd !== null && ` · cuesta unos ${money(r.cost_usd)}`}
                         </Typography>
                         {r.notes && <Typography variant="caption" color="text.secondary" display="block">{r.notes}</Typography>}
