@@ -12,9 +12,9 @@ import { Alert, Box, Button, Checkbox, Dialog, DialogActions, DialogContent, Dia
 import { Theme } from "@mui/material/styles";
 import { toast } from "react-toastify";
 import {
-    AutoPay, COMPANIES, ChangedPayment, CourierCompany, CourierPayments, CourierPaymentsResponse, HeldGuide, PayGroup, PendingGuide, adjustedText, amountFrom,
+    AutoPay, COMPANIES, ChangedPayment, CourierCompany, CourierPayments, CourierPaymentsResponse, HeldGuide, PayGroup, PendingChoice, PendingGuide, adjustedText, amountFrom,
     apartText, autoSum, autoText, changedLines, choiceOf, dayText, groupState, guideText, guidesText, heldText, heldTitle, outText, payAccounts, payNotes, pendingGuides, pendingNote,
-    readingText, refreshText, sameGroup, splitHeld, startsOn, staysBecause,
+    readingText, refreshText, sameGroup, splitHeld, startsAs, staysBecause,
 } from "../../common/courierPayments";
 import { UNREADABLE, loadErrorMessage, readJson } from "../../common/loadError";
 import { request } from "../../common/request";
@@ -249,22 +249,23 @@ const AutoDialog: FC<{
     const phone = usePhone();
     const now = auto.accounts[company];
     const [account, setAccount] = useState(now && !now.problem ? String(now.id) : "");
-    const [touched, setTouched] = useState<Record<number, boolean>>({}); // solo las que tocó: si la lista cambia, lo que eligió sigue
+    const [touched, setTouched] = useState<Record<number, PendingChoice>>({}); // solo las que tocó: si la lista cambia, lo que eligió sigue
     const [error, setError] = useState<string | null>(null);
     const [saving, setSaving] = useState(false);
 
     const accounts = payAccounts(options.financial_accounts, 0).flatMap((a) => auto.info.filter((i) => i.id === a.id).map((i) => ({ ...a, opening: i.opening, adjusted: i.adjusted })));
     const chosen = accounts.find((a) => String(a.id) === account) ?? null;
     const none = account === NONE;
-    const isOn = (g: PendingGuide) => touched[g.order_id] ?? startsOn(g);
-    const go = chosen ? guides.filter((g) => isOn(g) && staysBecause(g, chosen) === null) : [];
+    const choice = (g: PendingGuide) => touched[g.order_id] ?? startsAs(g);
+    const choose = (g: PendingGuide, to: PendingChoice) => setTouched({ ...touched, [g.order_id]: to });
+    const go = chosen ? guides.filter((g) => choice(g) === "on" && staysBecause(g, chosen) === null) : [];
 
     const save = async () => {
         setSaving(true);
         setError(null);
         try {
             toast.success((await api<{ message: string }>("/finance/courier-payments/auto", "PUT", {
-                company, financial_account_id: chosen?.id ?? null, ...choiceOf(chosen ? guides : [], isOn),
+                company, financial_account_id: chosen?.id ?? null, ...choiceOf(chosen ? guides : [], choice),
             })).message);
             onDone();
         } catch (e) {
@@ -292,17 +293,20 @@ const AutoDialog: FC<{
                             <Typography sx={{ fontSize: 13, color: t.muted }}>Desmarca las que ya pagaste desde otra cuenta o ya anotaste.</Typography>
                             <Box component="ul" aria-label="Las guías por registrar" sx={{ m: 0, mt: 1, p: 0, listStyle: "none" }}>
                                 {guides.map((g) => {
-                                    const note = pendingNote(g, isOn(g), chosen);
+                                    const note = pendingNote(g, choice(g), chosen);
                                     return (
                                         <Box component="li" key={g.order_id} sx={{ borderTop: `1px solid ${t.line}` }}>
                                             <Stack component="label" direction="row" alignItems="center" gap={1} sx={{ minHeight: { xs: 48, sm: 40 }, py: 0.5, cursor: "pointer" }}>
-                                                <Checkbox checked={isOn(g)} onChange={(e) => setTouched({ ...touched, [g.order_id]: e.target.checked })} disabled={saving}
+                                                <Checkbox checked={choice(g) === "on"} onChange={(e) => choose(g, e.target.checked ? "on" : g.skip ? "off" : "apart")} disabled={saving}
                                                     sx={{ p: 0.5, color: t.muted, "&.Mui-checked": { color: t.ink } }} />
                                                 <Box sx={{ fontSize: 14, minWidth: 0, overflowWrap: "anywhere" }}>
                                                     {dayMonth(g.day)} · {g.order} · {g.guide_number ? `guía ${g.guide_number}` : "guía sin número"}{g.usd !== null && ` · ${money(g.usd)}`}
                                                     {note && <Box sx={{ fontSize: 13, color: t.muted }}>{note}</Box>}
                                                 </Box>
                                             </Stack>
+                                            {choice(g) === "off" && (
+                                                <TextAction onClick={() => choose(g, "apart")} disabled={saving} aria-label={`Ya pagué aparte la guía de ${g.order}`} sx={{ ...tapSx, fontSize: 13, ml: 5 }}>Ya la pagué aparte</TextAction>
+                                            )}
                                         </Box>
                                     );
                                 })}
@@ -466,7 +470,7 @@ export const CourierPaymentsCard: FC<Props> = ({ options, refreshKey, onChanged,
             )}
 
             {paying && data && (
-                <PayDialog group={payingNow ?? paying} gone={!payingNow} lastAccount={data.last_accounts?.[paying.company] ?? null} options={options}
+                <PayDialog group={payingNow ?? paying} gone={!payingNow} lastAccount={data.last_accounts?.[paying.company] ?? data.auto?.accounts[paying.company]?.id ?? null} options={options}
                     onClose={() => setPaying(null)} onFailed={load}
                     onPaid={() => { setData({ ...data, groups: groups.filter((g) => !sameGroup(g, paying)) }); setPaying(null); onChanged(); }} />
             )}
