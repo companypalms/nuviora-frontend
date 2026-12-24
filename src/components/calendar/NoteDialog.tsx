@@ -16,6 +16,7 @@ import {
     NOTE_PLAN, NTH, NoteFields, NoteKind, Priority, Repeat, RepeatPick, WEEKDAYS, WEEKDAYS_SHORT, archiveNote, repeatChoices, repeatDaysOf, repeatSentence, saveNote, nthOf, weekdayOf,
 } from "./calendar";
 import { ChoiceButton, PlanPicker } from "./PlanMenu";
+import { Guide } from "../guide/Guide";
 
 export type NoteOpen = { id: number | null; fields: NoteFields; plan?: { priority: Priority; minutes: number } };
 
@@ -91,6 +92,7 @@ const NoteForm: FC<Props & { open: NoteOpen }> = ({ open, onClose, onSaved, zone
 
     return (
         <Dialog open onClose={onClose} fullWidth maxWidth="sm" fullScreen={phone} PaperProps={{ sx: { ...geist, borderRadius: phone ? 0 : "12px" } }}>
+            <Guide guide="calendario-nota" />
             <DialogTitle sx={{ fontSize: 18, fontWeight: 600 }}>{open.id ? "Editar nota" : "Anotar"}</DialogTitle>
             <DialogContent>
                 <Stack spacing={2} sx={{ mt: 1 }}>
@@ -125,7 +127,7 @@ const NoteForm: FC<Props & { open: NoteOpen }> = ({ open, onClose, onSaved, zone
                     </Box>
                     <Stack direction={{ xs: "column", sm: "row" }} spacing={2}>
                         <TextField
-                            select label="¿Cada cuánto se hace?" value={weekdays ? "weekdays" : f.repeat} onChange={(e) => pickRepeat(e.target.value as RepeatPick)}
+                            select data-guide="nota-repetir" label="¿Cada cuánto se hace?" value={weekdays ? "weekdays" : f.repeat} onChange={(e) => pickRepeat(e.target.value as RepeatPick)}
                             error={!!errors.repeat} helperText={errors.repeat || " "} fullWidth
                         >
                             {repeatChoices(f.date).map((c) => <MenuItem key={c.value} value={c.value}>{c.label}</MenuItem>)}

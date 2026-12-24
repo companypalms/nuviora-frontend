@@ -80,7 +80,7 @@ export const HourGrid: FC<Props> = ({ items, agent, choices, now, from, earlier,
 
     return (
         <Box ref={gridRef} sx={{ ...cardSx(t), overflow: "hidden" }}>
-            <Box sx={{ ...columns, borderBottom: `1px solid ${t.line}` }}>
+            <Box data-guide="dia-horas" data-guide-in sx={{ ...columns, borderBottom: `1px solid ${t.line}` }}>
                 <span />
                 <Box sx={head}>
                     <Typography component="h3" sx={{ fontSize: 14, fontWeight: 600 }}>Tú</Typography>

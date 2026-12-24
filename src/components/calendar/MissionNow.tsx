@@ -63,7 +63,7 @@ export const MissionNow: FC<Props> = ({ item, reason, stage, n, total, busy, bus
     const total_ = timer ? timer.minutes + timer.extra_minutes : item.minutes;
 
     return (
-        <Box component="section" aria-label="Misión de ahora" sx={{ ...cardSx(t), p: { xs: "14px 14px", sm: "16px 18px" }, mt: 2, borderColor: clock?.over ? t.red : t.ink, ...appear }}>
+        <Box data-guide="dia-ahora" component="section" aria-label="Misión de ahora" sx={{ ...cardSx(t), p: { xs: "14px 14px", sm: "16px 18px" }, mt: 2, borderColor: clock?.over ? t.red : t.ink, ...appear }}>
             <Stack direction="row" spacing={1} alignItems="center" justifyContent="space-between">
                 <Stack direction="row" spacing={1} alignItems="center" sx={{ minWidth: 0 }}>
                     <Dot color={stageColor(stage.key, t)} size={9} />

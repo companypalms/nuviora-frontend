@@ -27,13 +27,15 @@ export type Block = { start: number; end: number; items: CalendarItem[]; either:
 
 type Ref = { item_key: string; due_date: string };
 type Saved = { message: string; undo: string };
-export const saveHours = (item: Ref, date: string, scope: HourScope, patch: HourPatch, extra: { whole?: boolean; join?: boolean } = {}) =>
+export const saveHours = (item: Ref, date: string, scope: HourScope, patch: HourPatch, extra: { whole?: boolean; join?: boolean; room?: boolean } = {}) =>
     api<Saved>("/calendar/hours", "PUT", { item_key: item.item_key, due_date: item.due_date, date, scope, ...patch, ...extra });
 export const arrangeDay = (date: string) => api<Saved>("/calendar/hours/arrange", "POST", { date });
+export const arrangeWeek = (date: string, to: string) => api<Saved>("/calendar/hours/arrange", "POST", { date, to });
 export const clearHours = (date: string) => api<Saved>("/calendar/hours", "DELETE", { date });
 export const undoHours = (undo: string) => api<{ message: string }>("/calendar/hours/undo", "POST", { undo });
 export const saveBlock = (itemKeys: string[], either: boolean) => api<{ message: string }>("/calendar/blocks", "PUT", { item_keys: itemKeys, either });
-export const moveToDay = (item: Ref, to: string) => api<Saved>("/calendar/day", "PUT", { item_key: item.item_key, due_date: item.due_date, to });
+/** Pasa una nota a otro día; con patch, ya con su hora (las que chocan se corren). */
+export const moveToDay = (item: Ref, to: string, patch: HourPatch = {}) => api<Saved>("/calendar/day", "PUT", { item_key: item.item_key, due_date: item.due_date, to, ...patch, room: true });
 export const saveDayStart = (start: number) => api<{ message: string }>("/calendar/day-start", "PUT", { start });
 
 /** 540 → "9:00". */
