@@ -20,7 +20,7 @@ const HoldPicture = () => {
             <Typography sx={{ fontSize: 13, mt: 0.25 }}>Lo tiene: <b>Pedro</b> · Wake Easy × 1</Typography>
             <Box component="span" sx={{ display: "inline-flex", alignItems: "center", height: 30, px: 1.5, mt: 1.25, borderRadius: "8px", bgcolor: t.ink, color: t.onInk,
                 fontSize: 12, fontWeight: 600 }}>
-                Llegó
+                Confirmar lo que llegó
             </Box>
         </Box>
     );
@@ -67,7 +67,7 @@ export const Novedades226: FC = () => (
             steps={[
                 {
                     title: "Cuando un pedido vuelve sin entregarse, confírmalo",
-                    text: "Si un pedido pasa a «Novedades» o se reprograma, te aparece en «Por recibir» una tarjeta «Por confirmar». Cuando el motorizado te devuelva la pieza, toca «Llegó» y listo.",
+                    text: "Si un pedido pasa a «Novedades» o se reprograma, te aparece en «Por recibir» una tarjeta «Por confirmar». Cuando el motorizado te devuelva la pieza, toca «Está buena» o «Está mala» y confirma.",
                     picture: <HoldPicture />,
                 },
                 {

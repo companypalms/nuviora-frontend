@@ -24,7 +24,9 @@ import { useValidateSession } from "../../hooks/useValidateSession";
 import { cardSx, geist, inkSx, lineSx, plural, tapSx, useTokens, type Tokens } from "../../components/ui/design";
 import { Dot, Scoreboard, Section, TextAction } from "../../components/ui/designParts";
 import { fmt } from "../../components/meta-ads/metaAds";
-import { HOLD, NO_RIDER, custodyApi, pieceLabel, type CustodyPiece, type Overview, type ReturnsSwitch } from "../../components/orders/custody/custodyApi";
+import { HOLD, NO_RIDER, custodyApi, pieceLabel, type Condition, type CustodyPiece, type Overview, type ReturnsSwitch } from "../../components/orders/custody/custodyApi";
+import { ConditionPicker } from "../../components/orders/custody/ConditionPicker";
+import { BadPiecesSection, PhotoLink } from "../../components/inventory/driver/BadPiecesSection";
 import { StatementDialog } from "../../components/orders/custody/StatementDialog";
 import { RidersOwnerSection } from "../../components/orders/riders/RidersOwnerSection";
 import { TheftAlarmsCard } from "../../components/inventory/alarms/TheftAlarmsCard";
@@ -55,11 +57,14 @@ const OPEN_RECEIPT: Record<string, string> = {
     transfer_short: "Faltó al recibir", purchase_short: "Faltó al recibir", transfer_over: "Sobró al recibir", purchase_diff: "No cuadra con la factura",
     count_short: "Faltó en el conteo", // .205
     pickup_short: "Faltó al recoger", // .298
+    bad_piece: "Pieza mala", // 24/12/2026
 };
 const statusText = (p: CustodyPiece) =>
     p.kind === HOLD && p.status === "pending" ? "Por confirmar" // S1
         : p.status === "owed_missing" && p.wait_until ? `Falta · esperando hasta ${p.wait_until}` // P1S2 (P1)
-        : p.status === "missing" && p.damaged ? "Llegó dañada" // P1S2 (S2)
+        : p.driver_check?.said === "good" ? (p.driver_check.answer === "no" ? "No se ponen de acuerdo" : "El chofer dice que está buena")
+        : p.driver_check?.said === "missing" ? (p.driver_check.answer === "no" ? "Nadie dice que la tiene" : "No se la dieron al chofer")
+        : p.status === "missing" && p.damaged ? "Llegó mala" // P1S2 (S2)
         : p.status === "missing" && OPEN_RECEIPT[p.kind] ? OPEN_RECEIPT[p.kind]
         : p.no_reason === "client_has" && ["extended", "late"].includes(p.status) ? "La tiene el cliente"
             : STATUS[p.status] ?? p.status;
@@ -121,7 +126,7 @@ const ReturnsSwitchCard = ({ state, onChanged }: { state: ReturnsSwitch; onChang
                 <Typography sx={{ fontSize: 18, fontWeight: 600 }}>{confirm === "on" ? "¿Ya les avisaste a las agencias?" : "¿Apagar «Por devolver»?"}</Typography>
                 {confirm === "on" ? (
                     <Box component="ul" sx={{ m: 0, mt: 1, pl: 2.5, fontSize: 14, color: t.ink, "& li": { mt: 0.5 } }}>
-                        <li>En su Kanban, la primera columna es «Por devolver»: tocan cada pieza cuando llega (dos toques si llegó dañada).</li>
+                        <li>En su Kanban, la primera columna es «Por devolver»: de cada pieza que llega dicen si está buena o está mala.</li>
                         <li>Hasta que la toquen, esa pieza no se vende.</li>
                         <li>Al día siguiente, una ventana les pregunta por lo que no volvió.</li>
                         <li>Lo que no vuelve te llega a ti, y lo puedes descontar de su cierre.</li>
@@ -218,6 +223,9 @@ export const PiecesOnStreet = () => {
                                 : data.to_decide.map((p) => <PieceRow key={`${p.status}-${p.id}`} piece={p} decide showNoRider onChanged={load} />)}
                         </Section>
 
+                        {/* La mercancía mala (24/12/2026): dónde se dejan, cuáles esperan al chofer y cuáles ya llegaron */}
+                        <BadPiecesSection onChanged={load} />
+
                         <Section name="Por devolver" hint={data.open.length ? plural(data.open.reduce((n, p) => n + p.remaining, 0), "pieza", "piezas") : undefined}>
                             {data.open.length === 0
                                 ? <Empty text="Ninguna agencia tiene piezas por devolver." />
@@ -276,6 +284,7 @@ const PieceRow = ({ piece: p, decide, confirm, showNoRider, onChanged }: { piece
     const [amount, setAmount] = useState("");
     const [statement, setStatement] = useState(false);
     const [busy, setBusy] = useState(false);
+    const [condition, setCondition] = useState<Condition | undefined>(); // confirmar por la agencia: buena o mala
     const color = signal(p, t);
     // P1S2 (S2): la foto que tomó la agencia (solo la ve el dueño)
     const [photo, setPhoto] = useState<string | null>(null);
@@ -307,13 +316,17 @@ const PieceRow = ({ piece: p, decide, confirm, showNoRider, onChanged }: { piece
             toast.error("Escribe por qué lo confirmas tú por la agencia.");
             return;
         }
+        if (asking === "confirm" && !isOwed(p) && !condition) {
+            toast.error("Di si la pieza está buena o está mala.");
+            return;
+        }
         setBusy(true);
         // Revisión de la .224: la pieza que el pedido volvió a usar se cierra con «Ya la trajo» (POST /custody/owed), sin mover el stock
         // P1S2 (P1): la que falta se decide con las cuatro decisiones, sobre su «Falta» (owed)
         const res = isOwed(p) && (asking === "confirm" || asking === "owed_brought")
             ? await custodyApi.owedBrought([p.id], note.trim() || undefined)
             : asking === "confirm"
-            ? await custodyApi.arrive([{ case_id: p.id, qty: p.remaining }], note.trim())
+            ? await custodyApi.arrive([{ case_id: p.id, qty: p.remaining, condition: condition! }], note.trim())
             : asking === "swap" && p.swap_with
                 ? await custodyApi.swap(p.id, p.swap_with.id)
                 : await custodyApi.decide(p.id, asking, note.trim() || undefined, asking === "charge" && amount.trim() !== "" ? Number(amount.replace(",", ".")) : undefined,
@@ -338,7 +351,7 @@ const PieceRow = ({ piece: p, decide, confirm, showNoRider, onChanged }: { piece
     const held = p.owed?.held ?? 0;
     const shortNow = falta && held < p.quantity; // revisión de la P1S2 (regresiones 4): no se pudo apartar todo
     // .298: si la agencia y el chofer no dicen lo mismo al recoger, no se resalta ninguna: la culpa la decide el dueño
-    const primary = p.kind === "pickup_short" ? "" : p.driver ? "driver" : decisions.some((d) => d.key === "charge") ? "charge" : decisions.some((d) => d.key === "add") ? "add"
+    const primary = p.driver_check?.said === "good" || p.kind === "pickup_short" ? "" : p.driver ? "driver" : decisions.some((d) => d.key === "charge") ? "charge" : decisions.some((d) => d.key === "add") ? "add"
         : decisions.some((d) => d.key === "owed_brought") ? "owed_brought" : hold ? "found" : "counted";
     const who = p.rider ?? "el motorizado";
     const titles: Record<string, string> = {
@@ -348,14 +361,15 @@ const PieceRow = ({ piece: p, decide, confirm, showNoRider, onChanged }: { piece
         confirm: isOwed(p)
             // Revisión de la P1S2 (fidelidad 3): si estaba apartada por la «Falta», vuelve a la venta
             ? `El pedido ya volvió a usar esta pieza, pero la agencia no confirmó que ${who} la trajo. Si te consta, sale de aquí y de la barra de la agencia. Queda anotado que fuiste tú y por qué. ${held > 0 ? "Lo apartado vuelve a la venta." : "El stock no cambia."}`
-            : hold ? "Queda confirmada como si la agencia hubiera tocado «Llegó»: la pieza sigue apartada para su pedido y el stock no cambia. Queda anotado que fuiste tú y por qué."
-            : "La pieza vuelve a la venta en su agencia como si la agencia la hubiera marcado. Queda anotado que fuiste tú y por qué.",
+            : "Queda como si la agencia lo hubiera contestado. Queda anotado que fuiste tú y por qué.",
         // Revisión de la .224
         owed_brought: `${who} ya trajo la pieza: sale de aquí, de «Tu día» y de la barra de la agencia. El stock no cambia: el sistema ya la contaba en la bodega.`,
         found: hold ? `${who} ya la trajo: sale de aquí, de «Tu día» y de la barra de la agencia. Sigue apartada para su pedido: el stock no cambia.`
             // P1S2 (P1)
             : falta ? `${who} la trajo: ${held > 0 ? "lo apartado vuelve a la venta" : "el sistema ya la contaba"} en ${p.agency} y sale de la barra de la agencia.`
             // P1S2 (S2)
+            : p.driver_check?.said === "missing" ? "Está en la agencia: el chofer la revisa y se la lleva en el próximo viaje."
+            : p.driver_check ? "Vuelve a la venta en su agencia."
             : p.damaged ? (p.kind === "exchange" ? "Queda en revisión en su agencia: la revisas en Inventario." : "Está buena: vuelve a la venta en su agencia.")
             : p.driver ? `La pieza vuelve a la venta en ${p.agency}.`
             : "La pieza vuelve a la venta en su agencia.",
@@ -368,6 +382,7 @@ const PieceRow = ({ piece: p, decide, confirm, showNoRider, onChanged }: { piece
             : p.damaged ? "Sigue en revisión (no se vende); en 2 días te vuelve a salir aquí y en «Tu día»."
             : "Sigue por devolver; a la agencia le sigue llegando el recordatorio y en 2 días te vuelve a salir aquí y en «Tu día».",
         driver: `Sale del stock como merma (${fmt.money(p.value)}) y queda anotado que fue ${p.driver ?? "el chofer"}. El sistema no le descuenta nada: eso lo hablas tú.`, // .298
+        send: "El chofer se la lleva en el próximo viaje, con las piezas malas.",
         // .204
         origin: "Nunca salió del almacén de origen: vuelve a la venta allá y deja de estar en la agencia.",
         add: "Salieron de más del origen: se le restan al origen y se suman a la agencia.",
@@ -427,7 +442,8 @@ const PieceRow = ({ piece: p, decide, confirm, showNoRider, onChanged }: { piece
                     )}
                     {decide && !isOwed(p) && <TextAction onClick={() => setStatement(true)} sx={{ fontSize: 13, alignSelf: "center" }}>Justificante</TextAction>}
                     {/* P1S2 (S2): la foto que tomó la agencia */}
-                    {p.photo && <TextAction onClick={openPhoto} sx={{ fontSize: 13, alignSelf: "center" }}>Ver la foto</TextAction>}
+                    {p.photo && <TextAction onClick={openPhoto} sx={{ fontSize: 13, alignSelf: "center" }}>{p.driver_check?.photo ? "Foto de la agencia" : "Ver la foto"}</TextAction>}
+                    {p.driver_check?.photo && <PhotoLink path={`/bad-pieces/${p.driver_check.piece}/photo/driver`} label="Foto del chofer" title="La foto del chofer" />}
                     {/* Revisión de la P1S2 (trampa 5): la misma foto ya se usó en una pieza de otro pedido */}
                     {p.photo_repeated && (
                         <Stack direction="row" spacing={0.75} alignItems="center" sx={{ width: "100%", fontSize: 12, color: t.ink }}>
@@ -453,7 +469,16 @@ const PieceRow = ({ piece: p, decide, confirm, showNoRider, onChanged }: { piece
                     {/* P1S2 (S2) */}
                     {decide && p.damaged && (
                         <Typography sx={{ width: "100%", fontSize: 12, color: t.muted }}>
-                            Llegó dañada a {p.agency}: está en revisión (no se vende). Mira la foto antes de decidir.
+                            {/* lo que dijo cada uno (dueño, 24/12/2026: «a cada uno… se le pediría en ese caso su punto de vista») */}
+                            {p.driver_check?.said && p.driver_check.said !== "bad" && (
+                                <Box component="span" sx={{ display: "block", fontSize: 14, color: t.ink, mb: 0.5 }}>
+                                    <b>El chofer:</b> {p.driver_check.said === "missing" ? "no se la dieron" : `está buena${p.driver_check.why ? `, «${p.driver_check.why}»` : ""}`}<br />
+                                    <b>{p.agency}:</b> {p.driver_check.answer === "no" ? `${p.driver_check.said === "missing" ? "no la tiene" : "está mala"}${p.driver_check.agency_why ? `, «${p.driver_check.agency_why}»` : ""}` : p.driver_check.said === "missing" ? "dijo que la tenía" : "no ha contestado"}
+                                </Box>
+                            )}
+                            {p.driver_check?.said === "missing" ? "Estaba en revisión: no se vendía."
+                                : p.driver_check?.said === "good" ? `La tiene ${p.agency}, en revisión (no se vende). Mira las dos fotos y decide.`
+                                : `La tiene ${p.agency}, en revisión (no se vende).${p.photo ? " Mira la foto antes de decidir." : ""}`}
                         </Typography>
                     )}
                 </Stack>
@@ -492,6 +517,9 @@ const PieceRow = ({ piece: p, decide, confirm, showNoRider, onChanged }: { piece
                     <TextField fullWidth size="small" sx={{ mt: 2 }} value={amount} onChange={(e) => setAmount(e.target.value.replace(/[^\d.,]/g, ""))}
                         label="Monto a descontar (US$)" placeholder={String(p.sale_value)} helperText={`Si lo dejas vacío: ${fmt.money(p.sale_value)} (precio de venta)`}
                         inputProps={{ inputMode: "decimal" }} />
+                )}
+                {asking === "confirm" && !isOwed(p) && (
+                    <Box sx={{ mt: 2 }}><ConditionPicker piece={p} name={pieceLabel(p)} value={condition} onChange={setCondition} disabled={busy} /></Box>
                 )}
                 <TextField fullWidth size="small" sx={{ mt: 2 }} value={note} onChange={(e) => setNote(e.target.value)} inputProps={{ maxLength: 300 }}
                     label={asking === "confirm" ? "¿Por qué la confirmas tú?" : "Nota (opcional)"} />

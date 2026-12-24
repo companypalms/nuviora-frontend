@@ -5,6 +5,7 @@ import { type ReactNode, createContext, useContext, useEffect, useRef, useState 
 import { Box, ButtonBase, Typography } from "@mui/material";
 import { CallRounded, CheckRounded, HelpOutlineRounded, Inventory2Outlined, StopRounded, UndoRounded, VolumeUpRounded } from "@mui/icons-material";
 import { geist, useTokens } from "../ui/design";
+import { agencyPhoto } from "./photos";
 
 /** Un toque de más no contesta la pantalla siguiente: los botones esperan un momento después de cambiar de pantalla. */
 const JUST_CHANGED = 500;
@@ -131,6 +132,38 @@ export const Photo = ({ src, name }: { src: string | null; name: string }) => {
                 ? <Box component="img" src={src} alt={name} onError={() => setBroken(src)} sx={{ width: "100%", height: "100%", objectFit: "contain" }} />
                 : <Inventory2Outlined aria-hidden sx={{ fontSize: 88, color: t.muted }} />}
         </Box>
+    );
+};
+
+/** Las dos fotos de una pieza mala, una al lado de la otra: cómo es y la que tomó la agencia. Sin la de la agencia, sale solo la primera. */
+export const TwoPhotos = ({ src, name, piece }: { src: string | null; name: string; piece: number | null }) => {
+    const t = useTokens();
+    const [taken, setTaken] = useState<string | null>(null);
+    useEffect(() => {
+        let here = true;
+        setTaken(null);
+        if (piece !== null) void agencyPhoto(piece).then((url) => { if (here) setTaken(url); });
+        return () => { here = false; };
+    }, [piece]);
+    if (!taken) return <Photo src={src} name={name} />;
+    const box = { flex: 1, minWidth: 0, m: 0, "& img": { width: "100%", height: "min(26dvh, 200px)", objectFit: "cover", borderRadius: "16px", display: "block", bgcolor: t.soft } } as const;
+    return (
+        <Box sx={{ display: "flex", gap: 1.25, my: 1, flexShrink: 0 }}>
+            {src && <Box component="figure" sx={box}><img src={src} alt={name} /><Box component="figcaption" sx={{ fontSize: 18, color: t.muted, mt: 0.5 }}>Es esta</Box></Box>}
+            <Box component="figure" sx={box}><img src={taken} alt="La foto de la agencia" /><Box component="figcaption" sx={{ fontSize: 18, color: t.muted, mt: 0.5 }}>Foto de la agencia</Box></Box>
+        </Box>
+    );
+};
+
+/** Abre la cámara del teléfono. */
+export const CameraButton = ({ children, second, disabled, onPhoto }: { children: ReactNode; second?: boolean; disabled?: boolean; onPhoto: (file: File) => void }) => {
+    const input = useRef<HTMLInputElement>(null);
+    return (
+        <>
+            <BigButton second={second} disabled={disabled} onClick={() => input.current?.click()}>{children}</BigButton>
+            <input ref={input} hidden type="file" accept="image/*" capture="environment" aria-hidden tabIndex={-1}
+                onChange={(e) => { const file = e.target.files?.[0]; e.target.value = ""; if (file) onPhoto(file); }} />
+        </>
     );
 };
 

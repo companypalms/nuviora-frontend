@@ -24,12 +24,13 @@
 // foto (y también el «Llegó» de la pieza que se retira en un cambio), y lo que la agencia dijo que se perdió en la calle o
 // llegó dañado se queda aquí, en gris («Lo decide el dueño»), sin botones, hasta que el dueño decida.
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Box, Button, ButtonBase, CircularProgress, Stack, Typography, alpha } from "@mui/material";
-import { CheckRounded, Inventory2Outlined, PhotoCameraOutlined } from "@mui/icons-material";
+import { Box, Button, CircularProgress, Stack, Typography, alpha } from "@mui/material";
+import { Inventory2Outlined } from "@mui/icons-material";
 import { toast } from "react-toastify";
-import { cardSx, geist, inkSx, lineSx, plural, tapSx, useTokens, type Tokens } from "../../ui/design";
+import { cardSx, geist, inkSx, plural, tapSx, useTokens, type Tokens } from "../../ui/design";
 import { Dot, TextAction } from "../../ui/designParts";
-import { CUSTODY_EVENT, HOLD, NO_RIDER, custodyApi, elapsedSince, pieceLabel, type CustodyCard, type CustodyPiece, type Receipt } from "./custodyApi";
+import { ConditionPicker } from "./ConditionPicker";
+import { CUSTODY_EVENT, HOLD, NO_RIDER, custodyApi, elapsedSince, needsPhoto, pieceLabel, type Condition, type CustodyCard, type CustodyPiece, type Receipt } from "./custodyApi";
 import { useNow, useRiderBar } from "./riderBarStore";
 import { useUserStore } from "../../../store/user/UserStore";
 import { ReceiptCountDialog } from "./ReceiptCountDialog";
@@ -167,7 +168,7 @@ export const ReturnsColumn = ({ embedded = false }: { embedded?: boolean }) => {
                 )}
                 {ownerPieces > 0 && (
                     <Typography sx={{ mt: 0.75, fontSize: 12, color: t.muted }}>
-                        Y {plural(ownerPieces, "pieza que decide", "piezas que decide")} el dueño: abajo, en gris.
+                        Y {plural(ownerPieces, "pieza", "piezas")} que no {ownerPieces === 1 ? "tiene" : "tienen"} nada que hacer: abajo, en gris.
                     </Typography>
                 )}
                 {owedInBar > 0 && (
@@ -204,7 +205,7 @@ export const ReturnsColumn = ({ embedded = false }: { embedded?: boolean }) => {
                     );
                 })}
                 {/* P1S2 (S2): lo que decide el dueño, en gris, al final */}
-                {ownerCards.length > 0 && <GroupTitle text="Lo decide el dueño" count={ownerPieces} />}
+                {ownerCards.length > 0 && <GroupTitle text={ownerCards.every((c) => c.pieces.every((p) => p.waiting_driver)) ? "Para el chofer" : "Lo decide el dueño"} count={ownerPieces} />}
                 {ownerCards.map((card) => <OwnerCard key={`lo-decide-${card.order_id}`} card={card} />)}
             </Box>
             {counting && (
@@ -296,7 +297,100 @@ const ReceiptCard = ({ receipt, onCount }: { receipt: Receipt; onCount: () => vo
     );
 };
 
-/** Una tarjeta: el pedido y sus piezas. Se toca cada pieza que llegó (dos veces: llegó dañada) y se confirma. */
+/**
+ * Lo que la agencia tiene en la mano: de cada pieza dice si está buena o está mala (la que no contesta todavía no ha llegado), le
+ * toma la foto si hace falta y confirma. Se deshace durante un minuto. La usan las dos tarjetas (la devolución y la «Por confirmar»).
+ */
+const ArrivalForm = ({ card, busy = false, onDone }: { card: CustodyCard; busy?: boolean; onDone: () => void }) => {
+    const t = useTokens();
+    const [marks, setMarks] = useState<Record<number, Condition | undefined>>({});
+    const [saving, setSaving] = useState(false);
+    const [photos, setPhotos] = useState<Record<number, "uploading" | "ok">>({});
+    const upload = async (p: CustodyPiece, file: File | undefined) => {
+        if (!file) return;
+        setPhotos((m) => ({ ...m, [p.id]: "uploading" }));
+        const res = await custodyApi.photo(p.id, file);
+        if (!res.ok) toast.error(res.message);
+        setPhotos((m) => {
+            const next = { ...m };
+            if (res.ok) next[p.id] = "ok";
+            else delete next[p.id];
+            return next;
+        });
+    };
+    const chosen = card.pieces.filter((p) => marks[p.id]);
+    const chosenCount = chosen.reduce((n, p) => n + p.remaining, 0);
+    const total = card.pieces.reduce((n, p) => n + p.remaining, 0);
+
+    const confirm = async () => {
+        if (chosen.length === 0) {
+            toast.info("De cada pieza que tienes en la mano, di si está buena o está mala.");
+            return;
+        }
+        if (chosen.some((p) => photos[p.id] === "uploading")) {
+            toast.info("Espera a que termine de subir la foto.");
+            return;
+        }
+        // P1S2 (S2): sin la foto no se confirma (el servidor tampoco lo deja)
+        const noPhoto = chosen.find((p) => needsPhoto(p, marks[p.id]) && photos[p.id] !== "ok" && !p.photo_fresh);
+        if (noPhoto) {
+            toast.info(marks[noPhoto.id] === "bad" ? "Toma una foto de la pieza mala antes de confirmar." : "Toma una foto de la pieza del cambio antes de confirmar.");
+            return;
+        }
+        setSaving(true);
+        const res = await custodyApi.arrive(chosen.map((p) => ({ case_id: p.id, qty: p.remaining, condition: marks[p.id]! })));
+        setSaving(false);
+        if (!res.ok) {
+            toast.error(res.message);
+            return;
+        }
+        const ids = chosen.map((p) => p.id);
+        // La que estaba apartada y llegó mala no se deshace: su pedido ya tomó otra
+        const undoable = !chosen.some((p) => p.kind === HOLD && marks[p.id] === "bad");
+        toast.success(
+            <span>
+                {chosen.some((p) => p.kind === HOLD || needsPhoto(p, marks[p.id])) ? res.message ?? "Listo." : `Listo: ${plural(chosenCount, "pieza recibida", "piezas recibidas")}.`}{" "}
+                {undoable && <TextAction onClick={async () => {
+                    const undo = await custodyApi.undo(ids);
+                    if (undo.ok) toast.info(undo.message);
+                    else toast.error(undo.message);
+                    onDone();
+                }}>Deshacer</TextAction>}
+            </span>,
+            { autoClose: undoable ? 60_000 : 15_000 },
+        );
+        setMarks({});
+        onDone();
+    };
+
+    return (
+        <>
+            <Box component="ul" sx={{ listStyle: "none", p: 0, m: 0, mt: 1 }} aria-label="Piezas del pedido">
+                {card.pieces.map((p) => (
+                    <Box component="li" key={p.id} sx={{ borderTop: `1px solid ${t.line}`, py: 1 }}>
+                        <Typography sx={{ fontSize: 14, fontWeight: 500 }}>{pieceLabel(p)}</Typography>
+                        {p.kind === "exchange" && <Typography sx={{ fontSize: 12, color: t.muted }}>{p.restocks ? "La que devolvió por talla" : "La del cambio"}</Typography>}
+                        <Box sx={{ mt: 0.75 }}>
+                            <ConditionPicker piece={p} name={pieceLabel(p)} value={marks[p.id]} onChange={(v) => setMarks((m) => ({ ...m, [p.id]: v }))}
+                                disabled={saving || busy} photo={photos[p.id]} onPhoto={(file) => upload(p, file)} />
+                        </Box>
+                    </Box>
+                ))}
+            </Box>
+            <Button fullWidth disableElevation variant="contained" onClick={confirm} disabled={saving || busy}
+                sx={{ ...inkSx(t), ...tapSx, mt: 0.5, textTransform: "none", fontWeight: 600 }}>
+                {saving ? "Guardando…" : chosenCount > 0 ? `Confirmar ${chosenCount} de ${total} ${total === 1 ? "pieza" : "piezas"}` : "Confirmar lo que llegó"}
+            </Button>
+            {chosenCount < total && (
+                <Typography sx={{ fontSize: 12, color: t.muted, mt: 0.75 }}>
+                    {chosenCount > 0 ? "Lo que falte sigue aquí hasta que llegue." : card.pieces.length > 1 ? "Contesta solo las que ya tienes en la mano." : "Contesta cuando la tengas en la mano."}
+                </Typography>
+            )}
+        </>
+    );
+};
+
+/** Una tarjeta: el pedido y sus piezas. De cada una que tiene en la mano, la agencia dice si está buena o mala, y confirma. */
 const ReturnCard = ({ card, onDone, now, sinceByCase, highlight }: {
     card: CustodyCard; onDone: () => void; now: number; sinceByCase: Record<number, string>; highlight: number | null;
 }) => {
@@ -315,80 +409,7 @@ const ReturnCard = ({ card, onDone, now, sinceByCase, highlight }: {
         ref.current.scrollIntoView({ behavior: "smooth", block: "center", inline: "nearest" });
         ref.current.focus({ preventScroll: true });
     }, [highlight]);
-    // id de la pieza → "ok" (llegó bien) o "damaged" (llegó dañada)
-    const [marks, setMarks] = useState<Record<number, "ok" | "damaged">>({});
-    const [saving, setSaving] = useState(false);
-    // P1S2 (S2): la foto de cada pieza que la pide (la dañada y la de un cambio): subiendo o lista
-    const [photos, setPhotos] = useState<Record<number, "uploading" | "ok">>({});
-    const needsPhoto = (p: CustodyPiece) => marks[p.id] === "damaged" || (p.kind === "exchange" && !!marks[p.id]);
-    const hasPhoto = (p: CustodyPiece) => photos[p.id] === "ok" || !!p.photo_fresh;
-    const upload = async (p: CustodyPiece, file: File | undefined) => {
-        if (!file) return;
-        setPhotos((m) => ({ ...m, [p.id]: "uploading" }));
-        const res = await custodyApi.photo(p.id, file);
-        if (!res.ok) {
-            toast.error(res.message);
-            setPhotos((m) => {
-                const next = { ...m };
-                delete next[p.id];
-                return next;
-            });
-            return;
-        }
-        setPhotos((m) => ({ ...m, [p.id]: "ok" }));
-    };
     const signal = deadlineSignal(card, t);
-    const chosen = card.pieces.filter((p) => marks[p.id]);
-    const chosenCount = chosen.reduce((n, p) => n + p.remaining, 0);
-    const total = card.pieces.reduce((n, p) => n + p.remaining, 0);
-
-    const toggle = (id: number) =>
-        setMarks((m) => {
-            const next = { ...m };
-            if (!m[id]) next[id] = "ok";
-            else if (m[id] === "ok") next[id] = "damaged";
-            else delete next[id];
-            return next;
-        });
-
-    const confirm = async () => {
-        if (chosen.length === 0) {
-            toast.info("Toca cada pieza que tienes en la mano y después confirma.");
-            return;
-        }
-        // P1S2 (S2): sin la foto no se confirma (el servidor tampoco lo deja)
-        const noPhoto = chosen.find((p) => needsPhoto(p) && !hasPhoto(p));
-        if (noPhoto) {
-            toast.info(marks[noPhoto.id] === "damaged" ? "Toma una foto de la pieza dañada antes de confirmar." : "Toma una foto de la pieza del cambio antes de confirmar.");
-            return;
-        }
-        if (chosen.some((p) => photos[p.id] === "uploading")) {
-            toast.info("Espera a que termine de subir la foto.");
-            return;
-        }
-        setSaving(true);
-        const res = await custodyApi.arrive(chosen.map((p) => ({ case_id: p.id, qty: p.remaining, damaged: marks[p.id] === "damaged" })));
-        setSaving(false);
-        if (!res.ok) {
-            toast.error(res.message);
-            return;
-        }
-        const ids = chosen.map((p) => p.id);
-        toast.success(
-            <span>
-                {chosen.some((p) => needsPhoto(p)) ? res.message ?? "Listo." : `Listo: ${plural(chosenCount, "pieza recibida", "piezas recibidas")}.`}{" "}
-                <TextAction onClick={async () => {
-                    const undo = await custodyApi.undo(ids);
-                    if (undo.ok) toast.info(undo.message);
-                    else toast.error(undo.message);
-                    onDone();
-                }}>Deshacer</TextAction>
-            </span>,
-            { autoClose: 60_000 },
-        );
-        setMarks({});
-        onDone();
-    };
 
     return (
         <Box ref={ref} tabIndex={-1}
@@ -418,59 +439,7 @@ const ReturnCard = ({ card, onDone, now, sinceByCase, highlight }: {
                 {card.why}{card.left ? ` · salió ${card.left}` : ""}
             </Typography>
 
-            <Box component="ul" sx={{ listStyle: "none", p: 0, m: 0, mt: 1 }} aria-label="Piezas del pedido">
-                {card.pieces.map((p) => {
-                    const mark = marks[p.id];
-                    return (
-                        <Box component="li" key={p.id} sx={{ borderTop: `1px solid ${t.line}` }}>
-                            <ButtonBase
-                                onClick={() => toggle(p.id)}
-                                aria-pressed={!!mark}
-                                aria-label={`${pieceLabel(p)}: ${mark === "damaged" ? "llegó dañada" : mark ? "llegó" : "sin marcar"}`}
-                                sx={{ width: "100%", justifyContent: "flex-start", gap: 1.25, py: 1, textAlign: "left", borderRadius: 1,
-                                    "&.Mui-focusVisible": { outline: `2px solid ${t.ink}`, outlineOffset: 2 } }}
-                            >
-                                <Box sx={{ width: 20, height: 20, borderRadius: "5px", flex: "none", display: "grid", placeItems: "center",
-                                    border: `1.5px solid ${mark ? (mark === "damaged" ? t.amber : t.ink) : t.faint}`,
-                                    bgcolor: mark === "ok" ? t.ink : mark === "damaged" ? t.amber : "transparent", color: t.onInk }}>
-                                    {mark && <CheckRounded sx={{ fontSize: 15 }} />}
-                                </Box>
-                                <Box sx={{ minWidth: 0 }}>
-                                    <Typography sx={{ fontSize: 14 }}>{pieceLabel(p)}</Typography>
-                                    {mark === "damaged" && <Typography sx={{ fontSize: 12, color: t.muted }}>Llegó dañada: tómale una foto. Lo decide el dueño.</Typography>}
-                                    {/* Revisión en pantalla (16/12/2026): la de un cambio por talla está buena y vuelve a la venta */}
-                                    {p.kind === "exchange" && mark === "ok" && <Typography sx={{ fontSize: 12, color: t.muted }}>{p.restocks ? "La del cambio por talla: tómale una foto. Está buena: vuelve a la venta." : "La del cambio: tómale una foto. Queda en revisión para el dueño."}</Typography>}
-                                    {/* .265: el motivo del cambio no llega a esta pantalla: si no vuelve a la venta, el texto neutro (puede
-                                        ser «No era lo que esperaba», «Otro» o de antes, sin motivo; no siempre un defecto) */}
-                                    {p.kind === "exchange" && !mark && <Typography sx={{ fontSize: 12, color: t.muted }}>{p.restocks ? "La que devolvió por talla (está buena)" : "La del cambio"}</Typography>}
-                                </Box>
-                            </ButtonBase>
-                            {/* P1S2 (S2): la foto, con la cámara del celular */}
-                            {needsPhoto(p) && (
-                                <Button component="label" size="small" variant="outlined" disabled={photos[p.id] === "uploading"}
-                                    startIcon={photos[p.id] === "uploading" ? <CircularProgress size={14} /> : hasPhoto(p) ? <CheckRounded /> : <PhotoCameraOutlined />}
-                                    sx={{ ...lineSx(t), ...tapSx, textTransform: "none", mb: 1, ml: 4 }}>
-                                    {photos[p.id] === "uploading" ? "Subiendo la foto…" : hasPhoto(p) ? "Foto lista · cambiar" : "Tomar foto"}
-                                    <input hidden type="file" accept="image/*" capture="environment"
-                                        onChange={(e) => { upload(p, e.target.files?.[0]); e.target.value = ""; }} />
-                                </Button>
-                            )}
-                        </Box>
-                    );
-                })}
-            </Box>
-            <Typography sx={{ fontSize: 12, color: t.muted, mt: 0.5 }}>
-                Toca cada pieza que tienes en la mano; si viene dañada, tócala otra vez y tómale una foto.
-            </Typography>
-            <Button fullWidth disableElevation variant="contained" onClick={confirm} disabled={saving}
-                sx={{ ...inkSx(t), ...tapSx, mt: 1, textTransform: "none", fontWeight: 600 }}>
-                {saving ? "Guardando…" : chosenCount > 0 ? `Confirmar ${chosenCount} de ${total} ${total === 1 ? "pieza" : "piezas"}` : "Confirmar lo que llegó"}
-            </Button>
-            {chosenCount > 0 && chosenCount < total && (
-                <Typography sx={{ fontSize: 12, color: t.muted, mt: 0.75 }}>
-                    Lo que falte sigue aquí hasta que llegue.
-                </Typography>
-            )}
+            <ArrivalForm card={card} onDone={onDone} />
         </Box>
     );
 };
@@ -482,15 +451,16 @@ const ReturnCard = ({ card, onDone, now, sinceByCase, highlight }: {
 const OwnerCard = ({ card }: { card: CustodyCard }) => {
     const t = useTokens();
     const riders = [...new Set(card.pieces.map((p) => p.rider).filter((r): r is string => !!r))];
+    const forDriver = card.pieces.every((p) => p.waiting_driver);
     return (
-        <Box aria-label={`Lo decide el dueño: ${card.order}`} sx={{ ...cardSx(t), p: 1.5, bgcolor: t.soft }}>
+        <Box aria-label={`${forDriver ? "Se la lleva el chofer" : "Lo decide el dueño"}: ${card.order}`} sx={{ ...cardSx(t), p: 1.5, bgcolor: t.soft }}>
             <Stack direction="row" justifyContent="space-between" alignItems="baseline" spacing={1}>
                 <Typography sx={{ fontSize: 14, fontWeight: 600, color: t.muted }} noWrap>
                     {card.order}{card.client ? ` · ${card.client}` : ""}
                 </Typography>
                 <Stack direction="row" alignItems="center" spacing={0.75} sx={{ color: t.muted, fontSize: 12, flexShrink: 0 }}>
                     <Dot color={t.gray} size={8} />
-                    <span>Lo decide el dueño</span>
+                    <span>{forDriver ? "Se la lleva el chofer" : "Lo decide el dueño"}</span>
                 </Stack>
             </Stack>
             <Typography sx={{ fontSize: 13, color: t.muted, mt: 0.5, overflowWrap: "anywhere" }}>
@@ -502,12 +472,12 @@ const OwnerCard = ({ card }: { card: CustodyCard }) => {
                         <Typography sx={{ fontSize: 14, color: t.muted }}>{pieceLabel(p)}</Typography>
                         <Typography sx={{ fontSize: 12, color: t.muted }}>
                             {/* Revisión de la P1S2 (fidelidad 8): «con foto» solo si la tiene (el dueño la pudo confirmar por la agencia, sin foto) */}
-                            {p.damaged ? (p.photo ? "Llegó dañada (con foto)" : "Llegó dañada") : "Dijiste: se perdió o se dañó en la calle"}
+                            {p.damaged ? (p.photo ? "Está mala (con foto)" : "Está mala") : "Dijiste: se perdió o se dañó en la calle"}
                         </Typography>
                     </Box>
                 ))}
             </Box>
-            <Typography sx={{ fontSize: 12, color: t.muted, mt: 0.5 }}>No tienes que hacer nada: sale de aquí cuando el dueño decida.</Typography>
+            <Typography sx={{ fontSize: 12, color: t.muted, mt: 0.5 }}>{forDriver ? "Guárdala aparte. El chofer la revisa y se la lleva en su próximo viaje." : "No tienes que hacer nada: sale de aquí cuando el dueño decida."}</Typography>
         </Box>
     );
 };
@@ -521,8 +491,8 @@ const highlightSx = (ring: string) => ({
 
 /**
  * S1: una tarjeta «Por confirmar»: el pedido volvió de la calle (novedad o reprogramado) y la pieza tiene que volver a la
- * bodega, aunque el pedido la siga apartando. Un toque: «Llegó». Si la novedad se marcó sin salir: «Nunca salió». Un minuto
- * para deshacer. Sin montos.
+ * bodega, aunque el pedido la siga apartando. De cada pieza, «Está buena» (sigue apartada) o «Está mala» (24/12/2026: pasa a
+ * revisión y el pedido toma otra). Si la novedad se marcó sin salir: «Nunca salió». Un minuto para deshacer. Sin montos.
  */
 const HoldCard = ({ card, onDone, now, sinceByCase, highlight }: {
     card: CustodyCard; onDone: () => void; now: number; sinceByCase: Record<number, string>; highlight: number | null;
@@ -548,15 +518,10 @@ const HoldCard = ({ card, onDone, now, sinceByCase, highlight }: {
         ref.current.focus({ preventScroll: true });
     }, [highlight]);
 
-    // Revisión de la S1 (m4 de los casos): con varias piezas, cada una tiene su «Llegó» (si volvió una y la otra no)
-    const run = async (how: "arrived" | "never_left", only?: CustodyCard["pieces"][number]) => {
+    const neverLeftNow = async () => {
         setSaving(true);
-        const pieces = only ? [only] : card.pieces;
-        const ids = pieces.map((p) => p.id);
-        const n = pieces.reduce((m, p) => m + p.remaining, 0);
-        const res = how === "arrived"
-            ? await custodyApi.arrive(pieces.map((p) => ({ case_id: p.id, qty: p.remaining })))
-            : await custodyApi.neverLeft(ids);
+        const ids = card.pieces.map((p) => p.id);
+        const res = await custodyApi.neverLeft(ids);
         setSaving(false);
         if (!res.ok) {
             toast.error(res.message);
@@ -564,7 +529,7 @@ const HoldCard = ({ card, onDone, now, sinceByCase, highlight }: {
         }
         toast.success(
             <span>
-                {how === "arrived" ? `Listo: ${n === 1 ? "la pieza está" : "las piezas están"} en la bodega, apartada${n === 1 ? "" : "s"} para ${card.order}.` : `Listo: ${card.order} nunca salió.`}{" "}
+                {`Listo: ${card.order} nunca salió.`}{" "}
                 <TextAction onClick={async () => {
                     const undo = await custodyApi.undo(ids);
                     if (undo.ok) toast.info(undo.message);
@@ -597,26 +562,10 @@ const HoldCard = ({ card, onDone, now, sinceByCase, highlight }: {
             <Typography sx={{ fontSize: 12, color: t.muted, mt: 0.25 }}>
                 {card.why}{whenText}
             </Typography>
-            <Box component="ul" sx={{ listStyle: "none", p: 0, m: 0, mt: 1 }} aria-label="Piezas del pedido">
-                {card.pieces.map((p) => (
-                    <Box component="li" key={p.id} sx={{ borderTop: `1px solid ${t.line}`, py: 0.75, fontSize: 14, display: "flex", justifyContent: "space-between", alignItems: "center", gap: 1 }}>
-                        <span>{pieceLabel(p)}</span>
-                        {card.pieces.length > 1 && (
-                            <TextAction onClick={() => run("arrived", p)} disabled={saving} sx={{ fontSize: 13, flex: "none" }} aria-label={`Llegó ${pieceLabel(p)}`}>Llegó esta</TextAction>
-                        )}
-                    </Box>
-                ))}
-            </Box>
-            <Typography sx={{ fontSize: 12, color: t.muted, mt: 0.5 }}>
-                El pedido la sigue apartando para su cliente. Cuando el motorizado la traiga, toca «Llegó».
-            </Typography>
-            <Button fullWidth disableElevation variant="contained" onClick={() => run("arrived")} disabled={saving}
-                sx={{ ...inkSx(t), ...tapSx, mt: 1, textTransform: "none", fontWeight: 600 }}>
-                {saving ? "Guardando…" : card.pieces.length > 1 ? "Llegaron todas" : "Llegó"}
-            </Button>
+            <ArrivalForm card={card} busy={saving} onDone={onDone} />
             {neverLeft && (
                 <Box sx={{ mt: 1, textAlign: "center" }}>
-                    <TextAction onClick={() => run("never_left")} disabled={saving} sx={{ fontSize: 13 }}>Nunca salió: está en el estante</TextAction>
+                    <TextAction onClick={neverLeftNow} disabled={saving} sx={{ fontSize: 13 }}>Nunca salió: está en el estante</TextAction>
                 </Box>
             )}
         </Box>
