@@ -9,6 +9,8 @@ import React, { FC, useState } from "react";
 import { Box, Button, Checkbox, Collapse, IconButton, ListItemIcon, Menu, MenuItem, Stack, Typography } from "@mui/material";
 import CheckRounded from "@mui/icons-material/CheckRounded";
 import DragIndicatorRounded from "@mui/icons-material/DragIndicatorRounded";
+import ExpandMoreRounded from "@mui/icons-material/ExpandMoreRounded";
+import FlagRounded from "@mui/icons-material/FlagRounded";
 import MoreVertRounded from "@mui/icons-material/MoreVertRounded";
 import PlayArrowRounded from "@mui/icons-material/PlayArrowRounded";
 import ArrowUpwardRounded from "@mui/icons-material/ArrowUpwardRounded";
@@ -19,7 +21,7 @@ import { toast } from "react-toastify";
 import { request } from "../../common/request";
 import { cardSx, inkSx, lineSx, tapSx, useTokens } from "../ui/design";
 import { Dot, TextAction } from "../ui/designParts";
-import { CalendarItem, TeamPaid, TeamPayTarget, addDays, isAutoDone, isClosed, locked, markLine, payTarget, shortDate, teamTarget, weekdayOf, whereOf } from "./calendar";
+import { CalendarItem, TeamPaid, TeamPayTarget, addDays, isAutoDone, isClosed, isDecisions, locked, Priority, markLine, payTarget, shortDate, teamTarget, weekdayOf, whereOf } from "./calendar";
 
 /**
  * Por qué se corrió (como Schedule::movedText del servidor): «El 15/11 cae domingo: se adelantó al sábado». Ajuste del
@@ -37,7 +39,8 @@ import { AngleDecisionDialog } from "./AngleDecisionDialog";
 import { OwnerReviewDialog } from "../meta-ads/ownerReview";
 import { SecurityAlarmsDialog } from "../inventory/alarms/SecurityAlarmsDialog";
 import { ForgottenTransfersDialog } from "./ForgottenTransfersDialog";
-import { PlanChip, PlanPatch } from "./PlanMenu";
+import { ItemParts } from "./ItemParts";
+import { PlanChip, PlanPatch, PlanPopover, Scope } from "./PlanMenu";
 
 export type RowHandlers = {
     onDone: (item: CalendarItem) => void;
@@ -49,6 +52,10 @@ export type RowHandlers = {
     onTeamPay: (item: CalendarItem, target: TeamPayTarget) => void;
     onTeamVoid: (item: CalendarItem, paid: TeamPaid, name: string) => void;
     onPlan: (item: CalendarItem, patch: PlanPatch) => void;
+    /** 24/12/2026: pasarla a otra prioridad, solo hoy o siempre (también desde Urgente). */
+    onStage: (item: CalendarItem, priority: Priority, scope: Scope) => void;
+    /** Se está planeando otro día: «Solo ese día» en vez de «Solo hoy». */
+    otherDay?: boolean;
     /** "Hacerla ahora": pasa a la tarjeta grande. */
     onNow?: (item: CalendarItem) => void;
 };
@@ -57,6 +64,8 @@ type Props = RowHandlers & {
     item: CalendarItem;
     reason?: string;
     busy?: boolean;
+    /** La que se está guardando (planKey): apaga los botones de la parte que toca. */
+    busyKey?: string | null;
     /** El agarre de arrastrar (dnd-kit): sus eventos y atributos. Sin esto, la fila no se arrastra. */
     handle?: React.HTMLAttributes<HTMLElement> & { ref?: (el: HTMLElement | null) => void };
     /** Subir o bajar un lugar dentro de su grupo (null: no se puede, ya está arriba o abajo). */
@@ -175,10 +184,16 @@ export const ItemDetails: FC<{
     );
 };
 
-export const TaskRow: FC<Props> = ({ item, reason, busy, handle, onMove, canUp, canDown, compact, dragging, timing, onDone, onUndo, onDismiss, onEdit, onPay, onTeamPay, onTeamVoid, onPlan, onNow }) => {
+export const TaskRow: FC<Props> = ({ item, reason, busy, busyKey, handle, onMove, canUp, canDown, compact, dragging, timing, onDone, onUndo, onDismiss, onEdit, onPay, onTeamPay, onTeamVoid, onPlan, onStage, otherDay, onNow }) => {
     const t = useTokens();
+    const navigate = useNavigate();
     const [open, setOpen] = useState(false);
     const [anchor, setAnchor] = useState<HTMLElement | null>(null);
+    const [planAt, setPlanAt] = useState<HTMLElement | null>(null);
+    // 24/12/2026: una línea que junta varias («Decisiones de hoy»): se abre y se resuelve una por una
+    const parts = item.children ?? [];
+    const left = parts.filter((c) => !isClosed(c));
+    const decisions = isDecisions(item);
     const done = item.status === "done";
     const dismissed = item.status === "dismissed";
     const closed = isClosed(item);
@@ -191,15 +206,16 @@ export const TaskRow: FC<Props> = ({ item, reason, busy, handle, onMove, canUp, 
     const paidLines = item.lines.some((l) => l.paid);
     const close = () => setAnchor(null);
     // Un gasto fijo se tilda registrando su pago (así la caja queda al día), no con la casilla sola
-    const check = () => (done ? onUndo(item) : team ? onTeamPay(item, team) : pay !== null ? onPay(item, pay) : onDone(item));
+    const check = () => (decisions ? (compact ? navigate("/calendario") : setOpen((o) => !o)) : done ? onUndo(item) : team ? onTeamPay(item, team) : pay !== null ? onPay(item, pay) : onDone(item));
     const box = { width: 22, height: 22, borderRadius: "6px", display: "flex", alignItems: "center", justifyContent: "center" } as const;
     const late = item.status === "overdue" && !reason ? `Atrasada: era del ${shortDate(item.date).split(" ")[1]}` : null;
+    const inside = left.length === 0 ? null : `${left.slice(0, 2).map((c) => c.title).join(" · ")}${left.length > 2 ? ` y ${left.length - 2} más` : ""}`;
     const line = closed ? [markLine(item), timing].filter(Boolean).join(" · ")
-        : [late, timing, reason, whereOf(item), item.time && item.status !== "overdue" ? `a las ${item.time}` : null,
+        : [late, timing, reason, decisions ? (open ? null : inside) : inside ? `con ${left.length === 1 ? "1 parte más" : `${left.length} partes más`}` : whereOf(item), item.time && item.status !== "overdue" ? `a las ${item.time}` : null,
             lock ? "Se tilda sola al registrar los pagos" : null].filter(Boolean).join(" · ");
 
     return (
-        <Box sx={{ ...cardSx(t), display: "flex", gap: { xs: 0.75, sm: 1 }, alignItems: "flex-start", p: { xs: "8px 8px 8px 4px", sm: "10px 10px 10px 6px" }, mb: 0.75,
+        <Box sx={{ ...cardSx(t), display: "flex", flexWrap: "wrap", gap: { xs: 0.75, sm: 1 }, alignItems: "flex-start", p: { xs: "8px 8px 8px 4px", sm: "10px 10px 10px 6px" }, mb: 0.75,
             bgcolor: t.card, ...(dragging ? { boxShadow: "0 10px 28px rgba(0,0,0,.18)", borderColor: t.ink } : {}),
             ...(item.status === "overdue" ? { borderLeft: `3px solid ${t.red}` } : {}) }}>
             {handle ? (
@@ -209,12 +225,18 @@ export const TaskRow: FC<Props> = ({ item, reason, busy, handle, onMove, canUp, 
                     <DragIndicatorRounded sx={{ fontSize: 20 }} />
                 </Box>
             ) : <Box sx={{ width: { xs: 4, sm: 6 }, flex: "none" }} />}
-            <Checkbox checked={done} indeterminate={dismissed} onChange={check} disabled={busy || auto || dismissed || lock} disableRipple sx={{ p: "9px", m: "-9px", mt: "0px", flex: "none" }}
-                inputProps={{ "aria-label": done ? `Deshacer: ${item.title}` : team || pay !== null ? `Registrar el pago: ${item.title}`
+            {decisions && !closed ? (
+                // No se tilda entera: en el lugar de la casilla va la flecha que las abre
+                <IconButton onClick={check} disableRipple aria-expanded={compact ? undefined : open} aria-label={`${open ? "Ocultar" : "Ver"} lo que hay por decidir: ${item.title}`}
+                    sx={{ width: 40, height: 40, m: "-9px", mt: 0, flex: "none", color: t.ink, borderRadius: "8px", "&.Mui-focusVisible": { outline: `2px solid ${t.ink}` } }}>
+                    <ExpandMoreRounded sx={{ fontSize: 24, transition: "transform 150ms", transform: open ? "none" : "rotate(-90deg)" }} />
+                </IconButton>
+            ) : <Checkbox checked={done} indeterminate={dismissed} onChange={check} disabled={busy || auto || dismissed || lock || decisions} disableRipple sx={{ p: "9px", m: "-9px", mt: "0px", flex: "none" }}
+                inputProps={{ "aria-label": decisions ? item.title : done ? `Deshacer: ${item.title}` : team || pay !== null ? `Registrar el pago: ${item.title}`
                     : lock ? `Se tilda sola al registrar los pagos: ${item.title}` : `Hecho: ${item.title}` }}
                 icon={<Box sx={{ ...box, border: `1.5px solid ${t.faint}` }} />}
                 checkedIcon={<Box sx={{ ...box, bgcolor: auto ? t.green : t.ink, color: t.onInk }}><CheckRounded sx={{ fontSize: 16 }} /></Box>}
-                indeterminateIcon={<Box sx={{ ...box, bgcolor: t.soft, border: `1.5px solid ${t.faint}`, color: t.muted }}><RemoveRounded sx={{ fontSize: 16 }} /></Box>} />
+                indeterminateIcon={<Box sx={{ ...box, bgcolor: t.soft, border: `1.5px solid ${t.faint}`, color: t.muted }}><RemoveRounded sx={{ fontSize: 16 }} /></Box>} />}
             <Box sx={{ flex: 1, minWidth: 0, pt: "9px", ml: { xs: 0.5, sm: 1 } }}>
                 <Typography sx={{ fontSize: 15, fontWeight: closed ? 400 : 500, lineHeight: 1.35, overflowWrap: "anywhere",
                     color: closed ? t.faint : t.ink, textDecoration: done ? "line-through" : "none" }}>
@@ -222,35 +244,44 @@ export const TaskRow: FC<Props> = ({ item, reason, busy, handle, onMove, canUp, 
                 </Typography>
                 <Typography component="div" sx={{ fontSize: 13, color: item.status === "overdue" ? t.red : t.muted, mt: 0.25, overflowWrap: "anywhere" }}>
                     {line}
-                    {!compact && (!closed || paidLines) && (
-                        <>{line && " · "}<TextAction onClick={() => setOpen((o) => !o)} aria-expanded={open} sx={{ color: t.muted }}>{open ? "Ocultar" : closed ? "Ver los pagos" : "Cómo y por qué"}</TextAction></>
+                    {!compact && (!closed || paidLines || parts.length > 0) && (
+                        <>{line && " · "}<TextAction onClick={() => setOpen((o) => !o)} aria-expanded={open} sx={{ color: t.muted }}>{open ? "Ocultar" : paidLines && closed ? "Ver los pagos"
+                            : decisions ? (closed ? "Ver cuáles" : left.length === 1 ? "Verla" : `Ver las ${left.length}`) : closed ? "Ver las partes" : "Cómo y por qué"}</TextAction></>
                     )}
                 </Typography>
                 {/* En el celular el botón de minutos va debajo, para que el título tenga lugar */}
-                {!closed && <Box sx={{ display: { xs: "flex", sm: "none" }, mt: 0.75 }}><PlanChip item={item} onSave={onPlan} disabled={busy} /></Box>}
+                {!closed && <Box sx={{ display: { xs: "flex", sm: "none" }, mt: 0.75 }}><PlanChip item={item} onSave={onPlan} onStage={onStage} otherDay={otherDay} disabled={busy} /></Box>}
                 {!compact && (
-                    <Collapse in={open && (!closed || paidLines)} unmountOnExit>
+                    <Collapse in={open && !decisions && (!closed || paidLines)} unmountOnExit>
                         <ItemDetails item={item} busy={busy} onDone={onDone} onPay={onPay} onTeamPay={onTeamPay} onTeamVoid={onTeamVoid} />
                     </Collapse>
                 )}
             </Box>
             <Stack direction="row" alignItems="center" sx={{ flex: "none", pt: "4px" }}>
-                {!closed && <Box sx={{ display: { xs: "none", sm: "flex" } }}><PlanChip item={item} onSave={onPlan} disabled={busy} /></Box>}
-                {!auto && (
+                {!closed && <Box sx={{ display: { xs: "none", sm: "flex" } }}><PlanChip item={item} onSave={onPlan} onStage={onStage} otherDay={otherDay} disabled={busy} /></Box>}
+                {!auto && !(decisions && done) && (
                     <IconButton size="small" aria-label={`Más opciones de ${item.title}`} onClick={(e) => setAnchor(e.currentTarget)} disabled={busy} sx={{ width: 36, height: 36, color: t.muted }}>
                         <MoreVertRounded fontSize="small" />
                     </IconButton>
                 )}
             </Stack>
+            {/* Lo que va adentro, a todo el ancho de la tarjeta */}
+            {!compact && parts.length > 0 && (
+                <Collapse in={open} unmountOnExit sx={{ flexBasis: "100%", minWidth: 0, pl: { xs: 1, sm: "72px" }, pr: { xs: 0, sm: 1 } }}>
+                    <ItemParts item={item} busy={busyKey} openFirst={decisions && left.length === 1} {...{ onDone, onUndo, onDismiss, onPay, onTeamPay, onTeamVoid }} />
+                </Collapse>
+            )}
             <Menu anchorEl={anchor} open={Boolean(anchor)} onClose={close}>
                 {!closed && onNow && <MenuItem onClick={() => { close(); onNow(item); }}><ListItemIcon><PlayArrowRounded fontSize="small" /></ListItemIcon>Hacerla ahora</MenuItem>}
                 {!closed && onMove && canUp && <MenuItem onClick={() => { close(); onMove(-1); }}><ListItemIcon><ArrowUpwardRounded fontSize="small" /></ListItemIcon>Subir</MenuItem>}
                 {!closed && onMove && canDown && <MenuItem onClick={() => { close(); onMove(1); }}><ListItemIcon><ArrowDownwardRounded fontSize="small" /></ListItemIcon>Bajar</MenuItem>}
+                {!closed && <MenuItem onClick={() => { setPlanAt(anchor); close(); }}><ListItemIcon><FlagRounded fontSize="small" /></ListItemIcon>Cambiar la prioridad</MenuItem>}
                 {closed
                     ? <MenuItem onClick={() => { close(); onUndo(item); }}>Deshacer (vuelve a quedar pendiente)</MenuItem>
-                    : <MenuItem onClick={() => { close(); onDismiss(item); }}>Descartar hoy</MenuItem>}
+                    : <MenuItem onClick={() => { close(); onDismiss(item); }}>{decisions ? "Descartar todas por hoy" : "Descartar hoy"}</MenuItem>}
                 {item.note_id !== null && <MenuItem onClick={() => { close(); onEdit(item); }}>Editar o borrar la nota</MenuItem>}
             </Menu>
+            {!closed && <PlanPopover item={item} anchor={planAt} onClose={() => setPlanAt(null)} onSave={onPlan} onStage={onStage} otherDay={otherDay} />}
         </Box>
     );
 };
@@ -266,6 +297,16 @@ export const DoneButton: FC<{
     const pay = payTarget(item);
     const team = teamTarget(item);
     const lock = locked(item);
+    const navigate = useNavigate();
+    // 24/12/2026: las decisiones se resuelven una por una, en «Tu día»
+    if (isDecisions(item)) {
+        const n = (item.children ?? []).filter((c) => !isClosed(c)).length;
+        return (
+            <Button variant="contained" disableElevation sx={{ ...inkSx(t), minHeight: { xs: 48, sm: 40 } }} onClick={() => navigate("/calendario")}>
+                {n === 1 ? "Ver la decisión" : `Ver las ${n} decisiones`}
+            </Button>
+        );
+    }
     return (
         <Button variant="contained" disableElevation disabled={busy || lock} startIcon={<CheckRounded />} sx={{ ...inkSx(t), minHeight: { xs: 48, sm: 40 } }}
             onClick={() => (team ? onTeamPay?.(item, team) : pay !== null ? onPay(item, pay) : onDone(item))}>

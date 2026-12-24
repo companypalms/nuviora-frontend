@@ -7,8 +7,10 @@ import React, { useCallback, useState } from "react";
 import { toast } from "react-toastify";
 import { RecurringPayDialog } from "../finance/RecurringPayDialog";
 import { TeamPayDialog, TeamVoidDialog } from "../finance/TeamPayDialog";
+import { TextAction } from "../ui/designParts";
+import type { Scope } from "./PlanMenu";
 import { FinanceOptions, RecurringExpense, api } from "../finance/finance";
-import { CalendarItem, TeamPaid, TeamPayTarget, markItem, notifyCalendarChanged, unmarkItem } from "./calendar";
+import { CalendarItem, PRIORITIES, Priority, TeamPaid, TeamPayTarget, markItem, moveItem, notifyCalendarChanged, planKey, undoMove, unmarkItem } from "./calendar";
 
 export const itemKey = (i: CalendarItem) => `${i.item_key}-${i.due_date}`;
 
@@ -58,6 +60,34 @@ export function useCalendarActions(onChanged: () => void) {
         onTeamVoid: (_i: CalendarItem, paid: TeamPaid, name: string) => setVoiding({ paid, name }),
     };
 
+    /**
+     * 24/12/2026, la prioridad libre: pasar una cosa a otra prioridad, solo hoy (o solo ese día: date) o siempre. El aviso deja
+     * deshacerlo y, si fue solo hoy, dejarlo así siempre. order: el grupo donde se soltó al arrastrar.
+     */
+    const onStage = async (item: CalendarItem, priority: Priority, scope: Scope, extra: { order?: string[]; date?: string } = {}): Promise<boolean> => {
+        const label = PRIORITIES.find((p) => p.key === priority)!.label;
+        const once = item.note_fields?.repeat === "none";
+        const id = `mover-${planKey(item)}`;
+        try {
+            const r = await moveItem(item, priority, scope, extra);
+            const undo = async () => {
+                toast.dismiss(id);
+                try { toast.success((await undoMove(r.undo)).message, { autoClose: 1500 }); changed(); } catch (e) { toast.error((e as Error).message); }
+            };
+            const always = () => { toast.dismiss(id); void onStage(item, priority, "always", extra); };
+            const until = scope === "always" ? (once ? "hasta hacerla" : "siempre") : extra.date ? "solo ese día" : "solo hoy";
+            toast.dismiss(id);
+            toast.success((
+                <span>{item.title} va en {label}, {until}.<br />
+                    {scope === "today" && <><TextAction onClick={always} sx={{ color: "inherit", fontWeight: 600, minHeight: 32 }}>{once ? "Dejarla hasta hacerla" : "Que sea siempre"}</TextAction> · </>}
+                    <TextAction onClick={undo} sx={{ color: "inherit", fontWeight: 600, minHeight: 32 }}>Deshacer</TextAction>
+                </span>
+            ), { toastId: scope === "today" ? id : `${id}-siempre`, autoClose: 8000, closeOnClick: false });
+            changed();
+            return true;
+        } catch (e) { toast.error((e as Error).message); return false; }
+    };
+
     const payDialog = (
         <>
             {paying && (
@@ -74,5 +104,5 @@ export function useCalendarActions(onChanged: () => void) {
         </>
     );
 
-    return { busy, actions, payDialog, changed };
+    return { busy, actions, onStage, payDialog, changed };
 }

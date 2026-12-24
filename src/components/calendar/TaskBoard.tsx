@@ -1,8 +1,9 @@
 // src/components/calendar/TaskBoard.tsx
-// .107 "Tu día": "Lo que sigue", por etapas. Lo urgente (atrasado o ya es su hora) y lo que tiene hora más tarde lo ordena el
-// sistema; los grupos Alta, Normal y Baja se acomodan arrastrando (dueño: "¿puedo arrastrar tareas para colocar una encima
+// .107 "Tu día": "Lo que sigue", por etapas. Lo que tiene hora más tarde lo ordena el sistema; los grupos Urgente (desde el
+// 24/12/2026: «una tarea urgente yo la debería poder pasar a alta o normal»), Alta, Normal y Baja se acomodan arrastrando (dueño: "¿puedo arrastrar tareas para colocar una encima
 // de otra en prioridad?"): con el mouse, con el dedo (apretar un momento y arrastrar) o con el teclado (espacio y flechas).
-// Soltarla en otro grupo le cambia la prioridad. El orden se guarda para todos los días. "Subir" y "Bajar" del menú hacen lo
+// Soltarla en otro grupo le cambia la prioridad solo por ese día (el aviso ofrece «Siempre»); el orden dentro de un grupo se
+// guarda para todos los días. "Subir" y "Bajar" del menú hacen lo
 // mismo sin arrastrar.
 import React, { FC, useEffect, useMemo, useState } from "react";
 import { Box, Typography } from "@mui/material";
@@ -14,7 +15,7 @@ import { SortableContext, arrayMove, sortableKeyboardCoordinates, useSortable, v
 import { CSS } from "@dnd-kit/utilities";
 import { useTokens } from "../ui/design";
 import { Section } from "../ui/designParts";
-import { CalendarItem, PRIORITIES, PlanStage, Priority, minutesText, planKey, stageColor } from "./calendar";
+import { CalendarItem, PRIORITIES, PlanStage, Priority, minutesText, planKey, priorityOf, stageColor, stageOf } from "./calendar";
 import { RowHandlers, TaskRow } from "./TaskRow";
 
 type Props = RowHandlers & {
@@ -24,8 +25,11 @@ type Props = RowHandlers & {
     /** La misión de ahora: no se repite en la lista (pero cuenta para el orden de su grupo). */
     hidden?: string | null;
     busy?: string | null;
-    /** El grupo entero de una prioridad, de arriba hacia abajo, después de arrastrar (o de subir o bajar). */
-    onReorder: (priority: Priority, keys: string[]) => void;
+    /**
+     * El grupo entero de una prioridad, de arriba hacia abajo (planKey), después de arrastrar (o de subir o bajar). moved: la que
+     * se movió; crossed: llegó de otro grupo.
+     */
+    onReorder: (priority: Priority, keys: string[], moved: string, crossed: boolean) => void;
     /** .108: lo de su reloj en palabras, por planKey. */
     timingOf?: (key: string) => string | undefined;
     /** .108 "Tu hora": de qué zona son las horas ("Portugal"). */
@@ -35,13 +39,16 @@ type Props = RowHandlers & {
 type Groups = Record<Priority, string[]>;
 
 const groupsOf = (stages: PlanStage[]): Groups => {
-    const out: Groups = { alta: [], normal: [], baja: [] };
-    for (const s of stages) if (s.key in out) out[s.key as Priority] = s.items.map(planKey);
+    const out: Groups = { urgente: [], alta: [], normal: [], baja: [] };
+    for (const s of stages) { const p = priorityOf(s.key); if (p) out[p] = s.items.map(planKey); }
     return out;
 };
 
+/** El hueco de cada grupo («Decisiones de hoy» también empieza con «group:»: por eso no se usa ese nombre). */
+const DROP = "drop:";
+
 const findGroup = (groups: Groups, id: string): Priority | null => {
-    if (id.startsWith("group:")) return id.slice(6) as Priority;
+    if (id.startsWith(DROP)) return id.slice(DROP.length) as Priority;
     return (Object.keys(groups) as Priority[]).find((p) => groups[p].includes(id)) ?? null;
 };
 
@@ -103,7 +110,7 @@ export const TaskBoard: FC<Props> = ({ stages, byKey, hidden, busy, onReorder, t
         const at = Math.min(fromProps[p].indexOf(hidden), keys.length);
         return [...keys.slice(0, at), hidden, ...keys.slice(at)];
     };
-    const save = (p: Priority, keys: string[]) => onReorder(p, withHidden(p, keys).map((k) => k.split("|")[0]));
+    const save = (p: Priority, keys: string[], moved: string, crossed: boolean) => onReorder(p, withHidden(p, keys), moved, crossed);
 
     const onStart = ({ active: a }: DragStartEvent) => { setActive(String(a.id)); setStartGroup(findGroup(groups, String(a.id))); };
     const onOver = ({ active: a, over }: DragOverEvent) => {
@@ -113,7 +120,7 @@ export const TaskBoard: FC<Props> = ({ stages, byKey, hidden, busy, onReorder, t
         if (!from || !to || from === to) return;
         setGroups((g) => {
             const target = g[to].filter((k) => k !== a.id);
-            const at = String(over.id).startsWith("group:") ? target.length : Math.max(0, target.indexOf(String(over.id)));
+            const at = String(over.id).startsWith(DROP) ? target.length : Math.max(0, target.indexOf(String(over.id)));
             return { ...g, [from]: g[from].filter((k) => k !== a.id), [to]: [...target.slice(0, at), String(a.id), ...target.slice(at)] };
         });
     };
@@ -123,13 +130,13 @@ export const TaskBoard: FC<Props> = ({ stages, byKey, hidden, busy, onReorder, t
         const to = over ? findGroup(groups, String(over.id)) : null;
         if (!to) { setGroups(fromProps); return; }
         let list = groups[to];
-        if (over && !String(over.id).startsWith("group:") && list.includes(String(over.id))) {
+        if (over && !String(over.id).startsWith(DROP) && list.includes(String(over.id))) {
             list = arrayMove(list, list.indexOf(id), list.indexOf(String(over.id)));
         }
         const next = { ...groups, [to]: list };
         setGroups(next);
         const before = fromProps[to].filter((k) => k !== hidden);
-        if (startGroup !== to || before.join() !== list.join()) save(to, list);
+        if (startGroup !== to || before.join() !== list.join()) save(to, list, id, startGroup !== to);
     };
 
     const move = (p: Priority, id: string, dir: -1 | 1) => {
@@ -138,26 +145,19 @@ export const TaskBoard: FC<Props> = ({ stages, byKey, hidden, busy, onReorder, t
         if (i < 0 || i + dir < 0 || i + dir >= list.length) return;
         const next = arrayMove(list, i, i + dir);
         setGroups((g) => ({ ...g, [p]: next }));
-        save(p, next);
+        save(p, next, id, false);
     };
 
     // En el grupo de una prioridad no se repite "Prioridad alta" (lo dice el grupo) ni "en el orden que pusiste" (se ve):
     // solo "Es la más corta."
-    const shortReason = (r?: string) => (r && /^Prioridad \p{L}+[.:]/u.test(r) ? (r.endsWith("la más corta.") ? "Es la más corta." : undefined) : r);
-    const rowProps = (id: string) => ({ item: byKey[id], reason: shortReason(reason[id]), busy: busy === id, timing: timingOf?.(id), ...handlers });
-    const fixed = (key: "urgent" | "later") => stages.find((s) => s.key === key);
-    const urgent = fixed("urgent");
-    const later = fixed("later");
+    const shortReason = (r?: string) => (r && /^(Prioridad \p{L}+[.:]|La pusiste en Urgente\.$)/u.test(r) ? (r.endsWith("la más corta.") ? "Es la más corta." : undefined) : r);
+    const rowProps = (id: string) => ({ item: byKey[id], reason: shortReason(reason[id]), busy: busy === id, busyKey: busy, timing: timingOf?.(id), ...handlers });
+    const later = stages.find((s) => s.key === "later");
     const visible = (keys: string[]) => keys.filter((k) => k !== hidden && byKey[k]);
     const minutesOf = (keys: string[]) => keys.reduce((n, k) => n + (byKey[k]?.minutes ?? 0), 0);
 
     return (
         <>
-            {urgent && visible(urgent.items.map(planKey)).length > 0 && (
-                <Section dot={stageColor("urgent", t)} name="Urgente" hint={`${visible(urgent.items.map(planKey)).length} · ~${minutesText(urgent.minutes)} · lo atrasado y lo que ya es su hora`} mt={2.5}>
-                    {visible(urgent.items.map(planKey)).map((k) => <TaskRow key={k} {...rowProps(k)} />)}
-                </Section>
-            )}
             <DndContext sensors={sensors} collisionDetection={closestCorners} onDragStart={onStart} onDragOver={onOver} onDragEnd={onEnd}
                 onDragCancel={() => { setActive(null); setGroups(fromProps); }}
                 accessibility={{ announcements, screenReaderInstructions: { draggable: "Para mover una tarea: espacio para agarrarla, flechas para moverla, espacio para soltarla, Escape para cancelar." } }}>
@@ -165,10 +165,10 @@ export const TaskBoard: FC<Props> = ({ stages, byKey, hidden, busy, onReorder, t
                     const keys = visible(groups[p.key]);
                     const empty = keys.length === 0;
                     return (
-                        <Section key={p.key} dot={stageColor(p.key, t)} name={p.label} mt={2.5}
+                        <Section key={p.key} dot={stageColor(stageOf(p.key), t)} name={p.label} mt={2.5}
                             hint={empty ? p.hint : `${keys.length} · ~${minutesText(minutesOf(keys))} · ${p.hint}`}>
-                            <SortableContext id={`group:${p.key}`} items={keys} strategy={verticalListSortingStrategy}>
-                                <GroupDrop id={`group:${p.key}`} empty={empty} hint={`Nada en ${p.label.toLowerCase()}. Arrastra aquí lo que ${p.key === "alta" ? "sea lo más importante" : p.key === "baja" ? "pueda esperar" : "sea de siempre"}.`}>
+                            <SortableContext id={`${DROP}${p.key}`} items={keys} strategy={verticalListSortingStrategy}>
+                                <GroupDrop id={`${DROP}${p.key}`} empty={empty} hint={`${p.key === "urgente" ? "Nada urgente" : `Nada en ${p.label.toLowerCase()}`}. Arrastra aquí lo que ${p.key === "urgente" ? "no pueda esperar" : p.key === "alta" ? "sea lo más importante" : p.key === "baja" ? "pueda esperar" : "sea de siempre"}.`}>
                                     {keys.map((k, i) => (
                                         <SortableRow key={k} id={k} {...rowProps(k)} onMove={(dir) => move(p.key, k, dir)} canUp={i > 0} canDown={i < keys.length - 1} />
                                     ))}
