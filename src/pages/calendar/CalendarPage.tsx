@@ -11,6 +11,9 @@
 // misión tiene su reloj (Empezar, Pausar, +5 min, Más tarde, Hecho; uno a la vez, guardado en el sistema); el marcador dice
 // lo hecho a tiempo y la racha; "Activar avisos en este equipo" pide el permiso del navegador. Los avisos de "se acabó el
 // tiempo" y "ya es la hora" los da CalendarTimerMonitor, en cualquier pantalla.
+// 24/12/2026 (dueño: «toda la mañana me aparecen demasiadas tareas… que exclusivamente aparezca lo más esencial»): lo que solo
+// espera un sí o un no va en una línea, «Decisiones de hoy (3)», y se resuelve ahí mismo; arriba, su frase en grande; y cualquier
+// tarea, también una urgente, se pasa a otra prioridad (arrastrando o en su botón de minutos), solo hoy o siempre.
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import { Box, Button, Collapse, IconButton, LinearProgress, ListItemIcon, Menu, MenuItem, Skeleton, Stack, Typography } from "@mui/material";
 import AddRounded from "@mui/icons-material/AddRounded";
@@ -31,10 +34,11 @@ import { toast } from "react-toastify";
 import { Layout } from "../../components/ui/Layout";
 import { appear, cardSx, geist, inkSx, plural, useTokens } from "../../components/ui/design";
 import { Scoreboard, Section, TextAction } from "../../components/ui/designParts";
+import { DayPhrase } from "../../components/calendar/DayPhrase";
 import { MissionNow } from "../../components/calendar/MissionNow";
 import { MonthSheet } from "../../components/calendar/MonthSheet";
 import { NoteDialog, NoteOpen } from "../../components/calendar/NoteDialog";
-import { PlanPatch } from "../../components/calendar/PlanMenu";
+import { PlanPatch, Scope } from "../../components/calendar/PlanMenu";
 import { RemindersDialog } from "../../components/calendar/RemindersDialog";
 import { ZoneDialog } from "../../components/calendar/ZoneDialog";
 import { StageMap, StageStat } from "../../components/calendar/StageMap";
@@ -43,8 +47,8 @@ import { TaskRow } from "../../components/calendar/TaskRow";
 import { useCalendarActions } from "../../components/calendar/useCalendarActions";
 import { DayStat, WeekStrip } from "../../components/calendar/WeekStrip";
 import {
-    CalendarItem, PRIORITIES, PlanStage, Priority, RangeResponse, StageKey, TimerAction, TodayResponse, addDays, cap, emptyNote, fetchRange, fetchToday, isClosed,
-    VENEZUELA, WEEKDAYS, longDate, markItem, minutesText, mondayOf, notifyCalendarChanged, onAngleDecided, onToday, planKey, resetOrder, saveItemPlan, saveOrder, timerAction, todayCaracas, unmarkItem, weekdayOf,
+    CalendarItem, PlanStage, Priority, RangeResponse, StageKey, TimerAction, TodayResponse, addDays, cap, emptyNote, fetchRange, fetchToday, isClosed, isDecisions,
+    VENEZUELA, WEEKDAYS, longDate, markItem, minutesText, mondayOf, notifyCalendarChanged, onAngleDecided, onToday, planKey, priorityOf, resetOrder, stageOf, saveItemPlan, saveOrder, timerAction, todayCaracas, unmarkItem, weekdayOf,
 } from "../../components/calendar/calendar";
 import { clockText, hourIn, runningOf } from "../../components/calendar/timer";
 
@@ -66,10 +70,28 @@ const writePick = (day: string, key: string | null) => {
     try { if (key) localStorage.setItem(PICK(day), key); else localStorage.removeItem(PICK(day)); } catch { /* sin almacenamiento: solo por esta vez */ }
 };
 
+/** 24/12/2026: la línea que tiene adentro esta cosa («Decisiones de hoy»), si va en una. */
+const parentOf = (d: TodayResponse, item: CalendarItem) => [...d.items, ...d.overdue].find((i) => i.children?.some((c) => planKey(c) === planKey(item)));
+/** Lo que queda en una línea sin esta parte: ¿alguna abierta? (en una revisión, también lo suyo). */
+const lastPart = (parent: CalendarItem, item: CalendarItem) =>
+    !parent.children!.some((c) => !isClosed(c) && planKey(c) !== planKey(item)) && (isDecisions(parent) || !!parent.own_done);
+
+/** Marcar una parte: sale de su línea; con la última, la línea queda hecha. */
+const applyPart = (d: TodayResponse, parent: CalendarItem, item: CalendarItem, status: "done" | "dismissed"): TodayResponse => {
+    const children = parent.children!.map((c) => (planKey(c) === planKey(item) ? { ...c, status } : c));
+    if (lastPart(parent, item)) return applyMark({ ...d, items: d.items.map((i) => (i === parent ? { ...i, children } : i)), overdue: d.overdue.map((i) => (i === parent ? { ...i, children } : i)) }, { ...parent, children: undefined }, "done");
+    const left = children.filter((c) => !isClosed(c)).length;
+    const next = { ...parent, children, minutes: Math.max(0, parent.minutes - item.minutes), title: isDecisions(parent) ? `Decisiones de hoy (${left})` : parent.title };
+    const swap = (i: CalendarItem) => (i === parent ? next : i);
+    return { ...d, items: d.items.map(swap), overdue: d.overdue.map(swap), minutes_left: Math.max(0, d.minutes_left - item.minutes) };
+};
+
 /** Lo que se ve al marcar algo, antes de que el servidor conteste: cambia su estado y sale del orden del día. */
 const applyMark = (d: TodayResponse, item: CalendarItem, status: "done" | "dismissed"): TodayResponse => {
+    const parent = parentOf(d, item);
+    if (parent) return applyPart(d, parent, item, status);
     const pk = planKey(item);
-    const set = (i: CalendarItem) => (planKey(i) === pk ? { ...i, status } : i);
+    const set = (i: CalendarItem) => (planKey(i) === pk ? { ...i, status, children: i.children?.map((c) => (isClosed(c) ? c : { ...c, status })) } : i);
     // lo atrasado que se resuelve pasa a "resuelto hoy" (cuenta en lo hecho de hoy)
     const late = d.overdue.find((i) => planKey(i) === pk);
     return {
@@ -86,16 +108,17 @@ const applyMark = (d: TodayResponse, item: CalendarItem, status: "done" | "dismi
 /** Lo que se ve al arrastrar: el grupo de esa prioridad en el orden nuevo (la que llegó de otro grupo sale del suyo). */
 const applyOrder = (d: TodayResponse, p: Priority, keys: string[]): TodayResponse => {
     const entries = d.plan.flatMap((s) => s.items);
-    const items = d.items.map((i) => (keys.includes(i.item_key) && !isClosed(i) ? { ...i, priority: p } : i));
-    const stages: PlanStage[] = STAGE_ORDER.map((key) => {
-        const current = d.plan.find((s) => s.key === key);
-        const list = key === p
-            ? keys.map((k) => entries.find((e) => e.item_key === k)).filter((e): e is PlanStage["items"][number] => !!e)
-            : (current?.items ?? []).filter((e) => !(PRIORITIES.some((x) => x.key === key) && keys.includes(e.item_key)));
-        return { key, label: LABELS[key], minutes: 0, items: list };
+    const stage = stageOf(p);
+    const set = (i: CalendarItem) => (keys.includes(planKey(i)) && !isClosed(i) ? { ...i, stage } : i);
+    const items = d.items.map(set);
+    const overdue = d.overdue.map(set);
+    const byKey = Object.fromEntries([...items, ...overdue].map((i) => [planKey(i), i]));
+    const plan: PlanStage[] = STAGE_ORDER.map((key) => {
+        const list = key === stage ? keys.map((k) => entries.find((e) => planKey(e) === k)).filter((e): e is PlanStage["items"][number] => !!e)
+            : (d.plan.find((s) => s.key === key)?.items ?? []).filter((e) => !keys.includes(planKey(e)));
+        return { key, label: LABELS[key], minutes: list.reduce((n, x) => n + (byKey[planKey(x)]?.minutes ?? 0), 0), items: list };
     }).filter((s) => s.items.length > 0);
-    const byKey = Object.fromEntries(items.map((i) => [planKey(i), i]));
-    return { ...d, items, plan: stages.map((s) => ({ ...s, minutes: s.items.reduce((n, x) => n + (byKey[planKey(x)]?.minutes ?? 0), 0) })) };
+    return { ...d, items, overdue, plan };
 };
 
 /** .108: los avisos del navegador en este equipo: "default" (sin preguntar), "granted", "denied" o "none" (no hay). */
@@ -155,7 +178,7 @@ export const CalendarPage: React.FC = () => {
 
     const refresh = useCallback(() => setTick((x) => x + 1), []);
     const changed = useCallback(() => { refresh(); notifyCalendarChanged(); }, [refresh]);
-    const { actions: payActions, payDialog } = useCalendarActions(refresh);
+    const { actions: payActions, onStage, payDialog } = useCalendarActions(refresh);
     useEffect(() => onAngleDecided(refresh), [refresh]); // .116: la tarea del ángulo se va al decidir
 
     // Lo de hoy (recién calculado después de un cambio) y, cada minuto mientras está abierta, lo que diga el servidor (lo que
@@ -230,8 +253,8 @@ export const CalendarPage: React.FC = () => {
         if (!data) return [];
         const stats = (["urgent", "alta", "normal", "baja"] as StageKey[]).map((key) => {
             const pending = data.plan.find((s) => s.key === key)?.items.length ?? 0;
-            // lo atrasado que se resolvió hoy cuenta en urgente; lo de hoy, en su prioridad
-            const d = key === "urgent" ? (data.resolved?.length ?? 0) : data.items.filter((i) => isClosed(i) && i.priority === key).length;
+            // lo hecho cuenta en la etapa donde estaba (el servidor la dice: stage)
+            const d = [...data.items.filter(isClosed), ...(data.resolved ?? [])].filter((i) => (i.stage ?? stageOf(i.priority)) === key).length;
             return { key, label: LABELS[key], n: pending + d, d };
         });
         return stats.filter((s) => s.n > 0);
@@ -251,11 +274,15 @@ export const CalendarPage: React.FC = () => {
 
     const pick = (key: string | null) => { setPicked(key); writePick(today, key); };
     const celebrate = (before: TodayResponse, item: CalendarItem) => {
-        const stage = before.plan.find((s) => s.items.some((x) => planKey(x) === planKey(item)));
+        // una parte cuenta cuando es la última de su línea
+        const parent = parentOf(before, item);
+        if (parent && !lastPart(parent, item)) return;
+        const key = planKey(parent ?? item);
+        const stage = before.plan.find((s) => s.items.some((x) => planKey(x) === key));
         if (!stage) return;
         // un domingo con solo «La landing no abre» no es un día completo
         if (before.items.length > 0 && before.items.every((i) => i.streak === false)) return;
-        const left = before.plan.filter((s) => s.items.some((x) => planKey(x) !== planKey(item) && blocks(planKey(x))));
+        const left = before.plan.filter((s) => s.items.some((x) => planKey(x) !== key && blocks(planKey(x))));
         if (left.length === 0) setCheer("¡Día completo! Terminaste todo lo de hoy.");
         else if (stage.items.length === 1) setCheer(`¡${stage.label} lista! ${left[0] ? `Sigue: ${left[0].label}.` : ""}`);
     };
@@ -263,7 +290,7 @@ export const CalendarPage: React.FC = () => {
         const pk = planKey(item);
         const before = data;
         setBusy(pk);
-        if (before && byKey[pk]) setData(applyMark(before, item, status));
+        if (before && (byKey[pk] || parentOf(before, item))) setData(applyMark(before, item, status));
         if (picked === pk) pick(null);
         try {
             await markItem(item, status);
@@ -283,24 +310,30 @@ export const CalendarPage: React.FC = () => {
         if (before) setData({ ...before, items: before.items.map((i) => (i.item_key === item.item_key ? { ...i, ...patch } : i)), overdue: before.overdue.map((i) => (i.item_key === item.item_key ? { ...i, ...patch } : i)) });
         try { toast.success((await saveItemPlan([{ item_key: item.item_key, ...patch }])).message, { autoClose: 2000 }); changed(); } catch (e) { if (before) setData(before); toast.error((e as Error).message); }
     };
-    const reorder = async (p: Priority, keys: string[], stages: PlanStage[]) => {
-        const groupKeys = (q: Priority) => (stages.find((s) => s.key === q)?.items ?? []).map((i) => i.item_key);
-        const prev = Object.fromEntries(PRIORITIES.map((x) => [x.key, groupKeys(x.key)])) as Record<Priority, string[]>;
-        const moved = keys.find((k) => !prev[p].includes(k));
-        const from = moved ? PRIORITIES.find((x) => prev[x.key].includes(moved))?.key : undefined;
+    // 24/12/2026, la prioridad libre: a otra prioridad, solo hoy (o solo el día que se planea) o siempre; se ve al momento
+    const stage = async (item: CalendarItem, p: Priority, scope: Scope, order?: string[]) => {
         const before = data;
-        if (before && selected === today) setData(applyOrder(before, p, keys));
+        const target = before?.plan.find((s) => s.key === stageOf(p))?.items.map(planKey).filter((k) => k !== planKey(item)) ?? [];
+        if (before && !otherDay) setData(applyOrder(before, p, order ?? [...target, planKey(item)]));
+        const ok = await onStage(item, p, scope, { ...(order ? { order } : {}), ...(otherDay ? { date: selected } : {}) });
+        if (!ok && before) setData(before);
+    };
+    // Dentro de un grupo, el orden es para todos los días. Lo que cambia de grupo (y el orden de Urgente, que lo llenan los
+    // atrasos) vale solo por ese día: el aviso ofrece dejarlo siempre
+    const reorder = async (p: Priority, keys: string[], moved: string, crossed: boolean, stages: PlanStage[]) => {
+        const item = (otherDay ? dayByKey : byKey)[moved];
+        if (!item) return;
+        if (crossed || p === "urgente") { await stage(item, p, "today", keys); return; }
+        const ruleKeys = (list: string[]) => list.map((k) => k.split("|")[0]);
+        const prev = stages.find((s) => priorityOf(s.key) === p)?.items.map(planKey) ?? [];
+        const before = data;
+        if (before && !otherDay) setData(applyOrder(before, p, keys));
         try {
-            await saveOrder(p, keys);
+            const r = await saveOrder(p, ruleKeys(keys));
             const restore = async () => {
-                try {
-                    if (prev[p].length) await saveOrder(p, prev[p]);
-                    if (from && prev[from].length) await saveOrder(from, prev[from]);
-                    toast.success("Volvió como estaba.", { autoClose: 1500 });
-                    changed();
-                } catch (e) { toast.error((e as Error).message); }
+                try { await saveOrder(p, ruleKeys(prev)); toast.success("Volvió como estaba.", { autoClose: 1500 }); changed(); } catch (e) { toast.error((e as Error).message); }
             };
-            toast.success(<UndoLine text={moved ? `Pasó a ${LABELS[p].toLowerCase()} (para todos los días)` : "Orden guardado para todos los días"} onUndo={restore} />, { autoClose: 5000 });
+            toast.success(<UndoLine text={r.message.replace(/\.$/, "")} onUndo={restore} />, { autoClose: 5000 });
             changed();
         } catch (e) { if (before) setData(before); toast.error((e as Error).message); }
     };
@@ -346,6 +379,8 @@ export const CalendarPage: React.FC = () => {
         onTeamPay: payActions.onTeamPay,
         onTeamVoid: payActions.onTeamVoid,
         onPlan: savePlan,
+        onStage: (i: CalendarItem, p: Priority, scope: Scope) => void stage(i, p, scope),
+        otherDay: selected !== today,
     };
     const onNow = (i: CalendarItem) => { pick(planKey(i)); window.scrollTo({ top: 0, behavior: "smooth" }); };
 
@@ -367,6 +402,8 @@ export const CalendarPage: React.FC = () => {
     return (
         <Layout>
             <Box sx={{ ...geist, color: t.ink, maxWidth: 640, mx: "auto", px: { xs: 0, sm: 1 }, pb: 6 }}>
+                {/* 0. Su frase (24/12/2026) */}
+                <DayPhrase phrase={data?.phrase} loading={!data && !error} onSaved={(phrase) => { setData((d) => d && { ...d, phrase }); notifyCalendarChanged(); }} />
                 {/* 1. Qué día es y qué tan fresco está */}
                 <Stack direction="row" justifyContent="space-between" alignItems="center" spacing={1}>
                     <Box sx={{ minWidth: 0 }}>
@@ -420,16 +457,16 @@ export const CalendarPage: React.FC = () => {
                             : selected > today ? (
                                 <>
                                     <Typography sx={{ fontSize: 14, color: t.muted, mt: 0.5 }}>
-                                        {plural(dayItems.length, "cosa", "cosas")} · ~{minutesText(dayPlan.reduce((n, s) => n + s.minutes, 0))} de trabajo. Acomódalas arrastrando: el orden vale para todos los días.
+                                        {plural(dayItems.length, "cosa", "cosas")} · ~{minutesText(dayPlan.reduce((n, s) => n + s.minutes, 0))} de trabajo. Acomódalas arrastrando.
                                     </Typography>
-                                    <TaskBoard stages={dayPlan} byKey={dayByKey} busy={busy} {...handlers} onReorder={(p, keys) => reorder(p, keys, dayPlan)} zoneLabel={zone.label} />
+                                    <TaskBoard stages={dayPlan} byKey={dayByKey} busy={busy} {...handlers} onReorder={(p, keys, moved, crossed) => reorder(p, keys, moved, crossed, dayPlan)} zoneLabel={zone.label} />
                                 </>
                             ) : (
                                 <>
                                     <Typography sx={{ fontSize: 14, color: t.muted, mt: 0.5 }}>
                                         Hiciste {dayItems.filter((i) => i.status === "done").length} de {dayItems.length}. Lo que quedó atrasado también sale en Urgente, hoy.
                                     </Typography>
-                                    <Box sx={{ mt: 1.5 }}>{dayItems.map((i) => <TaskRow key={planKey(i)} item={i} busy={busy === planKey(i)} {...handlers} />)}</Box>
+                                    <Box sx={{ mt: 1.5 }}>{dayItems.map((i) => <TaskRow key={planKey(i)} item={i} busy={busy === planKey(i)} busyKey={busy} {...handlers} />)}</Box>
                                 </>
                             )}
                     </Box>
@@ -513,7 +550,7 @@ export const CalendarPage: React.FC = () => {
                             </Box>
                         ) : current && byKey[planKey(current)] && (
                             <MissionNow key={planKey(current)} item={byKey[planKey(current)]} reason={current.reason} stage={current.stage}
-                                n={closedToday.length + 1} total={closedToday.length + order.length} busy={busy === planKey(current)}
+                                n={closedToday.length + 1} total={closedToday.length + order.length} busy={busy === planKey(current)} busyKey={busy}
                                 picked={!runningEntry && !!pickedEntry && pickedEntry !== order[0]} onBackToOrder={() => pick(null)} {...handlers}
                                 timer={data.timers[planKey(current)]} offset={data.clock_offset} usual={data.usual[current.item_key]} onTimer={onTimer} zoneLabel={zone.label} />
                         )}
@@ -521,12 +558,12 @@ export const CalendarPage: React.FC = () => {
                         {/* 5. Lo que sigue, por etapas: se acomoda arrastrando */}
                         {order.length > 1 && (
                             <Typography sx={{ fontSize: 13, color: t.muted, mt: 3 }}>
-                                Lo que sigue: hazlo en el orden que quieras. Para cambiarlo, arrastra una tarea por ⋮⋮ (o usa su menú).
+                                Lo que sigue: hazlo en el orden que quieras. Para cambiar una de lugar o de prioridad, arrástrala por ⋮⋮ o toca su botón de minutos.
                             </Typography>
                         )}
                         {order.length > 0 && (
                             <TaskBoard stages={data.plan} byKey={byKey} hidden={current && !allDone ? planKey(current) : null} busy={busy} {...handlers} onNow={onNow}
-                                onReorder={(p, keys) => reorder(p, keys, data.plan)} timingOf={(k) => timingText(data.timers[k])} zoneLabel={zone.label} />
+                                onReorder={(p, keys, moved, crossed) => reorder(p, keys, moved, crossed, data.plan)} timingOf={(k) => timingText(data.timers[k])} zoneLabel={zone.label} />
                         )}
 
                         {/* 6. Lo hecho hoy y mañana, plegados */}
@@ -535,7 +572,7 @@ export const CalendarPage: React.FC = () => {
                                 <TextAction onClick={() => setDoneOpen((o) => !o)} aria-expanded={doneOpen} sx={{ fontSize: 13, color: t.muted }}>
                                     {doneOpen ? "Ocultar" : "Ver lo que hiciste"}<ExpandMoreRounded sx={{ fontSize: 16, verticalAlign: "-3px", transform: doneOpen ? "rotate(180deg)" : "none" }} />
                                 </TextAction>
-                                <Collapse in={doneOpen} unmountOnExit><Box sx={{ mt: 1 }}>{closedToday.map((i) => <TaskRow key={planKey(i)} item={i} busy={busy === planKey(i)} timing={timingText(data.timers[planKey(i)])} {...handlers} />)}</Box></Collapse>
+                                <Collapse in={doneOpen} unmountOnExit><Box sx={{ mt: 1 }}>{closedToday.map((i) => <TaskRow key={planKey(i)} item={i} busy={busy === planKey(i)} busyKey={busy} timing={timingText(data.timers[planKey(i)])} {...handlers} />)}</Box></Collapse>
                             </Section>
                         )}
                         {nextItems.length > 0 && (

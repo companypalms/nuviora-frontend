@@ -13,18 +13,21 @@ import PauseRounded from "@mui/icons-material/PauseRounded";
 import PlayArrowRounded from "@mui/icons-material/PlayArrowRounded";
 import { appear, cardSx, inkSx, lineSx, useTokens } from "../ui/design";
 import { Dot, TextAction } from "../ui/designParts";
-import { CalendarItem, ItemTimer, StageKey, TimerAction, locked, minutesText, payTarget, stageColor, teamTarget, whereOf } from "./calendar";
+import { CalendarItem, ItemTimer, StageKey, TimerAction, isDecisions, locked, minutesText, payTarget, stageColor, teamTarget, whereOf } from "./calendar";
+import { ItemParts } from "./ItemParts";
 import { PlanChip } from "./PlanMenu";
 import { DoneButton, ItemDetails, RowHandlers } from "./TaskRow";
 import { clockOf, clockText, useTick } from "./timer";
 
-type Props = Pick<RowHandlers, "onDone" | "onDismiss" | "onPay" | "onPlan" | "onTeamPay" | "onTeamVoid"> & {
+type Props = Pick<RowHandlers, "onDone" | "onUndo" | "onDismiss" | "onPay" | "onPlan" | "onStage" | "onTeamPay" | "onTeamVoid"> & {
     item: CalendarItem;
     reason: string;
     stage: { key: StageKey; label: string };
     n: number;
     total: number;
     busy?: boolean;
+    /** La que se está guardando (planKey), para los botones de cada parte. */
+    busyKey?: string | null;
     /** La eligió el dueño con "Hacerla ahora" (no es la primera del orden): se puede volver al orden. */
     picked?: boolean;
     onBackToOrder?: () => void;
@@ -40,7 +43,7 @@ type Props = Pick<RowHandlers, "onDone" | "onDismiss" | "onPay" | "onPlan" | "on
 /** Lo que se le dice al lector de pantalla: solo a los 5 minutos y al acabarse (no cada segundo). */
 const milestone = (left: number) => (left <= 0 ? "Se acabó el tiempo." : left <= 300 ? "Quedan 5 minutos." : "");
 
-export const MissionNow: FC<Props> = ({ item, reason, stage, n, total, busy, picked, onBackToOrder, onDone, onDismiss, onPay, onTeamPay, onTeamVoid, onPlan, timer, offset = 0, usual, onTimer, zoneLabel = "Venezuela" }) => {
+export const MissionNow: FC<Props> = ({ item, reason, stage, n, total, busy, busyKey, picked, onBackToOrder, onDone, onUndo, onDismiss, onPay, onTeamPay, onTeamVoid, onPlan, onStage, timer, offset = 0, usual, onTimer, zoneLabel = "Venezuela" }) => {
     const t = useTokens();
     const [why, setWhy] = useState(false);
     const links = item.actions.filter((a) => a.link || a.angle || a.review || a.security || a.retry || a.transfers); // S8: «Decidir aquí»; .234: «Revisar otra vez todos»; .249: «Resolver aquí»
@@ -54,6 +57,8 @@ export const MissionNow: FC<Props> = ({ item, reason, stage, n, total, busy, pic
     // .250: un pago al equipo se hace con «Registrar pago»; sin nada que pagar todavía, no hay «Ya está hecha»
     const team = teamTarget(item);
     const lock = locked(item);
+    // 24/12/2026: «Decisiones de hoy» se resuelve una por una, aquí mismo; no se tilda entera
+    const decisions = isDecisions(item);
     const total_ = timer ? timer.minutes + timer.extra_minutes : item.minutes;
 
     return (
@@ -63,7 +68,7 @@ export const MissionNow: FC<Props> = ({ item, reason, stage, n, total, busy, pic
                     <Dot color={stageColor(stage.key, t)} size={9} />
                     <Typography sx={{ fontSize: 13, color: t.muted, overflowWrap: "anywhere" }}>Ahora · misión {n} de {total} · {stage.label}</Typography>
                 </Stack>
-                {!started && <PlanChip item={item} onSave={onPlan} disabled={busy} />}
+                {!started && <PlanChip item={item} onSave={onPlan} onStage={onStage} disabled={busy} />}
             </Stack>
             <Typography sx={{ fontSize: 14, fontWeight: 500, color: t.muted, mt: 1.25 }}>{whereOf(item)}{item.time ? ` · a las ${item.time} (hora de ${zoneLabel})` : ""}</Typography>
             <Typography component="h2" sx={{ fontSize: 20, fontWeight: 600, lineHeight: 1.3, mt: 0.25, overflowWrap: "anywhere" }}>{item.title}</Typography>
@@ -87,13 +92,14 @@ export const MissionNow: FC<Props> = ({ item, reason, stage, n, total, busy, pic
                 </Box>
             )}
 
-            {started
+            {decisions ? null : started
                 ? links.length > 0 && <ItemDetails item={{ ...item, details: null, lines: [], help: null, repeat_label: "", actions: links }} busy={busy} onDone={onDone} onPay={onPay} />
                 : <ItemDetails item={{ ...item, help: null, actions: links }} busy={busy} onDone={onDone} onPay={onPay} onTeamPay={onTeamPay} onTeamVoid={onTeamVoid} />}
+            {item.children && <ItemParts item={item} busy={busyKey} openFirst={decisions} {...{ onDone, onUndo, onDismiss, onPay, onTeamPay, onTeamVoid }} />}
 
             <Typography component="div" sx={{ fontSize: 13, color: item.status === "overdue" ? t.red : t.muted, mt: 1.25, overflowWrap: "anywhere" }}>
                 {picked ? "La elegiste para hacerla ahora." : reason}
-                {usual && usual !== item.minutes ? (
+                {usual && usual !== item.minutes && !item.children ? (
                     <> · Sueles tardar {minutesText(usual)} (<TextAction onClick={() => onPlan(item, { minutes: usual })} sx={{ color: t.muted }}>usar {minutesText(usual)}</TextAction>)</>
                 ) : null}
                 {item.help && <> · <TextAction onClick={() => setWhy((o) => !o)} aria-expanded={why} sx={{ color: t.muted }}>{why ? "Ocultar" : "¿Por qué importa?"}</TextAction></>}
@@ -111,7 +117,7 @@ export const MissionNow: FC<Props> = ({ item, reason, stage, n, total, busy, pic
                         <Button variant="contained" disableElevation disabled={busy} startIcon={<PlayArrowRounded />} sx={ink} onClick={() => onTimer("start", item)}>
                             Empezar · {minutesText(item.minutes)}
                         </Button>
-                        {!lock && (
+                        {!lock && !decisions && (
                             <Button variant="outlined" disabled={busy} startIcon={<CheckRounded />} sx={line}
                                 onClick={() => (team ? onTeamPay(item, team) : pay !== null ? onPay(item, pay) : onDone(item))}>
                                 {team || pay !== null ? "Registrar pago" : "Ya está hecha"}
@@ -120,7 +126,7 @@ export const MissionNow: FC<Props> = ({ item, reason, stage, n, total, busy, pic
                     </>
                 ) : (
                     <>
-                        <DoneButton item={item} busy={busy} onDone={onDone} onPay={onPay} onTeamPay={onTeamPay} />
+                        {!decisions && <DoneButton item={item} busy={busy} onDone={onDone} onPay={onPay} onTeamPay={onTeamPay} />}
                         {running
                             ? <Button variant="outlined" disabled={busy} startIcon={<PauseRounded />} sx={line} onClick={() => onTimer("pause", item)}>Pausar</Button>
                             : <Button variant="outlined" disabled={busy} startIcon={<PlayArrowRounded />} sx={line} onClick={() => onTimer("start", item)}>Seguir</Button>}
@@ -130,7 +136,7 @@ export const MissionNow: FC<Props> = ({ item, reason, stage, n, total, busy, pic
             </Box>
             <Stack direction="row" spacing={2} useFlexGap flexWrap="wrap" sx={{ mt: 1.25 }}>
                 <TextAction onClick={() => onTimer("later", item)} disabled={busy} sx={{ fontSize: 14, color: t.muted }}>Más tarde</TextAction>
-                <TextAction onClick={() => onDismiss(item)} disabled={busy} sx={{ fontSize: 14, color: t.muted }}>Descartar hoy</TextAction>
+                <TextAction onClick={() => onDismiss(item)} disabled={busy} sx={{ fontSize: 14, color: t.muted }}>{decisions ? "Descartar todas por hoy" : "Descartar hoy"}</TextAction>
             </Stack>
         </Box>
     );
