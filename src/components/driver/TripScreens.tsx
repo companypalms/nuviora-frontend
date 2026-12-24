@@ -109,7 +109,7 @@ export const TripScreens = ({ trip, onAct, call, online, saved, message, undoing
                 </Shell>
             );
         case "done": {
-            const text = practice ? "Ya sabes hacerlo. En un viaje de verdad es igual." : [s.delivered > 0 && `Entregaste ${pieces(s.delivered)}.`, s.bad + s.bags > 0 && `Dejaste ${badThings(s.bad, s.bags)}.`].filter(Boolean).join(" ") || "Ya no te falta nada.";
+            const text = practice ? "Ya sabes hacerlo. En un viaje de verdad es igual." : [s.delivered > 0 && `Entregaste ${pieces(s.delivered)}.`, s.bad + s.bags > 0 && `${trip?.stops.some((x) => x.bad_place && !x.address) ? "Guardaste contigo" : "Dejaste"} ${badThings(s.bad, s.bags)}.`].filter(Boolean).join(" ") || "Ya no te falta nada.";
             return (
                 <Shell {...base} onUndo={common.onUndo} title={practice ? "Muy bien. Terminaste." : "Terminaste. Gracias."} say={`${text} ${compareSay(s.diffs)}`}
                     actions={practice ? <><BigButton second onClick={() => onPractice?.()}>Practicar otra vez</BigButton><BigButton onClick={() => onPracticeEnd?.()}>Listo</BigButton></> : undefined}>
@@ -120,6 +120,15 @@ export const TripScreens = ({ trip, onAct, call, online, saved, message, undoing
             );
         }
         case "go": {
+            if (s.stop.bad_place && !s.stop.address) { // todavía no se sabe dónde se dejan: las guarda él
+                return (
+                    <Shell {...common} step={undefined} title={s.bad + s.bags === 1 ? "Guárdala contigo" : "Guárdalas contigo"} say={`Tienes ${badThings(s.bad, s.bags)}. El dueño te avisa después dónde se dejan.`}
+                        actions={<BigButton onClick={act({ action: "arrive" })}>Está bien</BigButton>}>
+                        <Say><b>Tienes {badThings(s.bad, s.bags)}.</b></Say>
+                        <Say>El dueño te avisa después dónde se dejan. Ahora no tienes que ir a ningún lado.</Say>
+                    </Shell>
+                );
+            }
             if (s.stop.bad_place) {
                 return (
                     <Shell {...common} step={n ? `Parada\u00a0${n.n}\u00a0de\u00a0${n.of}` : undefined} title="Ve a dejar las piezas malas" say={`${s.stop.address ?? ""}. Ahí dejas ${badThings(s.bad, s.bags)}.`}
@@ -127,7 +136,7 @@ export const TripScreens = ({ trip, onAct, call, online, saved, message, undoing
                             {s.stop.maps && <BigButton second onClick={() => window.open(s.stop.maps!, "_blank", "noopener")}>Ver el mapa</BigButton>}
                             <BigButton onClick={act({ action: "arrive" })}>Ya llegué</BigButton>
                         </>}>
-                        <Say><b>{s.stop.address ?? "Si no sabes la dirección, toca «Llamar»."}</b></Say>
+                        <Say><b>{s.stop.address ?? "Si no sabes la dirección, llama al dueño."}</b></Say>
                         <Say>Ahí dejas {badThings(s.bad, s.bags)}.</Say>
                     </Shell>
                 );
@@ -142,7 +151,7 @@ export const TripScreens = ({ trip, onAct, call, online, saved, message, undoing
                         <BigButton onClick={act({ action: "arrive" })}>Ya llegué</BigButton>
                     </>}>
                     {s.stop.place !== place && <Say><b>{s.stop.place}</b></Say>}
-                    <Say>{s.stop.address ?? "Si no sabes la dirección, toca «Llamar»."}</Say>
+                    <Say>{s.stop.address ?? "Si no sabes la dirección, llama al dueño."}</Say>
                     <Say><b>{what}</b></Say>
                 </Shell>
             );
@@ -333,27 +342,28 @@ export const TripScreens = ({ trip, onAct, call, online, saved, message, undoing
             );
         case "bad_drop": {
             const left = counting ?? s.total;
+            const keep = !s.stop.address; // las guarda él
             if (photo && counting !== null) {
                 const step = (d: number) => () => setCounting((c) => Math.min(s.total, Math.max(0, (c ?? 0) + d)));
                 return (
-                    <Shell {...common} id={`${id}-n`} onUndo={() => setCounting(null)} title="¿Cuántas dejaste?" say="Busca en el carro. Toca los botones hasta poner las que dejaste."
-                        actions={<BigButton onClick={act({ action: "bad_drop", quantity: left, photo })}>{left === 0 ? "No dejé ninguna" : left === 1 ? "Dejé 1" : `Dejé ${left}`}</BigButton>}>
-                        <Say>Busca en el carro. Después, pon las que dejaste.</Say>
+                    <Shell {...common} id={`${id}-n`} onUndo={() => setCounting(null)} step={keep ? undefined : common.step} title={keep ? "¿Cuántas tienes?" : "¿Cuántas dejaste?"} say={`Busca en el carro. Toca los botones hasta poner las que ${keep ? "tienes" : "dejaste"}.`}
+                        actions={<BigButton onClick={act({ action: "bad_drop", quantity: left, photo })}>{left === 0 ? (keep ? "No tengo ninguna" : "No dejé ninguna") : `${keep ? "Tengo" : "Dejé"} ${left}`}</BigButton>}>
+                        <Say>Busca en el carro. Después, pon las que {keep ? "tienes" : "dejaste"}.</Say>
                         <Counter value={left} max={s.total} onStep={step} />
                         <Say>{left < s.total ? "Quedó anotado que faltan. Lo van a revisar." : "Están todas."}</Say>
                     </Shell>
                 );
             }
             return (
-                <Shell {...common} title={s.bags > 0 ? (s.total === 1 ? "Baja la bolsa aparte" : `Baja las ${s.total} cosas`) : s.total === 1 ? "Baja la pieza mala" : `Baja las ${s.total} piezas malas`} say={photo ? "Si las dejaste todas, toca el botón." : "Cuéntalas y tómales una foto."}
+                <Shell {...common} step={keep ? undefined : common.step} title={`${keep ? "Junta" : "Baja"} ${s.bags > 0 ? (s.total === 1 ? "la bolsa aparte" : `las ${s.total} cosas`) : s.total === 1 ? "la pieza mala" : `las ${s.total} piezas malas`}`} say={photo ? `Si las ${keep ? "tienes" : "dejaste"} todas, toca el botón.` : "Cuéntalas y tómales una foto."}
                     actions={photo
                         ? <>
                             <BigButton second onClick={() => setCounting(s.total - 1)}>{s.total === 1 ? "No la tengo" : "No están todas"}</BigButton>
-                            <BigButton onClick={act({ action: "bad_drop", quantity: s.total, photo })}>{s.total === 1 ? "Ya la dejé" : "Ya las dejé"}</BigButton>
+                            <BigButton onClick={act({ action: "bad_drop", quantity: s.total, photo })}>{`Ya ${s.total === 1 ? "la" : "las"} ${keep ? "guardé" : "dejé"}`}</BigButton>
                         </>
                         : <CameraButton onPhoto={take}>Tomar la foto</CameraButton>}>
-                    {photo ? <><Photo src={photo} name="La foto que tomaste" /><Say>{s.total === 1 ? "¿La dejaste ahí?" : `¿Dejaste las ${s.total}?`}</Say></>
-                        : <><BigNumber n={s.total} />{s.bags > 0 && s.total > 1 && <Say><b>{badThings(s.total - s.bags, s.bags)}</b></Say>}<Say>{s.total === 1 ? "Ponla en su sitio y tómale una foto." : "Cuéntalas, ponlas juntas y tómales una foto."}</Say></>}
+                    {photo ? <><Photo src={photo} name="La foto que tomaste" /><Say>{keep ? (s.total === 1 ? "¿La tienes?" : `¿Tienes las ${s.total}?`) : s.total === 1 ? "¿La dejaste ahí?" : `¿Dejaste las ${s.total}?`}</Say></>
+                        : <><BigNumber n={s.total} />{s.bags > 0 && s.total > 1 && <Say><b>{badThings(s.total - s.bags, s.bags)}</b></Say>}<Say>{keep ? (s.total === 1 ? "Tenla aparte de las cosas buenas y tómale una foto." : "Cuéntalas, júntalas en su bolsa y tómales una foto.") : s.total === 1 ? "Ponla en su sitio y tómale una foto." : "Cuéntalas, ponlas juntas y tómales una foto."}</Say></>}
                     {photoFailed && <Say><b>Esa foto no sirvió. Tómala otra vez.</b></Say>}
                 </Shell>
             );
