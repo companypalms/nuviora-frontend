@@ -14,7 +14,7 @@ import { BofuAnswer, BofuWaiting, CompareSide, Decision, Delivery, Funnel, OTHER
 import { CompareMedia } from "./compare";
 import { OwnerAsk, ReviewOrder } from "./briefView";
 import { EditorAlerts } from "./pieceChecklist";
-import { TrialBox } from "./pieceWatch";
+import { SameNote, TrialBox } from "./pieceWatch";
 import { PurposeBox } from "./piecePurpose";
 import { FailurePicker, ReturnedPieceView, Touched } from "./pieceFailures";
 import { OwnerNotesView, OwnerPieceNotes } from "./ownerReview";
@@ -301,6 +301,7 @@ export const ReviewDialog = <B,>({ open, title, delivery, url, batchId, context,
                     <FunnelCheck key={`etapa-${p.piece_id}`} p={withBofu(p)} decide={leader} onSeek={toSeek} onAnswered={(r) => { setBofu((s) => ({ ...s, [r.piece.id]: { funnel: r.piece.funnel, bofu: r.piece.bofu } })); onBofu?.(r); }} />
                     {refs(p).map((r) => <ProofCheck key={r.id} r={r} base={leader ? "/editor" : "/meta"} hook={r.id === p.hook_reference?.id && r.id !== p.reference?.id} onChecked={(x) => setProven((s) => ({ ...s, [x.id]: x }))} />)}
                     {context?.iteration?.missing && <Typography sx={{ fontSize: 14, mt: 1.25, pl: 1.25, borderLeft: `3px solid ${t.amber}` }}>No encontró el original: «{context.iteration.missing}».</Typography>}
+                    <SameNote same={p.trial?.same} />
                     {p.asks?.length ? (
                         <FailurePicker key={`cambiar-${p.piece_id}`} groups={p.asks} touched={touchedOf(p)} code={p.code ?? "esta pieza"} video={p.file?.type === "video"} time={() => time.current?.() ?? null}
                             held={held?.piece === p.piece_id ? [{ from: held.at, to: null }] : []} onSeek={toSeek}
@@ -308,7 +309,7 @@ export const ReviewDialog = <B,>({ open, title, delivery, url, batchId, context,
                     ) : <Typography role="alert" sx={{ fontSize: 14, color: t.red, mt: 1.5 }}>Recarga la página para ver qué puedes tocar.</Typography>}
                     {batchId && <UseAsExample key={`ejemplo-${p.piece_id}`} base={leader ? "/editor" : "/meta"} batchId={batchId} file={p.file} points={pointsOfAsks(p.asks)} time={() => time.current?.() ?? null} />}
                     <Box sx={{ mt: 2 }}><EditorAlerts alerts={p.alerts?.filter((a) => !a.grave)} title={p.alerts?.some((a) => !a.grave && a.code) ? "Lo demás que quedó así" : "También te avisó el editor"} decided={decided} onDecide={(a, d) => setDecided((s) => ({ ...s, [a.id]: d }))} onSeek={toSeek} /></Box>
-                    <TrialBox alerts={p.trial} base={leader ? "/editor" : "/meta"} onSeek={toSeek} />
+                    <TrialBox trial={p.trial} base={leader ? "/editor" : "/meta"} onSeek={toSeek} />
                     {pieces.length > 1 && (
                         <Stack direction="row" justifyContent="space-between" sx={{ mt: 1.5, fontSize: 14 }}>
                             <TextAction onClick={() => show(Math.max(0, idx - 1))} disabled={idx === 0}>← Anterior</TextAction>
