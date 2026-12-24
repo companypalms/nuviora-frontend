@@ -50,6 +50,9 @@ export const useVoiceRecorder = (onRecorded: (file: File) => void) => {
         };
         recorder.onstop = () => {
             stream.getTracks().forEach((t) => t.stop());
+            // Si se detuvo sola (se desconectó el micrófono), la pantalla no se queda grabando
+            clearTimer();
+            setRecording(false);
             if (!sendRef.current || chunksRef.current.length === 0) return;
             const type = (recorder.mimeType || mimeType || "audio/webm").split(";")[0];
             const blob = new Blob(chunksRef.current, { type });

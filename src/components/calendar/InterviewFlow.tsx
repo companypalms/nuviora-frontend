@@ -6,12 +6,14 @@
 import React, { FC, ReactNode, useEffect, useRef, useState } from "react";
 import { Box, Button, ButtonBase, MenuItem, Skeleton, Stack, TextField, Typography, useMediaQuery } from "@mui/material";
 import { Theme } from "@mui/material/styles";
+import { toast } from "react-toastify";
 import CheckRounded from "@mui/icons-material/CheckRounded";
 import { appear, cardSx, inkSx, lineSx, plural, tapSx, useTokens } from "../ui/design";
 import { TextAction } from "../ui/designParts";
 import { cap, minutesText } from "./calendar";
 import { DAY_END, STEP, hourText } from "./hours";
 import { ChoiceButton } from "./PlanMenu";
+import { Speak } from "./Speak";
 import { InterviewGroup, InterviewState, InterviewStep, InterviewTask, NUMBER, TaskPatch, beginInterview, goStep, patchTask, saveGoals, saveInterview, sendAnswers, sendSaid, sendTop } from "./interview";
 
 /** «1 h 30 min» sin partirse entre dos líneas. */
@@ -24,11 +26,13 @@ type Frame = {
     step: InterviewStep; title: string; sub?: ReactNode; children?: ReactNode; notice?: string | null; error: string | null;
     /** El botón principal, lo que dice mientras trabaja y qué está haciendo. */
     next: string; working?: string; waiting?: string; busy: boolean; off?: boolean;
+    /** Está hablando: se espera a que termine. */
+    hold?: boolean;
     onNext: () => void; onBack?: () => void; onLater: () => void; extra?: ReactNode;
 };
 
 /** El marco de cada pregunta: en cuál va, la pregunta en grande y, siempre a la vista, el botón que sigue. */
-const Question: FC<Frame> = ({ step, title, sub, children, notice, error, next, working, waiting, busy, off, onNext, onBack, onLater, extra }) => {
+const Question: FC<Frame> = ({ step, title, sub, children, notice, error, next, working, waiting, busy, off, hold, onNext, onBack, onLater, extra }) => {
     const t = useTokens();
     const n = NUMBER[step];
     const head = useRef<HTMLHeadingElement>(null);
@@ -38,7 +42,7 @@ const Question: FC<Frame> = ({ step, title, sub, children, notice, error, next, 
             <Box sx={{ px: { xs: 2, sm: 3.5 }, pt: { xs: 1.5, sm: 2.5 } }}>
                 <Stack direction="row" justifyContent="space-between" alignItems="center">
                     <Typography sx={{ fontSize: 13, color: t.muted }}>Pregunta {n} de 5</Typography>
-                    <TextAction onClick={onLater} disabled={busy} sx={{ fontSize: 13, color: t.muted, minHeight: 44 }}>Seguir después</TextAction>
+                    <TextAction onClick={onLater} disabled={busy || hold} sx={{ fontSize: 13, color: t.muted, minHeight: 44 }}>Seguir después</TextAction>
                 </Stack>
                 <Stack direction="row" spacing={0.625} role="progressbar" aria-label="Tu entrevista" aria-valuemin={0} aria-valuemax={5} aria-valuenow={n} aria-valuetext={`Pregunta ${n} de 5`}>
                     {[1, 2, 3, 4, 5].map((i) => <Box key={i} sx={{ height: 4, flex: 1, borderRadius: 2, bgcolor: i <= n ? t.ink : t.line, transition: "background-color 200ms" }} />)}
@@ -63,16 +67,18 @@ const Question: FC<Frame> = ({ step, title, sub, children, notice, error, next, 
             <Box sx={{ position: "sticky", bottom: 0, zIndex: 2, bgcolor: t.card, borderTop: `1px solid ${t.line}`, borderRadius: "0 0 10px 10px", px: { xs: 2, sm: 3.5 }, py: 1.5 }}>
                 {error && <Typography role="alert" sx={{ fontSize: 14, color: t.red, mb: 1 }}>{error}</Typography>}
                 <Stack direction="row" alignItems="center" spacing={1}>
-                    {onBack && <Button variant="outlined" onClick={onBack} disabled={busy} sx={{ ...lineSx(t), ...tapSx }}>Atrás</Button>}
+                    {onBack && <Button variant="outlined" onClick={onBack} disabled={busy || hold} sx={{ ...lineSx(t), ...tapSx }}>Atrás</Button>}
                     {extra}
                     <Box sx={{ flex: 1 }} />
-                    <Button variant="contained" disableElevation onClick={onNext} disabled={busy || off} sx={{ ...inkSx(t), ...tapSx, minWidth: { xs: 148, sm: 132 }, "&.Mui-disabled": { bgcolor: t.soft, color: t.muted } }}>{busy ? working ?? "Un momento…" : next}</Button>
+                    <Button variant="contained" disableElevation onClick={onNext} disabled={busy || off || hold} sx={{ ...inkSx(t), ...tapSx, minWidth: { xs: 148, sm: 132 }, "&.Mui-disabled": { bgcolor: t.soft, color: t.muted } }}>{busy ? working ?? "Un momento…" : next}</Button>
                 </Stack>
             </Box>
         </Box>
     );
 };
 
+/** Lo mismo que acepta el servidor. */
+const MAX_SAID = 5000;
 const DRAFT = "tudia.entrevista.borrador";
 const readDraft = () => { try { return sessionStorage.getItem(DRAFT) ?? ""; } catch { return ""; } };
 const writeDraft = (text: string) => { try { if (text) sessionStorage.setItem(DRAFT, text); else sessionStorage.removeItem(DRAFT); } catch { /* sin almacenamiento: solo por esta vez */ } };
@@ -86,6 +92,10 @@ export const Interview: FC<{ onClose: () => void; onSaved: () => void }> = ({ on
     const [saving, setSaving] = useState(false); // un cambio chico se está guardando: el botón principal espera
     const [said, setSaid] = useState("");
     const [goals, setGoals] = useState<string[]>([]);
+    const [hold, setHold] = useState(false); // está hablando
+    const saidNow = useRef(said);
+    saidNow.current = said;
+    const box = useRef<HTMLTextAreaElement>(null);
     const [answers, setAnswers] = useState<Record<string, number | boolean>>({});
     const seq = useRef(0);
 
@@ -117,6 +127,19 @@ export const Interview: FC<{ onClose: () => void; onSaved: () => void }> = ({ on
         catch (e) { if (mine === seq.current) setState(before); setError(`No se guardó: ${(e as Error).message}`); }
         finally { if (mine === seq.current) setSaving(false); }
     };
+    /** Lo que dijo se suma a lo que ya estaba escrito. */
+    const spoken = (text: string) => {
+        const all = saidNow.current.trim() ? `${saidNow.current.trimEnd()}\n${text}` : text;
+        if (all.length > MAX_SAID) toast.warning("No cupo todo lo que dijiste. Revisa el final.");
+        setSaid(all.slice(0, MAX_SAID));
+        writeDraft(all.slice(0, MAX_SAID));
+        requestAnimationFrame(() => {
+            const el = box.current;
+            if (!el) return;
+            if (!phone) { el.focus({ preventScroll: true }); el.setSelectionRange(el.value.length, el.value.length); }
+            el.scrollTop = el.scrollHeight;
+        });
+    };
     const finish = async () => {
         setBusy(true);
         setError(null);
@@ -143,7 +166,7 @@ export const Interview: FC<{ onClose: () => void; onSaved: () => void }> = ({ on
     const { step, tasks } = state;
     const field = { "& .MuiInputBase-root": { borderRadius: "8px", minHeight: 48 }, "& .MuiInputBase-input": { fontSize: 16 }, "& .MuiOutlinedInput-notchedOutline": { borderColor: t.line }, "& .Mui-focused .MuiOutlinedInput-notchedOutline": { borderColor: `${t.ink} !important` } } as const;
     const back = (to: InterviewStep) => () => void run(() => goStep(to));
-    const frame = { step, busy, error, notice: state.notice, onLater: onClose };
+    const frame = { step, busy, hold, error, notice: state.notice, onLater: onClose };
     const next = cap(state.next);
 
     if (step === "metas") {
@@ -154,8 +177,12 @@ export const Interview: FC<{ onClose: () => void; onSaved: () => void }> = ({ on
                     {[0, 1, 2].map((i) => (
                         <Box key={i}>
                             <Typography component="label" htmlFor={`meta-${i}`} sx={{ display: "block", fontSize: 14, fontWeight: 500, mb: 0.75 }}>Meta {i + 1}{i > 0 && <Box component="span" sx={{ color: t.muted, fontWeight: 400 }}> (si quieres)</Box>}</Typography>
-                            <TextField id={`meta-${i}`} fullWidth size="small" value={goals[i] ?? ""} placeholder={["Ej.: Vender más este mes", "Ej.: Hacer mejores sistemas", ""][i]} inputProps={{ maxLength: 120 }}
-                                onChange={(e) => setGoals([0, 1, 2].map((k) => (k === i ? e.target.value : goals[k] ?? "")))} sx={field} />
+                            <Stack direction="row" useFlexGap flexWrap="wrap" spacing={1}>
+                            <TextField id={`meta-${i}`} size="small" value={goals[i] ?? ""} placeholder={["Ej.: Vender más este mes", "Ej.: Hacer mejores sistemas", ""][i]} inputProps={{ maxLength: 120 }}
+                                onChange={(e) => setGoals([0, 1, 2].map((k) => (k === i ? e.target.value : goals[k] ?? "")))} sx={{ ...field, flex: 1, minWidth: 0 }} />
+                                {state.voice && <Speak target="meta" icon label={`Decir la meta ${i + 1}`} hint="Dila en una frase corta. Nuviora no guarda tu voz, solo lo escrito." disabled={hold} onHold={setHold}
+                                    onText={(text) => setGoals((g) => [0, 1, 2].map((k) => (k === i ? text : g[k] ?? "")))} />}
+                            </Stack>
                         </Box>
                     ))}
                 </Stack>
@@ -167,12 +194,14 @@ export const Interview: FC<{ onClose: () => void; onSaved: () => void }> = ({ on
     if (step === "todo") {
         const names = [...state.goals.own, ...state.goals.month.map((g) => g.name)];
         return (
-            <Question {...frame} title="¿Qué tienes en la cabeza para hoy?" sub={state.ai ? "Escríbelo todo, sin orden. Yo lo separo en tareas." : "Escríbelo todo: una cosa por renglón, o separadas por comas."} next="Seguir" off={!said.trim()}
+            <Question {...frame} title="¿Qué tienes en la cabeza para hoy?" sub={state.ai ? `${state.voice ? "Dilo o escríbelo" : "Escríbelo"} todo, sin orden. Yo lo separo en tareas.` : `${state.voice ? "Dilo o escríbelo" : "Escríbelo"} todo: una cosa por renglón, o separadas por comas.`} next="Seguir" off={!said.trim()}
                 working="Separando…" waiting={said.trim() && said.trim() !== state.said ? "Estoy separando lo que me contaste en tareas." : undefined}
                 onNext={() => void run(() => sendSaid(said))}>
-                <TextField fullWidth multiline minRows={5} maxRows={14} autoFocus={!phone} value={said} placeholder="Ej.: montar el producto nuevo, hablar con el editor…" inputProps={{ maxLength: 2000, "aria-label": "Lo que quieres hacer hoy" }} onChange={(e) => { setSaid(e.target.value); writeDraft(e.target.value); }}
+                <TextField inputRef={box} fullWidth multiline minRows={5} maxRows={14} autoFocus={!phone} value={said} placeholder="Ej.: montar el producto nuevo, hablar con el editor…" inputProps={{ maxLength: MAX_SAID, "aria-label": "Lo que quieres hacer hoy" }} onChange={(e) => { setSaid(e.target.value); writeDraft(e.target.value); }}
                     sx={{ ...field, mt: 3, "& .MuiInputBase-input": { fontSize: 16, lineHeight: 1.6 } }} />
-                {!said.trim() && tasks.length > 0 && <TextAction onClick={() => void run(() => sendSaid(""))} sx={{ fontSize: 14, color: t.muted, minHeight: 44 }}>Hoy, solo lo que ya está en mi día ({tasks.length})</TextAction>}
+                {state.voice && <Speak target="todo" label={said.trim() ? "Seguir hablando" : "Contestar hablando"} onHold={setHold} onText={spoken}
+                    hint={`${state.ai ? "Habla con calma, aunque sea en desorden." : "Di una cosa, haz una pausa y di la otra."} Después lo ves escrito y lo corriges. Nuviora no guarda tu voz.`} />}
+                {!said.trim() && !hold && tasks.length > 0 && <Box sx={{ mt: 0.5 }}><TextAction onClick={() => void run(() => sendSaid(""))} sx={{ fontSize: 14, color: t.muted, minHeight: 44 }}>Hoy, solo lo que ya está en mi día ({tasks.length})</TextAction></Box>}
                 <Typography component="div" sx={{ fontSize: 14, color: t.muted, mt: 2 }}>
                     {names.length > 0 ? <>Tus metas: <Box component="span" sx={{ color: t.ink }}>{names.join(" · ")}</Box>. </> : "Todavía no has puesto tus metas. "}
                     <TextAction onClick={back("metas")} sx={{ color: t.muted, minHeight: 32 }}>{state.goals.own.length ? "Cambiarlas" : "Ponerlas"}</TextAction>
