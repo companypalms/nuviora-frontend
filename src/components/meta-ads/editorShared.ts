@@ -273,6 +273,11 @@ export type BofuAnswer = { state: "pending" | "accepted" | "rejected" | "wrong";
 export type PurposePoint = { ok: boolean | null; text: string; from: number | null; to: number | null; evidence: string };
 /** "id": el archivo mirado; "ask": está en prueba, y quien revisa dice si acertó. */
 export type Purpose = { id: number; value: "pending" | "yes" | "no" | "unknown"; points: PurposePoint[]; why: string[]; answer: "hit" | "wrong" | null; ask: boolean };
+/** «Enséñale a la IA» (el líder): cuántos creativos van juzgados, de los que hacen falta. */
+export type Teaching = { done: number; of: number };
+/** Los videos de una entrega con algo que la IA dijo y nadie le contestó. */
+export const unanswered = (pieces: Pick<Delivery["pieces"][number], "purpose" | "trial">[]): number =>
+    pieces.filter((p) => (p.purpose?.ask && p.purpose.answer === null) || p.trial?.alerts.some((a) => a.verdict === null)).length;
 /** «2 de 3 cumplen lo que se pidió»; null si la IA no miró ninguna. */
 export const purposeLine = (pieces: Delivery["pieces"]): string | null => {
     const n = (v: Purpose["value"]) => pieces.filter((p) => p.purpose?.value === v).length;

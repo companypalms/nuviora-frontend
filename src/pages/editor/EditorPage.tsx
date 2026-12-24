@@ -33,12 +33,13 @@ import { BriefDetail, SuggestedRef } from "../../components/meta-ads/briefView";
 import { CareBox, TalkList } from "../../components/meta-ads/pointExamples";
 import { LateAlert, LateAlerts } from "../../components/meta-ads/pieceWatch";
 import { BofuList } from "../../components/meta-ads/pieceFunnel";
+import { TeachCard } from "../../components/meta-ads/pieceTeach";
 import { OrderList } from "../../components/meta-ads/pieceOrder";
 import { OwnerNotesView } from "../../components/meta-ads/ownerReview";
 import { ReturnedPieceView } from "../../components/meta-ads/pieceFailures";
 import { CommissionBar } from "../../components/meta-ads/commissionBar";
 import { AdvanceDialog, AdvanceList, GoalMeter, TeamStrip } from "../../components/meta-ads/editorTeam";
-import { AdvanceItem, BatchDraft, BofuWaiting, EditorToday, PieceDraft, TeamMember, hourLabel, leftLabel } from "../../components/meta-ads/editorShared";
+import { AdvanceItem, BatchDraft, BofuWaiting, EditorToday, PieceDraft, Teaching, TeamMember, hourLabel, leftLabel, unanswered } from "../../components/meta-ads/editorShared";
 import { appear, cardSx, geist, inkSx, lineSx, plural, tapSx, Tokens, useTokens } from "../../components/ui/design";
 import { Dot, NumberedSteps, Scoreboard, Section, TextAction } from "../../components/ui/designParts";
 
@@ -59,6 +60,8 @@ type Data = {
     /** A quién se le repitió el mismo punto (solo el líder). */
     /** Avisos que llegaron cuando lo suyo ya estaba en la banca. */
     late_alerts?: LateAlert[]; bofu?: BofuWaiting[];
+    /** «Enséñale a la IA» (solo el líder); null: no empieza todavía o ya terminó. */
+    teach?: Teaching | null;
     talks?: { id: number; name: string; point: string; times: number; nth: number }[];
     goal?: number; me_today?: EditorToday | null; team?: TeamMember[]; advance?: AdvanceItem[]; queued?: number;
 };
@@ -362,7 +365,7 @@ export const EditorPage: React.FC<{ team?: boolean }> = ({ team = false }) => {
                     batchId={reviewBatch.id} context={reviewContext(reviewBatch)} detail={<BriefDetail b={reviewBatch} hideOrder />} ownerNotes={reviewBatch.owner_notes}
                     next={after[0] ? { code: after[0].code ?? "el siguiente", left: after.length, onOpen: () => setReviewId(after[0].id) } : null}
                     onBofu={(r) => setData((d) => d && { ...d, bofu: r.bofu })}
-                    url={`/editor/queue/${reviewBatch.id}/review`} onClose={() => setReviewId(null)}
+                    url={`/editor/queue/${reviewBatch.id}/review`} onClose={() => { setReviewId(null); if (data.teach) load(); }}
                     onDone={(r) => changed(r?.status === "bank" ? `${reviewBatch.code} aprobado: pasa a la banca.` : `${reviewBatch.code} devuelto: le llega al editor con tus cambios.`)} />
             )}
         </>
@@ -377,6 +380,8 @@ export const EditorPage: React.FC<{ team?: boolean }> = ({ team = false }) => {
         const nextAssign = nextReview ? null : firstAssign;
         const firstAdvance = (data.advance ?? []).find((a) => !a.blocked) ?? null;
         const lateWorking = late(lists.working);
+        // Lo que la IA dijo y nadie le contestó, en lo que puede revisar
+        const toTeach = reviewable.map((b) => ({ b, n: unanswered(b.deliveries.find((d) => d.review === "pending")?.pieces ?? []) })).filter((x) => x.n > 0);
         return frame(
             <>
                 {header("Encargos del equipo", "Lo más urgente primero")}
@@ -465,6 +470,8 @@ export const EditorPage: React.FC<{ team?: boolean }> = ({ team = false }) => {
                             <Box sx={{ mt: 2 }}><AssignButton<EditorBatch> primary {...assignOf(nextAssign)} editors={data.editors} current={null} url={`/editor/queue/${nextAssign.id}/editor`} allowNone onDone={() => changed(`${nextAssign.code} asignado.`)} /></Box>
                         </>)
                     : empty("Todo en orden: nada por revisar ni asignar", "Cuando alguien entregue o llegue un encargo nuevo, aparece aquí.")}
+
+                <TeachCard teach={data.teach} left={toTeach.reduce((n, x) => n + x.n, 0)} first={toTeach[0]?.b.code ?? null} onOpen={() => setReviewId(toTeach[0].b.id)} />
 
                 {/* .175: cada uno hoy contra la meta, si está libre y su horario (el de sus editores lo pone el líder) */}
                 <TeamStrip team={data.team ?? []} meId={data.me.id} base="/editor/team" onChanged={load} />
