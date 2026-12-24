@@ -36,6 +36,8 @@ export const undoHours = (undo: string) => api<{ message: string }>("/calendar/h
 export const saveBlock = (itemKeys: string[], either: boolean) => api<{ message: string }>("/calendar/blocks", "PUT", { item_keys: itemKeys, either });
 /** Pasa una nota a otro día; con patch, ya con su hora (las que chocan se corren). */
 export const moveToDay = (item: Ref, to: string, patch: HourPatch = {}) => api<Saved>("/calendar/day", "PUT", { item_key: item.item_key, due_date: item.due_date, to, ...patch, room: true });
+/** Pasa varias notas al mismo día («Puede esperar»), con un solo «Deshacer». */
+export const moveDays = (items: Ref[], to: string) => api<Saved>("/calendar/days", "PUT", { items: items.map(({ item_key, due_date }) => ({ item_key, due_date })), to });
 export const saveDayStart = (start: number) => api<{ message: string }>("/calendar/day-start", "PUT", { start });
 
 /** 540 → "9:00". */
