@@ -22,7 +22,7 @@ export type Delivery = {
         /** Lo que quien la hizo avisó al entregar: solo le llega a quien la revisa. */
         alerts?: PieceAlert[] | null;
         /** Los que están en prueba, aparte. */
-        trial?: TrialAlert[] | null;
+        trial?: Trial | null;
         /** Lo que puede tocar quien la revisa si no cumple (solo mientras espera revisión). */
         asks?: AskGroup[] | null;
         /** Dónde empieza cada parte (solo a quien revisa). */
@@ -165,14 +165,20 @@ export type VideoParts = { parts: { key: string; label: string; at: number }[]; 
 /** Un aviso de una pieza. "verdict": lo que se decidió; "happened": qué pasó con él (solo al dueño). */
 export type PieceAlert = { id: number; point: string; label: string; grave: boolean; reason: string | null; origin: string; verdict: Decision | null; happened?: string;
     /** Los que salen solos (PieceWatch): qué se vio, en qué segundos y qué contestó quien lo hizo. */
-    code?: string; text?: string; spans?: Span[]; level?: "grave" | "red" | "amber"; evidence?: string | null; answer?: "kept" | "asked" | "fixed" | null; cause?: string | null; late?: boolean; unchecked?: boolean };
+    code?: string; group?: AlertGroupKey; text?: string; spans?: Span[]; level?: "grave" | "red" | "amber"; evidence?: string | null; answer?: "kept" | "asked" | "fixed" | null; cause?: string | null; late?: boolean; unchecked?: boolean };
 export type Span = { from: number; to: number };
+/** Los dos grupos de avisos: cómo está hecho, y si es lo que se pidió. "ok": se miró todo y no salió nada. */
+export type AlertGroupKey = "edicion" | "objetivo";
+export type AlertGroup = { key: AlertGroupKey; name: string; ok: boolean };
+/** Lo que no se avisa porque el ganador (o el original, donde tenía que quedar igual) también lo tiene. */
+export type SameAsWinner = { of: "reference" | "original"; items: string[] };
 /** Un aviso como lo ve quien va a entregar. */
-export type WatchAlert = { id: number; code: string; point: string; level: "grave" | "red" | "amber"; text: string; do: string; spans: Span[]; origin: string; answer: "kept" | "asked" | "fixed" | null; cause: string | null; reason: string | null };
+export type WatchAlert = { id: number; code: string; group: AlertGroupKey; point: string; level: "grave" | "red" | "amber"; text: string; do: string; spans: Span[]; origin: string; answer: "kept" | "asked" | "fixed" | null; cause: string | null; reason: string | null };
 /** Cómo va un archivo recién subido. "waiting": hay que esperarlo para entregar; "ok": puntos que se midieron y están bien. */
-export type WatchData = { status: "off" | "pending" | "done" | "failed" | "skipped"; waiting: boolean; shots: [number, number][]; seconds: number | null; ok: string[]; alerts: WatchAlert[]; /** Al líder, en lo suyo: si la IA lo ve BOFU. */ stage?: AiStage | null };
+export type WatchData = { status: "off" | "pending" | "done" | "failed" | "skipped"; waiting: boolean; shots: [number, number][]; seconds: number | null; ok: string[]; alerts: WatchAlert[]; groups?: AlertGroup[]; same?: SameAsWinner | null; /** Al líder, en lo suyo: si la IA lo ve BOFU. */ stage?: AiStage | null };
 /** Un aviso en prueba: quien revisa dice si acertó. */
-export type TrialAlert = { id: number; text: string; spans: Span[]; origin: string; evidence: string | null; verdict: "hit" | "ai_wrong" | null };
+export type TrialAlert = { id: number; group: AlertGroupKey; text: string; spans: Span[]; origin: string; evidence: string | null; verdict: "hit" | "ai_wrong" | null };
+export type Trial = { alerts: TrialAlert[]; groups: AlertGroup[]; same: SameAsWinner | null };
 export type Decision = "keep" | "fix" | "ai_wrong";
 /**
  * Lo que toca quien revisa cuando una pieza no cumple: los mismos puntos de la checklist, dichos al revés (PieceCatalog::asks).

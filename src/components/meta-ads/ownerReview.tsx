@@ -22,7 +22,7 @@ import { ProofCheck, Proven } from "./referenceProof";
 import { FunnelCheck, IdeaWhy } from "./pieceFunnel";
 import { BriefDetail, OwnerAsk, ReviewOrder } from "./briefView";
 import { EditorAlerts } from "./pieceChecklist";
-import { TrialBox } from "./pieceWatch";
+import { SameNote, TrialBox } from "./pieceWatch";
 import { PurposeBox } from "./piecePurpose";
 import { FailurePicker, FailureRow, Touched } from "./pieceFailures";
 import {
@@ -339,7 +339,8 @@ const BatchReview: React.FC<{
                             ))}
                         </Stack>
                     )}
-                    <TrialBox alerts={p.trial} base="/meta" onSeek={(at) => setSeek({ at, n: Date.now() })} />
+                    <SameNote same={p.trial?.same} />
+                    <TrialBox trial={p.trial} base="/meta" onSeek={(at) => setSeek({ at, n: Date.now() })} />
                     <UseAsExample key={`ejemplo-${p.piece_id}`} base="/meta" batchId={b.id} file={p.file} points={pointsOfAsks(p.asks)} time={() => time.current?.() ?? null} />
                     <Stack direction="row" spacing={1} sx={{ mt: 1.5 }}>
                         {pick("ok", "Está bien", <CheckRounded />)}

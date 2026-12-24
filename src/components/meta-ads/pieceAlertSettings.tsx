@@ -9,7 +9,7 @@ import { plural, useTokens } from "../ui/design";
 import { Dot, TextAction } from "../ui/designParts";
 
 type Show = "off" | "leader" | "all";
-type By = "measured" | "ai" | "purpose";
+type By = "measured" | "ai" | "purpose" | "compare";
 type Row = { code: string; name: string; by: By; level: "grave" | "amber"; show: Show; red: boolean; hits: number; wrong: number; pct: number | null; heard: boolean; advice: "off" | "red" | null };
 type Data = { alerts: Row[]; judged: Record<By, number>; trial: number; cases: number; installed: boolean; voice: boolean; ai_problem: string | null; ai_month: { usd: number; max: number; files: number }; files: Record<string, number>; stage?: { hits: number; wrong: number }; purpose?: { hits: number; wrong: number; trial: number } | null };
 
@@ -83,7 +83,7 @@ export const PieceAlertSettings: React.FC<{ values: Record<string, unknown>; onS
             </Stack>
             {Object.keys(files).length > 0 && <Typography sx={{ fontSize: 13, color: t.muted, mt: 1 }}>En 30 días: {plural(files.done ?? 0, "video medido", "videos medidos")}{files.failed ? ` · ${files.failed} no se pudieron` : ""}{files.skipped ? ` · ${files.skipped} muy largos` : ""}{files.pending ? ` · ${files.pending} en espera` : ""}.</Typography>}
             <Box sx={{ mt: 1, fontSize: 14 }}><TextAction onClick={() => setOpen(!open)} aria-expanded={open}>{open ? "Ocultar los avisos" : "Ver cada aviso y cuánto acierta"}</TextAction></Box>
-            <Collapse in={open} unmountOnExit>{data.purpose && list("purpose", "Si cumple lo que se pidió")}{list("measured", "Los que mide la computadora")}{list("ai", "Los que mira la IA")}</Collapse>
+            <Collapse in={open} unmountOnExit>{data.purpose && list("purpose", "Si cumple lo que se pidió")}{data.purpose && list("compare", "Los que salen al comparar con la referencia o el original")}{list("measured", "Los que mide la computadora")}{list("ai", "Los que mira la IA")}</Collapse>
         </Box>
     );
 };

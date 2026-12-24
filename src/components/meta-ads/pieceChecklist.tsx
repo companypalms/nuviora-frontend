@@ -4,7 +4,7 @@
 import React, { useId, useState } from "react";
 import { Box, ButtonBase, Collapse, Stack, TextField, Typography } from "@mui/material";
 import { CheckRounded, FlagOutlined } from "@mui/icons-material";
-import { CheckGroup, Decision, PieceAlert, PointAnswer, Points, REASON_MIN, pointDone } from "./editorShared";
+import { AlertGroupKey, CheckGroup, Decision, PieceAlert, PointAnswer, Points, REASON_MIN, pointDone } from "./editorShared";
 import type { StoredFile } from "./fileUpload";
 import { useTokens } from "../ui/design";
 import { Dot, TextAction } from "../ui/designParts";
@@ -96,6 +96,7 @@ export const PieceChecklist: React.FC<{
     );
 };
 
+const GROUP_NAMES: Record<AlertGroupKey, string> = { edicion: "Edición", objetivo: "Referencia y objetivo" };
 const DECISIONS: [Decision, string][] = [["ai_wrong", "El aviso se equivocó"], ["keep", "Se queda así"], ["fix", "Que lo corrija"]];
 
 /**
@@ -108,15 +109,20 @@ export const EditorAlerts: React.FC<{
 }> = ({ alerts, title: given, guide = "revisar-avisos", decided = {}, onDecide, onSeek }) => {
     const t = useTokens();
     if (!alerts?.length) return null;
+    // Lo que avisó una persona, primero; lo que salió solo, en sus dos grupos
+    const order = (a: PieceAlert) => (a.group === "edicion" ? 1 : a.group === "objetivo" ? 2 : 0);
+    const sorted = [...alerts].sort((a, b) => order(a) - order(b));
     const title = given ?? (alerts.some((a) => a.code) ? "Pasó sin corregirse" : "Lo que el editor avisó");
     return (
         <Box component="section" aria-label={title} data-guide={guide}
             sx={{ mb: 1.5, p: "10px 14px", borderRadius: "10px", bgcolor: t.soft, borderLeft: `3px solid ${alerts.some((a) => a.grave) ? t.red : t.amber}` }}>
             <Typography sx={{ fontSize: 13, color: t.muted }}>{title}</Typography>
-            {alerts.map((a) => {
+            {sorted.map((a, i) => {
                 const now = decided[a.id] ?? a.verdict;
+                const name = a.group && a.group !== sorted[i - 1]?.group ? GROUP_NAMES[a.group] : null;
                 return (
                     <Box key={a.id} role="group" aria-label={a.text ?? a.label} sx={{ mt: 0.75 }}>
+                        {name && <Typography component="h4" sx={{ fontSize: 13, color: t.muted, mt: i ? 1.5 : 0 }}>{name}</Typography>}
                         <Typography component="div" sx={{ fontSize: 15, fontWeight: 600, display: "flex", alignItems: "center", gap: 1, flexWrap: "wrap" }}>
                             {a.text ?? a.label}
                             {a.grave && <Box component="span" sx={{ fontSize: 13, fontWeight: 400, display: "inline-flex", alignItems: "center", gap: 0.75 }}><Dot color={t.red} size={8} />Lo más grave</Box>}
