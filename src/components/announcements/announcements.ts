@@ -16,6 +16,7 @@ import { Novedades231 } from "./Novedades231";
 import { Novedades276Editor, Novedades276Leader } from "./Novedades276";
 import { Novedades278Editor, Novedades278Leader } from "./Novedades278";
 import { Novedades279Editor, Novedades279Leader } from "./Novedades279";
+import { EnsenaALaIa } from "./EnsenaALaIa";
 import { ReseteoInventarioAgencia, ReseteoInventarioLider } from "./ReseteoInventario";
 
 export type Announcement = {
@@ -58,6 +59,8 @@ export const ANNOUNCEMENTS: Announcement[] = [
     // El reseteo del inventario del 23/12/2026: a las agencias y, de las vendedoras, solo a la líder (lo decide el servidor)
     { key: "reseteo-inventario-agencia", roles: ["Agencia"], Content: ReseteoInventarioAgencia },
     { key: "reseteo-inventario-lider", roles: ["Vendedor"], Content: ReseteoInventarioLider },
+    // La tarea del líder desde el lunes 28/12/2026: decirle a la IA si acertó (el servidor dice qué días sale)
+    { key: "ensena-a-la-ia-lider", roles: ["Editor líder"], Content: EnsenaALaIa },
 ];
 
 /** Las claves que esta persona todavía no leyó. null: no llegó la respuesta (no se traba a nadie: se pregunta otra vez después). */
