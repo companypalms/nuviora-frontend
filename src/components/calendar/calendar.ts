@@ -186,8 +186,22 @@ export type TodayResponse = {
     focus?: string | null; agent?: AgentTask[]; choices?: string[]; day_start?: number;
     /** 24/12/2026: la frase en grande de arriba (vacía: sin frase). */
     phrase?: string;
+    /** 24/12/2026: los consejos de «Tu asistente», recién calculados (null si fallaron: «Tu día» sale igual). */
+    advice?: Advice | null;
     /** Lo calcula la pantalla al recibirlo: cuánto va adelantado el reloj del servidor (ms). */
     clock_offset?: number;
+};
+/**
+ * 24/12/2026 «Tu asistente»: qué va primero, qué hacer con calma, qué puede esperar, si no cabe todo y si dos cosas se cruzan
+ * (Calendar\Rules\Advice). Los id son planKey; las horas, minutos desde la medianoche del dueño. ask: falta pedirle a la IA lo de hoy.
+ */
+export type Advice = {
+    off: boolean; mind: string; written: boolean; ask: boolean; ai: boolean;
+    first: { id: string; title: string; reason: string } | null;
+    calm: { id: string; title: string; minutes: number; start: number | null; reason: string } | null;
+    wait: { items: { item_key: string; due_date: string; title: string }[]; to: string; label: string } | null;
+    full: { work: number; left: number } | null;
+    cross: { id: string; first: string; start: number; end: number; second: string; second_start: number; to: number | null } | null;
 };
 export type TimerAction = "start" | "pause" | "extend" | "later";
 export type CalendarOptions = { kinds: Record<NoteKind, string>; repeats: Record<Repeat, string> };
@@ -248,6 +262,13 @@ export const moveItem = (item: { item_key: string; due_date: string }, priority:
     api<{ message: string; undo: string }>("/calendar/move", "PUT", { item_key: item.item_key, due_date: item.due_date, priority, scope, ...extra });
 export const undoMove = (undo: string) => api<{ message: string }>("/calendar/move/undo", "POST", { undo });
 export const savePhrase = (phrase: string) => api<{ message: string; phrase: string }>("/calendar/phrase", "PUT", { phrase });
+/** 24/12/2026: la IA escribe la frase de hoy (una vez al día) y su interruptor. */
+export const writeAdvice = () => api<{ written: boolean }>("/calendar/advice", "POST");
+export const saveAdviceAi = (on: boolean) => api<{ message: string }>("/calendar/advice-ai", "PUT", { on });
+/** «Ocultar por hoy»: se recuerda en este equipo (es una comodidad: si se pierde, la tarjeta vuelve a salir). */
+const HIDDEN = "tudia.asistente.oculto";
+export const assistantHidden = (day: string) => { try { return localStorage.getItem(HIDDEN) === day; } catch { return false; } };
+export const hideAssistant = (day: string | null) => { try { if (day) localStorage.setItem(HIDDEN, day); else localStorage.removeItem(HIDDEN); } catch { /* sin almacenamiento: solo por esta vez */ } };
 export const resetOrder = () => api<{ message: string }>("/calendar/order", "DELETE");
 /** .108 "Tu hora": la zona de las horas del calendario (todo lo demás del sistema sigue en hora de Venezuela). */
 export const saveTimezone = (timezone: string) => api<{ message: string }>("/calendar/timezone", "PUT", { timezone });

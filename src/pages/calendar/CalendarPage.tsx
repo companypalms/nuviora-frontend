@@ -18,6 +18,7 @@
 // y el mes con lo especial de cada fecha (MonthBoard); tocar un día abre su lista (DaySheet).
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Box, Button, ButtonBase, Collapse, IconButton, LinearProgress, ListItemIcon, Menu, MenuItem, Skeleton, Stack, Typography } from "@mui/material";
+import AutoAwesomeRounded from "@mui/icons-material/AutoAwesomeRounded";
 import AddRounded from "@mui/icons-material/AddRounded";
 import CalendarMonthRounded from "@mui/icons-material/CalendarMonthRounded";
 import CheckCircleRounded from "@mui/icons-material/CheckCircleRounded";
@@ -37,6 +38,7 @@ import { toast } from "react-toastify";
 import { Layout } from "../../components/ui/Layout";
 import { appear, cardSx, geist, inkSx, plural, useTokens } from "../../components/ui/design";
 import { Scoreboard, Section, TextAction } from "../../components/ui/designParts";
+import { AssistantAiDialog, AssistantCard } from "../../components/calendar/AssistantCard";
 import { AutomationPanel } from "../../components/calendar/AutomationPanel";
 import { DayPhrase } from "../../components/calendar/DayPhrase";
 import { MissionNow } from "../../components/calendar/MissionNow";
@@ -57,9 +59,9 @@ import { useCalendarActions } from "../../components/calendar/useCalendarActions
 import { DayStat, WeekStrip } from "../../components/calendar/WeekStrip";
 import {
     CalendarItem, PlanStage, Priority, RangeResponse, StageKey, TimerAction, TodayResponse, addDays, cap, emptyNote, fetchRange, fetchToday, isClosed, isDecisions,
-    VENEZUELA, WEEKDAYS, longDate, markItem, minutesText, mondayOf, monthStart, monthWeeks, shiftMonth, notifyCalendarChanged, onAngleDecided, onToday, planKey, priorityOf, resetOrder, stageOf, saveItemPlan, saveOrder, timerAction, todayCaracas, unmarkItem, weekdayOf,
+    VENEZUELA, WEEKDAYS, longDate, markItem, minutesText, mondayOf, monthStart, monthWeeks, shiftMonth, notifyCalendarChanged, onAngleDecided, onToday, planKey, priorityOf, resetOrder, stageOf, saveItemPlan, saveOrder, timerAction, todayCaracas, unmarkItem, assistantHidden, writeAdvice, weekdayOf,
 } from "../../components/calendar/calendar";
-import { Block, HourPatch, HourScope, arrangeDay, arrangeWeek, blocksOf, clearHours, groupKey, hourPad, landing, moveToDay, nextWorkday, saveBlock, saveDayStart, saveHours, undoHours } from "../../components/calendar/hours";
+import { Block, HourPatch, HourScope, arrangeDay, arrangeWeek, blocksOf, clearHours, groupKey, hourPad, landing, moveDays, moveToDay, nextWorkday, saveBlock, saveDayStart, saveHours, undoHours } from "../../components/calendar/hours";
 import { clockText, hourIn, minuteIn, runningOf } from "../../components/calendar/timer";
 
 const STAGE_ORDER: StageKey[] = ["urgent", "alta", "normal", "baja", "later"];
@@ -174,6 +176,10 @@ export const CalendarPage: React.FC = () => {
     const [dialog, setDialog] = useState<NoteOpen | null>(null);
     const [remindersOpen, setRemindersOpen] = useState(false);
     const [zoneOpen, setZoneOpen] = useState(false);
+    const [aiOpen, setAiOpen] = useState(false); // la IA de «Tu asistente»: encenderla o apagarla
+    const [writing, setWriting] = useState(false);
+    const [taken, setTaken] = useState<{ row: "wait" | "cross"; at: TodayResponse | null } | null>(null); // consejo recién aceptado: se quita ya, sin esperar lo nuevo del servidor
+    const [quiet, setQuiet] = useState(() => assistantHidden(today)); // escondió «Tu asistente» por hoy
     const [month, setMonth] = useState<RangeResponse | null>(null);
     const [listOf, setListOf] = useState<string | null>(null); // la lista de un día, en la semana o el mes
     const [menu, setMenu] = useState<HTMLElement | null>(null);
@@ -204,6 +210,13 @@ export const CalendarPage: React.FC = () => {
         const id = window.setInterval(() => { if (!document.hidden) loadToday(false); }, 60_000);
         return () => window.clearInterval(id);
     }, [loadToday]);
+    // «Tu asistente»: si falta la frase de hoy, la IA la escribe una sola vez (el servidor no deja pedirla dos)
+    const ask = !!data?.advice?.ask && view === "dia" && selected === today && !quiet;
+    useEffect(() => {
+        if (!ask) return;
+        setWriting(true);
+        writeAdvice().then(() => fetchToday(true)).catch(() => undefined).finally(() => setWriting(false));
+    }, [ask]);
     useEffect(() => {
         const id = window.setInterval(() => setClock(Date.now()), 20_000);
         return () => window.clearInterval(id);
@@ -516,6 +529,14 @@ export const CalendarPage: React.FC = () => {
     };
     const newNote = (date: string, start?: number) => { setListOf(null); setDialog({ id: null, fields: { ...emptyNote(date < today ? today : date), time: start === undefined ? null : hourPad(start) } }); };
     const refuse = (why: string) => { toast.info(why, { toastId: `tudia-no-${why}`, autoClose: 6000 }); };
+    // «Tu asistente»: solo si queda algo por hacer. Lo que se acaba de tildar no espera al servidor para irse
+    const said = data?.advice && !nothingLeft && !allDone ? data.advice : null;
+    const isOpen = (id: string) => !!byKey[id] && !isClosed(byKey[id]);
+    const waits = said?.wait?.items.filter((i) => isOpen(planKey(i))) ?? [];
+    const tookNow = (row: "wait" | "cross") => taken?.row === row && taken.at === data;
+    const take = (row: "wait" | "cross", run: () => Promise<{ message: string; undo: string }>) => void wholeDay(async () => { const r = await run(); setTaken({ row, at: data }); return r; });
+    const assistant = said && { ...said, first: said.first && isOpen(said.first.id) ? said.first : null, calm: said.calm && isOpen(said.calm.id) && byKey[said.calm.id].start == null ? said.calm : null,
+        wait: said.wait && waits.length > 0 && !tookNow("wait") ? { ...said.wait, items: waits } : null, cross: tookNow("cross") ? null : said.cross };
     /** La guía espera a que se vea lo que señala. */
     const guideReady = !!data && (view === "semana" ? weekViews.every((d) => d.items) : view === "mes" ? month?.from === monthDays[0] : !otherDay || !!week);
     const nextSource = tomorrowInWeek ? week : nextDay;
@@ -550,6 +571,7 @@ export const CalendarPage: React.FC = () => {
                     <MenuItem onClick={() => { setMenu(null); go("mes", selected); }}><ListItemIcon><CalendarMonthRounded fontSize="small" /></ListItemIcon>Ver el mes</MenuItem>
                     <MenuItem onClick={() => { setMenu(null); setRemindersOpen(true); }}><ListItemIcon><TuneRounded fontSize="small" /></ListItemIcon>Recordatorios fijos</MenuItem>
                     <MenuItem onClick={() => { setMenu(null); setZoneOpen(true); }}><ListItemIcon><PublicRounded fontSize="small" /></ListItemIcon>Tu hora: {zone.label}</MenuItem>
+                    {data?.advice && <MenuItem onClick={() => { setMenu(null); setAiOpen(true); }}><ListItemIcon><AutoAwesomeRounded fontSize="small" /></ListItemIcon>La IA de tu asistente: {data.advice.ai ? "encendida" : "apagada"}</MenuItem>}
                     <MenuItem onClick={backToAuto}><ListItemIcon><ReplayRounded fontSize="small" /></ListItemIcon>Volver al orden automático</MenuItem>
                 </Menu>
 
@@ -659,6 +681,15 @@ export const CalendarPage: React.FC = () => {
                             </Typography>
                         )}
 
+                        {/* 24/12/2026: «Tu asistente»: qué va primero, qué hacer con calma y qué puede esperar */}
+                        {assistant && (
+                            <AssistantCard advice={assistant} today={today} writing={writing} busy={busy !== null} hidden={quiet} onHidden={setQuiet}
+                                firstIsNow={!!runningEntry || (!!current && planKey(current) === assistant.first?.id)} onFirst={(id) => pick(id)}
+                                onCalm={(id, start) => { const i = byKey[id]; if (i) void setHour(i, { start }, "day", today); }}
+                                onWait={() => { const w = assistant.wait; if (w) take("wait", () => moveDays(w.items, w.to)); }}
+                                onCross={(id, to) => { const i = byKey[id]; if (i) take("cross", () => saveHours(i, today, "day", { start: to }, { whole: true, room: true })); }} />
+                        )}
+
                         {/* 4. La misión de ahora */}
                         {cheer && (
                             <Box role="status" sx={{ mt: 2, p: "10px 14px", borderRadius: "8px", display: "flex", gap: 1, alignItems: "center", bgcolor: t.greenSoft, color: t.greenInk, ...appear }}>
@@ -701,7 +732,7 @@ export const CalendarPage: React.FC = () => {
                         {(order.length > 0 || closedToday.some((i) => i.start != null)) && (
                             <Box sx={{ mt: 3.5 }}>
                                 <Typography component="h2" sx={{ fontSize: 18, fontWeight: 600 }}>Tus horas</Typography>
-                                <DayBoard stages={data.plan} {...board} {...handlers} current={current && !allDone ? planKey(current) : null} onNow={onNow}
+                                <DayBoard stages={data.plan} {...board} {...handlers} quietCross={!!assistant?.cross && !quiet} current={current && !allDone ? planKey(current) : null} onNow={onNow}
                                     onReorder={(p, keys, moved, crossed) => reorder(p, keys, moved, crossed, data.plan)} timingOf={(k) => timingText(data.timers[k])} />
                             </Box>
                         )}
@@ -739,6 +770,7 @@ export const CalendarPage: React.FC = () => {
             {listOf && view !== "dia" && <DaySheet day={dayView(listOf)} onClose={() => setListOf(null)} onOpen={openItem} onGo={(d) => { setListOf(null); select(d); }} onNew={newNote} />}
             <NoteDialog open={dialog} onClose={() => setDialog(null)} onSaved={() => { setDialog(null); changed(); }} zoneLabel={zone.label} />
             <ZoneDialog open={zoneOpen} onClose={() => setZoneOpen(false)} onSaved={() => { setZoneOpen(false); changed(); }} />
+            <AssistantAiDialog open={aiOpen} on={!!data?.advice?.ai} onClose={() => setAiOpen(false)} onSaved={() => { setAiOpen(false); changed(); }} />
             <RemindersDialog open={remindersOpen} onClose={() => setRemindersOpen(false)} onSaved={() => { setRemindersOpen(false); changed(); }} />
             {hourItem && (
                 <HourDialog key={`${hourOf!.key}@${hourDate}`} item={hourItem} date={hourDate} items={hourItems} now={hourDate === today ? minuteToday : null} zoneLabel={zone.label} busy={busy} {...handlers} otherDay={hourDate !== today}
