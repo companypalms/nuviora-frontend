@@ -75,7 +75,7 @@ export const HourGrid: FC<Props> = ({ items, agent, choices, now, from, earlier,
     const auto = agent.filter((a) => a.start < DAY_END && a.start + a.minutes > from).map((a) => ({ ...drawn(Math.max(from, a.start), a.start + a.minutes), task: a }));
     const lane = { position: "relative", height: tall, borderLeft: `1px solid ${t.line}`, minWidth: 0,
         backgroundImage: `linear-gradient(${t.line} 1px, transparent 1px)`, backgroundSize: `100% ${q * 2}px` } as const;
-    const columns = { display: "grid", gridTemplateColumns: { xs: "40px minmax(0, 2.1fr) minmax(0, 1fr)", md: "52px minmax(0, 1.8fr) minmax(0, 1fr)" } } as const;
+    const columns = { display: "grid", gridTemplateColumns: { xs: "40px minmax(0, 1.65fr) minmax(0, 1fr)", md: "52px minmax(0, 1.8fr) minmax(0, 1fr)" } } as const;
     const head = { p: { xs: "8px 6px", sm: "10px" }, minWidth: 0 } as const;
 
     return (
@@ -142,15 +142,20 @@ export const HourGrid: FC<Props> = ({ items, agent, choices, now, from, earlier,
                 </Box>
                 <Box role="group" aria-label="Lo que hace la IA" sx={lane}>
                     {/* Lo que se pisa va corrido, no angosto: así se lee */}
-                    {columnsOf(auto).map(({ at, column }) => (
+                    {columnsOf(auto).map(({ at, column }, _, all) => {
+                        // Si otra va encima, solo cabe el nombre y la hora
+                        const covered = all.some((o) => o.column > column && o.at.start > at.start && o.at.start < at.end);
+                        return (
                         <Box key={`${at.task.title}-${at.task.start}`} title={`${hourText(at.task.start)} · ${at.task.title}${at.task.asks ? " · espera tu «sí»" : ""}`}
-                            sx={{ position: "absolute", top: y(at.start) + 1, height: y(at.end) - y(at.start) - 2, left: column * 14, right: 0, zIndex: column, px: "3px" }}>
-                            <Box sx={{ height: "100%", borderRadius: "7px", bgcolor: t.soft, border: `1px solid ${t.line}`, borderLeft: `3px dashed ${t.gray}`, px: 0.625, py: "3px", overflow: "hidden" }}>
-                                <Typography sx={{ fontSize: 12, lineHeight: "16px", overflowWrap: "anywhere" }}>{at.task.title}</Typography>
-                                <Typography sx={{ fontSize: 12, lineHeight: "16px", color: t.muted }}>{hourText(at.task.start)}{at.task.asks ? " · espera tu «sí»" : ""}</Typography>
+                            sx={{ position: "absolute", top: y(at.start) + 1, height: y(at.end) - y(at.start) - 2, left: column * 8, right: 0, zIndex: column, px: "3px" }}>
+                            <Box sx={{ height: "100%", borderRadius: "7px", bgcolor: t.soft, border: `1px solid ${t.line}`, borderLeft: `3px dashed ${t.gray}`, px: 0.5, py: "3px", overflow: "hidden" }}>
+                                <Typography sx={{ fontSize: 12, lineHeight: "16px", overflowWrap: "break-word" }}>{at.task.short}</Typography>
+                                <Typography sx={{ fontSize: 12, lineHeight: "16px", color: t.muted }}>{hourText(at.task.start)}</Typography>
+                                {at.task.asks && !covered && <Typography sx={{ fontSize: 12, lineHeight: "16px", color: t.muted }}>espera tu «sí»</Typography>}
                             </Box>
                         </Box>
-                    ))}
+                        );
+                    })}
                     {auto.length === 0 && <Typography sx={{ fontSize: 12, color: t.muted, p: 1 }}>Nada programado a estas horas.</Typography>}
                 </Box>
             </Box>

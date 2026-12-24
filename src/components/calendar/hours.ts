@@ -22,7 +22,7 @@ export const ALARMS: { key: Alarm; label: string }[] = [
 /** start null: sin hora. Solo va lo que cambia. */
 export type HourPatch = { start?: number | null; minutes?: number; priority?: Priority; alarm?: Alarm };
 /** Lo programado de la IA (AgentDay en el servidor); asks: espera el «sí» del dueño. */
-export type AgentTask = { title: string; start: number; minutes: number; asks: boolean };
+export type AgentTask = { title: string; short: string; start: number; minutes: number; asks: boolean };
 export type Block = { start: number; end: number; items: CalendarItem[]; either: boolean };
 
 type Ref = { item_key: string; due_date: string };
