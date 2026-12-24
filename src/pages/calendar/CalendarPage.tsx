@@ -14,7 +14,7 @@
 // 24/12/2026 (dueño: «toda la mañana me aparecen demasiadas tareas… que exclusivamente aparezca lo más esencial»): lo que solo
 // espera un sí o un no va en una línea, «Decisiones de hoy (3)», y se resuelve ahí mismo; arriba, su frase en grande; y cualquier
 // tarea, también una urgente, se pasa a otra prioridad (arrastrando o en su botón de minutos), solo hoy o siempre.
-import React, { useCallback, useEffect, useMemo, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Box, Button, Collapse, IconButton, LinearProgress, ListItemIcon, Menu, MenuItem, Skeleton, Stack, Typography } from "@mui/material";
 import AddRounded from "@mui/icons-material/AddRounded";
 import CalendarMonthRounded from "@mui/icons-material/CalendarMonthRounded";
@@ -41,8 +41,8 @@ import { NoteDialog, NoteOpen } from "../../components/calendar/NoteDialog";
 import { PlanPatch, Scope } from "../../components/calendar/PlanMenu";
 import { RemindersDialog } from "../../components/calendar/RemindersDialog";
 import { ZoneDialog } from "../../components/calendar/ZoneDialog";
-import { StageMap, StageStat } from "../../components/calendar/StageMap";
-import { TaskBoard } from "../../components/calendar/TaskBoard";
+import { DayBoard } from "../../components/calendar/DayBoard";
+import { HourDialog } from "../../components/calendar/HourDialog";
 import { TaskRow } from "../../components/calendar/TaskRow";
 import { useCalendarActions } from "../../components/calendar/useCalendarActions";
 import { DayStat, WeekStrip } from "../../components/calendar/WeekStrip";
@@ -50,16 +50,11 @@ import {
     CalendarItem, PlanStage, Priority, RangeResponse, StageKey, TimerAction, TodayResponse, addDays, cap, emptyNote, fetchRange, fetchToday, isClosed, isDecisions,
     VENEZUELA, WEEKDAYS, longDate, markItem, minutesText, mondayOf, notifyCalendarChanged, onAngleDecided, onToday, planKey, priorityOf, resetOrder, stageOf, saveItemPlan, saveOrder, timerAction, todayCaracas, unmarkItem, weekdayOf,
 } from "../../components/calendar/calendar";
-import { clockText, hourIn, runningOf } from "../../components/calendar/timer";
+import { Block, HourPatch, HourScope, arrangeDay, blocksOf, clearHours, groupKey, hourPad, landing, moveToDay, nextWorkday, saveBlock, saveDayStart, saveHours, undoHours } from "../../components/calendar/hours";
+import { clockText, hourIn, minuteIn, runningOf } from "../../components/calendar/timer";
 
 const STAGE_ORDER: StageKey[] = ["urgent", "alta", "normal", "baja", "later"];
 const LABELS: Record<StageKey, string> = { urgent: "Urgente", alta: "Alta", normal: "Normal", baja: "Baja", later: "A su hora" };
-/** El día que sigue para trabajar (el domingo no se trabaja; ajuste del 15/12/2026: un feriado tampoco). */
-const nextWorkday = (d: string, holidays: string[] = []) => {
-    let next = addDays(d, 1);
-    for (let i = 0; i < 7 && (weekdayOf(next) === 7 || holidays.includes(next)); i++) next = addDays(next, 1);
-    return next;
-};
 const isYmd = (v: string | null): v is string => !!v && /^\d{4}-\d{2}-\d{2}$/.test(v);
 const dm = (ymd: string) => `${Number(ymd.slice(8, 10))}/${Number(ymd.slice(5, 7))}`;
 
@@ -168,6 +163,8 @@ export const CalendarPage: React.FC = () => {
     const [menu, setMenu] = useState<HTMLElement | null>(null);
     const [doneOpen, setDoneOpen] = useState(false);
     const [nextOpen, setNextOpen] = useState(false);
+    const [hourOf, setHourOf] = useState<string | null>(null); // la ventana de una tarea (planKey)
+    const [clock, setClock] = useState(() => Date.now()); // la línea roja de las horas
     const [notif, setNotif] = useState(notifPermission);
     const [notifLater, setNotifLater] = useState(skipped);
 
@@ -191,6 +188,10 @@ export const CalendarPage: React.FC = () => {
         const id = window.setInterval(() => { if (!document.hidden) loadToday(false); }, 60_000);
         return () => window.clearInterval(id);
     }, [loadToday]);
+    useEffect(() => {
+        const id = window.setInterval(() => setClock(Date.now()), 20_000);
+        return () => window.clearInterval(id);
+    }, []);
     useEffect(() => {
         if (data || error) return;
         const id = window.setTimeout(() => setSlow(true), 8000);
@@ -229,7 +230,9 @@ export const CalendarPage: React.FC = () => {
     // .108: si un reloj corre, esa es la misión de ahora
     const running = runningOf(data);
     const runningEntry = running ? order.find((o) => planKey(o) === running.key) : undefined;
-    const current = runningEntry ?? pickedEntry ?? order[0] ?? null;
+    // 24/12/2026: si no, la de este bloque de horas (focus, del servidor) o la primera del orden
+    const usual = order.find((o) => planKey(o) === data?.focus) ?? order[0];
+    const current = runningEntry ?? pickedEntry ?? usual ?? null;
     // .108: lo hecho hoy incluye lo atrasado que se resolvió hoy
     const closedToday = [...(data?.items ?? []).filter(isClosed), ...(data?.resolved ?? [])];
     const dayTotal = (data?.items.length ?? 0) + (data?.overdue.length ?? 0) + (data?.resolved?.length ?? 0);
@@ -242,18 +245,6 @@ export const CalendarPage: React.FC = () => {
     const nothingLeft = dayTotal === 0 || (onlyAlerts && order.length === 0);
     // con el día completo, lo que no cuenta y sigue pendiente queda a la vista
     const alertLeft = allDone && order.some((o) => byKey[planKey(o)]?.streak === false);
-
-    // El mapa: cuántas de cada etapa hay hoy y cuántas se hicieron (lo hecho cuenta en su prioridad)
-    const stageStats: StageStat[] = useMemo(() => {
-        if (!data) return [];
-        const stats = (["urgent", "alta", "normal", "baja"] as StageKey[]).map((key) => {
-            const pending = data.plan.find((s) => s.key === key)?.items.length ?? 0;
-            // lo hecho cuenta en la etapa donde estaba (el servidor la dice: stage)
-            const d = [...data.items.filter(isClosed), ...(data.resolved ?? [])].filter((i) => (i.stage ?? stageOf(i.priority)) === key).length;
-            return { key, label: LABELS[key], n: pending + d, d };
-        });
-        return stats.filter((s) => s.n > 0);
-    }, [data]);
 
     const stats: Record<string, DayStat> = useMemo(() => {
         const out: Record<string, DayStat> = {};
@@ -319,6 +310,64 @@ export const CalendarPage: React.FC = () => {
         const ok = await onStage(item, p, scope, { ...(order ? { order } : {}), ...(otherDay ? { date: selected } : {}) });
         if (!ok) back();
     };
+    /* 24/12/2026: las horas del día (el que se mira: hoy u otro). Se ve al momento; si no se guarda, vuelve */
+    const changeItems = (fn: (i: CalendarItem) => CalendarItem) => {
+        const [d, w] = [data, week];
+        if (otherDay) { if (w) setWeek({ ...w, days: { ...w.days, [selected]: (w.days[selected] ?? []).map(fn) } }); }
+        else if (d) setData({ ...d, items: d.items.map(fn), overdue: d.overdue.map(fn) });
+        return () => { if (otherDay) setWeek(w); else setData(d); };
+    };
+    const hoursToast = useRef<string | null>(null);
+    const hoursDone = (r: { message: string; undo: string }, always?: () => void) => {
+        // Un aviso a la vez, cada uno con el suyo: con el mismo, el nuevo se pierde mientras el anterior se está yendo
+        if (hoursToast.current) toast.dismiss(hoursToast.current);
+        const id = `tudia-horas-${r.undo}`;
+        hoursToast.current = id;
+        const back = async () => {
+            toast.dismiss(id);
+            try { toast.success((await undoHours(r.undo)).message, { autoClose: 1500 }); changed(); } catch (e) { toast.error((e as Error).message); }
+        };
+        const link = { color: "inherit", fontWeight: 600, minHeight: 32 } as const;
+        const body = (
+            <span>{r.message}<br />
+                {always && <><TextAction onClick={() => { toast.dismiss(id); always(); }} sx={link}>Que sea siempre</TextAction> · </>}
+                <TextAction onClick={back} sx={link}>Deshacer</TextAction>
+            </span>
+        );
+        toast.success(body, { toastId: id, autoClose: 8000, closeOnClick: false });
+        changed();
+    };
+    const setHour = async (item: CalendarItem, patch: HourPatch, scope: HourScope) => {
+        const start = patch.start == null ? patch.start : landing(boardItems, { ...item, minutes: patch.minutes ?? item.minutes }, patch.start).start;
+        const back = changeItems((i) => (planKey(i) !== planKey(item) ? i : {
+            ...i, ...patch, start: patch.start === undefined ? i.start : start, time: patch.start === undefined ? i.time : start == null ? null : hourPad(start),
+            priority: i.priority, day_priority: patch.priority ?? i.day_priority, stage: patch.priority ? stageOf(patch.priority) : i.stage,
+        }));
+        setBusy(planKey(item));
+        try {
+            const r = await saveHours(item, selected, scope, patch);
+            const once = item.note_fields?.repeat === "none" || item.status === "overdue";
+            hoursDone(r, scope === "day" && !once ? () => void setHour(item, patch, "always") : undefined);
+        } catch (e) { back(); toast.error(`No se guardó: ${(e as Error).message}`); } finally { setBusy(null); }
+    };
+    const wholeDay = async (run: () => Promise<{ message: string; undo: string }>) => {
+        setBusy("day");
+        try { hoursDone(await run()); } catch (e) { toast.error(`No se guardó: ${(e as Error).message}`); } finally { setBusy(null); }
+    };
+    const setMode = async (block: Block) => {
+        const key = groupKey(block.items);
+        const flip = (list: string[] = []) => (block.either ? list.filter((k) => k !== key) : [...list, key]);
+        const [d, w] = [data, week];
+        if (d) setData({ ...d, choices: flip(d.choices) });
+        if (w) setWeek({ ...w, choices: flip(w.choices) });
+        try { toast.success((await saveBlock(block.items.map((i) => i.item_key), !block.either)).message, { autoClose: 2500 }); changed(); }
+        catch (e) { setData(d); setWeek(w); toast.error(`No se guardó: ${(e as Error).message}`); }
+    };
+    const setStart = async (start: number) => {
+        const before = data;
+        if (before) setData({ ...before, day_start: start });
+        try { toast.success((await saveDayStart(start)).message, { autoClose: 2500 }); changed(); } catch (e) { setData(before); toast.error(`No se guardó: ${(e as Error).message}`); }
+    };
     // Dentro de un grupo, el orden es para todos los días. Lo que cambia de grupo (y el orden de Urgente, que lo llenan los
     // atrasos) vale solo por ese día: el aviso ofrece dejarlo siempre
     const reorder = async (p: Priority, keys: string[], moved: string, crossed: boolean, stages: PlanStage[]) => {
@@ -381,6 +430,7 @@ export const CalendarPage: React.FC = () => {
         onPlan: savePlan,
         onStage: (i: CalendarItem, p: Priority, scope: Scope) => void stage(i, p, scope),
         otherDay: selected !== today,
+        onHour: (i: CalendarItem) => setHourOf(planKey(i)),
     };
     const onNow = (i: CalendarItem) => { pick(planKey(i)); window.scrollTo({ top: 0, behavior: "smooth" }); };
 
@@ -394,6 +444,19 @@ export const CalendarPage: React.FC = () => {
     const restDay = weekdayOf(selected) === 7 ? "Domingo: no se trabaja." : week?.holidays?.includes(selected) ? "Feriado: no se trabaja." : null;
     const dayPlan = otherDay ? week?.plans?.[selected] ?? [] : [];
     const dayByKey = Object.fromEntries((dayItems ?? []).map((i) => [planKey(i), i]));
+    // 24/12/2026: el día por horas (hoy, o el que se planea)
+    const boardItems = otherDay ? dayItems ?? [] : [...(data?.overdue ?? []), ...(data?.resolved ?? []), ...(data?.items ?? [])];
+    const boardChoices = (otherDay ? week?.choices : data?.choices) ?? [];
+    const minuteNow = otherDay ? null : minuteIn(clock + (data?.clock_offset ?? 0), zone.key, today);
+    const hourItem = hourOf ? boardItems.find((i) => planKey(i) === hourOf) : undefined;
+    // «Pasar al…» solo si ese día no sale ya la misma tarea (una que se repite)
+    const dayAfter = nextWorkday(selected, otherDay ? week?.holidays : data?.holidays);
+    const moveTo = hourItem && (week?.days[dayAfter] ?? nextDay?.days[dayAfter] ?? []).some((i) => i.item_key === hourItem.item_key) ? null : dayAfter;
+    const board = {
+        items: boardItems, agent: (otherDay ? week?.agent?.[selected] : data?.agent) ?? [], choices: boardChoices, dayStart: data?.day_start ?? 420, now: minuteNow, busy, zoneLabel: zone.label,
+        onDrop: (i: CalendarItem, patch: HourPatch) => void setHour(i, patch, "day"), onOpen: handlers.onHour, onMode: (b: Block) => void setMode(b), onStart: (m: number) => void setStart(m),
+        onArrange: () => void wholeDay(() => arrangeDay(selected)), onClear: () => void wholeDay(() => clearHours(selected)),
+    };
     const nextSource = tomorrowInWeek ? week : nextDay;
     const nextItems = nextSource?.days[tomorrow] ?? [];
     const nextPlan = nextSource?.plans?.[tomorrow] ?? [];
@@ -401,7 +464,7 @@ export const CalendarPage: React.FC = () => {
 
     return (
         <Layout>
-            <Box sx={{ ...geist, color: t.ink, maxWidth: 640, mx: "auto", px: { xs: 0, sm: 1 }, pb: 6 }}>
+            <Box sx={{ ...geist, color: t.ink, maxWidth: 1040, mx: "auto", px: { xs: 0, sm: 1 }, pb: 6 }}>
                 {/* 0. Su frase (24/12/2026) */}
                 <DayPhrase phrase={data?.phrase} loading={!data && !error} onSaved={(phrase) => { setData((d) => d && { ...d, phrase }); notifyCalendarChanged(); }} />
                 {/* 1. Qué día es y qué tan fresco está */}
@@ -457,9 +520,9 @@ export const CalendarPage: React.FC = () => {
                             : selected > today ? (
                                 <>
                                     <Typography sx={{ fontSize: 14, color: t.muted, mt: 0.5 }}>
-                                        {plural(dayItems.length, "cosa", "cosas")} · ~{minutesText(dayPlan.reduce((n, s) => n + s.minutes, 0))} de trabajo. Acomódalas arrastrando.
+                                        {plural(dayItems.length, "cosa", "cosas")} · ~{minutesText(dayPlan.reduce((n, s) => n + s.minutes, 0))} de trabajo. Ponles hora arrastrando.
                                     </Typography>
-                                    <TaskBoard stages={dayPlan} byKey={dayByKey} busy={busy} {...handlers} onReorder={(p, keys, moved, crossed) => reorder(p, keys, moved, crossed, dayPlan)} zoneLabel={zone.label} />
+                                    <DayBoard stages={dayPlan} {...board} {...handlers} onReorder={(p, keys, moved, crossed) => reorder(p, keys, moved, crossed, dayPlan)} />
                                 </>
                             ) : (
                                 <>
@@ -516,8 +579,7 @@ export const CalendarPage: React.FC = () => {
                             </Typography>
                         )}
 
-                        {/* 4. Las etapas y la misión de ahora */}
-                        {stageStats.length > 1 && <StageMap stages={stageStats} current={current && current.stage.key !== "later" ? current.stage.key : null} />}
+                        {/* 4. La misión de ahora */}
                         {cheer && (
                             <Box role="status" sx={{ mt: 2, p: "10px 14px", borderRadius: "8px", display: "flex", gap: 1, alignItems: "center", bgcolor: t.greenSoft, color: t.greenInk, ...appear }}>
                                 <CheckCircleRounded sx={{ fontSize: 20 }} /><Typography sx={{ fontSize: 14, color: "inherit" }}>{cheer}</Typography>
@@ -551,19 +613,17 @@ export const CalendarPage: React.FC = () => {
                         ) : current && byKey[planKey(current)] && (
                             <MissionNow key={planKey(current)} item={byKey[planKey(current)]} reason={current.reason} stage={current.stage}
                                 n={closedToday.length + 1} total={closedToday.length + order.length} busy={busy === planKey(current)} busyKey={busy}
-                                picked={!runningEntry && !!pickedEntry && pickedEntry !== order[0]} onBackToOrder={() => pick(null)} {...handlers}
+                                picked={!runningEntry && !!pickedEntry && pickedEntry !== usual} onBackToOrder={() => pick(null)} {...handlers}
                                 timer={data.timers[planKey(current)]} offset={data.clock_offset} usual={data.usual[current.item_key]} onTimer={onTimer} zoneLabel={zone.label} />
                         )}
 
-                        {/* 5. Lo que sigue, por etapas: se acomoda arrastrando */}
-                        {order.length > 1 && (
-                            <Typography sx={{ fontSize: 13, color: t.muted, mt: 3 }}>
-                                Lo que sigue: hazlo en el orden que quieras. Para cambiar una de lugar o de prioridad, arrástrala por ⋮⋮ o toca su botón de minutos.
-                            </Typography>
-                        )}
-                        {order.length > 0 && (
-                            <TaskBoard stages={data.plan} byKey={byKey} hidden={current && !allDone ? planKey(current) : null} busy={busy} {...handlers} onNow={onNow}
-                                onReorder={(p, keys, moved, crossed) => reorder(p, keys, moved, crossed, data.plan)} timingOf={(k) => timingText(data.timers[k])} zoneLabel={zone.label} />
+                        {/* 5. El día por horas: lo que no tiene hora, a la izquierda; se acomoda arrastrando */}
+                        {(order.length > 0 || closedToday.some((i) => i.start != null)) && (
+                            <Box sx={{ mt: 3.5 }}>
+                                <Typography component="h2" sx={{ fontSize: 18, fontWeight: 600 }}>Tus horas</Typography>
+                                <DayBoard stages={data.plan} {...board} {...handlers} current={current && !allDone ? planKey(current) : null} onNow={onNow}
+                                    onReorder={(p, keys, moved, crossed) => reorder(p, keys, moved, crossed, data.plan)} timingOf={(k) => timingText(data.timers[k])} />
+                            </Box>
                         )}
 
                         {/* 6. Lo hecho hoy y mañana, plegados */}
@@ -597,6 +657,12 @@ export const CalendarPage: React.FC = () => {
             <NoteDialog open={dialog} onClose={() => setDialog(null)} onSaved={() => { setDialog(null); changed(); }} zoneLabel={zone.label} />
             <ZoneDialog open={zoneOpen} onClose={() => setZoneOpen(false)} onSaved={() => { setZoneOpen(false); changed(); }} />
             <RemindersDialog open={remindersOpen} onClose={() => setRemindersOpen(false)} onSaved={() => { setRemindersOpen(false); changed(); }} />
+            {hourItem && (
+                <HourDialog key={hourOf} item={hourItem} date={selected} items={boardItems} now={minuteNow} zoneLabel={zone.label} busy={busy} {...handlers} onNow={otherDay ? undefined : onNow}
+                    block={blocksOf(boardItems.filter((i) => i.status !== "dismissed"), boardChoices).find((b) => b.items.length > 1 && b.items.includes(hourItem)) ?? null}
+                    next={moveTo} onClose={() => setHourOf(null)} onSave={(i, patch, scope) => void setHour(i, patch, scope)}
+                    onMode={(b) => void setMode(b)} onMoveDay={(i, to) => void wholeDay(() => moveToDay(i, to))} />
+            )}
             {payDialog}
         </Layout>
     );

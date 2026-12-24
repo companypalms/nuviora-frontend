@@ -6,7 +6,7 @@
 // .250: en los pagos al equipo, cada vendedora (o líder) trae «Registrar pago» o, ya pagada, «Pagado…» con «Anular»;
 // la tarea se tilda sola (la casilla abre «Registrar pago» y, sin nada que pagar todavía, queda apagada: «Se tilda sola»).
 import React, { FC, useState } from "react";
-import { Box, Button, Checkbox, Collapse, IconButton, ListItemIcon, Menu, MenuItem, Stack, Typography } from "@mui/material";
+import { Box, Button, ButtonBase, Checkbox, Collapse, IconButton, ListItemIcon, Menu, MenuItem, Stack, Typography } from "@mui/material";
 import CheckRounded from "@mui/icons-material/CheckRounded";
 import DragIndicatorRounded from "@mui/icons-material/DragIndicatorRounded";
 import ExpandMoreRounded from "@mui/icons-material/ExpandMoreRounded";
@@ -56,6 +56,8 @@ export type RowHandlers = {
     onStage: (item: CalendarItem, priority: Priority, scope: Scope) => void;
     /** Se está planeando otro día: «Solo ese día» en vez de «Solo hoy». */
     otherDay?: boolean;
+    /** 24/12/2026: abre la ventana con su hora, sus minutos, su prioridad y su alarma (HourDialog). */
+    onHour?: (item: CalendarItem) => void;
     /** "Hacerla ahora": pasa a la tarjeta grande. */
     onNow?: (item: CalendarItem) => void;
 };
@@ -77,6 +79,8 @@ type Props = RowHandlers & {
     /** .108: lo de su reloj, en palabras ("En pausa · 3:20", "12 min · a tiempo"). */
     timing?: string;
     dragging?: boolean;
+    /** En una columna angosta (la lista al lado de las horas): el botón de la hora va debajo, también en computadora. */
+    narrow?: boolean;
 };
 
 /** Cuántas líneas del detalle (vendedoras, agencias) se ven antes de "Ver todas". */
@@ -161,7 +165,7 @@ export const ItemDetails: FC<{
             {(item.group === null && item.repeat_label) && (
                 <Typography sx={{ fontSize: 13, color: t.muted, mt: 0.75 }}>
                     {item.repeat_label}
-                    {moved && ` · ${movedText(item.due_date, item.date)}`}
+                    {moved && ` · ${item.moved_by_owner ? `La pasaste del ${shortDate(item.due_date)}` : movedText(item.due_date, item.date)}`}
                 </Typography>
             )}
             {item.help && <Typography sx={{ fontSize: 13, color: t.muted, mt: 0.75, overflowWrap: "anywhere" }}>Por qué importa: {item.help}</Typography>}
@@ -184,7 +188,7 @@ export const ItemDetails: FC<{
     );
 };
 
-export const TaskRow: FC<Props> = ({ item, reason, busy, busyKey, handle, onMove, canUp, canDown, compact, dragging, timing, onDone, onUndo, onDismiss, onEdit, onPay, onTeamPay, onTeamVoid, onPlan, onStage, otherDay, onNow }) => {
+export const TaskRow: FC<Props> = ({ item, reason, busy, busyKey, handle, onMove, canUp, canDown, compact, dragging, timing, narrow, onHour, onDone, onUndo, onDismiss, onEdit, onPay, onTeamPay, onTeamVoid, onPlan, onStage, otherDay, onNow }) => {
     const t = useTokens();
     const navigate = useNavigate();
     const [open, setOpen] = useState(false);
@@ -211,8 +215,14 @@ export const TaskRow: FC<Props> = ({ item, reason, busy, busyKey, handle, onMove
     const late = item.status === "overdue" && !reason ? `Atrasada: era del ${shortDate(item.date).split(" ")[1]}` : null;
     const inside = left.length === 0 ? null : `${left.slice(0, 2).map((c) => c.title).join(" · ")}${left.length > 2 ? ` y ${left.length - 2} más` : ""}`;
     const line = closed ? [markLine(item), timing].filter(Boolean).join(" · ")
-        : [late, timing, reason, decisions ? (open ? null : inside) : inside ? `con ${left.length === 1 ? "1 parte más" : `${left.length} partes más`}` : whereOf(item), item.time && item.status !== "overdue" ? `a las ${item.time}` : null,
+        : [late, item.freed_by ? `Quedó libre: hiciste «${item.freed_by}»` : null, timing, reason, decisions ? (open ? null : inside) : inside ? `con ${left.length === 1 ? "1 parte más" : `${left.length} partes más`}` : narrow ? null : whereOf(item), item.time && !narrow && item.status !== "overdue" ? `a las ${item.time}` : null,
             lock ? "Se tilda sola al registrar los pagos" : null].filter(Boolean).join(" · ");
+
+    const more = !compact && (!closed || paidLines || parts.length > 0) && (
+        <TextAction onClick={() => setOpen((o) => !o)} aria-expanded={open} sx={{ color: t.muted, fontSize: 13 }}>{open ? "Ocultar" : paidLines && closed ? "Ver los pagos"
+            : decisions ? (closed ? "Ver cuáles" : left.length === 1 ? "Verla" : `Ver las ${left.length}`) : closed ? "Ver las partes" : "Cómo y por qué"}</TextAction>
+    );
+    const chipRow = narrow && !closed; // en la lista angosta, el detalle está en la ventana que abren el título y el botón de la hora
 
     return (
         <Box sx={{ ...cardSx(t), display: "flex", flexWrap: "wrap", gap: { xs: 0.75, sm: 1 }, alignItems: "flex-start", p: { xs: "8px 8px 8px 4px", sm: "10px 10px 10px 6px" }, mb: 0.75,
@@ -240,17 +250,17 @@ export const TaskRow: FC<Props> = ({ item, reason, busy, busyKey, handle, onMove
             <Box sx={{ flex: 1, minWidth: 0, pt: "9px", ml: { xs: 0.5, sm: 1 } }}>
                 <Typography sx={{ fontSize: 15, fontWeight: closed ? 400 : 500, lineHeight: 1.35, overflowWrap: "anywhere",
                     color: closed ? t.faint : t.ink, textDecoration: done ? "line-through" : "none" }}>
-                    {item.title}
+                    {chipRow && onHour && !decisions
+                        ? <ButtonBase onClick={() => onHour(item)} disableRipple sx={{ font: "inherit", textAlign: "left", borderRadius: "4px", "&:hover": { textDecoration: "underline", textUnderlineOffset: 3 }, "&.Mui-focusVisible": { outline: `2px solid ${t.ink}`, outlineOffset: 2 } }}>{item.title}</ButtonBase>
+                        : item.title}
                 </Typography>
                 <Typography component="div" sx={{ fontSize: 13, color: item.status === "overdue" ? t.red : t.muted, mt: 0.25, overflowWrap: "anywhere" }}>
                     {line}
-                    {!compact && (!closed || paidLines || parts.length > 0) && (
-                        <>{line && " · "}<TextAction onClick={() => setOpen((o) => !o)} aria-expanded={open} sx={{ color: t.muted }}>{open ? "Ocultar" : paidLines && closed ? "Ver los pagos"
-                            : decisions ? (closed ? "Ver cuáles" : left.length === 1 ? "Verla" : `Ver las ${left.length}`) : closed ? "Ver las partes" : "Cómo y por qué"}</TextAction></>
-                    )}
+                    {more && !chipRow && <>{line && " · "}{more}</>}
+                    {!closed && item.freed_by && <> · <TextAction onClick={() => onDismiss(item)} disabled={busy} sx={{ color: t.muted }}>Hoy ya no</TextAction></>}
                 </Typography>
                 {/* En el celular el botón de minutos va debajo, para que el título tenga lugar */}
-                {!closed && <Box sx={{ display: { xs: "flex", sm: "none" }, mt: 0.75 }}><PlanChip item={item} onSave={onPlan} onStage={onStage} otherDay={otherDay} disabled={busy} /></Box>}
+                {!closed && <Box sx={{ display: { xs: "flex", sm: narrow ? "flex" : "none" }, flexWrap: "wrap", alignItems: "center", columnGap: 1.25, mt: 0.5 }}><PlanChip item={item} onHour={onHour} onSave={onPlan} onStage={onStage} otherDay={otherDay} disabled={busy} />{chipRow && decisions && more}</Box>}
                 {!compact && (
                     <Collapse in={open && !decisions && (!closed || paidLines)} unmountOnExit>
                         <ItemDetails item={item} busy={busy} onDone={onDone} onPay={onPay} onTeamPay={onTeamPay} onTeamVoid={onTeamVoid} />
@@ -258,7 +268,7 @@ export const TaskRow: FC<Props> = ({ item, reason, busy, busyKey, handle, onMove
                 )}
             </Box>
             <Stack direction="row" alignItems="center" sx={{ flex: "none", pt: "4px" }}>
-                {!closed && <Box sx={{ display: { xs: "none", sm: "flex" } }}><PlanChip item={item} onSave={onPlan} onStage={onStage} otherDay={otherDay} disabled={busy} /></Box>}
+                {!closed && !narrow && <Box sx={{ display: { xs: "none", sm: "flex" } }}><PlanChip item={item} onHour={onHour} onSave={onPlan} onStage={onStage} otherDay={otherDay} disabled={busy} /></Box>}
                 {!auto && !(decisions && done) && (
                     <IconButton size="small" aria-label={`Más opciones de ${item.title}`} onClick={(e) => setAnchor(e.currentTarget)} disabled={busy} sx={{ width: 36, height: 36, color: t.muted }}>
                         <MoreVertRounded fontSize="small" />
@@ -275,7 +285,7 @@ export const TaskRow: FC<Props> = ({ item, reason, busy, busyKey, handle, onMove
                 {!closed && onNow && <MenuItem onClick={() => { close(); onNow(item); }}><ListItemIcon><PlayArrowRounded fontSize="small" /></ListItemIcon>Hacerla ahora</MenuItem>}
                 {!closed && onMove && canUp && <MenuItem onClick={() => { close(); onMove(-1); }}><ListItemIcon><ArrowUpwardRounded fontSize="small" /></ListItemIcon>Subir</MenuItem>}
                 {!closed && onMove && canDown && <MenuItem onClick={() => { close(); onMove(1); }}><ListItemIcon><ArrowDownwardRounded fontSize="small" /></ListItemIcon>Bajar</MenuItem>}
-                {!closed && <MenuItem onClick={() => { setPlanAt(anchor); close(); }}><ListItemIcon><FlagRounded fontSize="small" /></ListItemIcon>Cambiar la prioridad</MenuItem>}
+                {!closed && <MenuItem onClick={() => { if (onHour) onHour(item); else setPlanAt(anchor); close(); }}><ListItemIcon><FlagRounded fontSize="small" /></ListItemIcon>{onHour ? "Ponerle hora o cambiar la prioridad" : "Cambiar la prioridad"}</MenuItem>}
                 {closed
                     ? <MenuItem onClick={() => { close(); onUndo(item); }}>Deshacer (vuelve a quedar pendiente)</MenuItem>
                     : <MenuItem onClick={() => { close(); onDismiss(item); }}>{decisions ? "Descartar todas por hoy" : "Descartar hoy"}</MenuItem>}

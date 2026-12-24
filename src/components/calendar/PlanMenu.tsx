@@ -28,7 +28,7 @@ export const ChoiceButton: FC<{ on: boolean; onClick: () => void; children: Reac
 };
 
 /** Las cuatro prioridades, en una fila. */
-const PriorityChoices: FC<{ value: Priority | null; onPick: (p: Priority) => void }> = ({ value, onPick }) => (
+export const PriorityChoices: FC<{ value: Priority | null; onPick: (p: Priority) => void }> = ({ value, onPick }) => (
     <Box role="group" aria-label="Prioridad" sx={{ display: "grid", gridTemplateColumns: "repeat(4, minmax(0, 1fr))", gap: 0.75 }}>
         {PRIORITIES.map((p) => (
             <ChoiceButton key={p.key} on={value === p.key} onClick={() => onPick(p.key)} label={`Prioridad ${p.label.toLowerCase()}: ${p.hint}`} sx={{ px: 0.5, minWidth: 0, fontSize: 13 }}>
@@ -38,7 +38,7 @@ const PriorityChoices: FC<{ value: Priority | null; onPick: (p: Priority) => voi
     </Box>
 );
 
-const MinuteChoices: FC<{ minutes: number; onPick: (m: number) => void }> = ({ minutes, onPick }) => (
+export const MinuteChoices: FC<{ minutes: number; onPick: (m: number) => void }> = ({ minutes, onPick }) => (
     <Box role="group" aria-label="Minutos" sx={{ display: "grid", gridTemplateColumns: "repeat(4, minmax(0, 1fr))", gap: 0.75 }}>
         {MINUTE_CHOICES.map((m) => (
             <ChoiceButton key={m} on={minutes === m} onClick={() => onPick(m)} label={minutesText(m)} sx={{ px: 0.25, minWidth: 0, fontSize: 13, whiteSpace: "nowrap" }}>{minutesText(m)}</ChoiceButton>
@@ -109,22 +109,22 @@ export const PlanPopover: FC<{
     );
 };
 
-/** El botón "5 min" de una cosa: abre la ventanita. */
+/** El botón "5 min" de una cosa: abre la ventanita (o, en «Tu día», la ventana con su hora: onHour). */
 export const PlanChip: FC<{
     item: CalendarItem; disabled?: boolean;
-    onSave: (item: CalendarItem, patch: PlanPatch) => void; onStage: (item: CalendarItem, priority: Priority, scope: Scope) => void; otherDay?: boolean;
-}> = ({ item, onSave, onStage, otherDay, disabled }) => {
+    onSave: (item: CalendarItem, patch: PlanPatch) => void; onStage: (item: CalendarItem, priority: Priority, scope: Scope) => void; otherDay?: boolean; onHour?: (item: CalendarItem) => void;
+}> = ({ item, onSave, onStage, otherDay, disabled, onHour }) => {
     const t = useTokens();
     const [anchor, setAnchor] = useState<HTMLElement | null>(null);
     return (
         <>
-            <ButtonBase onClick={(e) => setAnchor(e.currentTarget)} disabled={disabled}
-                aria-label={`${minutesText(item.minutes)}, prioridad ${item.priority}. Cambiar el tiempo o la prioridad de ${item.title}`}
+            <ButtonBase onClick={(e) => (onHour ? onHour(item) : setAnchor(e.currentTarget))} disabled={disabled}
+                aria-label={`${minutesText(item.minutes)}, prioridad ${item.priority}. ${onHour ? "Ponerle hora o cambiarla" : "Cambiar el tiempo o la prioridad"}: ${item.title}`}
                 sx={{ flex: "none", minHeight: { xs: 40, sm: 32 }, px: 1, borderRadius: "8px", gap: 0.5, fontSize: 13, color: t.muted, border: `1px solid ${t.line}`,
                     whiteSpace: "nowrap", "&:hover": { borderColor: t.faint, color: t.ink }, "&.Mui-focusVisible": { outline: `2px solid ${t.ink}`, outlineOffset: 2 } }}>
-                <ScheduleRoundedIcon sx={{ fontSize: 15 }} />{minutesText(item.minutes)}
+                <ScheduleRoundedIcon sx={{ fontSize: 15 }} />{onHour ? `${item.time ?? "Poner hora"} · ` : ""}{minutesText(item.minutes)}
             </ButtonBase>
-            <PlanPopover item={item} anchor={anchor} onClose={() => setAnchor(null)} onSave={onSave} onStage={onStage} otherDay={otherDay} />
+            {!onHour && <PlanPopover item={item} anchor={anchor} onClose={() => setAnchor(null)} onSave={onSave} onStage={onStage} otherDay={otherDay} />}
         </>
     );
 };

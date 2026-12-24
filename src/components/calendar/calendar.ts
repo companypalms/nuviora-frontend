@@ -3,6 +3,7 @@
 // backend (Services\Calendar\Rules\Schedule): aquí solo se muestra. Solo el Admin.
 import { api } from "../finance/finance";
 import type { Tokens } from "../ui/design";
+import type { AgentTask, Alarm, HourScope } from "./hours";
 export { todayCaracas } from "../finance/finance";
 
 export type ItemType = "payment" | "task" | "review";
@@ -16,7 +17,8 @@ export const priorityOf = (s: StageKey): Priority | null => (s === "urgent" ? "u
 /** missed: su día pasó sin hacerse, pero no se acumula (las tareas de todos los días). */
 export type ItemStatus = "pending" | "done" | "dismissed" | "overdue" | "missed";
 /** .129: también todos los días (de lunes a sábado), algunos días de la semana y cada cierto número de días. */
-export type Repeat = "none" | "daily" | "weekly" | "every_days" | "monthly" | "twice_monthly";
+/** 24/12/2026: y el primer jueves o el último viernes de cada mes (repeat_days: el día; repeat_every: cuál, 5 = el último). */
+export type Repeat = "none" | "daily" | "weekly" | "every_days" | "monthly" | "monthly_weekday" | "twice_monthly";
 export type NoteKind = "task" | "payment";
 
 export type NoteFields = {
@@ -113,6 +115,13 @@ export type CalendarItem = {
     streak?: boolean;
     /** 24/12/2026 (la prioridad libre): en qué etapa quedó hoy, y la prioridad que tiene «solo hoy» (null: la de siempre). */
     stage?: StageKey; day_priority?: Priority | null;
+    /**
+     * 24/12/2026, el día por horas: a qué hora va (minutos desde la medianoche en la hora del dueño; null: sin hora), de dónde
+     * salió esa hora, su alarma, desde qué hora se puede hacer, y con cuál quedó libre si era «una u otra».
+     */
+    start?: number | null; hour_scope?: HourScope | null; alarm?: Alarm; earliest?: number | null; freed_by?: string;
+    /** La pasó el dueño a este día (no fue por un domingo o un feriado). */
+    moved_by_owner?: boolean;
     /** 24/12/2026: lo que va adentro de una línea que junta varias («Decisiones de hoy»; las partes de una revisión). */
     children?: CalendarItem[];
     /** En una revisión con partes: lo suyo ya está y falta alguna parte. En una parte: la cerró el dueño junto con la revisión. */
@@ -144,6 +153,8 @@ export type RangeResponse = {
     /** .107: cada día en el orden en que se hace (lo atrasado va en el de hoy). */
     plans: Record<string, PlanStage[]>;
     zone?: CalendarZone;
+    /** 24/12/2026: lo programado de la IA cada día, los bloques en que se hace una u otra y «Hoy empiezo a las…». */
+    agent?: Record<string, AgentTask[]>; choices?: string[]; day_start?: number;
     /** Ajuste del 15/12/2026: los feriados de ese rango (como un domingo: «Feriado: no se trabaja.»). */
     holidays?: string[];
 };
@@ -170,6 +181,9 @@ export type TodayResponse = {
     server_now: string;
     /** .108 "Tu hora": la zona de las horas de este calendario (los días siguen siendo los de Venezuela). */
     zone: CalendarZone;
+    /** 24/12/2026: la de ahora (planKey: la del reloj, la de este bloque de horas o la primera), lo programado de la IA, los bloques
+     *  en que se hace una u otra y «Hoy empiezo a las…». */
+    focus?: string | null; agent?: AgentTask[]; choices?: string[]; day_start?: number;
     /** 24/12/2026: la frase en grande de arriba (vacía: sin frase). */
     phrase?: string;
     /** Lo calcula la pantalla al recibirlo: cuánto va adelantado el reloj del servidor (ms). */
@@ -316,15 +330,24 @@ export const TYPE_META: Record<ItemType, { label: string; color: "success" | "in
     review: { label: "Revisión", color: "secondary" },
 };
 
+/** "weekdays" (de lunes a viernes) es un atajo de "weekly" con esos cinco días. */
+export type RepeatPick = Repeat | "weekdays";
+/** Cuál del mes: "el primer jueves", "el último viernes". */
+export const NTH = ["primer", "segundo", "tercer", "cuarto", "último"];
+/** Cuál de su mes es una fecha (el 5.º cuenta como el último). */
+export const nthOf = (ymd: string) => Math.min(5, Math.ceil(Number(ymd.slice(8, 10)) / 7));
+
 /** Las opciones de "Se repite", con el día de la fecha elegida: "Cada mes (el día 5)". */
-export const repeatChoices = (date: string): { value: Repeat; label: string }[] => {
+export const repeatChoices = (date: string): { value: RepeatPick; label: string }[] => {
     const dayNum = date ? Number(date.slice(8, 10)) : 0;
     return [
-        { value: "none", label: "Solo ese día" },
-        { value: "daily", label: "Todos los días (de lunes a sábado)" },
-        { value: "weekly", label: "Algunos días de la semana" },
+        { value: "none", label: "Una vez, solo ese día" },
+        { value: "daily", label: "De lunes a sábado" },
+        { value: "weekdays", label: "De lunes a viernes" },
+        { value: "weekly", label: "Los días que marque" },
         { value: "every_days", label: "Cada cierto número de días" },
         { value: "monthly", label: date ? (dayNum >= 31 ? "Cada mes (el último día)" : `Cada mes (el día ${dayNum})`) : "Cada mes" },
+        { value: "monthly_weekday", label: "Cada mes, un lunes, martes…" },
         { value: "twice_monthly", label: "El 15 y el último de cada mes" },
     ];
 };
@@ -343,9 +366,10 @@ export const repeatSentence = (f: NoteFields): string | null => {
     const dayNum = Number(f.date.slice(8, 10));
     const what: Record<Exclude<Repeat, "none">, string | null> = {
         daily: "todos los días, de lunes a sábado",
-        weekly: list ? `${every > 1 ? `cada ${every} semanas` : "cada semana"}, los ${list}` : null,
+        weekly: names.length === 5 && !names.includes("sábados") && !names.includes("domingos") ? `de lunes a viernes${every > 1 ? `, cada ${every} semanas` : ""}` : list ? `${every > 1 ? `cada ${every} semanas` : "cada semana"}, los ${list}` : null,
         every_days: every >= 2 && every <= 60 ? `cada ${every} días` : null,
         monthly: dayNum >= 31 ? "cada mes, el último día" : `cada mes, el día ${dayNum}`,
+        monthly_weekday: names[0] ? `cada mes, el ${NTH[every - 1] ?? NTH[0]} ${WEEKDAYS[repeatDaysOf(f)[0] - 1]}` : null,
         twice_monthly: "el 15 y el último de cada mes",
     };
     const text = what[f.repeat];
@@ -363,7 +387,7 @@ export const PRIORITIES: { key: Priority; label: string; hint: string }[] = [
     { key: "baja", label: "Baja", hint: "puede esperar" },
 ];
 /** Los minutos que se eligen con un toque. */
-export const MINUTE_CHOICES = [5, 10, 15, 20, 30, 45, 60, 90];
+export const MINUTE_CHOICES = [5, 10, 15, 20, 30, 45, 60, 90, 120, 150, 180, 240];
 /** Una cosa en un día (la misma nota puede salir en otro día). */
 export const planKey = (i: { item_key: string; due_date: string }) => `${i.item_key}|${i.due_date}`;
 /** "5 min", "1 h 25 min". */
