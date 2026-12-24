@@ -5,6 +5,7 @@
 // No usa useValidateSession: sin señal, esa saca a la persona a la entrada. Aquí solo sale si el servidor dice que la clave ya no vale.
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { getCookieValue } from "../../lib/functions";
+import { agencyPhoto } from "./photos";
 import { type Action, type Trip, applyAction, screenOf } from "./trip";
 
 type Saved = Action & { key: string; at: number };
@@ -17,16 +18,22 @@ const MEMORY = "nx-chofer";
 export const DRIVER_PHONE = "nx-chofer-telefono";
 export const forgetDriver = () => { try { [MEMORY, DRIVER_PHONE].forEach((k) => localStorage.removeItem(k)); } catch { /* nada */ } };
 const LATER = 12_000; // sin señal no se queda esperando: en 12 segundos lo guarda y sigue
+const LATER_PHOTO = 45_000; // con una foto y poca señal tarda más
 
 const read = (): Memory => {
-    try { return { data: null, queue: [], ...JSON.parse(localStorage.getItem(MEMORY) ?? "{}") }; } catch { return { data: null, queue: [] }; }
+    try {
+        const m: Memory = { data: null, queue: [], ...JSON.parse(localStorage.getItem(MEMORY) ?? "{}") };
+        // lo guardado antes de que hubiera piezas malas
+        if (m.data?.trip && !m.data.trip.bad) m.data.trip.bad = [];
+        return m;
+    } catch { return { data: null, queue: [] }; }
 };
 const write = (m: Memory) => { try { localStorage.setItem(MEMORY, JSON.stringify(m)); } catch { /* sin espacio: sigue en memoria */ } };
 
 /** status 0: no llegó al servidor. */
-const send = async (url: string, body?: unknown): Promise<{ status: number; json: { message?: string; data?: Data } }> => {
+const send = async (url: string, body?: Partial<Action> & Record<string, unknown>): Promise<{ status: number; json: { message?: string; data?: Data } }> => {
     const stop = new AbortController();
-    const timer = setTimeout(() => stop.abort(), LATER);
+    const timer = setTimeout(() => stop.abort(), body?.photo ? LATER_PHOTO : LATER);
     try {
         const r = await fetch(`${import.meta.env.VITE_BACKEND_API_URL}${url}`, {
             method: body ? "POST" : "GET", signal: stop.signal,
@@ -99,8 +106,11 @@ export const useDriverTrip = () => {
     }, [sync, waiting]);
 
     // las fotos se piden todas de una vez, para que estén cuando no haya señal
-    const photos = (data?.trip?.items ?? []).map((i) => i.image ?? "").join("|");
+    const photos = [...(data?.trip?.items ?? []), ...(data?.trip?.bad ?? [])].map((i) => i.image ?? "").join("|");
     useEffect(() => { photos.split("|").filter(Boolean).forEach((src) => { new Image().src = src; }); }, [photos]);
+
+    const agencyPhotos = (data?.trip?.bad ?? []).filter((b) => b.agency_photo && b.state === "waiting").map((b) => b.id).join("|");
+    useEffect(() => { agencyPhotos.split("|").filter(Boolean).forEach((id) => { void agencyPhoto(Number(id)); }); }, [agencyPhotos]);
 
     const act = useCallback((a: Action) => {
         setMessage(null);

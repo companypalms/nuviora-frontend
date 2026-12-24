@@ -7,7 +7,7 @@ import { Link, useSearchParams } from "react-router-dom";
 import { Alert, Box, Button, Checkbox, Dialog, MenuItem, Skeleton, Stack, TextField, Typography, useMediaQuery, useTheme } from "@mui/material";
 import { toast } from "react-toastify";
 import { api, errorMessage, todayCaracas } from "../../finance/finance";
-import { type Action, type Trip, type TripStop, nameOf, pieces, screenOf } from "../../driver/trip";
+import { type Action, type Trip, type TripStop, badPieces, nameOf, pieces, screenOf } from "../../driver/trip";
 import { cardSx, geist, inkSx, lineSx, tapSx, useTokens } from "../../ui/design";
 import { Dot, TextAction } from "../../ui/designParts";
 
@@ -132,7 +132,7 @@ const TripCard = ({ trip, onHelp, onCancel }: { trip: OwnerTrip; onHelp?: () => 
                 <Typography sx={{ fontSize: 14, mt: 0.5, display: "flex", alignItems: "center", gap: 1 }}><Dot color={t.red} /><span>{trip.to_decide === 1 ? "Falta 1 pieza" : `Faltan ${trip.to_decide} piezas`}: decídelo en <Link to="/piezas-en-la-calle" style={{ color: "inherit", fontWeight: 600 }}>Piezas en la calle</Link></span></Typography>
             )}
             <Box component="ol" sx={{ listStyle: "none", p: 0, m: 0, mt: 1 }}>
-                {trip.stops.filter((x) => x.pickup.length || x.drop.length || trip.lines.some((l) => l.drop === x.id && !l.gone)).map((x) => (
+                {trip.stops.filter((x) => x.pickup.length || x.drop.length || trip.lines.some((l) => l.drop === x.id && !l.gone) || trip.bad.some((b) => b.stop === x.id) || (x.bad_place && onBoard(trip).length > 0)).map((x) => (
                     <Box component="li" key={x.id} sx={{ borderTop: `1px solid ${t.line}`, py: 1, borderLeft: `3px solid ${x.id === at ? t.ink : "transparent"}`, pl: 1 }}>
                         <Typography sx={{ fontSize: 14, fontWeight: 600 }}>{x.warehouse}<Box component="span" sx={{ fontWeight: 400, color: t.muted }}>{x.done ? ` · listo ${x.done_at ?? ""}` : x.arrived ? ` · llegó ${x.arrived_at ?? ""}` : ""}</Box></Typography>
                         {toCome(trip, x) > 0 && <Line>Va a entregar {pieces(toCome(trip, x))}</Line>}
@@ -146,6 +146,7 @@ const TripCard = ({ trip, onHelp, onCancel }: { trip: OwnerTrip; onHelp?: () => 
                                 Recoge {nameOf(p)}: {p.taken === null ? p.planned : p.taken === p.planned ? p.taken : `${p.taken} de ${p.planned}`}{p.agency_said !== null && p.agency_said !== p.taken ? ` · la agencia dice ${p.agency_said}` : ""}
                             </Line>
                         ))}
+                        <BadLines trip={trip} stop={x} />
                         {x.answer && <Typography sx={{ fontSize: 12, color: t.muted }}>{ANSWER[x.answer]}</Typography>}
                         {x.without_signature && <Line bad>Siguió sin la firma de la agencia: pídesela hoy</Line>}
                     </Box>
@@ -167,18 +168,34 @@ const Line = ({ children, bad, soft }: { children: ReactNode; bad?: boolean; sof
     return <Typography component="div" sx={{ fontSize: 14, display: "flex", alignItems: "center", gap: 1 }}>{(bad || soft) && <Dot color={bad ? t.red : t.amber} size={8} />}<span>{children}</span></Typography>;
 };
 
+/** Las que ya metió en su bolsa (también las que ya dejó). */
+const onBoard = (trip: OwnerTrip) => trip.bad.filter((b) => ["carried", "delivered"].includes(b.state) || (b.state === "closed" && b.said === "bad" && b.handled));
+
+/** Las piezas malas de una parada: cuántas revisa y qué dijo de cada una; al final, dónde las deja. */
+const BadLines = ({ trip, stop }: { trip: OwnerTrip; stop: OwnerStop }) => {
+    if (stop.bad_place) return <Line>{stop.done ? "Dejó" : "Va a dejar"} {badPieces(onBoard(trip).length)}</Line>;
+    const all = trip.bad.filter((b) => b.stop === stop.id);
+    if (all.length === 0) return null;
+    const n = (said: string) => all.filter((b) => b.said === said).length;
+    const words = [n("bad") > 0 && `${n("bad")} ${n("bad") === 1 ? "mala" : "malas"}`, n("good") > 0 && `${n("good")} ${n("good") === 1 ? "buena" : "buenas"}`, n("missing") > 0 && `${n("missing")} no se la dieron`].filter(Boolean).join(" · ");
+    return <Line soft={n("good") > 0} bad={n("missing") > 0}>Revisa {badPieces(all.length)}{words ? `: ${words}` : ""}</Line>;
+};
+
 /** Lo que el chofer tiene en la pantalla, en una línea. */
 const nowText = (trip: OwnerTrip): string => {
     const s = screenOf(trip);
     const place = "stop" in s ? s.stop.place : "";
     switch (s.kind) {
-        case "go": return `va hacia ${place}`;
+        case "go": return s.stop.bad_place ? "va a dejar las piezas malas" : `va hacia ${place}`;
         case "count": return `cuenta ${nameOf(s.item)} en ${place}`;
         case "leave": return s.total ? `le falta firmar lo que se lleva de ${place}` : `de ${place} no lleva nada`;
         case "hand": return `baja ${nameOf(s.item)} en ${place}`;
         case "wait": return `espera que ${place} cuente y firme`;
         case "recount": return `cuentan otra vez en ${place}`;
         case "ok": return `terminó de entregar en ${place}`;
+        case "bad_ask": return `pide ${badPieces(s.total)} en ${place}`;
+        case "bad_check": case "bad_bag": case "bad_back": return `revisa la pieza mala ${s.index} de ${s.total} en ${place}`;
+        case "bad_drop": return `deja ${badPieces(s.total)}`;
         default: return "terminó";
     }
 };
@@ -286,24 +303,38 @@ const HelpDialog = ({ trip, onClose, onDone }: { trip: OwnerTrip; onClose: () =>
     const { saving, error, save } = useSave(onDone);
     const [why, setWhy] = useState("");
     const [undo, setUndo] = useState(false);
+    const [said, setSaid] = useState<"bad" | "good" | "missing">("bad");
     const s = screenOf(trip);
-    const [count, setCount] = useState(s.kind === "count" ? String(s.expect) : "");
+    const max = s.kind === "count" ? s.expect : s.kind === "bad_drop" ? s.total : null;
+    const [count, setCount] = useState(max === null ? "" : String(max));
     const stop = "stop" in s ? s.stop.id : undefined;
     const step: { ask: string; action: Action } | null = undo ? { ask: "Deshacer el último paso", action: { action: "undo" } }
-        : s.kind === "go" ? { ask: `Ya llegó a ${s.stop.place}`, action: { action: "arrive" } }
+        : s.kind === "go" ? { ask: s.stop.bad_place ? "Ya llegó a dejar las piezas malas" : `Ya llegó a ${s.stop.place}`, action: { action: "arrive" } }
         : s.kind === "count" ? { ask: `Le dieron esta cantidad de ${nameOf(s.item)} (hasta ${s.expect})`, action: { action: "take", item: s.item.item, quantity: Number(count) } }
         : s.kind === "leave" ? { ask: s.total ? `Se lleva ${pieces(s.total)} de ${s.stop.place}` : `De ${s.stop.place} no lleva nada`, action: { action: "leave" } }
         : s.kind === "hand" ? { ask: `Ya bajó ${s.quantity} ${nameOf(s.item)} en ${s.stop.place}`, action: { action: "hand", item: s.item.item } }
         : s.kind === "recount" ? { ask: "Ya contaron juntos otra vez", action: { action: "recounted" } }
         : s.kind === "wait" ? { ask: `Que siga sin esperar la firma de ${s.stop.place}`, action: { action: "next", claimed: true } }
+        : s.kind === "bad_ask" ? { ask: `${s.stop.place} ya le dio ${badPieces(s.total)} para revisar`, action: { action: "bad_ask" } }
+        : s.kind === "bad_check" ? { ask: `¿Cómo está ${nameOf(s.piece)}?`, action: { action: "bad_say", piece: s.piece.id, said } }
+        : s.kind === "bad_bag" ? { ask: `Se lleva ${nameOf(s.piece)}, que está mala`, action: { action: "bad_done", piece: s.piece.id } }
+        : s.kind === "bad_back" ? { ask: `Devolvió ${nameOf(s.piece)} a ${s.stop.place}: está buena`, action: { action: "bad_done", piece: s.piece.id } }
+        : s.kind === "bad_drop" ? { ask: `Dejó las piezas malas (hasta ${s.total})`, action: { action: "bad_drop", quantity: Number(count) } }
         : s.kind === "ok" ? { ask: "Que siga a lo próximo", action: { action: "next" } } : null;
-    const badCount = s.kind === "count" && !undo && (count === "" || Number(count) > s.expect);
+    const badCount = max !== null && !undo && (count === "" || Number(count) > max);
     return (
         <Frame title="Hacer un paso por el chofer" onClose={onClose}
             actions={<Buttons onClose={onClose} saving={saving} ok="Hacerlo" disabled={!step || badCount || why.trim().length < 3} onOk={() => step && void save(`/driver-trips/${trip.id}/act`, "POST", { stop_id: stop, ...step.action, reason: why.trim() })} />}>
             <Typography sx={{ fontSize: 14 }}>Lo normal es que lo toque {trip.driver} en su teléfono. Si no puede, lo haces tú y queda anotado.</Typography>
             <Typography sx={{ fontSize: 16, fontWeight: 600 }}>{step?.ask ?? "El viaje ya terminó."}</Typography>
-            {s.kind === "count" && !undo && <TextField label="Cuántas le dieron" size="small" value={count} onChange={(e) => setCount(e.target.value.replace(/\D/g, "").slice(0, 4))} error={badCount} inputProps={{ inputMode: "numeric" }} sx={{ maxWidth: 200 }} />}
+            {s.kind === "bad_check" && !undo && (
+                <TextField select label="Lo que dice el chofer" size="small" value={said} onChange={(e) => setSaid(e.target.value as typeof said)}>
+                    <MenuItem value="bad">Está mala: se la lleva</MenuItem>
+                    <MenuItem value="good">Está buena: la devuelve</MenuItem>
+                    <MenuItem value="missing">No se la dieron</MenuItem>
+                </TextField>
+            )}
+            {max !== null && !undo && <TextField label={s.kind === "count" ? "Cuántas le dieron" : "Cuántas dejó"} size="small" value={count} onChange={(e) => setCount(e.target.value.replace(/\D/g, "").slice(0, 4))} error={badCount} inputProps={{ inputMode: "numeric" }} sx={{ maxWidth: 200 }} />}
             {s.kind === "wait" && !undo && <Typography sx={{ fontSize: 14 }}>Las piezas siguen por contar en esa agencia: tiene que firmarlas después en «Por recibir».</Typography>}
             <TextField label="¿Por qué lo haces tú?" size="small" value={why} onChange={(e) => setWhy(e.target.value)} inputProps={{ maxLength: 500 }} />
             {(trip.can_undo || undo) && <TextAction onClick={() => setUndo((u) => !u)} sx={{ fontSize: 14, alignSelf: "flex-start" }}>{undo ? "Mejor hacer el paso que sigue" : "Deshacer el último paso"}</TextAction>}
@@ -317,7 +348,7 @@ const CancelDialog = ({ trip, onClose, onDone }: { trip: OwnerTrip; onClose: () 
     const [why, setWhy] = useState("");
     return (
         <Frame title="Cancelar el viaje" onClose={onClose} actions={<Buttons onClose={onClose} saving={saving} ok="Sí, cancelarlo" disabled={why.trim().length < 3} onOk={() => void save(`/driver-trips/${trip.id}/cancel`, "POST", { reason: why.trim() })} />}>
-            <Typography sx={{ fontSize: 14 }}>Lo que no ha salido queda libre para otro viaje. Lo que {trip.driver} ya lleva sigue a su nombre, y lo terminas abajo, en «Traslados en tránsito».</Typography>
+            <Typography sx={{ fontSize: 14 }}>Lo que no ha salido queda libre para otro viaje. Lo que {trip.driver} ya lleva sigue a su nombre, y lo terminas abajo, en «Traslados en tránsito».{onBoard(trip).length > 0 ? " Las piezas malas, en «Piezas en la calle»." : ""}</Typography>
             <TextField label="¿Por qué?" size="small" value={why} onChange={(e) => setWhy(e.target.value)} inputProps={{ maxLength: 500 }} />
             <Problem text={error} />
         </Frame>

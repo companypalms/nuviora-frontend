@@ -9,7 +9,7 @@ import type { AlarmsState } from "../../inventory/counts/countsApi";
 export type CustodyPiece = {
     id: number;
     /** S1: street_hold = «Por confirmar» (volvió de la calle como novedad o reprogramado; la pieza sigue apartada para su pedido) */
-    kind: "return" | "exchange" | "street_hold" | "transfer_short" | "transfer_over" | "purchase_short" | "purchase_diff" | "count_short" | "pickup_short";
+    kind: "return" | "exchange" | "street_hold" | "transfer_short" | "transfer_over" | "purchase_short" | "purchase_diff" | "count_short" | "pickup_short" | "bad_piece";
     /** .298: el chofer que la llevaba (null: no iba con chofer) */
     driver?: string | null;
     /** Revisión en pantalla (16/12/2026): la pieza de un cambio por talla está buena y vuelve a la venta (un servidor de antes no la manda) */
@@ -70,6 +70,11 @@ export type CustodyPiece = {
     photo_fresh?: boolean;
     /** Revisión de la P1S2 (trampa 5, solo el dueño): la misma foto ya se usó en una pieza de otro pedido */
     photo_repeated?: boolean;
+    /** La mercancía mala (24/12/2026): las malas las revisa y se las lleva el chofer (el dueño ya dijo a dónde); y si esta espera por él */
+    for_driver?: boolean;
+    waiting_driver?: boolean;
+    /** Lo que dijo el chofer de esta pieza (solo el dueño): está buena, o la agencia no se la dio */
+    driver_check?: { said: "bad" | "good" | "missing" | null; photo: boolean; piece: number } | null;
     /** P1S2 (P1): la «Falta» que el dueño dejó en «Esperar»: hasta cuándo («mañana 4:10 p. m.») */
     wait_until?: string | null;
 };
@@ -170,6 +175,9 @@ export type StreetOrder = {
 export type MorningStreet = { id: number; name: string; status: string; agency: string; since: string; product: string; rider?: string | null };
 
 /** .224: lo que dice la barra cuando no hay nombre (el mismo texto del servidor, AgencyRiders::NONE). */
+export type Condition = "good" | "bad";
+/** La foto la pide la mala y también la pieza que se retiró en un cambio, aunque llegue buena. */
+export const needsPhoto = (p: Pick<CustodyPiece, "kind">, condition: Condition | undefined) => condition === "bad" || (!!condition && p.kind === "exchange");
 export const NO_RIDER = "Sin motorizado anotado";
 
 /** .224: una pieza que el motorizado no ha devuelto, como la lee la barra de la agencia (sin montos). */
@@ -300,10 +308,10 @@ const call = async <T,>(url: string, method: "GET" | "POST", body?: unknown): Pr
 export const custodyApi = {
     agency: (agencyId?: number) => call<CustodyCard[]>(`/custody/agency${agencyId ? `?agency_id=${agencyId}` : ""}`, "GET"),
     morning: () => call<{ pieces: CustodyPiece[]; street: MorningStreet[] }>("/custody/morning", "GET"),
-    arrive: (lines: { case_id: number; qty: number; damaged?: boolean }[], note?: string) =>
+    arrive: (lines: { case_id: number; qty: number; condition: Condition }[], note?: string) =>
         call<{ shelf_check: ShelfCheck | null }>("/custody/arrive", "POST", { lines, note }),
     undo: (caseIds: number[]) => call<null>("/custody/undo", "POST", { case_ids: caseIds }),
-    answer: (answers: { case_id: number; arrived: boolean; damaged?: boolean; reason?: string; note?: string }[]) => call<null>("/custody/answer", "POST", { answers }),
+    answer: (answers: { case_id: number; arrived: boolean; condition?: Condition; reason?: string; note?: string }[]) => call<null>("/custody/answer", "POST", { answers }),
     overview: (agencyId?: number, q?: string) => {
         const params = new URLSearchParams();
         if (agencyId) params.set("agency_id", String(agencyId));

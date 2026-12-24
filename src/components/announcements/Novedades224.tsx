@@ -85,7 +85,7 @@ export const Novedades224: FC = () => (
                 },
                 {
                     title: "Lo que vuelve, confírmalo en «Por recibir»",
-                    text: "Si un pedido no se entrega, la pieza vuelve a la agencia ese mismo día. Cuando la tengas en la mano, tócala en «Por recibir», la primera columna de tus órdenes. Así tu inventario queda al día y esa pieza vuelve a estar lista para venderse.",
+                    text: "Si un pedido no se entrega, la pieza vuelve a la agencia ese mismo día. Cuando la tengas en la mano, di en «Por recibir», la primera columna de tus órdenes, si está buena o está mala. Así tu inventario queda al día y esa pieza vuelve a estar lista para venderse.",
                     picture: <ReturnPicture />,
                 },
                 {

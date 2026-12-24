@@ -1,6 +1,7 @@
 // src/components/driver/practice.ts
 // .298: el viaje de práctica, con cajas de mentira. Usa las mismas reglas que un viaje de verdad (trip.ts) y no manda nada al
-// servidor. La agencia la hace el teléfono: la primera vez cuenta una menos, para que practique también «Cuenten juntos otra vez».
+// servidor. 24/12/2026: en la segunda casa hay una pieza mala y una buena de mentira, y al final deja la mala.
+// La agencia la hace el teléfono: la primera vez cuenta una menos, para que practique también «Cuenten juntos otra vez».
 import { type Trip, dropsAt } from "./trip";
 
 export const practiceTrip = (): Trip => ({
@@ -13,11 +14,17 @@ export const practiceTrip = (): Trip => ({
         { item: "1|0", pickup: 1, drop: 2, planned: 5, taken: null, left: false, handed: false, gone: false },
         { item: "2|0", pickup: 1, drop: 2, planned: 3, taken: null, left: false, handed: false, gone: false },
     ],
+    bad: [
+        { id: 1, stop: 2, product: "Caja rota de mentira", size: null, image: null, state: "waiting", agency_said: "bad", said: null, handled: false, agency_photo: false, driver_photo: false },
+        { id: 2, stop: 2, product: "Caja buena de mentira", size: null, image: null, state: "waiting", agency_said: "bad", said: null, handled: false, agency_photo: false, driver_photo: false },
+    ],
     stops: [
         { id: 1, city: "Valencia", place: "Casa de práctica", address: "Es de mentira. No tienes que ir.", maps: null, agency: true, arrived: false, done: false, acked: false, recounted: false,
-            wait: "signed", expect: { "1|0": 5, "2|0": 3 }, counted: {} },
+            wait: "signed", expect: { "1|0": 5, "2|0": 3 }, counted: {}, bad_place: false, bad_asked: false },
         { id: 2, city: "Caracas", place: "Otra casa de práctica", address: "Es de mentira. No tienes que ir.", maps: null, agency: true, arrived: false, done: false, acked: false, recounted: false,
-            wait: "signed", expect: {}, counted: {} },
+            wait: "signed", expect: {}, counted: {}, bad_place: false, bad_asked: false },
+        { id: 3, city: "", place: "Piezas malas", address: "Es de mentira. No tienes que ir.", maps: null, agency: false, arrived: false, done: false, acked: false, recounted: false,
+            wait: "signed", expect: {}, counted: {}, bad_place: true, bad_asked: false },
     ],
 });
 
