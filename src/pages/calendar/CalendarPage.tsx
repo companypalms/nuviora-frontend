@@ -106,20 +106,15 @@ const applyMark = (d: TodayResponse, item: CalendarItem, status: "done" | "dismi
 };
 
 /** Lo que se ve al arrastrar: el grupo de esa prioridad en el orden nuevo (la que llegó de otro grupo sale del suyo). */
-const applyOrder = (d: TodayResponse, p: Priority, keys: string[]): TodayResponse => {
-    const entries = d.plan.flatMap((s) => s.items);
-    const stage = stageOf(p);
-    const set = (i: CalendarItem) => (keys.includes(planKey(i)) && !isClosed(i) ? { ...i, stage } : i);
-    const items = d.items.map(set);
-    const overdue = d.overdue.map(set);
-    const byKey = Object.fromEntries([...items, ...overdue].map((i) => [planKey(i), i]));
-    const plan: PlanStage[] = STAGE_ORDER.map((key) => {
-        const list = key === stage ? keys.map((k) => entries.find((e) => planKey(e) === k)).filter((e): e is PlanStage["items"][number] => !!e)
-            : (d.plan.find((s) => s.key === key)?.items ?? []).filter((e) => !keys.includes(planKey(e)));
+const orderPlan = (plan: PlanStage[], byKey: Record<string, CalendarItem>, p: Priority, keys: string[]): PlanStage[] => {
+    const entries = plan.flatMap((s) => s.items);
+    return STAGE_ORDER.map((key) => {
+        const list = key === stageOf(p) ? keys.map((k) => entries.find((e) => planKey(e) === k)).filter((e): e is PlanStage["items"][number] => !!e)
+            : (plan.find((s) => s.key === key)?.items ?? []).filter((e) => !keys.includes(planKey(e)));
         return { key, label: LABELS[key], minutes: list.reduce((n, x) => n + (byKey[planKey(x)]?.minutes ?? 0), 0), items: list };
     }).filter((s) => s.items.length > 0);
-    return { ...d, items, overdue, plan };
 };
+const withStage = (items: CalendarItem[], p: Priority, keys: string[]) => items.map((i) => (keys.includes(planKey(i)) && !isClosed(i) ? { ...i, stage: stageOf(p) } : i));
 
 /** .108: los avisos del navegador en este equipo: "default" (sin preguntar), "granted", "denied" o "none" (no hay). */
 const notifPermission = (): NotificationPermission | "none" => (typeof window !== "undefined" && "Notification" in window ? Notification.permission : "none");
@@ -311,12 +306,18 @@ export const CalendarPage: React.FC = () => {
         try { toast.success((await saveItemPlan([{ item_key: item.item_key, ...patch }])).message, { autoClose: 2000 }); changed(); } catch (e) { if (before) setData(before); toast.error((e as Error).message); }
     };
     // 24/12/2026, la prioridad libre: a otra prioridad, solo hoy (o solo el día que se planea) o siempre; se ve al momento
+    const showOrder = (p: Priority, keys: string[]): (() => void) => {
+        const [d, w] = [data, week];
+        if (otherDay) {
+            if (w?.plans?.[selected]) setWeek({ ...w, days: { ...w.days, [selected]: withStage(w.days[selected] ?? [], p, keys) }, plans: { ...w.plans, [selected]: orderPlan(w.plans[selected], dayByKey, p, keys) } });
+        } else if (d) setData({ ...d, items: withStage(d.items, p, keys), overdue: withStage(d.overdue, p, keys), plan: orderPlan(d.plan, byKey, p, keys) });
+        return () => { if (otherDay) setWeek(w); else setData(d); }; // si no se guardó, vuelve
+    };
     const stage = async (item: CalendarItem, p: Priority, scope: Scope, order?: string[]) => {
-        const before = data;
-        const target = before?.plan.find((s) => s.key === stageOf(p))?.items.map(planKey).filter((k) => k !== planKey(item)) ?? [];
-        if (before && !otherDay) setData(applyOrder(before, p, order ?? [...target, planKey(item)]));
+        const target = (otherDay ? dayPlan : data?.plan ?? []).find((s) => s.key === stageOf(p))?.items.map(planKey).filter((k) => k !== planKey(item)) ?? [];
+        const back = showOrder(p, order ?? [...target, planKey(item)]);
         const ok = await onStage(item, p, scope, { ...(order ? { order } : {}), ...(otherDay ? { date: selected } : {}) });
-        if (!ok && before) setData(before);
+        if (!ok) back();
     };
     // Dentro de un grupo, el orden es para todos los días. Lo que cambia de grupo (y el orden de Urgente, que lo llenan los
     // atrasos) vale solo por ese día: el aviso ofrece dejarlo siempre
@@ -326,8 +327,7 @@ export const CalendarPage: React.FC = () => {
         if (crossed || p === "urgente") { await stage(item, p, "today", keys); return; }
         const ruleKeys = (list: string[]) => list.map((k) => k.split("|")[0]);
         const prev = stages.find((s) => priorityOf(s.key) === p)?.items.map(planKey) ?? [];
-        const before = data;
-        if (before && !otherDay) setData(applyOrder(before, p, keys));
+        const back = showOrder(p, keys);
         try {
             const r = await saveOrder(p, ruleKeys(keys));
             const restore = async () => {
@@ -335,7 +335,7 @@ export const CalendarPage: React.FC = () => {
             };
             toast.success(<UndoLine text={r.message.replace(/\.$/, "")} onUndo={restore} />, { autoClose: 5000 });
             changed();
-        } catch (e) { if (before) setData(before); toast.error((e as Error).message); }
+        } catch (e) { back(); toast.error((e as Error).message); }
     };
     // .108: el reloj. Empezar se ve al momento (corre uno a la vez); lo demás espera al servidor
     const onTimer = async (action: TimerAction, item: CalendarItem) => {
