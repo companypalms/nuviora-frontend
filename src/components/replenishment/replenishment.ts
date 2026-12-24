@@ -10,7 +10,8 @@ export type ReplSettings = {
     score_ranges: Weights<"critical" | "high" | "monitor">;
     reliability_weights: Weights<"accuracy" | "stockout" | "excess">;
     paused_demand_pct: number; excess_multiplier: number; dead_stock_days: number; trend_stable_pct: number;
-    auto_plan_before_route: number;
+    /** 24/12/2026: el plan listo a las 7:00 a. m. del día del pedido, y hasta cuánto más caro puede ser otro proveedor. */
+    order_day_plan: number; other_supplier_extra_pct: number;
     /** Ajuste del dueño 1 (15/12/2026): 1 = los traslados de «Por conseguir» se crean solos al registrar la compra. */
     to_get_transfers?: number;
 };
@@ -92,6 +93,11 @@ export const ACTION_LABELS: Record<string, string> = {
     // el permiso de Shopify de un dominio (nunca lleva la firma: solo el dominio y hasta cuándo sirve)
     storefront_shopify_permit: "Cambió el permiso de Shopify de un dominio",
     plan_approved: "Aprobó un plan de inventario",
+    // 24/12/2026: el día del pedido
+    supplier_answered: "Anotó qué contestó un proveedor",
+    shortage_covered: "Compró lo que faltaba a otro proveedor",
+    shortage_dropped: "Dejó lo que faltaba para otro viaje",
+    purchase_lowered: "Bajó una compra por recibir",
     plan_evaluated: "Se evaluó un plan de inventario",
     // .234: el modo de la revisión de comprobantes (frena, solo avisa o apagada), al publicar o desde «Por aprobar»
     receipt_checks_mode: "Cambió la revisión de comprobantes",
