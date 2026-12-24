@@ -20,7 +20,7 @@ import {
 import { toast } from "react-toastify";
 import { api, dateTime } from "./metaAds";
 import {
-    BatchTask, BofuAnswer, DELIVERY_STYLES, Delivery, Funnel, IDEA_REFS_MAX, IDEA_WHY_MIN, EditorOption, Iteration, OwnerNotes, ReferenceLibraryData, ReturnedPiece, ReferenceSource, BatchDraft, CheckGroup, PieceDraft, PieceOrder, PointAnswer, Points,
+    AiStage, BatchTask, BofuAnswer, DELIVERY_STYLES, Delivery, Funnel, IDEA_REFS_MAX, IDEA_WHY_MIN, EditorOption, Iteration, OwnerNotes, ReferenceLibraryData, ReturnedPiece, ReferenceSource, BatchDraft, CheckGroup, PieceDraft, PieceOrder, PointAnswer, Points,
     EMPTY_LOOK, LOOK_PARTS, PointExample, PointLesson, unproven, Look, PieceLists, WatchData, lookPartDone, driveFileId, keptPoints, pointDone, referenceOption, referenceSide,
 } from "./editorShared";
 import { UploadReferenceDialog } from "./references";
@@ -31,7 +31,7 @@ import { OrderView } from "./pieceOrder";
 import { PieceChecklist } from "./pieceChecklist";
 import { PieceLook } from "./pieceLook";
 import { OriginalBox, PieceSource } from "./pieceSource";
-import { FunnelPicker } from "./pieceFunnel";
+import { FunnelPicker, OwnBofu } from "./pieceFunnel";
 import { CareBox, LessonGate } from "./pointExamples";
 import { ReturnedPieceView } from "./pieceFailures";
 import { OwnerPieceNotes } from "./ownerReview";
@@ -452,6 +452,14 @@ export const DeliverDialog = <B,>({ open, code, product, pieces, angle, concept,
     /** Lo que se encontró en su archivo nuevo, y los avisos que todavía no contesta. */
     const watchOf = (p: FormPiece) => (uploads && p.file && p.progress === null && !stale(p) && p.file.id !== original(p)?.file?.id ? watch[p.id] ?? null : null);
     const openAlerts = (p: FormPiece) => (watchOf(p)?.alerts ?? []).filter((a) => !a.answer);
+    /** El líder, en lo suyo: dijo TOFU o MOFU y la IA lo ve BOFU. */
+    const ownBofu = (p: FormPiece) => {
+        const ai = own && canFunnel(p) ? watchOf(p)?.stage : null;
+        const said = original(p)?.funnel_fixed ? "tofu" : p.funnel;
+        return ai?.stage === "bofu" && said && said !== "bofu" ? ai : null;
+    };
+    /** Su líder no quiere ese archivo, que se ve BOFU: hay que cambiarlo. */
+    const noBofu = (p: FormPiece) => !own && !!p.file && original(p)?.bofu?.ai === true && original(p)?.bofu?.state === "rejected" && original(p)?.bofu?.file_id === p.file.id;
     const blockedOf = (p: FormPiece) => openAlerts(p).map((a) => a.point);
     const uploading = form.pieces.some((p) => p.progress !== null);
     const last = form.pieces.length - 1;
@@ -468,7 +476,10 @@ export const DeliverDialog = <B,>({ open, code, product, pieces, angle, concept,
             !!original(p)?.asks_hook && !isImage(p) && !old(p) && !p.hookRef && { piece: i, field: "hook_reference", text: `Falta decir de dónde salió el hook de ${name}` },
             !original(p)?.asks_hook && canHook(p) && !isImage(p) && p.source === "reference" && !!p.ref && p.hookOther && !p.hookRef && { piece: i, field: "hook_reference", text: `Falta decir de qué video salió el hook de ${name}` },
             toProve(p) && { piece: i, field: "proof", text: `Falta decir por qué ${toProve(p)?.code} es un ganador` },
-            canFunnel(p) && !original(p)?.funnel_fixed && !p.funnel && (!old(p) || original(p)?.bofu?.state === "rejected") && { piece: i, field: "funnel", text: `Falta para quién es ${name}` },
+            canFunnel(p) && !original(p)?.funnel_fixed && !p.funnel && (!old(p) || (original(p)?.bofu?.state === "rejected" && !original(p)?.bofu?.ai)) && { piece: i, field: "funnel", text: `Falta para quién es ${name}` },
+            noBofu(p) && { piece: i, field: "file", text: `Falta cambiar ${name}` },
+            !!ownBofu(p) && ownBofu(p)?.answer === null && { piece: i, field: "bofu", text: `Di si ${name} es BOFU` },
+            ownBofu(p)?.answer === "no" && { piece: i, field: "file", text: `Falta cambiar ${name}` },
             p.style === "" && { piece: i, field: "style", text: `Falta el formato de ${name}` },
             lookMissing(p, name) && { piece: i, field: "look", text: lookMissing(p, name) as string },
             left.length > 0 && { piece: i, field: `point:${left[0].key}`, text: `${left.length === 1 ? "Falta 1 punto" : `Faltan ${left.length} puntos`} de ${name}` },
@@ -722,7 +733,9 @@ export const DeliverDialog = <B,>({ open, code, product, pieces, angle, concept,
                             </Box>
                         );
                     })()}
-                    {canFunnel(p) && <FunnelPicker key={`etapa-${p.id}`} value={p.funnel} fixed={!!original(p)?.funnel_fixed} bofu={original(p)?.bofu ?? null} own={!!own} tried={tried} onChange={(funnel) => setPiece(idx, { funnel })} />}
+                    {canFunnel(p) && <FunnelPicker key={`etapa-${p.id}`} value={p.funnel} fixed={!!original(p)?.funnel_fixed} bofu={original(p)?.bofu?.ai && !noBofu(p) && original(p)?.bofu?.state === "rejected" ? null : original(p)?.bofu ?? null} own={!!own} tried={tried} onChange={(funnel) => setPiece(idx, { funnel })} />}
+                    {ownBofu(p) && <OwnBofu key={`bofu-${p.file?.id ?? p.id}`} pieceId={p.id} ai={ownBofu(p) as AiStage} tried={tried} onSeek={looks(p) ? (at) => setSeek({ at, n: Date.now() }) : undefined}
+                        onAnswered={(answer) => { setWatch((all) => { const w = all[p.id]; return w?.stage ? { ...all, [p.id]: { ...w, stage: { ...w.stage, answer } } } : all; }); if (answer === "yes" && !original(p)?.funnel_fixed) setPiece(idx, { funnel: "bofu" }); }} />}
                     {/* .133: ya no se escribe el hook: se elige qué formato es (lo que dice el video lo saca la transcripción) */}
                     <TextField data-field="style" select label="Formato de esta pieza" value={p.style} onChange={(e) => setPiece(idx, { style: e.target.value })} fullWidth sx={{ mt: 1.5 }}
                         error={tried && p.style === ""} helperText={tried && p.style === "" ? "Elige su formato." : "Testimonio, UGC, venta directa, animación con IA…"}>

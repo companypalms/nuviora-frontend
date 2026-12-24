@@ -10,7 +10,7 @@ import {
 import { CheckCircleRounded, CheckRounded, CloseRounded, RateReviewRounded } from "@mui/icons-material";
 import { toast } from "react-toastify";
 import { api } from "./metaAds";
-import { BofuAnswer, BofuWaiting, CompareSide, Decision, Delivery, OTHER_ASK, OwnerNotes, PieceAlert, ReviewContext, clock, pointsOfAsks, refsOf, sourceSides } from "./editorShared";
+import { BofuAnswer, BofuWaiting, CompareSide, Decision, Delivery, Funnel, OTHER_ASK, OwnerNotes, PieceAlert, ReviewContext, clock, pointsOfAsks, refsOf, sourceSides } from "./editorShared";
 import { CompareMedia } from "./compare";
 import { OwnerAsk, ReviewOrder } from "./briefView";
 import { EditorAlerts } from "./pieceChecklist";
@@ -73,7 +73,7 @@ export const ReviewDialog = <B,>({ open, title, delivery, url, batchId, context,
     /** Las referencias que comprobó en esta ventana. */
     const [proven, setProven] = useState<Record<number, Proven>>({});
     /** Las BOFU que contestó aquí. */
-    const [bofu, setBofu] = useState<Record<number, BofuAnswer | null>>({});
+    const [bofu, setBofu] = useState<Record<number, { funnel: Funnel | null; bofu: BofuAnswer | null }>>({});
     const [general, setGeneral] = useState("");
     const [showGeneral, setShowGeneral] = useState(false);
     const [busy, setBusy] = useState(false);
@@ -96,8 +96,8 @@ export const ReviewDialog = <B,>({ open, title, delivery, url, batchId, context,
     const refs = (x: Piece) => refsOf(x).map((r) => (proven[r.id] ? { ...r, link: proven[r.id].link, proof: proven[r.id].proof } : r));
     /** Una referencia que no era verdad también se devuelve. */
     const falseOf = (x: Piece) => (refs(x).some((r) => r.proof?.state === "blocked") ? 1 : 0);
-    const withBofu = (x: Piece): Piece => (x.piece_id in bofu ? { ...x, bofu: bofu[x.piece_id] } : x);
-    const bofuOf = (x: Piece) => (x.funnel === "bofu" ? withBofu(x).bofu?.state ?? null : null);
+    const withBofu = (x: Piece): Piece => (x.piece_id in bofu ? { ...x, ...bofu[x.piece_id], funnel: bofu[x.piece_id].funnel ?? x.funnel } : x);
+    const bofuOf = (x: Piece) => (x.funnel === "bofu" || withBofu(x).bofu?.ai ? withBofu(x).bofu?.state ?? null : null);
     /** Una BOFU que no aceptó se devuelve con su porqué. */
     const noBofu = (x: Piece) => (bofuOf(x) === "rejected" ? 1 : 0);
     const changesOf = (x: Piece) => touchedOf(x).length + fixesOf(x).length + falseOf(x) + noBofu(x);
@@ -295,7 +295,7 @@ export const ReviewDialog = <B,>({ open, title, delivery, url, batchId, context,
                             <Button variant="outlined" startIcon={<CheckRounded />} onClick={() => saveSeen(p, 0, true)} sx={{ ...lineSx(t), ...tapSx }}>Lo vi completo en mi programa</Button>
                         </Box>
                     ))}
-                    <FunnelCheck key={`etapa-${p.piece_id}`} p={withBofu(p)} decide={leader} onAnswered={(r) => { setBofu((s) => ({ ...s, [r.piece.id]: r.piece.bofu })); onBofu?.(r); }} />
+                    <FunnelCheck key={`etapa-${p.piece_id}`} p={withBofu(p)} decide={leader} onSeek={toSeek} onAnswered={(r) => { setBofu((s) => ({ ...s, [r.piece.id]: { funnel: r.piece.funnel, bofu: r.piece.bofu } })); onBofu?.(r); }} />
                     {refs(p).map((r) => <ProofCheck key={r.id} r={r} base={leader ? "/editor" : "/meta"} hook={r.id === p.hook_reference?.id && r.id !== p.reference?.id} onChecked={(x) => setProven((s) => ({ ...s, [x.id]: x }))} />)}
                     {context?.iteration?.missing && <Typography sx={{ fontSize: 14, mt: 1.25, pl: 1.25, borderLeft: `3px solid ${t.amber}` }}>No encontró el original: «{context.iteration.missing}».</Typography>}
                     {p.asks?.length ? (

@@ -148,7 +148,8 @@ export const FailureRow: React.FC<{ f: Failure; own: boolean; onSeek?: (at: numb
         <Box sx={{ py: 1, borderTop: `1px solid ${t.line}`, "&:first-of-type": { borderTop: 0, pt: 0.5 } }}>
             {f.text && <Typography sx={{ fontSize: 15, fontWeight: 600, lineHeight: 1.45, overflowWrap: "anywhere" }}>{f.text}</Typography>}
             {f.note && <Typography sx={{ fontSize: f.text ? 14 : 15, lineHeight: 1.5, whiteSpace: "pre-line", overflowWrap: "anywhere" }}>{f.note}</Typography>}
-            {f.said && <Typography sx={{ fontSize: 13, color: t.muted }}>{own ? (f.said === "ok" ? "Habías dicho que cumplía" : "Lo habías avisado") : (f.said === "ok" ? "Había dicho que cumplía" : "Lo había avisado")}</Typography>}
+            {/* Lo que vio la IA no lo había avisado nadie */}
+            {f.said && f.ask !== "etapa_video" && <Typography sx={{ fontSize: 13, color: t.muted }}>{own ? (f.said === "ok" ? "Habías dicho que cumplía" : "Lo habías avisado") : (f.said === "ok" ? "Había dicho que cumplía" : "Lo había avisado")}</Typography>}
             <Stack direction="row" columnGap={1} rowGap={0.5} alignItems="center" flexWrap="wrap" sx={{ mt: f.marks.length || f.help ? 0.5 : 0 }}>
                 {f.marks.map((m, i) => (onSeek
                     ? <Seconds key={i} onClick={() => onSeek(m.from)} label={`Ver el segundo ${markLabel(m)}`}><PlayArrowRounded />{markLabel(m)}</Seconds>
