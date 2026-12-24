@@ -150,6 +150,24 @@ export const LateAlerts: React.FC<{ alerts?: LateAlert[]; onChange: (a: LateAler
     );
 };
 
+/** «Acertó» o «Se equivocó»: lo dice quien revisa. */
+export const HitPills: React.FC<{ value: boolean | null; onSay: (hit: boolean) => void; label?: string }> = ({ value, onSay, label }) => {
+    const t = useTokens();
+    return (
+        <Stack direction="row" gap={1} flexWrap="wrap" role={label ? "group" : undefined} aria-label={label} sx={{ mt: 0.75 }}>
+            {([[true, "Acertó"], [false, "Se equivocó"]] as const).map(([hit, text]) => {
+                const on = value === hit;
+                return (
+                    <ButtonBase key={text} aria-pressed={on} onClick={() => onSay(hit)}
+                        sx={{ px: 1.5, minHeight: { xs: 44, sm: 36 }, borderRadius: "999px", fontSize: 14, gap: 0.5, border: `1px solid ${on ? t.ink : t.line}`, bgcolor: on ? t.ink : t.card, color: on ? t.onInk : t.ink, "&.Mui-focusVisible": { outline: `2px solid ${t.ink}`, outlineOffset: 2 } }}>
+                        {on && <CheckRounded sx={{ fontSize: 16 }} />}{text}
+                    </ButtonBase>
+                );
+            })}
+        </Stack>
+    );
+};
+
 /** En prueba, para quien revisa: ¿acertó? No frena nada y no le salió a quien lo hizo. */
 export const TrialBox: React.FC<{ alerts?: TrialAlert[] | null; base: "/editor" | "/meta"; onSeek?: (at: number) => void }> = ({ alerts, base, onSeek }) => {
     const t = useTokens();
@@ -174,17 +192,7 @@ export const TrialBox: React.FC<{ alerts?: TrialAlert[] | null; base: "/editor" 
                         <Typography sx={{ fontSize: 14, overflowWrap: "anywhere" }}>{a.text}</Typography>
                         {a.evidence && <Typography sx={{ fontSize: 13, color: t.muted, overflowWrap: "anywhere" }}>Lo que vio: {a.evidence}</Typography>}
                         <Spans spans={a.spans} onSeek={onSeek} />
-                        <Stack direction="row" gap={1} flexWrap="wrap" sx={{ mt: 0.75 }}>
-                            {([[true, "Acertó"], [false, "Se equivocó"]] as const).map(([hit, label]) => {
-                                const on = now === (hit ? "hit" : "ai_wrong");
-                                return (
-                                    <ButtonBase key={label} aria-pressed={on} onClick={() => say(a.id, hit)}
-                                        sx={{ px: 1.5, minHeight: { xs: 44, sm: 36 }, borderRadius: "999px", fontSize: 14, gap: 0.5, border: `1px solid ${on ? t.ink : t.line}`, bgcolor: on ? t.ink : t.card, color: on ? t.onInk : t.ink, "&.Mui-focusVisible": { outline: `2px solid ${t.ink}`, outlineOffset: 2 } }}>
-                                        {on && <CheckRounded sx={{ fontSize: 16 }} />}{label}
-                                    </ButtonBase>
-                                );
-                            })}
-                        </Stack>
+                        <HitPills value={now ? now === "hit" : null} onSay={(hit) => say(a.id, hit)} />
                     </Box>
                 );
             })}

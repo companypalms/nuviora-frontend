@@ -9,8 +9,9 @@ import { plural, useTokens } from "../ui/design";
 import { Dot, TextAction } from "../ui/designParts";
 
 type Show = "off" | "leader" | "all";
-type Row = { code: string; name: string; by: "measured" | "ai"; level: "grave" | "amber"; show: Show; red: boolean; hits: number; wrong: number; pct: number | null; heard: boolean; advice: "off" | "red" | null };
-type Data = { alerts: Row[]; judged: { measured: number; ai: number }; trial: number; cases: number; installed: boolean; voice: boolean; ai_problem: string | null; ai_month: { usd: number; max: number; files: number }; files: Record<string, number>; stage?: { hits: number; wrong: number } };
+type By = "measured" | "ai" | "purpose";
+type Row = { code: string; name: string; by: By; level: "grave" | "amber"; show: Show; red: boolean; hits: number; wrong: number; pct: number | null; heard: boolean; advice: "off" | "red" | null };
+type Data = { alerts: Row[]; judged: Record<By, number>; trial: number; cases: number; installed: boolean; voice: boolean; ai_problem: string | null; ai_month: { usd: number; max: number; files: number }; files: Record<string, number>; stage?: { hits: number; wrong: number }; purpose?: { hits: number; wrong: number; trial: number } | null };
 
 const SHOW: [Show, string][] = [["off", "Apagado"], ["leader", "En prueba"], ["all", "Al editor"]];
 
@@ -35,8 +36,8 @@ export const PieceAlertSettings: React.FC<{ values: Record<string, unknown>; onS
             <Typography sx={{ fontSize: 13, color: t.muted, pl: { sm: 6 } }}>{!v && problem ? problem : help}</Typography>
         </Box>
     );
-    const left = (by: "measured" | "ai") => Math.max(0, data.trial - data.judged[by]);
-    const list = (by: "measured" | "ai", title: string) => (
+    const left = (by: By) => Math.max(0, data.trial - data.judged[by]);
+    const list = (by: By, title: string) => (
         <Box component="section" aria-label={title} sx={{ mt: 2 }}>
             <Typography sx={{ fontSize: 15, fontWeight: 600 }}>{title}</Typography>
             <Typography sx={{ fontSize: 13, color: t.muted }}>
@@ -67,6 +68,7 @@ export const PieceAlertSettings: React.FC<{ values: Record<string, unknown>; onS
     );
     const files = data.files;
     const stageSeen = (data.stage?.hits ?? 0) + (data.stage?.wrong ?? 0);
+    const purposeSeen = (data.purpose?.hits ?? 0) + (data.purpose?.wrong ?? 0);
     return (
         <Box sx={{ mt: 1 }}>
             <Stack spacing={0.75}>
@@ -76,10 +78,12 @@ export const PieceAlertSettings: React.FC<{ values: Record<string, unknown>; onS
                 {toggle("piece_ai_editor", on.editor, data.ai_problem ?? (on.ai ? null : "Primero enciende la de arriba."), "Que lo de la IA le llegue al editor", "Solo los avisos que pongas abajo en «Al editor». Lee un texto fijo, nunca lo que escribió la IA.")}
                 {data.stage && toggle("piece_ai_stage", !!values.piece_ai_stage, data.ai_problem ?? (on.ai ? null : "Primero enciende «Que la IA mire cada creativo»."), "Que la IA diga si es TOFU, MOFU o BOFU",
                     `Si dijeron TOFU o MOFU y ella ve BOFU, le pregunta al líder.${stageSeen > 0 ? ` Con las BOFU que vio, acertó ${data.stage.hits} de ${stageSeen}.` : ""}`)}
+                {data.purpose && toggle("piece_ai_purpose", !!values.piece_ai_purpose, data.ai_problem ?? (on.ai ? null : "Primero enciende «Que la IA mire cada creativo»."), "Que la IA diga si cumple lo que se pidió",
+                    `Compara cada creativo con su referencia o su original. Está en prueba hasta juzgar ${data.purpose.trial}: solo lo ven el líder y tú, y no frena nada.${purposeSeen > 0 ? ` Acertó ${data.purpose.hits} de ${purposeSeen}.` : ""}`)}
             </Stack>
             {Object.keys(files).length > 0 && <Typography sx={{ fontSize: 13, color: t.muted, mt: 1 }}>En 30 días: {plural(files.done ?? 0, "video medido", "videos medidos")}{files.failed ? ` · ${files.failed} no se pudieron` : ""}{files.skipped ? ` · ${files.skipped} muy largos` : ""}{files.pending ? ` · ${files.pending} en espera` : ""}.</Typography>}
             <Box sx={{ mt: 1, fontSize: 14 }}><TextAction onClick={() => setOpen(!open)} aria-expanded={open}>{open ? "Ocultar los avisos" : "Ver cada aviso y cuánto acierta"}</TextAction></Box>
-            <Collapse in={open} unmountOnExit>{list("measured", "Los que mide la computadora")}{list("ai", "Los que mira la IA")}</Collapse>
+            <Collapse in={open} unmountOnExit>{data.purpose && list("purpose", "Si cumple lo que se pidió")}{list("measured", "Los que mide la computadora")}{list("ai", "Los que mira la IA")}</Collapse>
         </Box>
     );
 };

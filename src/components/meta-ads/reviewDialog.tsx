@@ -1,5 +1,5 @@
 // src/components/meta-ads/reviewDialog.tsx
-// Revisar una entrega (el editor líder, y el dueño desde Cola y banca). PLAN-CALIDAD-DE-CREATIVOS, pasos 5 a 9: una sola pregunta por
+// Revisar una entrega (el editor líder, y el dueño desde Cola y banca). Primero, si la IA ve que cumple lo que se pidió (piecePurpose). PLAN-CALIDAD-DE-CREATIVOS, pasos 5 a 9: una sola pregunta por
 // pantalla, «¿esta pieza hizo lo que se le pidió?». De arriba hacia abajo: lo que se pidió cambiar la vez pasada, lo grave por
 // decidir, la orden, los dos videos con «Ver solo lo que cambia» y lo que no cumple. El botón de abajo dice siempre lo que falta y
 // lleva ahí. En una segunda vuelta, lo que no cambió y ya se vio completo no se revisa otra vez.
@@ -10,11 +10,12 @@ import {
 import { CheckCircleRounded, CheckRounded, CloseRounded, RateReviewRounded } from "@mui/icons-material";
 import { toast } from "react-toastify";
 import { api } from "./metaAds";
-import { BofuAnswer, BofuWaiting, CompareSide, Decision, Delivery, Funnel, OTHER_ASK, OwnerNotes, PieceAlert, ReviewContext, clock, pointsOfAsks, refsOf, sourceSides } from "./editorShared";
+import { BofuAnswer, BofuWaiting, CompareSide, Decision, Delivery, Funnel, OTHER_ASK, OwnerNotes, PieceAlert, ReviewContext, clock, pointsOfAsks, refsOf, sourceSides, purposeLine } from "./editorShared";
 import { CompareMedia } from "./compare";
 import { OwnerAsk, ReviewOrder } from "./briefView";
 import { EditorAlerts } from "./pieceChecklist";
 import { TrialBox } from "./pieceWatch";
+import { PurposeBox } from "./piecePurpose";
 import { FailurePicker, ReturnedPieceView, Touched } from "./pieceFailures";
 import { OwnerNotesView, OwnerPieceNotes } from "./ownerReview";
 import { ProofCheck, Proven } from "./referenceProof";
@@ -234,6 +235,7 @@ export const ReviewDialog = <B,>({ open, title, delivery, url, batchId, context,
                         {[delivery.editor && `Lo entregó ${delivery.editor}`, delivery.concept && `Concepto: ${delivery.concept}`, delivery.angle && `Ángulo: ${delivery.angle}`].filter(Boolean).join(" · ")}
                     </Typography>
                 )}
+                {delivery && purposeLine(delivery.pieces) && <Typography component="span" sx={{ display: "block", fontSize: 14, mt: 0.25 }}>{purposeLine(delivery.pieces)}</Typography>}
             </DialogTitle>
             <DialogContent ref={content} dividers sx={{ borderColor: t.line }}>
                 {!p || !left ? <Typography sx={{ color: t.muted }}>No hay una entrega para revisar.</Typography> : <>
@@ -256,6 +258,7 @@ export const ReviewDialog = <B,>({ open, title, delivery, url, batchId, context,
                             );
                         })}
                     </Stack>
+                    <PurposeBox p={p.purpose} base={leader ? "/editor" : "/meta"} decided={p.alerts?.some((a) => a.code === "no_cumple")} onSeek={toSeek} />
                     {/* Segunda vuelta: lo de la vez pasada, suyo o del dueño, con sus segundos */}
                     {(fix || ownerPiece) && (
                         <Box data-guide="revisar-corregir" sx={{ mb: 1.5 }}>
@@ -305,7 +308,7 @@ export const ReviewDialog = <B,>({ open, title, delivery, url, batchId, context,
                     ) : <Typography role="alert" sx={{ fontSize: 14, color: t.red, mt: 1.5 }}>Recarga la página para ver qué puedes tocar.</Typography>}
                     {batchId && <UseAsExample key={`ejemplo-${p.piece_id}`} base={leader ? "/editor" : "/meta"} batchId={batchId} file={p.file} points={pointsOfAsks(p.asks)} time={() => time.current?.() ?? null} />}
                     <Box sx={{ mt: 2 }}><EditorAlerts alerts={p.alerts?.filter((a) => !a.grave)} title={p.alerts?.some((a) => !a.grave && a.code) ? "Lo demás que quedó así" : "También te avisó el editor"} decided={decided} onDecide={(a, d) => setDecided((s) => ({ ...s, [a.id]: d }))} onSeek={toSeek} /></Box>
-                    <TrialBox key={`prueba-${p.piece_id}`} alerts={p.trial} base={leader ? "/editor" : "/meta"} onSeek={toSeek} />
+                    <TrialBox alerts={p.trial} base={leader ? "/editor" : "/meta"} onSeek={toSeek} />
                     {pieces.length > 1 && (
                         <Stack direction="row" justifyContent="space-between" sx={{ mt: 1.5, fontSize: 14 }}>
                             <TextAction onClick={() => show(Math.max(0, idx - 1))} disabled={idx === 0}>← Anterior</TextAction>
