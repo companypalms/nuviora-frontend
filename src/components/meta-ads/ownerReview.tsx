@@ -19,6 +19,7 @@ import { StoredFile, sendFile } from "./fileUpload";
 import { CompareMedia } from "./compare";
 import { UseAsExample } from "./exampleForm";
 import { ProofCheck, Proven } from "./referenceProof";
+import { FunnelCheck, IdeaWhy } from "./pieceFunnel";
 import { BriefDetail, OwnerAsk, ReviewOrder } from "./briefView";
 import { EditorAlerts } from "./pieceChecklist";
 import { TrialBox } from "./pieceWatch";
@@ -305,6 +306,7 @@ const BatchReview: React.FC<{
                         })}
                     </Stack>
                     <EditorAlerts alerts={p.alerts} onSeek={(at) => setSeek({ at, n: Date.now() })} />
+                    <IdeaWhy p={p} />
                     <ReviewOrder c={ctx} pieceId={p.piece_id} code={p.code} detail={<BriefDetail b={b} hideSuggested hideOrder />} parts={p.parts} />
                     <CompareMedia key={`comparar-${b.id}-${p.piece_id}`} onRange={addMark} seek={seek} timeRef={time} part={ctx.asked[p.piece_id]?.order?.part}
                         parts={p.parts} closes={{ left: ctx.iteration?.parts?.close, right: p.parts?.close }}
@@ -315,6 +317,7 @@ const BatchReview: React.FC<{
                             empty: !p.file && p.link ? "Entrega de antes: está en Drive." : "Esta pieza no tiene archivo.",
                             link: !p.file && p.link ? { href: p.link, label: "abrir en Drive" } : null,
                         }} />
+                    <FunnelCheck key={`etapa-${p.piece_id}`} p={p} decide={false} onAnswered={() => undefined} />
                     {refs(p).map((r) => (
                         <ProofCheck key={r.id} r={r} base="/meta" hook={r.id === p.hook_reference?.id && r.id !== p.reference?.id}
                             onChecked={(x) => { setProven((s) => ({ ...s, [x.id]: x })); if (x.proof.verified === "no") set(p.piece_id, { verdict: "change" }); }} />
