@@ -26,6 +26,7 @@ import ExpandMoreRounded from "@mui/icons-material/ExpandMoreRounded";
 import EventAvailableRounded from "@mui/icons-material/EventAvailableRounded";
 import LocalFireDepartmentRounded from "@mui/icons-material/LocalFireDepartmentRounded";
 import NotificationsActiveRounded from "@mui/icons-material/NotificationsActiveRounded";
+import HelpOutlineRounded from "@mui/icons-material/HelpOutlineRounded";
 import MoreVertRounded from "@mui/icons-material/MoreVertRounded";
 import ReplayRounded from "@mui/icons-material/ReplayRounded";
 import ReportProblemRounded from "@mui/icons-material/ReportProblemRounded";
@@ -40,6 +41,8 @@ import { AutomationPanel } from "../../components/calendar/AutomationPanel";
 import { DayPhrase } from "../../components/calendar/DayPhrase";
 import { MissionNow } from "../../components/calendar/MissionNow";
 import { DaySheet } from "../../components/calendar/DaySheet";
+import { Guide } from "../../components/guide/Guide";
+import { useGuideStore } from "../../components/guide/stops";
 import { MonthBoard } from "../../components/calendar/MonthBoard";
 import { WeekBoard } from "../../components/calendar/WeekBoard";
 import { DayView, dayChoices } from "../../components/calendar/views";
@@ -303,7 +306,7 @@ export const CalendarPage: React.FC = () => {
         try {
             await markItem(item, status);
             if (before) celebrate(before, item);
-            toast.success(<UndoLine text={`${status === "done" ? "Hecho" : "Descartado hoy"}: ${item.title}`} onUndo={() => undo(item)} />, { autoClose: 5000 });
+            toast.success(<UndoLine text={`${status === "done" ? "Hecho" : item.date > today ? "Descartado ese día" : "Descartado hoy"}: ${item.title}`} onUndo={() => undo(item)} />, { autoClose: 5000 });
             changed();
         } catch (e) {
             if (before) setData(before);
@@ -513,6 +516,8 @@ export const CalendarPage: React.FC = () => {
     };
     const newNote = (date: string, start?: number) => { setListOf(null); setDialog({ id: null, fields: { ...emptyNote(date < today ? today : date), time: start === undefined ? null : hourPad(start) } }); };
     const refuse = (why: string) => { toast.info(why, { toastId: `tudia-no-${why}`, autoClose: 6000 }); };
+    /** La guía espera a que se vea lo que señala. */
+    const guideReady = !!data && (view === "semana" ? weekViews.every((d) => d.items) : view === "mes" ? month?.from === monthDays[0] : !otherDay || !!week);
     const nextSource = tomorrowInWeek ? week : nextDay;
     const nextItems = nextSource?.days[tomorrow] ?? [];
     const nextPlan = nextSource?.plans?.[tomorrow] ?? [];
@@ -520,12 +525,14 @@ export const CalendarPage: React.FC = () => {
 
     return (
         <Layout>
-            <Box sx={{ ...geist, color: t.ink, maxWidth: 1040, mx: "auto", px: { xs: 0, sm: 1 }, pb: 6 }}>
+            <Box data-guide-root sx={{ ...geist, color: t.ink, maxWidth: 1040, mx: "auto", px: { xs: 0, sm: 1 }, pb: 6 }}>
+                {/* 24/12/2026 («pop-ups que me vayan guiando»): la primera vez que ve el día, la semana o el mes. Cuando ya cargó */}
+                {guideReady && <Guide key={view} guide={`calendario-${view}`} moment={selected} />}
                 {/* 0. Su frase (24/12/2026) */}
-                <DayPhrase phrase={data?.phrase} loading={!data && !error} onSaved={(phrase) => { setData((d) => d && { ...d, phrase }); notifyCalendarChanged(); }} />
+                <Box data-guide="dia-frase"><DayPhrase phrase={data?.phrase} loading={!data && !error} onSaved={(phrase) => { setData((d) => d && { ...d, phrase }); notifyCalendarChanged(); }} /></Box>
                 {/* 1. Día, semana o mes (24/12/2026) */}
                 <Stack direction="row" justifyContent="space-between" alignItems="center" flexWrap="wrap" gap={1.25} sx={{ mb: 1.75 }}>
-                    <Box role="group" aria-label="Qué ver" sx={{ display: "flex", bgcolor: t.soft, borderRadius: "10px", p: "3px", width: { xs: "100%", sm: "auto" } }}>
+                    <Box data-guide="dia-vistas" role="group" aria-label="Qué ver" sx={{ display: "flex", bgcolor: t.soft, borderRadius: "10px", p: "3px", width: { xs: "100%", sm: "auto" } }}>
                         {VIEWS.map((v) => (
                             <ButtonBase key={v.key} aria-pressed={view === v.key} onClick={() => go(v.key, selected)}
                                 sx={{ ...geist, flex: { xs: 1, sm: "none" }, minHeight: { xs: 48, sm: 38 }, px: 2.25, fontSize: 14, borderRadius: "8px", color: view === v.key ? t.ink : t.muted, fontWeight: view === v.key ? 600 : 400,
@@ -533,9 +540,10 @@ export const CalendarPage: React.FC = () => {
                         ))}
                     </Box>
                     <Stack direction="row" alignItems="center" spacing={0.5} sx={{ flex: "none" }}>
-                        <Button variant="contained" disableElevation startIcon={<AddRounded />} onClick={() => newNote(view === "dia" ? selected : today)}
+                        <Button data-guide="dia-anotar" variant="contained" disableElevation startIcon={<AddRounded />} onClick={() => newNote(view === "dia" ? selected : today)}
                             sx={{ ...inkSx(t), minHeight: { xs: 44, sm: 40 } }}>Anotar</Button>
-                        <IconButton aria-label="Más opciones del calendario" onClick={(e) => setMenu(e.currentTarget)} sx={{ width: 44, height: 44 }}><MoreVertRounded /></IconButton>
+                        <IconButton data-guide="dia-ayuda" aria-label="Enséñame cómo se usa" title="Enséñame cómo se usa" onClick={() => useGuideStore.getState().askAgain([`calendario-${view}`, "calendario-tarea", "calendario-nota"])} sx={{ width: 44, height: 44 }}><HelpOutlineRounded /></IconButton>
+                        <IconButton data-guide="dia-opciones" aria-label="Más opciones del calendario" onClick={(e) => setMenu(e.currentTarget)} sx={{ width: 44, height: 44 }}><MoreVertRounded /></IconButton>
                     </Stack>
                 </Stack>
                 <Menu anchorEl={menu} open={Boolean(menu)} onClose={() => setMenu(null)}>
@@ -724,7 +732,7 @@ export const CalendarPage: React.FC = () => {
                         )}
 
                         {/* 7. Qué dejaría de hacer él, y cómo */}
-                        <AutomationPanel />
+                        <Box data-guide="dia-automatizar"><AutomationPanel /></Box>
                     </>
                 )}
             </Box>

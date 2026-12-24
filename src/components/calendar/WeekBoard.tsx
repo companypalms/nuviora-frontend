@@ -53,12 +53,12 @@ export const PlanCard: FC<{ item: CalendarItem; height?: number; hour?: string; 
 };
 
 /** Una tarea que se toca o se arrastra. */
-export const DragCard: FC<{ item: CalendarItem; day: DayView; busy: boolean; onOpen: (i: CalendarItem, d: string) => void; sx?: object; children: React.ReactNode }> = ({ item, day, busy, onOpen, sx, children }) => {
+export const DragCard: FC<{ item: CalendarItem; day: DayView; busy: boolean; onOpen: (i: CalendarItem, d: string) => void; sx?: object; guide?: string; children: React.ReactNode }> = ({ item, day, busy, onOpen, sx, guide, children }) => {
     const t = useTokens();
     const still = isClosed(item) || day.past || busy;
     const { listeners, setNodeRef, isDragging } = useDraggable({ id: `${day.date}#${planKey(item)}`, data: { item, date: day.date }, disabled: still });
     return (
-        <ButtonBase ref={setNodeRef} {...listeners} onClick={(e) => { e.stopPropagation(); onOpen(item, day.date); }}
+        <ButtonBase ref={setNodeRef} data-guide={guide} {...listeners} onClick={(e) => { e.stopPropagation(); onOpen(item, day.date); }}
             aria-label={`${item.title}, ${longDate(day.date)}, ${item.start != null ? `a las ${hourText(item.start)}` : "sin hora"}, ${minutesText(item.minutes)}${isClosed(item) ? ", ya está" : item.status === "overdue" ? ", atrasada" : ""}`}
             title={`${item.start != null ? `${hourText(item.start)} · ` : ""}${item.title} · ${minutesText(item.minutes)}`}
             sx={{ display: "block", width: "100%", textAlign: "left", font: "inherit", borderRadius: "7px", cursor: still ? "pointer" : "grab", userSelect: "none", WebkitTouchCallout: "none", touchAction: "manipulation",
@@ -144,7 +144,7 @@ export const WeekBoard: FC<Props> = ({ days, thisWeek, zoneLabel, busy, now, onO
             <Fact days={days} />
             {open && (
                 <Stack direction="row" alignItems="center" flexWrap="wrap" gap={1.25} sx={{ mt: 1.5 }}>
-                    <Button variant="contained" disableElevation startIcon={<AutoFixHighRounded />} onClick={onArrange} disabled={busy === "day" || days.some((d) => !d.items)} sx={{ ...inkSx(t), ...tapSx, width: { xs: "100%", sm: "auto" } }}>Acomodar mi semana</Button>
+                    <Button data-guide="semana-acomodar" variant="contained" disableElevation startIcon={<AutoFixHighRounded />} onClick={onArrange} disabled={busy === "day" || days.some((d) => !d.items)} sx={{ ...inkSx(t), ...tapSx, width: { xs: "100%", sm: "auto" } }}>Acomodar mi semana</Button>
                     {!small && <Typography sx={{ fontSize: 13, color: t.muted }}>Arrastra una tarea a otra hora, o una nota a otro día.</Typography>}
                 </Stack>
             )}
@@ -153,18 +153,18 @@ export const WeekBoard: FC<Props> = ({ days, thisWeek, zoneLabel, busy, now, onO
                 const routine = left.filter((i) => !isSpecial(i));
                 return (
                     <Box key={d.date} component="section" aria-label={longDate(d.date)} sx={{ ...cardSx(t), ...(d.today ? { borderColor: t.ink } : {}), px: 1.75, py: 0.75, mt: 1.25 }}>
-                        <ButtonBase onClick={() => onDay(d.date)} sx={{ width: "100%", minHeight: 44, justifyContent: "space-between", gap: 1, font: "inherit", "&.Mui-focusVisible": { outline: `2px solid ${t.ink}` } }}>
+                        <ButtonBase data-guide="semana-dias" onClick={() => onDay(d.date)} sx={{ width: "100%", minHeight: 44, justifyContent: "space-between", gap: 1, font: "inherit", "&.Mui-focusVisible": { outline: `2px solid ${t.ink}` } }}>
                             <Typography component="h2" sx={{ fontSize: 15, fontWeight: 600 }}>{d.today ? "Hoy, " : ""}{d.today ? WEEKDAYS[weekdayOf(d.date) - 1] : cap(WEEKDAYS[weekdayOf(d.date) - 1])} {day2(d.date)}</Typography>
                             <Typography sx={{ fontSize: 13, color: t.muted }}>{head(d)}</Typography>
                         </ButtonBase>
-                        {!d.items ? <Skeleton height={44} /> : left.filter(isSpecial).map((i) => <DayLine key={planKey(i)} item={i} onOpen={() => onOpen(i, d.date)} />)}
+                        {!d.items ? <Skeleton height={44} /> : left.filter(isSpecial).map((i) => <DayLine key={planKey(i)} item={i} guide="semana-tocar" onOpen={() => onOpen(i, d.date)} />)}
                         {routine.length > 0 && <TextAction onClick={() => onDay(d.date)} sx={{ fontSize: 13, color: t.muted, minHeight: 44 }}>{left.length > routine.length ? "Y " : ""}{routine.length} de todos los días · {minutesText(minutesOf(routine))}</TextAction>}
                     </Box>
                 );
             }) : (
                 <DndContext sensors={sensors} collisionDetection={collide} onDragStart={begin} onDragMove={moving} onDragOver={moving} onDragEnd={drop} onDragCancel={reset}>
                     <Box sx={{ ...cardSx(t), mt: 1.75 }}>
-                        <Box sx={{ display: "grid", gridTemplateColumns: columns, position: "sticky", top: 0, zIndex: 3, bgcolor: t.card, borderBottom: `1px solid ${t.line}`, borderRadius: "10px 10px 0 0" }}>
+                        <Box data-guide="semana-dias" data-guide-in sx={{ display: "grid", gridTemplateColumns: columns, position: "sticky", top: 0, zIndex: 3, bgcolor: t.card, borderBottom: `1px solid ${t.line}`, borderRadius: "10px 10px 0 0" }}>
                             <span />
                             {days.map((d) => (
                                 <ButtonBase key={d.date} onClick={() => onDay(d.date)} aria-label={`${cap(longDate(d.date))}: ${head(d) || "nada"}. Ver su lista`}
@@ -176,7 +176,7 @@ export const WeekBoard: FC<Props> = ({ days, thisWeek, zoneLabel, busy, now, onO
                                 </ButtonBase>
                             ))}
                         </Box>
-                        <Box sx={{ display: "grid", gridTemplateColumns: columns, borderBottom: `1px solid ${t.line}` }}>
+                        <Box data-guide="semana-sin-hora" data-guide-in sx={{ display: "grid", gridTemplateColumns: columns, borderBottom: `1px solid ${t.line}` }}>
                             <Typography sx={{ fontSize: 11, lineHeight: 1.25, color: t.muted, p: "7px 4px 0 6px" }}>Sin hora</Typography>
                             {days.map((d) => {
                                 const waiting = shown(d.items).filter((i) => i.start == null && !isClosed(i));
@@ -194,7 +194,9 @@ export const WeekBoard: FC<Props> = ({ days, thisWeek, zoneLabel, busy, now, onO
                                 );
                             })}
                         </Box>
-                        <Box sx={{ display: "grid", gridTemplateColumns: columns }}>
+                        <Box sx={{ display: "grid", gridTemplateColumns: columns, position: "relative" }}>
+                            {/* Lo que señala la guía: las primeras horas (la semana entera no cabe en la pantalla) */}
+                            <Box data-guide="semana-arrastrar" data-guide-in aria-hidden sx={{ position: "absolute", left: 46, right: 0, top: top(DAY_START + 60), height: QUARTER * 12, pointerEvents: "none" }} />
                             <Box aria-hidden sx={{ position: "relative" }}>
                                 {Array.from({ length: (DAY_END - DAY_START) / 60 }, (_, n) => DAY_START + n * 60).map((m) => <Typography key={m} component="span" sx={{ position: "absolute", right: 6, top: top(m), fontSize: 11, color: t.muted }}>{hourText(m)}</Typography>)}
                             </Box>
@@ -234,12 +236,12 @@ export const WeekBoard: FC<Props> = ({ days, thisWeek, zoneLabel, busy, now, onO
 };
 
 /** Una tarea en una lista de un día: su color, su nombre y cuándo. */
-export const DayLine: FC<{ item: CalendarItem; onOpen: () => void }> = ({ item, onOpen }) => {
+export const DayLine: FC<{ item: CalendarItem; onOpen: () => void; guide?: string }> = ({ item, onOpen, guide }) => {
     const t = useTokens();
     const closed = isClosed(item);
     const special = isSpecial(item);
     return (
-        <ButtonBase onClick={onOpen} sx={{ width: "100%", minHeight: 48, py: 0.75, gap: 1.25, textAlign: "left", justifyContent: "flex-start", font: "inherit", borderTop: `1px solid ${t.line}`, "&.Mui-focusVisible": { outline: `2px solid ${t.ink}`, outlineOffset: -2 } }}>
+        <ButtonBase data-guide={guide} onClick={onOpen} sx={{ width: "100%", minHeight: 48, py: 0.75, gap: 1.25, textAlign: "left", justifyContent: "flex-start", font: "inherit", borderTop: `1px solid ${t.line}`, "&.Mui-focusVisible": { outline: `2px solid ${t.ink}`, outlineOffset: -2 } }}>
             <Box aria-hidden sx={{ width: 4, alignSelf: "stretch", borderRadius: "2px", flex: "none", bgcolor: closed || !special ? t.gray : stageColor(stageOf(priorityNow(item)), t) }} />
             <Typography component="span" sx={{ flex: 1, minWidth: 0, fontSize: 14, fontWeight: special && !closed ? 600 : 400, color: closed ? t.faint : special ? t.ink : t.muted, textDecoration: item.status === "done" ? "line-through" : "none", overflowWrap: "anywhere" }}>{item.title}</Typography>
             <Typography component="span" sx={{ fontSize: 13, color: item.status === "overdue" ? t.red : t.muted, whiteSpace: "nowrap" }}>

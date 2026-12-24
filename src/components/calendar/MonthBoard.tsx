@@ -33,7 +33,7 @@ const Cell: FC<{ day: DayView; out: boolean; hot: boolean; small: boolean; busy?
     const visible = special.slice(0, special.length > 3 ? 2 : 3);
     if (out) return <Box sx={{ borderTop: `1px solid ${t.line}`, borderLeft: `1px solid ${t.line}`, bgcolor: t.soft, p: "6px 8px", textAlign: { xs: "center", md: "left" } }}><Typography component="span" sx={{ fontSize: 13, color: t.faint }}>{Number(day.date.slice(8, 10))}</Typography></Box>;
     return (
-        <Box ref={setNodeRef} sx={{ position: "relative", minWidth: 0, minHeight: { xs: 62, md: 112 }, p: { xs: "5px 2px", md: "6px 5px" }, borderTop: `1px solid ${t.line}`, borderLeft: `1px solid ${t.line}`,
+        <Box ref={setNodeRef} data-guide={special.length ? "mes-dia" : undefined} data-guide-in sx={{ position: "relative", minWidth: 0, minHeight: { xs: 62, md: 112 }, p: { xs: "5px 2px", md: "6px 5px" }, borderTop: `1px solid ${t.line}`, borderLeft: `1px solid ${t.line}`,
             bgcolor: day.off ? t.soft : t.card, ...(hot ? { outline: `2px dashed ${t.ink}`, outlineOffset: -2 } : {}) }}>
             {/* El día entero se toca; las tareas van por encima */}
             <ButtonBase onClick={() => onDay(day.date)} aria-label={`${cap(longDate(day.date))}${day.off === "feriado" ? ", feriado" : ""}: ${special.length ? special.map((i) => i.title).join(", ") : "nada especial"}${line && day.off !== "feriado" ? `. ${day.past ? `${done} hechas` : line}` : ""}${late ? `. ${plural(late, "atrasada", "atrasadas")}` : ""}`}
@@ -48,7 +48,7 @@ const Cell: FC<{ day: DayView; out: boolean; hot: boolean; small: boolean; busy?
                 </Stack>
             ) : (
                 <>
-                    {visible.map((i) => <DragCard key={planKey(i)} item={i} day={day} busy={busy === planKey(i)} onOpen={onOpen} sx={{ mb: "3px" }}><PlanCard item={i} /></DragCard>)}
+                    {visible.map((i) => <DragCard key={planKey(i)} item={i} day={day} busy={busy === planKey(i)} onOpen={onOpen} guide={!day.past && i.note_id !== null && !isClosed(i) ? "mes-nota" : undefined} sx={{ mb: "3px" }}><PlanCard item={i} /></DragCard>)}
                     {special.length > visible.length && <Typography sx={{ position: "relative", pointerEvents: "none", fontSize: 12, color: t.muted, pl: 0.625 }}>y {special.length - visible.length} más</Typography>}
                 </>
             )}

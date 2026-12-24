@@ -16,6 +16,7 @@ import { ALARMS, Alarm, Block, DAY_END, DAY_START, HourPatch, HourScope, STEP, e
 import { ItemParts } from "./ItemParts";
 import { ChoiceButton, MinuteChoices, PriorityChoices } from "./PlanMenu";
 import { fixedDay } from "./views";
+import { Guide } from "../guide/Guide";
 import { ItemDetails, RowHandlers } from "./TaskRow";
 
 type Props = RowHandlers & {
@@ -106,6 +107,7 @@ export const HourDialog: FC<Props> = ({ item, date, items, block, now, zoneLabel
 
     return (
         <Dialog open onClose={onClose} fullWidth maxWidth="xs" fullScreen={phone} aria-labelledby="hora-titulo" PaperProps={{ sx: { ...geist, color: t.ink, borderRadius: phone ? 0 : "12px" } }}>
+            {!closed && <Guide guide="calendario-tarea" />}
             <Stack direction="row" alignItems="flex-start" spacing={1} sx={{ px: 3, pt: 2 }}>
                 <Box sx={{ flex: 1, minWidth: 0, pt: 0.75 }}>
                     <Typography id="hora-titulo" component="h2" sx={{ fontSize: 18, fontWeight: 600, lineHeight: 1.3, overflowWrap: "anywhere" }}>{item.title}</Typography>
@@ -130,7 +132,7 @@ export const HourDialog: FC<Props> = ({ item, date, items, block, now, zoneLabel
                                 </Collapse>
                             </>
                         )}
-                        <Box sx={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr) minmax(0, 1.25fr)", columnGap: 1 }}>
+                        <Box data-guide="tarea-hora" sx={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr) minmax(0, 1.25fr)", columnGap: 1 }}>
                             <Label>¿Qué día?</Label>
                             <Label>¿A qué hora? ({zoneLabel})</Label>
                             <TextField select fullWidth value={to} disabled={!note} onChange={(e) => setTo(e.target.value)} inputProps={{ "aria-label": `Día de ${item.title}` }}
@@ -149,7 +151,7 @@ export const HourDialog: FC<Props> = ({ item, date, items, block, now, zoneLabel
                         {scopes.length > 0 && (
                             <>
                                 <Label>¿Para qué días?</Label>
-                                <Box role="group" aria-label="Para qué días" sx={{ display: "grid", gridTemplateColumns: `repeat(${scopes.length}, minmax(0, 1fr))`, gap: 0.75 }}>
+                                <Box data-guide="tarea-dias" role="group" aria-label="Para qué días" sx={{ display: "grid", gridTemplateColumns: `repeat(${scopes.length}, minmax(0, 1fr))`, gap: 0.75 }}>
                                     {scopes.map((s) => <ChoiceButton key={s.key} on={scope === s.key} onClick={() => setScope(s.key)} sx={{ px: 0.5, minWidth: 0, fontSize: 13, minHeight: 48 }}>{s.label}</ChoiceButton>)}
                                 </Box>
                             </>
@@ -166,14 +168,14 @@ export const HourDialog: FC<Props> = ({ item, date, items, block, now, zoneLabel
                         <Label>¿Cuánto te toma?</Label>
                         {summed ? <Typography sx={{ fontSize: 14 }}>{minutesText(item.minutes)}: es la suma de lo que falta adentro.</Typography> : (
                             <>
-                                <MinuteChoices minutes={minutes} onPick={setMinutes} />
+                                <Box data-guide="tarea-minutos"><MinuteChoices minutes={minutes} onPick={setMinutes} /></Box>
                                 {!MINUTE_CHOICES.includes(minutes) && <Typography sx={{ fontSize: 12, color: t.muted, mt: 0.75 }}>Ahora: {minutesText(minutes)}.</Typography>}
                             </>
                         )}
                         <Label>Prioridad</Label>
                         <PriorityChoices value={priority} onPick={setPriority} />
                         <Label>Alarma</Label>
-                        <Box role="group" aria-label="Alarma" sx={{ display: "grid", gridTemplateColumns: "1.6fr 1.1fr 1fr", gap: 0.75 }}>
+                        <Box data-guide="tarea-alarma" role="group" aria-label="Alarma" sx={{ display: "grid", gridTemplateColumns: "1.6fr 1.1fr 1fr", gap: 0.75 }}>
                             {ALARMS.map((a) => <ChoiceButton key={a.key} on={alarm === a.key} onClick={() => setAlarm(a.key)} sx={{ px: 0.5, minWidth: 0, fontSize: 13, minHeight: 48 }}>{a.label}</ChoiceButton>)}
                         </Box>
                         <Stack direction="row" useFlexGap flexWrap="wrap" columnGap={2} sx={{ mt: 1, "& .MuiButtonBase-root": { fontSize: 14, color: t.muted, minHeight: { xs: 44, sm: 32 } } }}>

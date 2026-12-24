@@ -7,13 +7,14 @@ import { create } from "zustand";
 import { request } from "../../common/request";
 import { markAnnouncementRead } from "../announcements/announcements";
 
-export type GuideName = "entregar" | "revisar";
+export type CalendarGuide = "calendario-dia" | "calendario-semana" | "calendario-mes" | "calendario-tarea" | "calendario-nota";
+export type GuideName = "entregar" | "revisar" | CalendarGuide;
 /** key: la del servidor («guia-entregar-subir»). Lo que señala lleva data-guide="entregar-subir". Máximo dos frases. */
 export type GuideStop = { key: string; target: string; text: string; /** Al líder, si a él se le dice distinto. */ leader?: string };
 
 const stop = (target: string, text: string, leader?: string): GuideStop => ({ key: `guia-${target}`, target, text, leader });
 
-/** Los textos los aprobó el dueño (22/12/2026). */
+/** Los de los editores los aprobó el dueño (22/12/2026). Los del calendario son para él (24/12/2026: «pop-ups que me vayan guiando»). */
 export const GUIDES: Record<GuideName, GuideStop[]> = {
     entregar: [
         stop("entregar-corregir", "Aquí ves qué corregir. Toca el segundo y tu video se abre ahí."),
@@ -40,7 +41,44 @@ export const GUIDES: Record<GuideName, GuideStop[]> = {
         stop("revisar-prueba", "El sistema está aprendiendo a encontrar esto. Dinos si acertó: no frena nada."),
         stop("revisar-boton", "Este botón siempre te dice qué sigue. Si falta algo, te lleva ahí."),
     ],
+    "calendario-dia": [
+        stop("dia-vistas", "Aquí eliges qué ver: tu día, tu semana o tu mes. La primera vez que entres a cada uno, te lo explico."),
+        stop("dia-frase", "Esta frase es tuya. Tócala y escribe la que quieras ver cada mañana."),
+        stop("dia-anotar", "Anota aquí lo que tengas que hacer. Le pones hora y cada cuánto se repite."),
+        stop("dia-ahora", "Esto es lo que te toca ahora. Toca «Empezar» y el reloj te avisa cuando se acabe el tiempo."),
+        stop("dia-acomodar", "Elige a qué hora empiezas hoy y toca «Acomodar mi día»: todo queda con su hora. Si no te gusta, se deshace."),
+        stop("dia-sin-hora", "Lo que no tiene hora espera aquí. Arrástralo a una hora, o a otro grupo para cambiarle la prioridad."),
+        stop("dia-horas", "Estas son tus horas, y al lado, lo que hace la IA mientras tanto. Suelta una tarea sobre otra para hacerlas juntas."),
+        stop("dia-automatizar", "Aquí la IA te propone qué dejar de hacer tú, y cómo. Anota lo que quieras quitarte de encima."),
+        stop("dia-opciones", "Aquí están tus recordatorios fijos, como el día de cada pago, y tu hora: Venezuela o Portugal."),
+        stop("dia-ayuda", "¿Se te olvidó algo? Toca aquí y te vuelvo a explicar lo que estés viendo."),
+    ],
+    "calendario-semana": [
+        stop("semana-dias", "Aquí ves cuánto trabajo tiene cada día. Toca un día y sale su lista completa."),
+        stop("semana-sin-hora", "Lo que no tiene hora espera aquí, en su día. Lo de todos los días va junto, en gris."),
+        stop("semana-arrastrar", "Arrastra una tarea a otra hora, o una nota a otro día: si choca con algo, lo demás se corre. Toca un hueco vacío para anotar ahí."),
+        stop("semana-tocar", "Toca una tarea para cambiarle la hora. Si es una nota tuya, también el día."),
+        stop("semana-acomodar", "Toca aquí y todo lo que no tiene hora la recibe, sin cambiar de día. Si no te gusta, se deshace."),
+        stop("semana-flechas", "Con las flechas ves otras semanas: las que pasaron y las que vienen."),
+    ],
+    "calendario-mes": [
+        stop("mes-dia", "Cada fecha enseña solo lo especial: pagos, revisiones y tus notas. Tócala y sale todo lo de ese día."),
+        stop("mes-nota", "Arrastra una nota a otra fecha y conserva su hora. Los pagos y las revisiones del sistema se quedan en su día."),
+        stop("mes-colores", "El color es la prioridad: rojo es urgente y amarillo es alta."),
+    ],
+    "calendario-tarea": [
+        stop("tarea-hora", "Elige la hora. Si es una nota tuya, también puedes pasarla a otro día."),
+        stop("tarea-dias", "Decide si el cambio es solo para ese día o para siempre."),
+        stop("tarea-minutos", "Di cuánto te toma. Con eso se calcula cuánto trabajo tiene tu día."),
+        stop("tarea-alarma", "Suena al empezar y al terminar, mientras Nuviora esté abierta. Aquí la cambias o la quitas."),
+    ],
+    "calendario-nota": [
+        stop("nota-repetir", "Elige cada cuánto se repite: todos los días, de lunes a viernes o los días que tú marques."),
+    ],
 };
+
+/** Las que son del dueño; las demás, de los editores (el dueño usa la misma ventana de revisar y no las ve). */
+export const isCalendarGuide = (g: GuideName): g is CalendarGuide => g.startsWith("calendario-");
 
 type GuideStore = {
     /** De quién es lo de abajo: si entra otra persona en el mismo navegador, se pregunta de nuevo. */

@@ -17,7 +17,7 @@ export const ViewNav: FC<{ title: string; sub: string; what: "Semana" | "Mes"; h
                 <Typography component="h1" sx={{ fontSize: 22, fontWeight: 600, letterSpacing: "-0.01em" }}>{title}</Typography>
                 <Typography sx={{ fontSize: 13, color: t.muted }}>{sub}</Typography>
             </Box>
-            <Stack direction="row" gap={1} sx={{ flex: "none" }}>
+            <Stack data-guide={what === "Semana" ? "semana-flechas" : undefined} direction="row" gap={1} sx={{ flex: "none" }}>
                 {home && <Button variant="outlined" onClick={() => onStep(0)} sx={{ ...lineSx(t), ...tapSx }}>{home}</Button>}
                 <IconButton onClick={() => onStep(-1)} aria-label={`${what} anterior`} sx={arrow}><ChevronLeftRounded /></IconButton>
                 <IconButton onClick={() => onStep(1)} aria-label={`${what} siguiente`} sx={arrow}><ChevronRightRounded /></IconButton>
@@ -29,7 +29,7 @@ export const ViewNav: FC<{ title: string; sub: string; what: "Semana" | "Mes"; h
 export const ColorKey: FC = () => {
     const t = useTokens();
     return (
-        <Stack direction="row" flexWrap="wrap" columnGap={2.25} rowGap={0.5} sx={{ mt: 1.25 }}>
+        <Stack data-guide="mes-colores" direction="row" flexWrap="wrap" columnGap={2.25} rowGap={0.5} sx={{ mt: 1.25 }}>
             {PRIORITIES.map((p) => (
                 <Typography key={p.key} sx={{ fontSize: 12, color: t.muted, display: "flex", alignItems: "center", gap: 0.75 }}>
                     <Box component="span" aria-hidden sx={{ width: 10, height: 10, borderRadius: "3px", bgcolor: stageColor(stageOf(p.key), t) }} />{p.key === "baja" ? "Baja, hecha o de todos los días" : p.label}

@@ -248,7 +248,7 @@ export const DayBoard: FC<Props> = ({ stages, items, agent, choices, dayStart, n
     return (
         <DndContext sensors={sensors} collisionDetection={collide} onDragStart={begin} onDragMove={moving} onDragOver={hovering} onDragEnd={drop} onDragCancel={() => { reset(); setGroups(fromProps); }}
             accessibility={{ announcements, screenReaderInstructions: { draggable: "Para mover una tarea: espacio para agarrarla, flechas para moverla, espacio para soltarla, Escape para cancelar." } }}>
-            <Stack direction="row" useFlexGap flexWrap="wrap" alignItems="center" gap={1} sx={{ mt: 1.5 }}>
+            <Stack data-guide="dia-acomodar" direction="row" useFlexGap flexWrap="wrap" alignItems="center" gap={1} sx={{ mt: 1.5 }}>
                 <TextField select size="small" label={now === null ? "Ese día empiezo a las" : "Hoy empiezo a las"} value={dayStart} onChange={(e) => onStart(Number(e.target.value))}
                     sx={{ width: { xs: "100%", sm: 170 }, "& .MuiInputBase-root": { minHeight: { xs: 48, sm: 40 } } }}>
                     {starts.map((m) => <MenuItem key={m} value={m}>{hourText(m)}</MenuItem>)}
@@ -267,10 +267,12 @@ export const DayBoard: FC<Props> = ({ stages, items, agent, choices, dayStart, n
                 <Box ref={list} component="section" aria-label="Sin hora todavía" sx={{ order: { xs: 2, md: 1 }, minWidth: 0,
                     // En computadora acompaña a las horas al bajar: así se arrastra también a las de la tarde
                     ...(small ? {} : { position: "sticky", top: 12, maxHeight: "calc(100dvh - 24px)", overflowY: "auto", overscrollBehavior: "auto", pr: 0.5, scrollbarWidth: "thin" }) }}>
+                    <Box data-guide={waiting.length ? "dia-sin-hora" : undefined}>
                     <Typography component="h2" sx={{ fontSize: 15, fontWeight: 600 }}>Sin hora todavía</Typography>
                     <Typography sx={{ fontSize: 13, color: t.muted }}>
                         {waiting.length === 0 ? "Todo tiene su hora." : `${waiting.length} · ~${minutesText(waiting.reduce((n, i) => n + i.minutes, 0))}. Arrástralas por ⋮⋮ a una hora, o toca «Poner hora».`}
                     </Typography>
+                    </Box>
                     {PRIORITIES.map((p) => {
                         const keys = known(groups[p.key]);
                         const empty = keys.length === 0;
