@@ -13,6 +13,7 @@ import { CalendarTimerMonitor } from '../calendar/CalendarTimerMonitor';
 import { CustodyMorningGate } from '../orders/custody/CustodyMorningGate';
 import { AnnouncementGate } from '../announcements/AnnouncementGate';
 import { RiderBar } from '../orders/custody/RiderBar';
+import { VersionBar } from './VersionBar';
 import { ShelfCheckGate } from '../orders/custody/ShelfCheckGate';
 import { PickupGate } from '../orders/custody/PickupGate';
 import { ResetCountGate } from '../inventory/counts/ResetCount';
@@ -32,11 +33,13 @@ export const Layout: FC<Props> = ({ children, container = true, noMargin = false
     // --nx-agency-bar, para que lo que ocupa el alto de la ventana (el Kanban, el chat interno) se achique y no se salga
     const isAgency = user.role?.description === 'Agencia';
     const [barHeight, setBarHeight] = useState(0);
+    // Y todos, cuando se publica algo, la de «Hay una versión nueva»: su alto se suma en la misma variable
+    const [versionHeight, setVersionHeight] = useState(0);
     const pageBg = (theme: Theme) => theme.palette.mode === 'dark' ? darken(user.color, 0.9) : lighten(user.color, 0.97);
     const content = (
         <Box sx={{
             flex: 1,
-            minHeight: isAgency ? 'calc(100vh - var(--nx-agency-bar, 0px))' : '100vh',
+            minHeight: 'calc(100vh - var(--nx-agency-bar, 0px))',
             p: noMargin ? 0 : 2,
             ...(helpRoom ? { pb: 10 } : {}),
             background: pageBg,
@@ -64,13 +67,16 @@ export const Layout: FC<Props> = ({ children, container = true, noMargin = false
                 <ResetCountGate />
             </AnnouncementGate>
             <SideBar />
-            {isAgency ? (
-                <Box sx={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', background: pageBg, '--nx-agency-bar': `${barHeight}px` }}>
+            {/* Las barras van siempre en el mismo sitio del árbol: si la caja apareciera con la barra, la pantalla se montaría de nuevo y
+                se perdería lo que se está escribiendo. Quedan fijas arriba las dos juntas */}
+            <Box sx={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', background: pageBg, '--nx-agency-bar': `${barHeight + versionHeight}px` }}>
+                <Box sx={{ position: 'sticky', top: 0, zIndex: 1100, background: 'inherit' }}>
+                    <VersionBar onHeight={setVersionHeight} />
                     {/* .224: «Pedro no ha devuelto 2 piezas · María 1»: fija arriba, no se cierra (RiderBar.tsx) */}
-                    <RiderBar onHeight={setBarHeight} />
-                    {content}
+                    {isAgency && <RiderBar onHeight={setBarHeight} />}
                 </Box>
-            ) : content}
+                {content}
+            </Box>
             {/* <Footer /> */}
             <AppToasts />
             <HelpChat />

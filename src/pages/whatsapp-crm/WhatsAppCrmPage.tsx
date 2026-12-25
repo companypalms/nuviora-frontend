@@ -408,7 +408,7 @@ export const WhatsAppCrmPage = () => {
 
     return (
         <Layout noMargin>
-            <Paper elevation={0} sx={{ display: "flex", height: "100vh", borderRadius: 0, overflow: "hidden", bgcolor: "background.default" }}>
+            <Paper elevation={0} sx={{ display: "flex", height: "calc(100vh - var(--nx-agency-bar, 0px))", borderRadius: 0, overflow: "hidden", bgcolor: "background.default" }}>
                 {initialLoad ? (
                     <Box sx={{ display: "flex", flex: 1, justifyContent: "center", alignItems: "center" }}>
                         <CircularProgress />

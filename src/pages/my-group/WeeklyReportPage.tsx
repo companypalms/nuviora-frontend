@@ -11,6 +11,7 @@ import { useNavigate, useSearchParams } from "react-router-dom";
 import { Bounce, ToastContainer, toast } from "react-toastify";
 import "react-toastify/dist/ReactToastify.css";
 import { Loading } from "../../components/ui/content/Loading";
+import { VersionBar } from "../../components/ui/VersionBar";
 import { useValidateSession } from "../../hooks/useValidateSession";
 import { useUserStore } from "../../store/user/UserStore";
 import { assignmentApi } from "../round-robin/assignmentApi";
@@ -127,6 +128,7 @@ export const WeeklyReportPage: React.FC = () => {
 
     return (
         <Box sx={{ minHeight: "100vh", bgcolor: "background.default", p: { xs: 1.5, md: 3 }, "@media print": { p: 0, bgcolor: "white" } }}>
+            <VersionBar alone />
             <Stack direction="row" spacing={1} flexWrap="wrap" useFlexGap mb={2} sx={{ displayPrint: "none" }}>
                 <Button startIcon={<ArrowBackRounded />} onClick={() => navigate(viewGroup ? `/mi-grupo?grupo=${viewGroup}` : "/mi-grupo")}>Mi grupo</Button>
                 <Button startIcon={<ChevronLeftRounded />} onClick={() => goWeek(-7)} disabled={loading}>Semana anterior</Button>
