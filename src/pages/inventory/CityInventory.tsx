@@ -11,6 +11,7 @@ import {
 import { ArrowBackRounded, Inventory2Outlined, RefreshRounded } from "@mui/icons-material";
 import { useNavigate } from "react-router-dom";
 import { Layout } from "../../components/ui/Layout";
+import { VersionBar } from "../../components/ui/VersionBar";
 import { Loading } from "../../components/ui/content/Loading";
 import { useValidateSession } from "../../hooks/useValidateSession";
 import { useUserStore } from "../../store/user/UserStore";
@@ -53,6 +54,7 @@ const Shell: React.FC<{ lite: boolean; isEmbedded?: boolean; children: React.Rea
     if (!lite) return <Layout>{children}</Layout>;
     return (
         <Box sx={{ minHeight: "100vh", bgcolor: "background.default", p: 2 }}>
+            <VersionBar alone />
             <Button startIcon={<ArrowBackRounded />} onClick={() => navigate("/ordenes")} sx={{ mb: 1, textTransform: "none" }}>
                 Mis órdenes
             </Button>

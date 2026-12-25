@@ -1,5 +1,6 @@
 import React, { useEffect, useState, useCallback, useRef } from 'react';
 import { LiteTopBar } from './LiteTopBar';
+import { VersionBar } from '../../components/ui/VersionBar';
 import { LeaderAlarmBanner } from '../../components/clients/LeaderAlarms';
 import { LiteOrderCards, OrderStatusInfo, OrderTabs, StatusChip, WhatsAppBubble } from './LiteOrderCards';
 import {
@@ -652,6 +653,7 @@ export const SalesLite = () => {
                     onToggleTestPanel={() => setShowTestPanel((v) => !v)}
                     onLogout={handleLogout}
                 />
+                <VersionBar sx={{ maxWidth: 1000, mx: 'auto', pb: 1 }} />
                 {isAgency && (
                     <Box sx={{ maxWidth: 1000, mx: 'auto', pb: 1 }}>
                         <RiderBar

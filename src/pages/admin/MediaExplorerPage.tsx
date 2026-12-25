@@ -153,7 +153,7 @@ export const MediaExplorerPage = ({ isEmbedded }: { isEmbedded?: boolean }) => {
 
     return (
         <PageLayout isEmbedded={isEmbedded}>
-            <Box sx={{ p: 3, height: 'calc(100vh - 64px)', display: 'flex', flexDirection: 'column' }}>
+            <Box sx={{ p: 3, height: 'calc(100vh - 64px - var(--nx-agency-bar, 0px))', display: 'flex', flexDirection: 'column' }}>
                 <Box sx={{ mb: 3, display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                     <Box>
                         <Typography variant="h4" fontWeight="bold" gutterBottom>Biblioteca de Medios</Typography>
