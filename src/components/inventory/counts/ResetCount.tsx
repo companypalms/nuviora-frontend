@@ -1,18 +1,16 @@
 // src/components/inventory/counts/ResetCount.tsx
 // El inventario completo del reseteo (dueño, 23/12/2026: «quiero que el sistema se lo pida a la agencia automáticamente… que la misma
 // agencia vea qué está pasando con el inventario. No me importa si le dices cuál es el monto correcto de piezas»).
-// ResetCountGate: la ventana que sale sola al entrar, después de los avisos y de la ventana de la mañana, hasta que firme.
+// La ventana que sale sola al entrar está en ReadyGate.tsx (desde el 25/12/2026, con los tres pasos para recibir órdenes).
 // ResetCountDialog: la primera vez cuenta sin ver el número del sistema; si algo no cuadra, ve lo que dice el sistema, lo que contó y
 // las pistas (CountHints en el servidor), y pone el número final. Lo escrito se guarda en el equipo: se puede cerrar y seguir después.
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Box, Button, Checkbox, Dialog, FormControlLabel, InputAdornment, LinearProgress, Stack, TextField, Typography, useMediaQuery, useTheme } from "@mui/material";
 import { SearchRounded } from "@mui/icons-material";
 import { toast } from "react-toastify";
-import { usePermissions } from "../../../hooks/usePermissions";
 import { geist, inkSx, lineSx, plural, tapSx, useTokens } from "../../ui/design";
-import { Dot, NumberedSteps, TextAction } from "../../ui/designParts";
+import { Dot, TextAction } from "../../ui/designParts";
 import { CUSTODY_EVENT } from "../../orders/custody/custodyApi";
-import { useMorningGate } from "../../orders/custody/riderBarStore";
 import { countsApi, type AgencyCount, type CountProduct } from "./countsApi";
 
 type Draft = { values: Record<string, string>; added: number[] };
@@ -194,78 +192,6 @@ export const ResetCountDialog = ({ count, onClose, onSaved }: { count: AgencyCou
                     <Button onClick={save} disabled={saving} disableElevation variant="contained" sx={{ ...inkSx(t), ...tapSx, textTransform: "none", fontWeight: 600 }}>
                         {saving ? "Guardando…" : "Firmar mi inventario"}
                     </Button>
-                </Stack>
-            </Box>
-        </Dialog>
-    );
-};
-
-/** No se quita hasta firmar (dueño, 23/12/2026): «10 minutos» es solo para registrar lo que llega; al pasar o al recargar, vuelve a salir. */
-const SNOOZE = 10 * 60_000;
-let quietUntil = 0;
-
-export const ResetCountGate = () => {
-    const { isAgency } = usePermissions();
-    const t = useTokens();
-    const theme = useTheme();
-    const phone = useMediaQuery(theme.breakpoints.down("sm"));
-    const morningOpen = useMorningGate((s) => s.open);
-    const [count, setCount] = useState<AgencyCount | null>(null);
-    const [counting, setCounting] = useState(false);
-    const [, setTick] = useState(0);
-
-    const load = useCallback(async () => {
-        if (!isAgency) return;
-        const res = await countsApi.agency();
-        if (res.ok) setCount(res.data?.find((c) => c.kind === "reset") ?? null);
-        setTick((n) => n + 1);
-    }, [isAgency]);
-
-    useEffect(() => {
-        load();
-        const again = () => { load(); };
-        const visible = () => { if (document.visibilityState === "visible") load(); };
-        window.addEventListener(CUSTODY_EVENT, again);
-        window.addEventListener("focus", again);
-        const timer = window.setInterval(visible, 5 * 60_000);
-        return () => {
-            window.removeEventListener(CUSTODY_EVENT, again);
-            window.removeEventListener("focus", again);
-            window.clearInterval(timer);
-        };
-    }, [load]);
-
-    if (!isAgency || !count || morningOpen) return null;
-    const later = () => {
-        quietUntil = Date.now() + SNOOZE;
-        setCounting(false);
-        setTick((n) => n + 1);
-        window.setTimeout(() => setTick((n) => n + 1), SNOOZE + 1_000);
-    };
-    if (counting) return <ResetCountDialog count={count} onClose={later} onSaved={load} />;
-    if (Date.now() < quietUntil) return null;
-    const again = count.status === "recount";
-
-    return (
-        <Dialog open fullScreen={phone} fullWidth maxWidth="xs" aria-labelledby="reset-gate-title" aria-describedby="reset-gate-help" PaperProps={{ sx: { ...geist, borderRadius: phone ? 0 : "12px" } }}>
-            <Box sx={{ p: { xs: 2, sm: 3 }, display: "flex", flexDirection: "column", gap: 2, height: phone ? "100%" : "auto", color: t.ink }}>
-                <Box>
-                    <Typography sx={{ fontSize: 12, color: t.muted }}>{count.overdue ? "Ya se pasó la hora: hazlo cuanto antes" : `Hasta ${count.due}`}</Typography>
-                    <Typography id="reset-gate-title" component="h2" sx={{ fontSize: 20, fontWeight: 600, mt: 0.25 }}>
-                        {again ? "Te falta poco: hay productos que no cuadran" : "Toca tu inventario completo"}
-                    </Typography>
-                    <Typography id="reset-gate-help" sx={{ fontSize: 14, color: t.muted, mt: 0.5 }}>
-                        {again ? "Te decimos qué dice el sistema y dónde buscar." : "Hasta que lo firmes, no te llegan pedidos nuevos. Al firmar, todo sigue como siempre."}
-                    </Typography>
-                </Box>
-                <NumberedSteps size={14} steps={again
-                    ? ["Mira cada producto que no cuadra y sus pistas.", "Busca y cuenta otra vez.", "Escribe cuántas hay de verdad y firma."]
-                    : ["Cuenta cada producto y cada talla, también lo dañado.", "Escribe 0 donde no haya ninguna.", "Firma. Si algo no cuadra, te ayudamos a encontrarlo."]} />
-                <Box sx={{ flex: phone ? 1 : "none" }} />
-                <Stack direction={{ xs: "column-reverse", sm: "row" }} spacing={1} justifyContent="flex-end">
-                    <Button onClick={later} variant="outlined" sx={{ ...lineSx(t), ...tapSx, textTransform: "none" }}>Recordármelo en 10 minutos</Button>
-                    <Button autoFocus onClick={() => { setCounting(true); countsApi.start(count.id); }} disableElevation variant="contained"
-                        sx={{ ...inkSx(t), ...tapSx, textTransform: "none", fontWeight: 600 }}>{again ? "Ver qué no cuadra" : "Empezar a contar"}</Button>
                 </Stack>
             </Box>
         </Dialog>

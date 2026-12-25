@@ -16,7 +16,7 @@ import { RiderBar } from '../orders/custody/RiderBar';
 import { VersionBar } from './VersionBar';
 import { ShelfCheckGate } from '../orders/custody/ShelfCheckGate';
 import { PickupGate } from '../orders/custody/PickupGate';
-import { ResetCountGate } from '../inventory/counts/ResetCount';
+import { ReadyGate } from '../inventory/counts/ReadyGate';
 type Props = {
     children: React.ReactNode;
     noMargin?: boolean;
@@ -63,8 +63,8 @@ export const Layout: FC<Props> = ({ children, container = true, noMargin = false
                 <ShelfCheckGate />
                 {/* .298: «El chofer dice que se llevó… ¿Es así?» */}
                 <PickupGate />
-                {/* El inventario completo del reseteo (23/12/2026): sale solo hasta que la agencia lo firme */}
-                <ResetCountGate />
+                {/* Los tres pasos para recibir órdenes después de un inventario completo (25/12/2026): sale sola hasta que todo esté en orden */}
+                <ReadyGate />
             </AnnouncementGate>
             <SideBar />
             {/* Las barras van siempre en el mismo sitio del árbol: si la caja apareciera con la barra, la pantalla se montaría de nuevo y
