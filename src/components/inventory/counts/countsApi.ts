@@ -45,8 +45,11 @@ export type CountSummary = {
 export type ReadyOrder = { order_id: number; order: string; status: string; rider: string; since: string | null; products: string };
 /** Una pieza que no ha vuelto. owed: se confirma con «Sí, ya la trajo» (no está en «Por recibir»). owner: la decide el dueño. */
 export type ReadyPiece = { case_id: number; order_id: number; order: string; piece: string; quantity: number; rider: string; owed: boolean; owner: boolean };
+/** «¿Se lo entregaron al cliente?»: una novedad que salió antes del inventario. with_rider: ya dijo «La tiene el motorizado». */
+export type ReadyQuestion = { order_id: number; order: string; client: string; rider: string; since: string | null; payment_first: boolean; with_rider: boolean;
+    pieces: { case_id: number; piece: string; quantity: number; photo_fresh: boolean; for_driver: boolean }[] };
 /** Lo que le falta a la agencia para recibir órdenes (dueño, 25/12/2026; ReadyToStart en el servidor). */
-export type ReadySteps = { signed: boolean; recount: boolean; /** Ya contestó si cambió alguna cantidad (26/12/2026). Un servidor de antes no lo manda */ checked?: boolean; orders: ReadyOrder[]; pieces: ReadyPiece[]; owner: ReadyPiece[] };
+export type ReadySteps = { signed: boolean; recount: boolean; /** Ya contestó si cambió alguna cantidad (26/12/2026). Un servidor de antes no lo manda */ checked?: boolean; orders: ReadyOrder[]; /** 26/12/2026. Un servidor de antes no lo manda */ questions?: ReadyQuestion[]; pieces: ReadyPiece[]; owner: ReadyPiece[] };
 /** Lo mismo, para el dueño: si espera, lo que falta; si no, desde cuándo recibe y, si la dejó él, por qué. */
 export type AgencyReady = ({ waits: true } & ReadySteps) | { waits: false; how: "done" | "owner"; at: string; why: string | null; /** Cuántas cantidades corrigió en la pregunta final; null: no se le preguntó */ fixed?: number | null };
 /** Lo que la agencia tiene anotado, para la pregunta final. have null: no la ve ahora (viene en camino o está por contar). */
@@ -138,6 +141,9 @@ export const countsApi = {
     readyAmounts: () => call<AmountProduct[] | null>("/stock-counts/ready/amounts", "GET"),
     /** Sin cantidades: «No, todo sigue igual» */
     readyAnswer: (counts: CountEntry[]) => call<null>("/stock-counts/ready/answer", "POST", { changed: counts.length > 0, counts }),
+    /** «No, la mercancía volvió» o «La tiene el motorizado». El «Sí» es «Entregado», por el camino de siempre */
+    readyOrder: (orderId: number, answer: "no" | "rider", lines?: { case_id: number; condition: "good" | "bad" }[]) =>
+        call<null>(`/stock-counts/ready/orders/${orderId}`, "POST", { answer, lines }),
     allowStart: (agencyId: number, why: string) => call<null>(`/stock-counts/ready/${agencyId}/allow`, "POST", { why }),
     submit: (id: number, counts: CountEntry[]) => call<{ status: string }>(`/stock-counts/${id}/submit`, "POST", { counts, signed: true }),
     overview: () => call<CountsOverview>("/stock-counts/overview", "GET"),

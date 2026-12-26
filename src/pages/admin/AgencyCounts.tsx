@@ -391,9 +391,11 @@ const ReadyRow = ({ agency, agencyId, ready, onChanged }: { agency: string; agen
             </Stack>
         );
     }
+    const questions = ready.questions ?? [];
     const pieces = (list: ReadyPiece[]) => list.map((p) => `${p.order} · ${p.piece}${p.quantity > 1 ? ` ×${p.quantity}` : ""} · ${p.rider}`);
     const missing = [
         { name: "Pedidos en la calle", items: ready.orders.map((o) => `${o.order} · ${o.status} · ${o.rider}`) },
+        { name: "Falta que diga si se entregaron", items: questions.map((q) => `${q.order} · ${q.rider}${q.with_rider ? " · dice que la tiene el motorizado" : q.payment_first ? " · la vendedora corrige el pago" : ""}`) },
         { name: "Piezas sin volver", items: pieces(ready.pieces) },
         { name: "Piezas que decides tú", items: pieces(ready.owner) },
     ].filter((m) => m.items.length > 0);
@@ -414,7 +416,7 @@ const ReadyRow = ({ agency, agencyId, ready, onChanged }: { agency: string; agen
                 <Typography sx={{ fontSize: 14, fontWeight: 600 }}>No recibe órdenes hasta dejar todo en orden</Typography>
             </Stack>
             {!ready.signed && <Typography sx={{ fontSize: 13, mt: 0.5 }}>Falta firmar el inventario{ready.recount ? " (va por la segunda vuelta)" : ""}.</Typography>}
-            {ready.signed && ready.checked === false && ready.orders.length + ready.pieces.length === 0 && <Typography sx={{ fontSize: 13, mt: 0.5 }}>Falta que diga si cambió la cantidad de algún producto.</Typography>}
+            {ready.signed && ready.checked === false && ready.orders.length + questions.length + ready.pieces.length === 0 && <Typography sx={{ fontSize: 13, mt: 0.5 }}>Falta que diga si cambió la cantidad de algún producto.</Typography>}
             {missing.map((m) => (
                 <Box key={m.name} sx={{ mt: 0.75 }}>
                     <Typography sx={{ fontSize: 13, fontWeight: 600 }}>{m.name}: {m.items.length}</Typography>

@@ -473,6 +473,11 @@ export const OrderItem: FC<OrderItemProps> = ({ order }) => {
                         {order.status.description === ORDER_STATUS.NOVEDAD_SOLUCIONADA ? 'Resuelta: ' : 'Novedad: '} {order.novedad_type}
                     </TypographyCustom>
                 )}
+                {order.waits_delivery_answer && (
+                    <TypographyCustom variant="caption" sx={{ color: 'text.primary', fontWeight: 600, display: 'block', mt: 0.5 }}>
+                        {isAgency ? "Dinos si se lo entregaron al cliente" : "Falta que la agencia diga si se entregó"}
+                    </TypographyCustom>
+                )}
                 {isSupervisor && order.shop && (
                     <TypographyCustom variant="caption" sx={{ color: 'text.secondary', display: 'block', mt: 0.5 }}>
                         Tienda: <b>{order.shop.name}</b>

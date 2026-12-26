@@ -66,6 +66,7 @@ import { MarkDeliveredDialog } from "./MarkDeliveredDialog";
 import { ReportNovedadDialog } from "./ReportNovedadDialog";
 import { ResolveNovedadDialog } from "./ResolveNovedadDialog";
 import { RelocateDialog } from "./RelocateDialog";
+import { WaitsDeliveryAnswer } from "./WaitsDeliveryAnswer";
 import { canRelocate } from "../../common/relocate";
 import DenseMenu from "../ui/content/DenseMenu";
 import { toast } from "react-toastify";
@@ -668,6 +669,7 @@ export const OrderDialog: FC<OrderDialogProps> = ({ id, open, setOpen }) => {
                             </Alert>
                         )}
 
+                        <WaitsDeliveryAnswer order={order} />
                         {/* ⚠️ NOVEDADES ALERT */}
                         {order.status?.description === 'Novedades' && (
                             <Alert severity="error" variant="filled" sx={{ mb: 3, borderRadius: 3 }}>
