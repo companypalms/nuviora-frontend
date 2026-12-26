@@ -1,8 +1,9 @@
 // src/components/inventory/counts/ReadyGate.tsx
 // «Para recibir órdenes, deja todo en orden» (dueño, 25/12/2026: «que ninguna agencia pueda comenzar hasta que hagan todo… en su perfil
 // debe aparecer paso a paso cómo hacer lo que tienen que hacer, para que lo hagan en la mañanita»). La ventana que le sale sola a la agencia
-// después de un inventario completo, con tres pasos y sus botones: 1. cerrar los pedidos que quedaron en la calle; 2. recibir las piezas de
-// los motorizados; 3. contar y firmar (ResetCountDialog). Las reglas, en el servidor (ReadyToStart). Se puede apartar 10 minutos para abrir un
+// después de un inventario completo, con sus pasos y sus botones: 1. cerrar los pedidos que quedaron en la calle; 2. recibir las piezas de
+// los motorizados; 3. contar y firmar (ResetCountDialog); 4. con todo eso hecho, decir si cambió alguna cantidad (dueño, 26/12/2026: «no vaya
+// a ser que ellos hayan contado mal»; FixAmountsDialog). Las reglas, en el servidor (ReadyToStart). Se puede apartar 10 minutos para abrir un
 // pedido: queda un botón abajo para volver. Al quedar todo en orden se quita sola.
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { Box, Button, ButtonBase, Collapse, Dialog, Stack, Typography, useMediaQuery, useTheme } from "@mui/material";
@@ -12,17 +13,19 @@ import { toast } from "react-toastify";
 import { usePermissions } from "../../../hooks/usePermissions";
 import { cardSx, geist, inkSx, lineSx, plural, tapSx, useTokens } from "../../ui/design";
 import { NumberedSteps } from "../../ui/designParts";
+import { VersionBar } from "../../ui/VersionBar";
 import { CUSTODY_EVENT, custodyApi } from "../../orders/custody/custodyApi";
 import { ReturnsColumn } from "../../orders/custody/ReturnsColumn";
 import { useMorningGate } from "../../orders/custody/riderBarStore";
 import { countsApi, type AgencyCount, type ReadyPiece, type ReadySteps } from "./countsApi";
+import { FixAmountsDialog } from "./FixAmounts";
 import { ResetCountDialog } from "./ResetCount";
 
 /** «10 minutos» es solo para resolver lo que falta; al pasar o al recargar, vuelve a salir (dueño, 23/12/2026: «no se le quita el pop-up»). */
 const SNOOZE = 10 * 60_000;
 let quietUntil = 0;
 
-type Key = "orders" | "pieces" | "count";
+type Key = "orders" | "pieces" | "count" | "ask";
 const pieceCount = (list: ReadyPiece[]) => list.reduce((n, p) => n + p.quantity, 0);
 
 export const ReadyGate = ({ onOpenOrder }: { onOpenOrder?: (id: number) => void }) => {
@@ -34,10 +37,11 @@ export const ReadyGate = ({ onOpenOrder }: { onOpenOrder?: (id: number) => void 
     const morningOpen = useMorningGate((s) => s.open);
     const [steps, setSteps] = useState<ReadySteps | null>(null);
     const [count, setCount] = useState<AgencyCount | null>(null);
-    const [view, setView] = useState<"steps" | "pieces" | "count">("steps");
+    const [view, setView] = useState<"steps" | "pieces" | "count" | "fix">("steps");
     const [picked, setPicked] = useState<Key | null>(null);
     const [saving, setSaving] = useState<number | null>(null);
     const [, setTick] = useState(0);
+    const [answering, setAnswering] = useState(false);
     const waited = useRef(false);
 
     const load = useCallback(async () => {
@@ -95,6 +99,15 @@ export const ReadyGate = ({ onOpenOrder }: { onOpenOrder?: (id: number) => void 
         window.dispatchEvent(new Event(CUSTODY_EVENT));
     };
 
+    const same = async () => {
+        setAnswering(true);
+        const res = await countsApi.readyAnswer([]);
+        if (!res.ok) toast.error(res.message);
+        await load();
+        setAnswering(false);
+    };
+
+    if (view === "fix") return <FixAmountsDialog onClose={() => setView("steps")} onSaved={load} />;
     if (view === "count" && count) return <ResetCountDialog count={count} onClose={() => setView("steps")} onSaved={load} />;
 
     const orders = steps?.orders ?? [];
@@ -102,12 +115,14 @@ export const ReadyGate = ({ onOpenOrder }: { onOpenOrder?: (id: number) => void 
     const owner = steps?.owner ?? [];
     const signed = steps ? steps.signed : false;
     const again = count?.status === "recount";
-    const done: Record<Key, boolean> = { orders: orders.length === 0, pieces: pieces.length === 0 && owner.length === 0, count: signed };
-    const ready = Object.values(done).filter(Boolean).length;
+    const done: Record<Key, boolean> = { orders: orders.length === 0, pieces: pieces.length === 0 && owner.length === 0, count: signed, ask: steps?.checked ?? true };
+    const total = steps && steps.checked === undefined ? 3 : 4; // un servidor de antes no pregunta
+    const canAsk = done.orders && pieces.length === 0 && signed;
+    const ready = Object.values(done).filter(Boolean).length - (4 - total);
     // El primero que puede hacer la agencia: lo que decide el dueño no la traba para contar
-    const first: Key | null = !done.orders ? "orders" : pieces.length > 0 ? "pieces" : !done.count ? "count" : !done.pieces ? "pieces" : null;
-    const open = picked && !done[picked] ? picked : first;
-    const missing = [orders.length ? plural(orders.length, "pedido", "pedidos") : "", pieces.length ? plural(pieceCount(pieces), "pieza", "piezas") : "", signed ? "" : "tu firma"].filter(Boolean)
+    const first: Key | null = !done.orders ? "orders" : pieces.length > 0 ? "pieces" : !done.count ? "count" : !done.ask ? "ask" : !done.pieces ? "pieces" : null;
+    const open = picked && !done[picked] && (picked !== "ask" || canAsk) ? picked : first;
+    const missing = [orders.length ? plural(orders.length, "pedido", "pedidos") : "", pieces.length ? plural(pieceCount(pieces), "pieza", "piezas") : "", signed ? "" : "tu firma", canAsk && !done.ask ? "una pregunta" : ""].filter(Boolean)
         .join(", ").replace(/, ([^,]*)$/, " y $1");
 
     if (Date.now() < quietUntil) {
@@ -152,7 +167,7 @@ export const ReadyGate = ({ onOpenOrder }: { onOpenOrder?: (id: number) => void 
         const isOpen = open === key;
         return (
             <Box component="li" sx={{ ...cardSx(t), borderColor: isOpen ? t.ink : t.line }}>
-                <ButtonBase disabled={done[key]} onClick={() => setPicked(key)} aria-expanded={isOpen} aria-controls={`ready-${key}`}
+                <ButtonBase disabled={done[key] || (key === "ask" && !canAsk)} onClick={() => setPicked(key)} aria-expanded={isOpen} aria-controls={`ready-${key}`}
                     sx={{ width: "100%", minHeight: 56, p: 1.5, gap: 1.5, textAlign: "left", justifyContent: "flex-start", borderRadius: "10px", "&.Mui-focusVisible": { outline: `2px solid ${t.ink}`, outlineOffset: 2 } }}>
                     <Box component="span" aria-hidden sx={{ flex: "none", width: 32, height: 32, borderRadius: "50%", display: "flex", alignItems: "center", justifyContent: "center", fontSize: 16, fontWeight: 600,
                         bgcolor: done[key] ? t.greenSoft : isOpen ? t.ink : t.soft, color: done[key] ? t.greenInk : isOpen ? t.onInk : t.muted }}>
@@ -176,12 +191,13 @@ export const ReadyGate = ({ onOpenOrder }: { onOpenOrder?: (id: number) => void 
 
     return (
         <Dialog open fullScreen={phone} fullWidth maxWidth="sm" aria-labelledby="ready-title" aria-describedby="ready-help" PaperProps={paper}>
+            <VersionBar /> {/* esta ventana tapa la barra de arriba */}
             <Box sx={{ p: { xs: 2, sm: 3 }, pb: 1.5 }}>
                 <Typography id="ready-title" component="h2" sx={{ fontSize: 22, fontWeight: 600, lineHeight: 1.25 }}>{steps ? "Para recibir órdenes, deja todo en orden" : "Falta firmar tu inventario completo"}</Typography>
                 <Typography id="ready-help" sx={{ fontSize: 15, color: t.muted, mt: 0.5 }}>
                     {steps ? "Hazlo paso a paso, tocando cada botón. Al terminar, tus órdenes llegan solas." : "Ya te llegan órdenes. Cuenta y firma cuanto antes."}
                 </Typography>
-                {steps && <Typography role="status" sx={{ fontSize: 14, fontWeight: 600, mt: 1 }}>{ready} de 3 pasos listos</Typography>}
+                {steps && <Typography role="status" sx={{ fontSize: 14, fontWeight: 600, mt: 1 }}>{ready} de {total} pasos listos</Typography>}
             </Box>
             <Box component="ol" aria-label="Pasos" sx={{ flex: 1, minHeight: 0, overflowY: "auto", listStyle: "none", m: 0, px: { xs: 2, sm: 3 }, pb: 2, display: "flex", flexDirection: "column", gap: 1.25 }}>
                 {steps && step("orders", 1, "Cierra los pedidos que quedaron en la calle", `${orders.length === 1 ? "Falta" : "Faltan"} ${plural(orders.length, "pedido", "pedidos")}`, (
@@ -242,6 +258,16 @@ export const ReadyGate = ({ onOpenOrder }: { onOpenOrder?: (id: number) => void 
                             ? ["Mira cada producto que no cuadra y sus pistas.", "Búscalo y cuéntalo otra vez.", "Escribe cuántas hay de verdad y firma."]
                             : ["Cuenta cada producto y cada talla, también lo dañado.", "Escribe 0 donde no haya ninguna.", "Firma. Si algo no cuadra, te ayudamos a encontrarlo."]} />
                         {count && action(again ? "Ver qué no cuadra" : "Empezar a contar", () => { countsApi.start(count.id); setView("count"); })}
+                    </>
+                ))}
+                {steps && total === 4 && step("ask", 4, "Dinos si cambió alguna cantidad", canAsk ? "Es una sola pregunta" : "Al terminar lo de arriba", (
+                    <>
+                        <Typography sx={{ fontSize: 16, fontWeight: 600 }}>Con los pedidos que cerraste y las piezas que recibiste, ¿cambió la cantidad de algún producto?</Typography>
+                        <Typography sx={{ fontSize: 14, color: t.muted, mt: 0.5 }}>También si te acuerdas de algo que contaste mal. Es el momento de corregirlo.</Typography>
+                        <Stack spacing={1} sx={{ mt: 1.5 }}>
+                            <Button fullWidth disabled={answering} onClick={same} variant="outlined" sx={{ ...lineSx(t), minHeight: 48, fontSize: 16, textTransform: "none", fontWeight: 600 }}>{answering ? "Guardando…" : "No, todo sigue igual"}</Button>
+                            <Button fullWidth disabled={answering} onClick={() => setView("fix")} variant="outlined" sx={{ ...lineSx(t), minHeight: 48, fontSize: 16, textTransform: "none", fontWeight: 600 }}>Sí, corregir</Button>
+                        </Stack>
                     </>
                 ))}
             </Box>

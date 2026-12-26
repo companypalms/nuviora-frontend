@@ -102,8 +102,8 @@ export const AgencyCounts = () => {
                                         <Box sx={{ fontWeight: 600, minWidth: 90 }}>{c.agency}</Box>
                                         <Box sx={{ flex: 1, minWidth: 0, color: t.muted, fontSize: 13 }}>{c.kind_label} · {c.signed}{c.note ? ` · ${c.note}` : ""}</Box>
                                         <Stack direction="row" spacing={0.75} alignItems="center" sx={{ fontSize: 13, flex: "none" }}>
-                                            <Dot color={c.accuracy === 100 ? t.green : c.short > 0 ? t.red : t.amber} size={8} />
-                                            <span>{c.accuracy === 100 ? "Cuadró" : `${c.accuracy ?? 0} % cuadró`}{c.short > 0 ? ` · faltaron ${c.short}` : ""}</span>
+                                            <Dot color={c.kind === "fix" ? t.gray : c.accuracy === 100 ? t.green : c.short > 0 ? t.red : t.amber} size={8} />
+                                            <span>{c.kind === "fix" ? `Corrigió ${c.diffs === 1 ? "1 cantidad" : `${c.diffs} cantidades`}` : c.accuracy === 100 ? "Cuadró" : `${c.accuracy ?? 0} % cuadró`}{c.short > 0 ? ` · faltaron ${c.short}` : ""}</span>
                                         </Stack>
                                     </Stack>
                                 ))}
@@ -386,6 +386,7 @@ const ReadyRow = ({ agency, agencyId, ready, onChanged }: { agency: string; agen
                 <Dot color={t.green} size={8} />
                 <Typography sx={{ fontSize: 13 }}>
                     {ready.how === "owner" ? `Recibe órdenes: la dejaste tú (${ready.at})${ready.why ? `. Motivo: ${ready.why}` : ""}` : `Todo en orden: recibe órdenes (${ready.at})`}
+                    {ready.fixed == null ? "" : ready.fixed === 0 ? ". Dijo que sus cantidades siguen igual" : `. Al terminar corrigió ${ready.fixed === 1 ? "1 cantidad" : `${ready.fixed} cantidades`}`}
                 </Typography>
             </Stack>
         );
@@ -413,6 +414,7 @@ const ReadyRow = ({ agency, agencyId, ready, onChanged }: { agency: string; agen
                 <Typography sx={{ fontSize: 14, fontWeight: 600 }}>No recibe órdenes hasta dejar todo en orden</Typography>
             </Stack>
             {!ready.signed && <Typography sx={{ fontSize: 13, mt: 0.5 }}>Falta firmar el inventario{ready.recount ? " (va por la segunda vuelta)" : ""}.</Typography>}
+            {ready.signed && ready.checked === false && ready.orders.length + ready.pieces.length === 0 && <Typography sx={{ fontSize: 13, mt: 0.5 }}>Falta que diga si cambió la cantidad de algún producto.</Typography>}
             {missing.map((m) => (
                 <Box key={m.name} sx={{ mt: 0.75 }}>
                     <Typography sx={{ fontSize: 13, fontWeight: 600 }}>{m.name}: {m.items.length}</Typography>
