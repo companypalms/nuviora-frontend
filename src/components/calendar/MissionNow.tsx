@@ -96,9 +96,8 @@ export const MissionNow: FC<Props> = ({ item, reason, stage, n, total, busy, bus
                 </Box>
             )}
 
-            {decisions ? null : started
-                ? links.length > 0 && <ItemDetails item={{ ...item, details: null, lines: [], help: null, repeat_label: "", actions: links }} busy={busy} onDone={onDone} onPay={onPay} />
-                : <ItemDetails item={{ ...item, help: null, actions: links }} busy={busy} onDone={onDone} onPay={onPay} onTeamPay={onTeamPay} onTeamVoid={onTeamVoid} />}
+            {/* 26/12/2026 (dueño: «desaparece el texto de la tarea… ya no puedo ver los detalles»): iguales antes de empezar, corriendo y en pausa */}
+            {!decisions && <ItemDetails item={{ ...item, help: null, actions: links }} busy={busy} onDone={onDone} onPay={onPay} onTeamPay={onTeamPay} onTeamVoid={onTeamVoid} />}
             {item.children && <ItemParts item={item} busy={busyKey} openFirst={decisions} {...{ onDone, onUndo, onDismiss, onPay, onTeamPay, onTeamVoid }} />}
 
             <Typography component="div" sx={{ fontSize: 13, color: item.status === "overdue" ? t.red : t.muted, mt: 1.25, overflowWrap: "anywhere" }}>
