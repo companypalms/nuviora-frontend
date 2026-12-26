@@ -9,13 +9,14 @@
 import { Fragment, useCallback, useEffect, useState } from "react";
 import { Box, Button, Checkbox, Collapse, Dialog, FormControlLabel, LinearProgress, Skeleton, Stack, Switch, TextField, Typography } from "@mui/material";
 import { ReportProblemRounded } from "@mui/icons-material";
+import { useNavigate } from "react-router-dom";
 import { toast } from "react-toastify";
 import { Layout } from "../../components/ui/Layout";
 import { useValidateSession } from "../../hooks/useValidateSession";
 import { cardSx, geist, inkSx, lineSx, plural, tapSx, useTokens } from "../../components/ui/design";
 import { Dot, Scoreboard, Section, TextAction } from "../../components/ui/designParts";
 import { fmt } from "../../components/meta-ads/metaAds";
-import { countsApi, type AgencyProduct, type AgencyRow, type CountSummary, type CountsOverview, type Radiography, type SurpriseProposal, type WatchAlert, type WatchData } from "../../components/inventory/counts/countsApi";
+import { countsApi, type AgencyProduct, type AgencyReady, type AgencyRow, type CountSummary, type CountsOverview, type Radiography, type ReadyPiece, type SurpriseProposal, type WatchAlert, type WatchData } from "../../components/inventory/counts/countsApi";
 import { custodyApi } from "../../components/orders/custody/custodyApi";
 import { StockCountDialog } from "../../components/inventory/counts/StockCountDialog";
 import { TheftAlarmsCard } from "../../components/inventory/alarms/TheftAlarmsCard";
@@ -367,6 +368,74 @@ const ReviewCard = ({ count: c, onChanged }: { count: CountSummary; onChanged: (
     );
 };
 
+/**
+ * Si la agencia recibe órdenes después de su inventario completo (dueño, 25/12/2026): si no, lo que le falta de las tres cosas y «Dejar que
+ * reciba órdenes», con su motivo (queda en la Auditoría).
+ */
+const ReadyRow = ({ agency, agencyId, ready, onChanged }: { agency: string; agencyId: number; ready: AgencyReady; onChanged: () => void }) => {
+    const t = useTokens();
+    const navigate = useNavigate();
+    const [asking, setAsking] = useState(false);
+    const [why, setWhy] = useState("");
+    const [busy, setBusy] = useState(false);
+    const [error, setError] = useState<string | null>(null);
+
+    if (!ready.waits) {
+        return (
+            <Stack direction="row" spacing={0.75} alignItems="center" sx={{ mt: 1 }}>
+                <Dot color={t.green} size={8} />
+                <Typography sx={{ fontSize: 13 }}>
+                    {ready.how === "owner" ? `Recibe órdenes: la dejaste tú (${ready.at})${ready.why ? `. Motivo: ${ready.why}` : ""}` : `Todo en orden: recibe órdenes (${ready.at})`}
+                </Typography>
+            </Stack>
+        );
+    }
+    const pieces = (list: ReadyPiece[]) => list.map((p) => `${p.order} · ${p.piece}${p.quantity > 1 ? ` ×${p.quantity}` : ""} · ${p.rider}`);
+    const missing = [
+        { name: "Pedidos en la calle", items: ready.orders.map((o) => `${o.order} · ${o.status} · ${o.rider}`) },
+        { name: "Piezas sin volver", items: pieces(ready.pieces) },
+        { name: "Piezas que decides tú", items: pieces(ready.owner) },
+    ].filter((m) => m.items.length > 0);
+    const allow = async () => {
+        setBusy(true);
+        const res = await countsApi.allowStart(agencyId, why.trim());
+        setBusy(false);
+        if (!res.ok) return setError(res.message ?? "No se pudo guardar.");
+        toast.success(res.message);
+        setAsking(false);
+        onChanged();
+    };
+
+    return (
+        <Box sx={{ mt: 1.25, p: 1.5, borderRadius: "8px", border: `1px solid ${t.amber}` }}>
+            <Stack direction="row" spacing={0.75} alignItems="center">
+                <Dot color={t.amber} size={8} />
+                <Typography sx={{ fontSize: 14, fontWeight: 600 }}>No recibe órdenes hasta dejar todo en orden</Typography>
+            </Stack>
+            {!ready.signed && <Typography sx={{ fontSize: 13, mt: 0.5 }}>Falta firmar el inventario{ready.recount ? " (va por la segunda vuelta)" : ""}.</Typography>}
+            {missing.map((m) => (
+                <Box key={m.name} sx={{ mt: 0.75 }}>
+                    <Typography sx={{ fontSize: 13, fontWeight: 600 }}>{m.name}: {m.items.length}</Typography>
+                    {m.items.map((x, i) => <Typography key={i} sx={{ fontSize: 13, color: t.muted, overflowWrap: "anywhere" }}>{x}</Typography>)}
+                </Box>
+            ))}
+            <Stack direction="row" flexWrap="wrap" gap={1} sx={{ mt: 1.25 }}>
+                {ready.owner.length > 0 && <Button variant="contained" disableElevation sx={{ ...inkSx(t), ...tapSx, textTransform: "none" }} onClick={() => navigate("/piezas-en-la-calle")}>Decidir las piezas</Button>}
+                <Button variant="outlined" sx={{ ...lineSx(t), ...tapSx, textTransform: "none" }} onClick={() => { setAsking(true); setError(null); }}>Dejar que reciba órdenes</Button>
+            </Stack>
+            <Dialog open={asking} onClose={busy ? undefined : () => setAsking(false)} fullWidth maxWidth="xs" aria-labelledby={`allow-${agencyId}`} PaperProps={{ sx: { ...geist, borderRadius: "12px", p: { xs: 2, sm: 3 } } }}>
+                <Typography id={`allow-${agencyId}`} component="h2" sx={{ fontSize: 18, fontWeight: 600 }}>¿Dejar que {agency} reciba órdenes?</Typography>
+                <Typography sx={{ fontSize: 14, color: t.muted, mt: 0.5 }}>Empieza a recibir aunque le falte algo, hasta el próximo inventario completo. Lo que le falta no se borra.</Typography>
+                <TextField autoFocus fullWidth multiline minRows={2} label="¿Por qué?" value={why} onChange={(e) => setWhy(e.target.value)} error={!!error} helperText={error ?? "Queda en la Auditoría."} sx={{ mt: 2 }} inputProps={{ maxLength: 500 }} />
+                <Stack direction="row" gap={1} justifyContent="flex-end" sx={{ mt: 2 }}>
+                    <Button variant="outlined" disabled={busy} sx={{ ...lineSx(t), ...tapSx, textTransform: "none" }} onClick={() => setAsking(false)}>Cancelar</Button>
+                    <Button variant="contained" disableElevation disabled={busy} sx={{ ...inkSx(t), ...tapSx, textTransform: "none" }} onClick={allow}>{busy ? "Guardando…" : "Sí, que reciba"}</Button>
+                </Stack>
+            </Dialog>
+        </Box>
+    );
+};
+
 /** Una agencia: cuántos productos ya son ciertos, su próximo conteo y lo que se puede hacer. */
 const AgencyCard = ({ row: a, onChanged }: { row: AgencyRow; onChanged: () => void }) => {
     const t = useTokens();
@@ -422,6 +491,7 @@ const AgencyCard = ({ row: a, onChanged }: { row: AgencyRow; onChanged: () => vo
                     : a.next ? `Próximo conteo: sábado ${a.next}` : "Conteo del sábado: Apagado: esperaba el punto cero"}
                 {a.last ? ` · último aceptado ${a.last.when} (${a.last.accuracy === 100 ? "cuadró" : `${a.last.accuracy ?? 0} % cuadró`})` : ""}
             </Typography>
+            {a.ready && <ReadyRow agency={a.agency} agencyId={a.agency_id} ready={a.ready} onChanged={onChanged} />}
             <Box sx={{ display: "grid", gridTemplateColumns: { xs: "repeat(2, 1fr)", sm: "repeat(4, 1fr)" }, gap: 1, mt: 1.25 }}>
                 {[
                     { label: "Cuadra en sus conteos", value: a.board.accuracy === null ? "—" : `${a.board.accuracy} %`, color: a.board.accuracy === null ? t.gray : a.board.accuracy === 100 ? t.green : a.board.accuracy >= 90 ? t.amber : t.red },

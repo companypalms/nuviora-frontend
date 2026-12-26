@@ -51,7 +51,7 @@ const deadlineSignal = (card: Pick<CustodyCard, "overdue" | "deadline" | "deadli
  * Revisión de la .224: con «embedded», la columna va dentro de una ventana (la vista Lite de la agencia, que no tiene Kanban):
  * ocupa el ancho de la ventana y crece con lo que tiene.
  */
-export const ReturnsColumn = ({ embedded = false }: { embedded?: boolean }) => {
+export const ReturnsColumn = ({ embedded = false, only }: { embedded?: boolean; /** 25/12/2026 (ReadyGate): solo las tarjetas de estas piezas, sin el conteo ni la mercancía en camino */ only?: number[] }) => {
     const t = useTokens();
     const [cards, setCards] = useState<CustodyCard[] | null>(null);
     const [receipts, setReceipts] = useState<Receipt[]>([]);
@@ -141,6 +141,26 @@ export const ReturnsColumn = ({ embedded = false }: { embedded?: boolean }) => {
     // .224: la señal de lo que le deben: roja si algo venció, ámbar si está en plazo
     const owedColor = overdue > 0 ? t.red : t.amber;
 
+    const showCard = (card: CustodyCard) => {
+        // Revisión de la S1 (m6): si el pedido tiene las dos tarjetas, se resalta solo la de la pieza que se tocó
+        const lit = highlight?.orderId === card.order_id && (!highlight.kind || highlight.kind === (card.kind === HOLD ? HOLD : "return")) ? highlight.at : null;
+        return card.kind === HOLD ? (
+            <HoldCard key={`por-confirmar-${card.order_id}`} card={card} onDone={changed} now={now} sinceByCase={sinceByCase} highlight={lit} />
+        ) : (
+            <ReturnCard key={`por-devolver-${card.order_id}`} card={card} onDone={changed} now={now} sinceByCase={sinceByCase} highlight={lit} />
+        );
+    };
+
+    if (only) {
+        return (
+            <Stack spacing={1.5}>
+                {cards === null && !failed && <Box py={3} display="flex" justifyContent="center"><CircularProgress size={22} /></Box>}
+                {failed && <Typography sx={{ fontSize: 13, color: t.muted }}>No se pudo cargar. <TextAction onClick={load}>Reintentar</TextAction></Typography>}
+                {activeCards.filter((c) => c.pieces.some((p) => only.includes(p.id))).map(showCard)}
+            </Stack>
+        );
+    }
+
     return (
         <Box
             component="section"
@@ -195,15 +215,7 @@ export const ReturnsColumn = ({ embedded = false }: { embedded?: boolean }) => {
                 {receipts.length > 0 && <GroupTitle text="Mercancía en camino" count={receipts.length} />}
                 {receipts.map((r) => <ReceiptCard key={`${r.type}-${r.id}`} receipt={r} onCount={() => setCounting(r)} />)}
                 {receipts.length > 0 && activeCards.length > 0 && <GroupTitle text="Devoluciones del motorizado" count={pieces} />}
-                {activeCards.map((card) => {
-                    // Revisión de la S1 (m6): si el pedido tiene las dos tarjetas, se resalta solo la de la pieza que se tocó
-                    const lit = highlight?.orderId === card.order_id && (!highlight.kind || highlight.kind === (card.kind === HOLD ? HOLD : "return")) ? highlight.at : null;
-                    return card.kind === HOLD ? (
-                        <HoldCard key={`por-confirmar-${card.order_id}`} card={card} onDone={changed} now={now} sinceByCase={sinceByCase} highlight={lit} />
-                    ) : (
-                        <ReturnCard key={`por-devolver-${card.order_id}`} card={card} onDone={changed} now={now} sinceByCase={sinceByCase} highlight={lit} />
-                    );
-                })}
+                {activeCards.map(showCard)}
                 {/* P1S2 (S2): lo que decide el dueño, en gris, al final */}
                 {ownerCards.length > 0 && <GroupTitle text={ownerCards.every((c) => c.pieces.every((p) => p.waiting_driver)) ? "Para el chofer" : "Lo decide el dueño"} count={ownerPieces} />}
                 {ownerCards.map((card) => <OwnerCard key={`lo-decide-${card.order_id}`} card={card} />)}

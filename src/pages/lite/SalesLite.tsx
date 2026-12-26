@@ -53,7 +53,7 @@ import { RiderBar } from '../../components/orders/custody/RiderBar';
 import { CustodyMorningGate } from '../../components/orders/custody/CustodyMorningGate';
 import { ShelfCheckGate } from '../../components/orders/custody/ShelfCheckGate';
 import { PickupGate } from '../../components/orders/custody/PickupGate';
-import { ResetCountGate } from '../../components/inventory/counts/ResetCount';
+import { ReadyGate } from '../../components/inventory/counts/ReadyGate';
 import { AnnouncementGate } from '../../components/announcements/AnnouncementGate';
 import { ReturnsColumn } from '../../components/orders/custody/ReturnsColumn';
 import { ClientHistoryLine } from '../../components/orders/ClientHistoryLine';
@@ -671,7 +671,7 @@ export const SalesLite = () => {
                     <CustodyMorningGate />
                     <ShelfCheckGate />
                     <PickupGate />
-                    <ResetCountGate />
+                    <ReadyGate onOpenOrder={(id) => { setBarOrderId(id); setBarOrderOpen(true); }} />
                 </AnnouncementGate>
             )}
             {/* La líder con «Vista Lite» también ve su aviso (23/12/2026) */}
