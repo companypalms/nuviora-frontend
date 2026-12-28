@@ -245,8 +245,6 @@ export interface StoreFormOrder {
     /** Pagó por adelantado y pasó a efectivo: ya no está «Ya pagó», se cobra al entregar */
     to_cash?: boolean;
     purchase_mode: "order" | "delivery";
-    /** La compra espera a que se valide el pago (waiting), ya salió por eso (released), o sale como siempre (vacío) */
-    purchase_receipt?: "waiting" | "released" | null;
     placed: string | null;
     purchase_sent_at: string | null;
     courier: string | null;
