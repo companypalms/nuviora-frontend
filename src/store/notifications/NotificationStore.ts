@@ -9,6 +9,8 @@ export interface AppNotification {
     message: string;
     time: string;
     createdAt: number;
+    /** Solo en el recordatorio que puso una persona: el instante que se le puso (los avisos del sistema también usan el tipo «reminder») */
+    reminderAt?: number;
 }
 
 export interface AppWhatsAppNotification {
@@ -24,6 +26,7 @@ interface NotificationState {
     notifications: AppNotification[];
     dismissedOrderIds: Record<number, number>; // orderId -> timestamp of last dismissal
     openDialogOrderId: number | null; // GLOBAL STATE FOR DIALOG
+    rungReminders: Record<number, number>; // orderId -> el último recordatorio que ya sonó (su instante)
     addNotification: (notification: AppNotification) => void;
     dismissNotification: (orderId: number) => void;
     setOpenDialogOrderId: (id: number | null) => void;
@@ -41,13 +44,22 @@ export const useNotificationStore = create<NotificationState>()(
         (set) => ({
             notifications: [],
             dismissedOrderIds: {},
+            rungReminders: {},
             openDialogOrderId: null,
             whatsappNotifications: [],
             setOpenDialogOrderId: (id) => set({ openDialogOrderId: id }),
             addNotification: (notification) => set((state) => {
+                // El recordatorio de una persona ocupa el lugar del que tenía antes ese pedido; los avisos del sistema se quedan
+                if (notification.reminderAt !== undefined) {
+                    const others = state.notifications.filter(n => !(n.orderId === notification.orderId && n.reminderAt !== undefined));
+                    return {
+                        notifications: [notification, ...others].slice(0, 50),
+                        rungReminders: { ...state.rungReminders, [notification.orderId]: notification.reminderAt }
+                    };
+                }
                 // Avoid duplicates for same order/type if recently notified
                 const exists = state.notifications.find(
-                    n => n.orderId === notification.orderId && n.type === notification.type
+                    n => n.orderId === notification.orderId && n.type === notification.type && n.reminderAt === undefined
                 );
                 if (exists) return state;
 

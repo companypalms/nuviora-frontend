@@ -16,6 +16,7 @@ import { toast } from "react-toastify";
 import { request } from "../../common/request";
 import { sendOrderStatus } from "../../common/orderStatus";
 import { canRelocate } from "../../common/relocate";
+import { isTodayVe, veDateTime, veTime } from "../../lib/serverTime";
 import { IResponse } from "../../interfaces/response-type";
 import { useOrdersStore } from "../../store/orders/OrdersStore";
 import { useUserStore } from "../../store/user/UserStore";
@@ -24,6 +25,7 @@ import DenseMenu from "../ui/content/DenseMenu";
 import { AssignAgentDialog } from "./AssignAgentDialog";
 import { AssignDelivererDialog } from "./AssignDelivererDialog";
 import { PostponeOrderDialog } from "./PostponeOrderDialog";
+import { ReminderMark } from "./ReminderMark";
 import { NoveltyDialog } from "./NoveltyDialog";
 import { ResolveNovedadDialog } from "./ResolveNovedadDialog";
 import { MarkDeliveredDialog } from "./MarkDeliveredDialog";
@@ -544,27 +546,7 @@ export const OrderItem: FC<OrderItemProps> = ({ order }) => {
                         </Avatar>
                     )}
                 </Box>
-                {order.reminder_at && (
-                    <Box sx={{ display: 'flex', alignItems: 'center', mt: 1, gap: 1 }}>
-                        <TypographyCustom variant="caption" sx={{
-                            color: new Date(order.reminder_at) < new Date() ? 'error.main' : 'info.main',
-                            fontWeight: 'bold',
-                            display: 'flex',
-                            alignItems: 'center',
-                            gap: 0.5
-                        }}>
-                            <NotificationsActiveRounded fontSize="small" sx={{
-                                animation: new Date(order.reminder_at) < new Date() ? 'pulse 1.5s infinite' : 'none',
-                                '@keyframes pulse': {
-                                    '0%': { transform: 'scale(1)' },
-                                    '50%': { transform: 'scale(1.2)' },
-                                    '100%': { transform: 'scale(1)' },
-                                }
-                            }} />
-                            R: {new Date(order.reminder_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
-                        </TypographyCustom>
-                    </Box>
-                )}
+                {order.reminder_at && <ReminderMark key={order.reminder_at} at={order.reminder_at} />}
 
                 {order.received_at && (
                     <Box sx={{ mt: 1 }}>
@@ -594,10 +576,7 @@ export const OrderItem: FC<OrderItemProps> = ({ order }) => {
                                     '100%': { transform: 'scale(1)', opacity: 1 },
                                 }
                             }} />
-                            {new Date(order.scheduled_for).toLocaleDateString() === new Date().toLocaleDateString()
-                                ? `Hoy ${new Date(order.scheduled_for).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`
-                                : new Date(order.scheduled_for).toLocaleString([], { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })
-                            }
+                            {isTodayVe(order.scheduled_for) ? `Hoy ${veTime(order.scheduled_for)}` : veDateTime(order.scheduled_for)}
                         </TypographyCustom>
                     </Box>
                 )}

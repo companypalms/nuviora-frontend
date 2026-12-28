@@ -10,6 +10,7 @@ import { IResponse } from "../../interfaces/response-type";
 import { toast } from "react-toastify";
 import { useOrdersStore } from "../../store/orders/OrdersStore";
 import { day, nowTimeCaracas, todayCaracas } from "../delivery-tariffs/deliveryTariffs";
+import { serverTime, veHint } from "../../lib/serverTime";
 
 interface Props {
     open: boolean;
@@ -35,7 +36,6 @@ export const PostponeOrderDialog: FC<Props> = ({ open, onClose, orderId, targetS
         }
 
         let finalScheduled = scheduledFor;
-        const now = new Date();
         // .222 (diseno-7): el día de hoy es el de Venezuela. Con la fecha UTC, desde las 8:00 p. m. quedaba para mañana.
         const todayStr = todayCaracas();
 
@@ -50,9 +50,8 @@ export const PostponeOrderDialog: FC<Props> = ({ open, onClose, orderId, targetS
                 return;
             }
         } else if (!isTodayOnly) {
-            const selectedDateTime = new Date(scheduledFor);
-            if (selectedDateTime <= now) {
-                toast.error("La fecha y hora seleccionada debe ser en el futuro 📅");
+            if (!(serverTime(scheduledFor) > Date.now())) {
+                toast.error(`Elige una fecha y una hora que todavía no hayan pasado: en Venezuela son las ${nowTimeCaracas()} del ${day(todayStr).slice(0, 5)}.`);
                 return;
             }
         }
@@ -108,7 +107,7 @@ export const PostponeOrderDialog: FC<Props> = ({ open, onClose, orderId, targetS
                     onChange={(e) => setScheduledFor(e.target.value)}
                     InputLabelProps={{ shrink: true }}
                     fullWidth
-                    helperText={isTodayOnly ? `Para hoy, ${day(todayCaracas()).slice(0, 5)}, hora de Venezuela.` : ""}
+                    helperText={isTodayOnly ? `Para hoy, ${day(todayCaracas()).slice(0, 5)}, hora de Venezuela.` : veHint(scheduledFor)}
                 />
                 <TextFieldCustom
                     label="Motivo (opcional)"
