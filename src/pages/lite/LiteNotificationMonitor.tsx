@@ -3,6 +3,7 @@ import { useNotificationStore, AppNotification } from "../../store/notifications
 import { toast } from "react-toastify";
 import { useUserStore } from "../../store/user/UserStore";
 import { orderNo } from "../../lib/functions";
+import { serverTime } from "../../lib/serverTime";
 
 interface LiteNotificationMonitorProps {
     orders: any[];
@@ -106,14 +107,14 @@ export const LiteNotificationMonitor: React.FC<LiteNotificationMonitorProps> = (
 
                 if (order.status?.description === 'Esperando Ubicacion' && order.received_at) {
                     // 30 minutes limit
-                    const time = new Date(order.received_at);
+                    const time = new Date(serverTime(order.received_at));
                     const deadline = new Date(time.getTime() + 30 * 60 * 1000);
                     processAlert(deadline.toISOString(), "waiting_location", "Tiempo de Espera Excedido");
                 }
 
                 if ((order.status?.description === 'En ruta' || order.status?.description === 'Asignar a agencia') && order.received_at) {
                     // 45 minutes limit
-                    const time = new Date(order.received_at);
+                    const time = new Date(serverTime(order.received_at));
                     const deadline = new Date(time.getTime() + 45 * 60 * 1000);
                     processAlert(deadline.toISOString(), "reminder", "Tiempo de Entrega Excedido");
                 }

@@ -32,6 +32,7 @@ import { Dot, TextAction } from "../../ui/designParts";
 import { ConditionPicker } from "./ConditionPicker";
 import { CUSTODY_EVENT, HOLD, NO_RIDER, custodyApi, elapsedSince, needsPhoto, pieceLabel, type Condition, type CustodyCard, type CustodyPiece, type Receipt } from "./custodyApi";
 import { useNow, useRiderBar } from "./riderBarStore";
+import { serverTime } from "../../../lib/serverTime";
 import { useUserStore } from "../../../store/user/UserStore";
 import { ReceiptCountDialog } from "./ReceiptCountDialog";
 import { countsApi, type AgencyCount } from "../../inventory/counts/countsApi";
@@ -41,7 +42,7 @@ import { ResetCountDialog } from "../../inventory/counts/ResetCount";
 /** La señal del plazo: rojo si venció, ámbar en la última hora o con plazo extra, gris si hay tiempo. Siempre con su palabra. */
 const deadlineSignal = (card: Pick<CustodyCard, "overdue" | "deadline" | "deadline_at" | "status">, t: Tokens) => {
     if (card.overdue || card.status === "late") return { color: t.red, text: "Vencida" };
-    const left = card.deadline_at ? new Date(card.deadline_at.replace(" ", "T")).getTime() - Date.now() : Infinity;
+    const left = card.deadline_at ? serverTime(card.deadline_at) - Date.now() : Infinity;
     if (card.status === "extended") return { color: t.amber, text: `Plazo extra: ${card.deadline}` };
     if (left < 60 * 60 * 1000) return { color: t.amber, text: `Vence ${card.deadline}` };
     return { color: t.faint, text: `Hasta ${card.deadline}` };

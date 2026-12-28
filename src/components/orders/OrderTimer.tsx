@@ -3,6 +3,7 @@ import { Box, Tooltip } from '@mui/material';
 import { TimerRounded } from '@mui/icons-material';
 import { TypographyCustom } from '../custom';
 import { red, green, orange } from '@mui/material/colors';
+import { serverTime } from '../../lib/serverTime';
 
 interface OrderTimerProps {
     receivedAt: string | null;
@@ -18,17 +19,12 @@ export const OrderTimer: FC<OrderTimerProps> = ({ receivedAt, deliveredAt, statu
         if (!receivedAt) return;
 
         const timer = setInterval(() => {
-            // Backend configured as 'America/Caracas'.
-            // We interpret the string as LOCAL time (assuming user is in Venezuela).
-            // We replace space with T for standard ISO local format.
-            const startStr = receivedAt.replace(' ', 'T');
-            const startT = new Date(startStr).getTime();
+            // Siempre con la hora de Venezuela, esté donde esté el aparato (serverTime)
+            const startT = serverTime(receivedAt);
 
             let now = new Date().getTime();
             if (deliveredAt) {
-                // If delivered, we use that timestamp (also Local/Backend time)
-                const endStr = deliveredAt.replace(' ', 'T');
-                now = new Date(endStr).getTime();
+                now = serverTime(deliveredAt); // entregado: queda quieto en esa hora
             }
 
             const diffInSeconds = Math.floor((now - startT) / 1000);
