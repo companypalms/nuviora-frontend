@@ -1439,14 +1439,15 @@ export const StoreFormPage: React.FC = () => {
                                                     {o.city && <span>{o.city}</span>}
                                                     {o.status && <span>{o.status}</span>}
                                                     <span>{o.whatsapp ? "Pasó a WhatsApp" : "No pasó a WhatsApp"}</span>
-                                                    {o.capi === "sent" ? <span>{o.purchase_sent_at ? "Meta recibió la compra al entregar" : "Meta recibió la compra"}</span>
+                                                    {o.capi === "sent" ? <span>{o.purchase_sent_at ? (o.purchase_receipt ? "Meta recibió la compra al validar el pago" : "Meta recibió la compra al entregar") : "Meta recibió la compra"}</span>
                                                         : o.capi === "failed" ? <span>Meta no recibió la compra</span>
-                                                            : o.capi_on !== false && o.purchase_mode === "delivery" && o.payment !== "pago_movil" ? <span>La compra le llega a Meta al entregar</span>
+                                                            : o.purchase_receipt === "waiting" ? <span>{o.status === "Cancelado" || o.status === "Rechazado" ? "La compra no salió a Meta: el pago no se validó" : "La compra le llega a Meta al validar el pago"}</span>
+                                                            : o.capi_on !== false && !o.purchase_receipt && o.purchase_mode === "delivery" && o.payment !== "pago_movil" ? <span>La compra le llega a Meta al entregar</span>
                                                                 // .223 (tienda-3): con la API puesta, la compra sale por la cola; a los 10 minutos sin salir, en rojo
                                                                 : !capiOn(o) ? <span>Sin API de Meta</span>
                                                                     : o.recent ? <span>Mandando la compra a Meta…</span>
                                                                         : <MetaFail t={t}>La compra todavía no salió hacia Meta</MetaFail>}
-                                                    {capiTest(o) && o.purchase_mode === "delivery" && o.payment !== "pago_movil" && o.capi !== "sent" && (
+                                                    {capiTest(o) && !o.purchase_receipt && o.purchase_mode === "delivery" && o.payment !== "pago_movil" && o.capi !== "sent" && (
                                                         <TextAction onClick={() => testPurchase(o.id)} disabled={testing !== null} sx={{ fontSize: 13, color: t.ink }}>
                                                             {testing === o.id ? "Mandando…" : "Probar el Purchase al entregar"}
                                                         </TextAction>

@@ -245,6 +245,8 @@ export interface StoreFormOrder {
     /** Pagó por adelantado y pasó a efectivo: ya no está «Ya pagó», se cobra al entregar */
     to_cash?: boolean;
     purchase_mode: "order" | "delivery";
+    /** La compra espera a que se valide el pago (waiting), ya salió por eso (released), o sale como siempre (vacío) */
+    purchase_receipt?: "waiting" | "released" | null;
     placed: string | null;
     purchase_sent_at: string | null;
     courier: string | null;
@@ -567,7 +569,8 @@ export const TEXT_LABELS: Record<string, string> = {
     payer_phone_same: "Teléfono del pago: es su mismo WhatsApp", button_sending: "Botón mientras envía",
     pay_amount_changed: "El monto cambió después de la foto ({pagado}, {ahora})", pay_amount_moved: "Volvió y el monto se actualizó ({antes}, {ahora})",
     pay_receipt_kept: "Subió la foto y eligió pagar al recibir", pay_maybe_sent: "Lo envió hace más de 30 minutos sin respuesta",
-    error_payer_phone: "Error: el teléfono del pago", error_receipt_file: "Error: la foto no sirve",
+    error_payer_phone: "Error: el teléfono del pago", error_receipt_file: "Error: la foto no sirve", error_not_receipt: "Error: la foto no es un comprobante", receipt_checking: "Mientras se revisa la foto",
+    pay_help: "No puede con el comprobante: la ayuda", pay_help_button: "No puede con el comprobante: el botón",
     // La cuenta, copiar todo y «Qué pasa después» (dueño, 22/12/2026), en los dos estilos
     pay_total: "La cuenta: el total", copy_all: "Botón de copiar todos los datos", copy_failed: "Aviso: el teléfono no dejó copiar",
     next_title: "Qué pasa después: título", next_receipt: "Qué pasa después: el comprobante", next_receipt_note: "Qué pasa después: el comprobante (debajo)",
@@ -633,7 +636,7 @@ export const TEXT_GROUPS: { name: string; keys: string[] }[] = [
     { name: "Gracias y después", keys: ["thanks_title", "thanks_text", "thanks_text_plain", "thanks_prepaid_title", "thanks_prepaid_open", "thanks_prepaid_closed", "thanks_advisor", "thanks_advisor_closed",
         "thanks_go_whatsapp", "thanks_button", "repeat_text", "repeat_done_text", "repeat_changed_text", "send_failed", "send_failed_paid", "send_busy", "send_contact", "send_contact_button",
         "send_contact_message", "send_contact_message_check"] },
-    { name: "Errores", keys: ["error_required", "error_size", "error_name", "error_address", "error_phone", "error_where", "error_state", "error_company", "error_receipt", "error_receipt_file", "error_payer_phone", "error_id", "error_office",
+    { name: "Errores", keys: ["error_required", "error_size", "error_name", "error_address", "error_phone", "error_where", "error_state", "error_company", "error_receipt", "error_receipt_file", "error_not_receipt", "receipt_checking", "pay_help", "pay_help_button", "error_payer_phone", "error_id", "error_office",
         "error_stock", "error_extra", "stock_changed", "stock_retry", "extra_gone", "pay_seen", "pay_not_now", "pay_not_now_paid"] },
 ];
 
@@ -682,7 +685,7 @@ export const finalTexts = (own: Record<string, string>, rules: TextRules): Recor
 };
 
 /** Los que van en un botón: con más de 30 letras, en un teléfono salen en dos líneas. */
-const BUTTON_TEXTS = ["button", "continue_button", "pro_button", "pro_continue", "thanks_button", "send_contact_button", "courier_try_city_button"];
+const BUTTON_TEXTS = ["pay_help_button", "button", "continue_button", "pro_button", "pro_continue", "thanks_button", "send_contact_button", "courier_try_city_button"];
 const BUTTON_MAX = 30;
 
 /** El aviso de un texto propio (no impide guardarlo): le falta un {dato} que sí tiene el de entrada, o es largo para un botón. */
