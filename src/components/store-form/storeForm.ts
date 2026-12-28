@@ -224,7 +224,51 @@ export interface StoreFormKpi {
     state: "ok" | "bad" | "wait" | "info";
     unit: string;
     note: string | null;
+    /** El detalle en filas cortas; `sub`, dentro de la de arriba. Un servidor de antes no las manda */
+    rows?: { label: string; value: string; sub?: boolean }[];
 }
+
+/** «¿Funciona?» de un producto: desde cuándo se cuenta y con qué se compara */
+export interface StoreFormKpis {
+    kpis: StoreFormKpi[];
+    verdict: { key: string; text: string };
+    window: { days: number; orders: number; releasit?: number };
+}
+export interface StoreFormProductKpis extends StoreFormKpis {
+    id: number;
+    name: string;
+    count: {
+        /** counting: se está contando · stopped: el formulario ya no está en la página · waiting: todavía no · no_ads: sin anuncios */
+        status: "counting" | "stopped" | "waiting" | "no_ads";
+        /** waiting: ningún día llegó a las visitas que hacen falta */
+        few?: boolean;
+        from: string;
+        to: string | null;
+        until: string;
+        fails_from: string;
+        auto: string | null;
+        manual: boolean;
+        basis: "own" | "launches";
+        base_from: string | null;
+        base_to: string | null;
+    };
+}
+
+export const dm = (d: string) => d.slice(5, 10).split("-").reverse().join("/");
+
+/** De qué días son los números de un producto, en una línea */
+export const countText = ({ count: c, window: w }: StoreFormProductKpis): string => {
+    if (c.status === "waiting" || c.status === "no_ads") return c.fails_from === c.from ? `Sus pedidos y sus fallas, desde el ${dm(c.from)}.`
+        : `Sus pedidos, desde el ${dm(c.from)}. Las fallas de «Técnico», desde el ${dm(c.fails_from)}.`;
+    const from = `Cuenta desde el ${dm(c.from)}${c.manual ? " (la pusiste tú)" : ""}`;
+    const fails = `Las fallas de «Técnico» van desde el ${dm(c.fails_from)}${c.status === "counting" ? " y con hoy" : ""}.`;
+    if (w.days === 0) return `${from}, con días terminados. ${fails}`;
+    return `${from}${c.until > c.from ? ` hasta el ${dm(c.until)}` : ""}, solo días terminados con anuncios. ${fails}`;
+};
+
+/** Con qué se compara */
+export const countBasis = ({ name, count: c }: StoreFormProductKpis): string => (c.basis === "own" && c.base_from && c.base_to
+    ? `Contra ${name} antes del formulario, del ${dm(c.base_from)} al ${dm(c.base_to)}` : "Contra tus productos con Releasit en su arranque");
 
 export interface StoreFormOrder {
     id: number;
@@ -370,7 +414,8 @@ export interface StoreFormData {
     products: { id: number; name: string; shopify_id: string; price: number; image: string | null; sizes?: boolean; cost?: number | null }[];
     selected: StoreFormProduct[];
     orders: StoreFormOrder[];
-    kpis: { kpis: StoreFormKpi[]; verdict: { key: string; text: string }; window: { days: number; orders: number } };
+    /** Arriba, los del primer producto (lo que mandaba un servidor de antes); products, los de cada uno */
+    kpis: StoreFormKpis & { products?: StoreFormProductKpis[] };
     base_url: string;
     texts: Record<string, string>;
     /** «Profesional»: de qué texto de siempre toma cada uno el suyo si el dueño lo cambió, y cuáles se pueden dejar vacíos */
@@ -1063,5 +1108,5 @@ export const previewDoc = (base: string, shopifyId: string, rate: number, versio
     ].join("");
     return `<!doctype html><html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><script>${live}</script></head>`
         + `<body style="margin:0;padding:12px;font-family:system-ui,sans-serif;background:#fff"><div id="nuviora-pedido"></div>`
-        + `<script src="${attr(base)}/tienda/cargador.js?p=${encodeURIComponent(shopifyId)}&v=${version}" data-tasa="${attr(String(rate))}" data-prueba="1"${payStep ? ' data-paso="2"' : ""}></script></body></html>`;
+        + `<script src="${attr(base)}/tienda/cargador.js?p=${encodeURIComponent(shopifyId)}&v=${version}&prueba=1" data-tasa="${attr(String(rate))}" data-prueba="1"${payStep ? ' data-paso="2"' : ""}></script></body></html>`;
 };

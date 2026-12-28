@@ -42,10 +42,12 @@
 // va a domicilio, dónde por encomienda, dónde entra a «Sin Stock» y si el resto del país está fuera.
 // «Permiso de Shopify» (dueño, 23/12/2026): en «Ajustes», la firma de cada dominio para que Shopify no frene al vigilante ni al chat
 // (components/store-form/PermitCard.tsx).
+// Contar bien el formulario (dueño, 28/12/2026; ficha guias/trabajo/FICHA-CUENTA-Y-RESPALDO-DEL-FORMULARIO.md): «¿Funciona?» va por
+// producto, dice desde qué día cuenta (con «Corregir la fecha») y por qué salió Releasit.
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import { useLocation, useSearchParams } from "react-router-dom";
 import {
-    Autocomplete, Box, Button, Checkbox, Dialog, FormControlLabel, MenuItem, Skeleton, Stack, Switch, Tab, Tabs, TextField, Theme, ToggleButton, ToggleButtonGroup, Typography,
+    Autocomplete, Box, Button, ButtonBase, Checkbox, Dialog, FormControlLabel, MenuItem, Skeleton, Stack, Switch, Tab, Tabs, TextField, Theme, ToggleButton, ToggleButtonGroup, Typography,
     useMediaQuery,
 } from "@mui/material";
 import { ContentCopyRounded, ReportProblemRounded } from "@mui/icons-material";
@@ -59,6 +61,7 @@ import {
     ABANDONED_META_STEPS, abandonedDetail, abandonedPayText, abandonedText, abandonedVerdictText, abandonedWaStatus, bsText, CourierOffice, designChanges, ExperimentArm, ExperimentNow, ExtraForm, extraSaved, extraStatsText, extraToday, fontOk, offerToday, offerUsd, pctText, rateText, snippet, stockLines, StoreFormData as Data, StoreFormDesign, StoreFormKpi, StoreFormOffer,
     StoreFormOrder, StoreFormProduct, StoreFormRateCheck, StoreFormSettings as Settings, StoreFormTemplate, usdText, WA_CODES,
     StoreFormAbandoned, StoreFormAbandonedWhatsapp, usdPrice,
+    countBasis, countText, dm, StoreFormProductKpis,
     formOf, MAX_STORES, productNames, promotedStore, savedMeta, settingsChanged, settingsPayload, shopName, StoreFormForm, StoreFormStore, storeMetaMissing, storesProblem, toggleCourierCity, withOrigin, withShop,
 } from "../../components/store-form/storeForm";
 import { PermitCard } from "../../components/store-form/PermitCard";
@@ -83,9 +86,51 @@ const KpiRow: React.FC<{ k: StoreFormKpi; t: Tokens }> = ({ k, t }) => (
             <Box component="span" sx={{ fontWeight: 600 }}>{num(k.value)}</Box> {k.unit}
             {k.base !== null && <Box component="span" sx={{ color: t.muted }}> · con Releasit: {num(k.base)}</Box>}
         </Typography>
+        {!!k.rows?.length && (
+            <Box component="ul" sx={{ listStyle: "none", p: 0, m: 0, mt: 0.75, mb: 0.75, fontSize: 13, fontVariantNumeric: "tabular-nums" }}>
+                {k.rows.map((r) => (
+                    <Box component="li" key={r.label} sx={{ display: "flex", justifyContent: "space-between", gap: 1.5, py: "3px", pl: r.sub ? 1.5 : 0, color: r.sub ? t.muted : t.ink }}>
+                        <span>{r.label}</span>
+                        <Box component="span" sx={{ textAlign: "right", fontWeight: r.sub ? 400 : 600 }}>{r.value}</Box>
+                    </Box>
+                ))}
+            </Box>
+        )}
         <Typography sx={{ fontSize: 13, color: t.muted, mt: 0.25 }}>Meta: {k.goal}{k.note ? ` · ${k.note}` : ""}</Typography>
     </Box>
 );
+
+/** Desde cuándo se cuenta un producto, y «Corregir la fecha». */
+const CountLine: React.FC<{ p: StoreFormProductKpis; t: Tokens; onSaved: (k: Data["kpis"]) => void }> = ({ p, t, onSaved }) => {
+    const [date, setDate] = useState<string | null>(null); // null = cerrado
+    const [saving, setSaving] = useState(false);
+    const save = async (value: string | null) => {
+        setSaving(true);
+        try {
+            const res = await api<{ message: string; kpis: Data["kpis"] }>(`/store-form/products/${p.id}/count-from`, "PUT", { date: value });
+            toast.success(res.message);
+            setDate(null);
+            onSaved(res.kpis);
+        } catch (e) { toast.error((e as Error).message); } finally { setSaving(false); }
+    };
+    return (
+        <Box sx={{ mb: 1, fontSize: 13, color: t.muted }}>
+            <Stack direction="row" columnGap={1.5} alignItems="center" flexWrap="wrap">
+                <span>{countText(p)}</span>
+                {date === null && <TextAction onClick={() => setDate(p.count.manual || p.count.status === "counting" ? p.count.from : "")} sx={{ fontSize: 13, minHeight: 44 }}>Corregir la fecha</TextAction>}
+            </Stack>
+            {date !== null && (
+                <Stack direction="row" gap={1} alignItems="center" flexWrap="wrap" sx={{ mt: 0.5 }}>
+                    <TextField size="small" type="date" label="Contar desde" value={date} onChange={(e) => setDate(e.target.value)} InputLabelProps={{ shrink: true }}
+                        disabled={saving} sx={{ width: 170 }} />
+                    <Button variant="contained" disableElevation disabled={saving || !date} onClick={() => save(date)} sx={{ ...inkSx(t), ...tapSx }}>{saving ? "Guardando…" : "Guardar"}</Button>
+                    {p.count.manual && <TextAction disabled={saving} onClick={() => save(null)} sx={{ fontSize: 13, minHeight: 44 }}>Volver a la automática{p.count.auto ? ` (${dm(p.count.auto)})` : ""}</TextAction>}
+                    <TextAction disabled={saving} onClick={() => setDate(null)} sx={{ fontSize: 13, minHeight: 44 }}>Cancelar</TextAction>
+                </Stack>
+            )}
+        </Box>
+    );
+};
 
 /** Baja hasta una sección de la pantalla. */
 const goTo = (id: string) => document.getElementById(id)?.scrollIntoView({ behavior: "smooth" });
@@ -1196,6 +1241,7 @@ export const StoreFormPage: React.FC = () => {
     const [form, setForm] = useState<StoreFormForm | null>(null);
     const [saving, setSaving] = useState(false);
     const [testing, setTesting] = useState<number | null>(null);
+    const [counted, setCounted] = useState<number | null>(null); // el producto elegido en «¿Funciona?»
 
     const load = useCallback(() => {
         setError(null);
@@ -1238,6 +1284,11 @@ export const StoreFormPage: React.FC = () => {
             setData({ ...data, orders: res.orders });
         } catch (e) { toast.error((e as Error).message); } finally { setTesting(null); }
     };
+    // «¿Funciona?»: cada producto con su cuenta (un servidor de antes manda una sola, sin products)
+    const chosen = data?.kpis.products?.find((p) => p.id === counted) ?? data?.kpis.products?.[0];
+    const works = chosen ?? data?.kpis ?? { kpis: [], verdict: { key: "empty", text: "" }, window: { days: 0, orders: 0 } };
+    const several = (data?.kpis.products?.length ?? 0) > 1;
+    const live = chosen ? ["counting", "stopped"].includes(chosen.count.status) : works.window.orders > 0;
     // «Otra tienda» (lo guardado): con alguna, se dice de qué tienda es cada cosa
     const extraStores = data?.settings.stores ?? [];
     const mainShop = data ? shopName(data.shops, data.settings.shop_id, "«Tu tienda»") : "";
@@ -1302,8 +1353,8 @@ export const StoreFormPage: React.FC = () => {
                             <Scoreboard tiles={[
                                 { label: "En la landing", value: data.settings.enabled ? "Prendido" : "Apagado", color: data.settings.enabled ? t.green : undefined,
                                     help: "Apagado, tu landing muestra el formulario de Releasit. Lo prendes en «Ajustes»." },
-                                { label: "Pedidos", value: data.kpis.window.orders, help: "Pedidos que entraron por el formulario desde el primero. Se decide a los 100 pedidos o a los 14 días." },
-                                { label: "Día", value: data.kpis.window.orders ? `${Math.min(data.kpis.window.days, 14)} de 14` : "—", help: "Días desde el primer pedido del formulario." },
+                                { label: several ? `Pedidos de ${chosen?.name}` : "Pedidos", value: works.window.orders, help: "Pedidos que entraron por el formulario desde la fecha en que se cuenta. Se decide a los 100 pedidos o a los 14 días." },
+                                { label: "Días terminados", value: live ? `${Math.min(works.window.days, 14)} de 14` : "—", help: "Días enteros con el formulario en la página y con anuncios. Hoy no cuenta hasta que termine." },
                             ]} />
 
                             {data.experiment.active && (
@@ -1326,12 +1377,21 @@ export const StoreFormPage: React.FC = () => {
                                 </Section>
                             )}
 
-                            <Section dot={data.kpis.verdict.key === "go" ? t.green : data.kpis.verdict.key === "review" ? t.red : undefined} name="¿Funciona?" hint="Contra tus productos con Releasit en su arranque">
+                            <Section dot={works.verdict.key === "go" ? t.green : works.verdict.key === "review" ? t.red : undefined} name="¿Funciona?" hint={chosen ? countBasis(chosen) : "Contra tus productos con Releasit en su arranque"}>
+                                {several && (
+                                    <Stack direction="row" gap={1} flexWrap="wrap" role="group" aria-label="Producto" sx={{ mb: 1 }}>
+                                        {data.kpis.products!.map((p) => (
+                                            <ButtonBase key={p.id} aria-pressed={p.id === chosen?.id} onClick={() => setCounted(p.id)} sx={{ ...cardSx(t), ...tapSx, px: 1.5, fontSize: 14, fontWeight: 600,
+                                                borderColor: p.id === chosen?.id ? t.ink : t.line, color: p.id === chosen?.id ? t.ink : t.muted, "&.Mui-focusVisible": { outline: `2px solid ${t.ink}`, outlineOffset: 2 } }}>{p.name}</ButtonBase>
+                                        ))}
+                                    </Stack>
+                                )}
+                                {chosen && <CountLine key={chosen.id} p={chosen} t={t} onSaved={(kpis) => { setCounted(chosen.id); setData((d) => (d ? { ...d, kpis } : d)); }} />}
                                 <Box role="status" sx={{ ...cardSx(t), ...appear, p: "12px 14px", mb: 1, display: "flex", gap: 1, alignItems: "flex-start" }}>
-                                    <Box sx={{ pt: "6px" }}><Dot color={data.kpis.verdict.key === "go" ? t.green : data.kpis.verdict.key === "review" ? t.red : t.gray} size={8} /></Box>
-                                    <Typography sx={{ fontSize: 15, fontWeight: 600 }}>{data.kpis.verdict.text}</Typography>
+                                    <Box sx={{ pt: "6px" }}><Dot color={works.verdict.key === "go" ? t.green : works.verdict.key === "review" ? t.red : t.gray} size={8} /></Box>
+                                    <Typography sx={{ fontSize: 15, fontWeight: 600 }}>{works.verdict.text}</Typography>
                                 </Box>
-                                <Box component="ul" sx={{ p: 0, m: 0 }}>{data.kpis.kpis.map((k) => <KpiRow key={k.key} k={k} t={t} />)}</Box>
+                                <Box component="ul" sx={{ p: 0, m: 0 }}>{works.kpis.map((k) => <KpiRow key={k.key} k={k} t={t} />)}</Box>
                             </Section>
 
                             {/* El formulario sin terminar (5A): ¿cuántos se van y cuántos vuelven? */}
