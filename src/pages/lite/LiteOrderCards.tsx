@@ -73,6 +73,11 @@ export const OrderStatusInfo: React.FC<{ order: any; onOpenDetail: () => void }>
                     ⚠️ {order.novedad_type}
                 </Typography>
             )}
+            {order.waits_delivery_answer && (
+                <Typography variant="caption" display="block" sx={{ mt: 0.5, fontWeight: 600 }}>
+                    {user?.role?.description === "Agencia" ? "Dinos si se lo entregaron al cliente" : "Falta que la agencia diga si se entregó"}
+                </Typography>
+            )}
             {scheduled && SCHEDULED.includes(status) && (
                 <Typography variant="caption" display="block" color="warning.main" sx={{ mt: 0.5, fontWeight: "bold" }}>
                     📅 {isToday

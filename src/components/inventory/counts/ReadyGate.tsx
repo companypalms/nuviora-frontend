@@ -1,7 +1,8 @@
 // src/components/inventory/counts/ReadyGate.tsx
 // «Para recibir órdenes, deja todo en orden» (dueño, 25/12/2026: «que ninguna agencia pueda comenzar hasta que hagan todo… en su perfil
 // debe aparecer paso a paso cómo hacer lo que tienen que hacer, para que lo hagan en la mañanita»). La ventana que le sale sola a la agencia
-// después de un inventario completo, con sus pasos y sus botones: 1. cerrar los pedidos que quedaron en la calle; 2. recibir las piezas de
+// después de un inventario completo, con sus pasos y sus botones: 1. cerrar los pedidos que quedaron en la calle; si hay novedades que
+// salieron, decir si se entregaron (dueño, 26/12/2026; DeliveredQuestion); 2. recibir las piezas de
 // los motorizados; 3. contar y firmar (ResetCountDialog); 4. con todo eso hecho, decir si cambió alguna cantidad (dueño, 26/12/2026: «no vaya
 // a ser que ellos hayan contado mal»; FixAmountsDialog). Las reglas, en el servidor (ReadyToStart). Se puede apartar 10 minutos para abrir un
 // pedido: queda un botón abajo para volver. Al quedar todo en orden se quita sola.
@@ -18,6 +19,7 @@ import { CUSTODY_EVENT, custodyApi } from "../../orders/custody/custodyApi";
 import { ReturnsColumn } from "../../orders/custody/ReturnsColumn";
 import { useMorningGate } from "../../orders/custody/riderBarStore";
 import { countsApi, type AgencyCount, type ReadyPiece, type ReadySteps } from "./countsApi";
+import { DeliveredQuestion } from "./DeliveredQuestion";
 import { FixAmountsDialog } from "./FixAmounts";
 import { ResetCountDialog } from "./ResetCount";
 
@@ -25,7 +27,7 @@ import { ResetCountDialog } from "./ResetCount";
 const SNOOZE = 10 * 60_000;
 let quietUntil = 0;
 
-type Key = "orders" | "pieces" | "count" | "ask";
+type Key = "orders" | "asked" | "pieces" | "count" | "ask";
 const pieceCount = (list: ReadyPiece[]) => list.reduce((n, p) => n + p.quantity, 0);
 
 export const ReadyGate = ({ onOpenOrder }: { onOpenOrder?: (id: number) => void }) => {
@@ -43,6 +45,7 @@ export const ReadyGate = ({ onOpenOrder }: { onOpenOrder?: (id: number) => void 
     const [, setTick] = useState(0);
     const [answering, setAnswering] = useState(false);
     const waited = useRef(false);
+    const [hadQuestions, setHadQuestions] = useState(false); // para que el paso quede como «Listo» y no desaparezca
 
     const load = useCallback(async () => {
         if (!isAgency) return;
@@ -51,6 +54,7 @@ export const ReadyGate = ({ onOpenOrder }: { onOpenOrder?: (id: number) => void 
         if (!ready.ok) return;
         const now = ready.data ?? null;
         setSteps(now);
+        if (now?.questions?.length) setHadQuestions(true);
         if (waited.current && !now) toast.success("¡Todo en orden! Tus órdenes empiezan a llegar en menos de un minuto.");
         waited.current = !!now;
     }, [isAgency]);
@@ -111,18 +115,22 @@ export const ReadyGate = ({ onOpenOrder }: { onOpenOrder?: (id: number) => void 
     if (view === "count" && count) return <ResetCountDialog count={count} onClose={() => setView("steps")} onSaved={load} />;
 
     const orders = steps?.orders ?? [];
+    const questions = steps?.questions ?? [];
+    const unanswered = questions.filter((q) => !q.with_rider);
     const pieces = steps?.pieces ?? [];
     const owner = steps?.owner ?? [];
     const signed = steps ? steps.signed : false;
     const again = count?.status === "recount";
-    const done: Record<Key, boolean> = { orders: orders.length === 0, pieces: pieces.length === 0 && owner.length === 0, count: signed, ask: steps?.checked ?? true };
-    const total = steps && steps.checked === undefined ? 3 : 4; // un servidor de antes no pregunta
-    const canAsk = done.orders && pieces.length === 0 && signed;
-    const ready = Object.values(done).filter(Boolean).length - (4 - total);
+    const done: Record<Key, boolean> = { orders: orders.length === 0, asked: questions.length === 0, pieces: pieces.length === 0 && owner.length === 0, count: signed, ask: steps?.checked ?? true };
+    const extra = questions.length > 0 || hadQuestions ? 1 : 0;
+    const finalAsk = !steps || steps.checked !== undefined; // un servidor de antes no pregunta
+    const total = (finalAsk ? 4 : 3) + extra;
+    const canAsk = done.orders && done.asked && pieces.length === 0 && signed;
+    const ready = Object.values(done).filter(Boolean).length - (finalAsk ? 0 : 1) - (extra ? 0 : 1);
     // El primero que puede hacer la agencia: lo que decide el dueño no la traba para contar
-    const first: Key | null = !done.orders ? "orders" : pieces.length > 0 ? "pieces" : !done.count ? "count" : !done.ask ? "ask" : !done.pieces ? "pieces" : null;
+    const first: Key | null = !done.orders ? "orders" : unanswered.length ? "asked" : pieces.length > 0 ? "pieces" : !done.count ? "count" : !done.asked ? "asked" : !done.ask ? "ask" : !done.pieces ? "pieces" : null;
     const open = picked && !done[picked] && (picked !== "ask" || canAsk) ? picked : first;
-    const missing = [orders.length ? plural(orders.length, "pedido", "pedidos") : "", pieces.length ? plural(pieceCount(pieces), "pieza", "piezas") : "", signed ? "" : "tu firma", canAsk && !done.ask ? "una pregunta" : ""].filter(Boolean)
+    const missing = [orders.length ? plural(orders.length, "pedido", "pedidos") : "", questions.length ? `decir si se ${questions.length === 1 ? "entregó 1 pedido" : `entregaron ${questions.length} pedidos`}` : "", pieces.length ? plural(pieceCount(pieces), "pieza", "piezas") : "", signed ? "" : "tu firma", canAsk && !done.ask ? "una pregunta" : ""].filter(Boolean)
         .join(", ").replace(/, ([^,]*)$/, " y $1");
 
     if (Date.now() < quietUntil) {
@@ -224,7 +232,10 @@ export const ReadyGate = ({ onOpenOrder }: { onOpenOrder?: (id: number) => void 
                         </Box>
                     </>
                 ))}
-                {steps && step("pieces", 2, "Recibe las piezas que tienen los motorizados",
+                {steps && extra === 1 && step("asked", 2, "Dinos si se lo entregaron al cliente",
+                    unanswered.length ? `${unanswered.length === 1 ? "Falta" : "Faltan"} ${plural(unanswered.length, "pedido", "pedidos")}` : `Esperando ${questions.length === 1 ? "la mercancía de 1 pedido" : `la mercancía de ${questions.length} pedidos`}`,
+                    <DeliveredQuestion questions={questions} onOpenOrder={openOrder} onSaved={load} />)}
+                {steps && step("pieces", 2 + extra, "Recibe las piezas que tienen los motorizados",
                     pieces.length > 0 ? `${pieceCount(pieces) === 1 ? "Falta" : "Faltan"} ${plural(pieceCount(pieces), "pieza", "piezas")}` : "Esperando al dueño: tú ya terminaste", (
                     <>
                         {pieces.length > 0 && (
@@ -252,7 +263,7 @@ export const ReadyGate = ({ onOpenOrder }: { onOpenOrder?: (id: number) => void 
                         )}
                     </>
                 ))}
-                {step("count", 3, "Cuenta y firma tu inventario", again ? "Hay productos que no cuadran" : count ? "Falta contar y firmar" : "Se abre en la mañana", (
+                {step("count", 3 + extra, "Cuenta y firma tu inventario", again ? "Hay productos que no cuadran" : count ? "Falta contar y firmar" : "Se abre en la mañana", (
                     <>
                         <NumberedSteps label="Cómo se hace" steps={again
                             ? ["Mira cada producto que no cuadra y sus pistas.", "Búscalo y cuéntalo otra vez.", "Escribe cuántas hay de verdad y firma."]
@@ -260,7 +271,7 @@ export const ReadyGate = ({ onOpenOrder }: { onOpenOrder?: (id: number) => void 
                         {count && action(again ? "Ver qué no cuadra" : "Empezar a contar", () => { countsApi.start(count.id); setView("count"); })}
                     </>
                 ))}
-                {steps && total === 4 && step("ask", 4, "Dinos si cambió alguna cantidad", canAsk ? "Es una sola pregunta" : "Al terminar lo de arriba", (
+                {steps && finalAsk && step("ask", 4 + extra, "Dinos si cambió alguna cantidad", canAsk ? "Es una sola pregunta" : "Al terminar lo de arriba", (
                     <>
                         <Typography sx={{ fontSize: 16, fontWeight: 600 }}>Con los pedidos que cerraste y las piezas que recibiste, ¿cambió la cantidad de algún producto?</Typography>
                         <Typography sx={{ fontSize: 14, color: t.muted, mt: 0.5 }}>También si te acuerdas de algo que contaste mal. Es el momento de corregirlo.</Typography>

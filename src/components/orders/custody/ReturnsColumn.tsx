@@ -518,6 +518,7 @@ const HoldCard = ({ card, onDone, now, sinceByCase, highlight }: {
     const late = card.overdue || card.status === "late";
     const signal = deadlineSignal(card, t);
     const neverLeft = card.pieces.some((p) => p.never_left);
+    const asked = card.pieces.some((p) => p.ask_delivered);
     // Revisión de la S1 (B4 y regresiones 5): «salió 10:00 a. m. · volvió 5:05 p. m.»; la novedad sin salida no dice «salió»
     const opened = card.pieces[0]?.opened ?? null;
     const skipped = card.pieces.some((p) => p.skipped);
@@ -574,8 +575,9 @@ const HoldCard = ({ card, onDone, now, sinceByCase, highlight }: {
             <Typography sx={{ fontSize: 12, color: t.muted, mt: 0.25 }}>
                 {card.why}{whenText}
             </Typography>
-            <ArrivalForm card={card} busy={saving} onDone={onDone} />
-            {neverLeft && (
+            {asked ? <Typography sx={{ fontSize: 13, fontWeight: 600, mt: 1 }}>Dinos si se lo entregaron al cliente. Contéstalo en «Para recibir órdenes, deja todo en orden».</Typography>
+                : <ArrivalForm card={card} busy={saving} onDone={onDone} />}
+            {neverLeft && !asked && (
                 <Box sx={{ mt: 1, textAlign: "center" }}>
                     <TextAction onClick={neverLeftNow} disabled={saving} sx={{ fontSize: 13 }}>Nunca salió: está en el estante</TextAction>
                 </Box>

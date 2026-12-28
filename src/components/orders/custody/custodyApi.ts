@@ -51,6 +51,8 @@ export type CustodyPiece = {
      * confirmado) u «owed_missing» (además falta una pieza) y una sola decisión, «Ya la trajo».
      */
     owed?: OwedInfo | null;
+    /** 26/12/2026: se contesta en «¿Se lo entregaron al cliente?» (ReadyGate), no con «Llegó» */
+    ask_delivered?: boolean;
     /** S1: la novedad se marcó sin salir a la calle: se puede cerrar con «Nunca salió: está en el estante» (revisión: solo en plazo) */
     never_left?: boolean;
     /** Revisión de la S1: quién la confirmó y a cuánto de abrirse la tarjeta («3 min», «2 h 10 min») */

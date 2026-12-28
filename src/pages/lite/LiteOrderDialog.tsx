@@ -71,6 +71,7 @@ import AssignmentIndRounded from "@mui/icons-material/AssignmentIndRounded";
 import { MarkDeliveredDialog } from "../../components/orders/MarkDeliveredDialog";
 import { ReportNovedadDialog } from "../../components/orders/ReportNovedadDialog";
 import { ResolveNovedadDialog } from "../../components/orders/ResolveNovedadDialog";
+import { WaitsDeliveryAnswer } from "../../components/orders/WaitsDeliveryAnswer";
 import { RelocateDialog } from "../../components/orders/RelocateDialog";
 import { canRelocate } from "../../common/relocate";
 import { RefundDialog } from "../../components/orders/RefundDialog";
@@ -416,6 +417,7 @@ export const LiteOrderDialog: FC<LiteOrderDialogProps> = ({ id, open, setOpen, o
                     </Alert>
                 )}
 
+                <WaitsDeliveryAnswer order={order} />
                 {order.status?.description === 'Novedades' && (
                     <Alert severity="error" variant="filled" sx={{ mb: 2, borderRadius: 2, maxWidth: '1000px', margin: '0 auto 16px auto' }}>
                         <AlertTitle>Novedad Reportada</AlertTitle>

@@ -7,10 +7,11 @@ import { CheckRounded, PhotoCameraOutlined } from "@mui/icons-material";
 import { inkSx, lineSx, tapSx, useTokens } from "../../ui/design";
 import { HOLD, needsPhoto, type Condition, type CustodyPiece } from "./custodyApi";
 
+type PickedPiece = Pick<CustodyPiece, "kind" | "restocks" | "for_driver" | "photo_fresh">;
 type PhotoState = "uploading" | "ok" | undefined;
 
 /** Lo que pasa con la pieza según lo que se contesta, en una línea. El dueño, que contesta por la agencia, no toma la foto. */
-const whatHappens = (p: CustodyPiece, condition: Condition, owner: boolean) => {
+const whatHappens = (p: PickedPiece, condition: Condition, owner: boolean) => {
     if (owner) {
         if (condition === "good" && p.kind === HOLD) return "Sigue apartada para su pedido.";
         if (condition === "good" && (p.kind !== "exchange" || p.restocks)) return "Vuelve a la venta.";
@@ -24,7 +25,7 @@ const whatHappens = (p: CustodyPiece, condition: Condition, owner: boolean) => {
 };
 
 export const ConditionPicker = ({ piece, name, value, onChange, disabled, photo, onPhoto, ask = "¿Cómo llegó?" }: {
-    piece: CustodyPiece; name: string; value: Condition | undefined;
+    piece: PickedPiece; name: string; value: Condition | undefined;
     /** Tocar otra vez la marcada la quita: esa pieza todavía no ha llegado */
     onChange: (v: Condition | undefined) => void;
     disabled?: boolean; photo?: PhotoState;
