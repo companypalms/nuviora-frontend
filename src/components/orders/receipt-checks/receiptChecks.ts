@@ -30,6 +30,8 @@ export interface ReceiptCheckView {
     admin_only_delete?: boolean;
     /** .234: por qué solo el Admin lo aprueba (la tasa rara del formulario o un pago a otra cuenta); null: también el Gerente y el Master */
     admin_only_approve?: string | null;
+    /** 28/12/2026: en un pedido solo en efectivo, la foto es claramente de otra moneda: en rojo y se puede aprobar */
+    wrong_currency?: boolean;
 }
 
 export const STATUS_META: Record<ReceiptCheckStatus, { label: string; short: string; color: "success" | "warning" | "error" | "info" | "default" }> = {
@@ -46,6 +48,9 @@ export const STATUS_META: Record<ReceiptCheckStatus, { label: string; short: str
  * Si la única advertencia es que el cliente pagó más del 5 %, se llama como en el documento de Fran (§8).
  */
 export const statusMeta = (check: ReceiptCheckView) => {
+    if (check.wrong_currency) {
+        return { ...STATUS_META.fail, label: "La foto es de otra moneda", short: "Otra moneda" };
+    }
     if (check.kind === "efectivo" && check.status === "ok") {
         return { ...STATUS_META.ok, label: "Foto de billetes", short: "Billetes" };
     }
@@ -64,7 +69,7 @@ export const useCanApprove = () => {
 
 /** .234: se puede aprobar un «No cuadra», «No se lee», «Revisar», «Sin revisar» o un «Revisando» atascado. */
 export const approvable = (check: ReceiptCheckView) =>
-    !check.approved && (["fail", "unreadable", "warning", "error"].includes(check.status) || (check.status === "pending" && !!check.stuck));
+    !check.approved && (!!check.wrong_currency || ["fail", "unreadable", "warning", "error"].includes(check.status) || (check.status === "pending" && !!check.stuck));
 
 /**
  * .234: el texto del candado en lugar de la papelera (un «No cuadra» o una copia de otro pago, para quien no es Admin).

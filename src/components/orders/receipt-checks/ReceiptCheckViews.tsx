@@ -8,6 +8,7 @@
 // Efectivo sin validar, paso 1 (dueño, 17/12/2026; secciones/dinero › regla 106): en un pedido solo en dólares y/o bolívares
 // en efectivo (lo dice el servidor), una línea gris arriba y cada revisión en gris, sin «Aprobar»: lo que vio la IA queda
 // solo como información. El freno de la tasa rara sigue en rojo. También un arreglo chico: conserva el estilo.
+// Dueño, 28/12/2026: en esos pedidos, la foto que es claramente de otra moneda (wrong_currency) sí va en rojo y con «Aprobar».
 import React, { useState } from "react";
 import {
     Alert, Box, Button, Chip, CircularProgress, Dialog, DialogActions, DialogContent, DialogTitle, Stack, TextField, Typography,
@@ -33,13 +34,14 @@ const ICON: Record<ReceiptCheckStatus, React.ReactElement> = {
 export const ReceiptCheckChip: React.FC<{ check?: ReceiptCheckView; muted?: boolean }> = ({ check, muted = false }) => {
     if (!check) return null;
     const meta = statusMeta(check);
+    const gray = muted && !check.wrong_currency;
     const label = check.approved ? "Aprobado" : meta.short;
     return (
         <Chip
             size="small"
             icon={check.approved ? <CheckCircleRounded fontSize="small" /> : ICON[check.status]}
             label={label}
-            color={muted ? "default" : check.approved ? "success" : meta.color}
+            color={gray ? "default" : check.approved ? "success" : meta.color}
             sx={{ position: "absolute", left: 6, bottom: 6, zIndex: 2, fontWeight: 700, height: 22, "& .MuiChip-label": { px: 0.75 } }}
         />
     );
@@ -124,9 +126,10 @@ interface PanelProps {
  * Efectivo sin validar (paso 1): la línea gris de arriba en un pedido solo en efectivo. Quien guarda pagos o aprueba lee por
  * qué no hay nada que aprobar; la agencia (y quien entrega), lo que tiene que hacer para entregar.
  */
-const cashOnlyLine = (role: string) => ["Admin", "Gerente", "Master", "Vendedor"].includes(role)
-    ? "Pedido solo en efectivo: su comprobante no necesita aprobación ni frena la entrega. Lo que vio la revisión queda solo como información; si los pagos pasan a otro método, se revisa como siempre. Si cambias los pagos, la agencia tiene que subir otra foto del cobro para entregar."
-    : "Pedido solo en efectivo: para marcarlo «Entregado» hace falta la foto del cobro. Si cambian los pagos, súbela otra vez.";
+const cashOnlyLine = (role: string, enforce: boolean) => ["Admin", "Gerente", "Master", "Vendedor"].includes(role)
+    ? "Pedido solo en efectivo: su comprobante no necesita aprobación. " + (enforce ? "Solo frena la entrega si la foto es de otra moneda" : "La revisión está en «Solo avisa»: si la foto es de otra moneda la marca, pero no frena la entrega")
+        + "; lo demás que vio la revisión queda como información. Si cambias los pagos, la agencia tiene que subir otra foto, salvo que solo corrijas la moneda y la foto ya sea de esa."
+    : "Pedido solo en efectivo: para marcarlo «Entregado» hace falta la foto del cobro, en la moneda anotada. Si cambian los pagos, súbela otra vez.";
 
 /** Efectivo sin validar (paso 1): cada revisión de un pedido solo en efectivo, en gris (solo informa: no es una señal). */
 const GRAY_SX = { bgcolor: "action.hover", color: "text.secondary", "& .MuiAlert-icon": { color: "text.disabled" } };
@@ -176,9 +179,8 @@ export const ReceiptChecksPanel: React.FC<PanelProps> = ({ orderId, receiptIds, 
                 </Alert>
             )}
             {cashOnly ? (
-                // Efectivo sin validar (paso 1): el modo de la revisión no importa en este pedido (nunca frena por la foto)
                 <Typography variant="caption" color="text.secondary" display="block" sx={{ mb: 1 }}>
-                    {cashOnlyLine(role)}
+                    {cashOnlyLine(role, mode === "enforce")}
                 </Typography>
             ) : mode === "observe" && isBoss && !block && (
                 // revisión de la .234 (15/12/2026): con el nombre de la pantalla del modo, y no debajo del freno de la tasa rara (que frena igual)
@@ -192,16 +194,18 @@ export const ReceiptChecksPanel: React.FC<PanelProps> = ({ orderId, receiptIds, 
                     const severity = check.approved ? "success" : meta.color === "default" ? "info" : meta.color;
                     const summary = fmtSummary(check.summary ?? {});
                     const stuck = check.status === "pending" && !!check.stuck;
-                    // Efectivo sin validar (paso 1): en un pedido solo en efectivo no se aprueba nada (el servidor tampoco lo deja)
-                    const canApproveHere = !cashOnly && approvable(check) && canApprove(check);
+                    // Efectivo sin validar (paso 1): en un pedido solo en efectivo no se aprueba nada (el servidor tampoco lo deja), menos
+                    // la foto de otra moneda (28/12/2026)
+                    const gray = cashOnly && !check.wrong_currency;
+                    const canApproveHere = !gray && approvable(check) && canApprove(check);
                     return (
                         <Alert
                             key={check.id}
                             severity={severity}
                             icon={check.approved ? <CheckCircleRounded /> : ICON[check.status]}
                             // en gris, solo informa: no se anuncia como una alerta
-                            role={cashOnly ? "note" : undefined}
-                            sx={{ borderRadius: 2, "& .MuiAlert-message": { width: "100%" }, ...(cashOnly ? GRAY_SX : {}) }}
+                            role={gray ? "note" : undefined}
+                            sx={{ borderRadius: 2, "& .MuiAlert-message": { width: "100%" }, ...(gray ? GRAY_SX : {}) }}
                         >
                             <Box sx={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 1 }}>
                                 <Typography variant="body2" fontWeight={700} sx={{ flex: 1, minWidth: 180 }}>
@@ -239,7 +243,7 @@ export const ReceiptChecksPanel: React.FC<PanelProps> = ({ orderId, receiptIds, 
                                     ))}
                                 </Box>
                             )}
-                            {!cashOnly && isBoss && approvable(check) && !canApprove(check) && check.admin_only_approve && (
+                            {!gray && isBoss && approvable(check) && !canApprove(check) && check.admin_only_approve && (
                                 <Typography variant="caption" display="block" sx={{ mt: 0.5 }}>
                                     {check.admin_only_approve}
                                 </Typography>
