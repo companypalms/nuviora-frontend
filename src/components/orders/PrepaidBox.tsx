@@ -10,12 +10,15 @@
 // pago» (botón en tinta); los demás leen que lo aprueba el Admin. Ya entregado: «delivered» («no hace falta escribirle»).
 // .286 (dueño, 23/12/2026, «Sí, apruebo la ficha»): sin mercancía no se le promete el envío. "no_stock" (el sistema le escribe solo
 // cuando llegue), "no_stock_sent" (ya se le dijo que preparábamos su envío) y "no_stock_seller" (le escribe la vendedora).
+// 28/12/2026 (dueño: «si ya pago debe aparecer en comprobante de pago de una vez en la orden, sino no ha pagado nada»): sin comprobante,
+// el recuadro es ámbar y dice «FALTA EL COMPROBANTE» en vez de «NO COBRAR». Solo avisa.
 // 23/12/2026 (devolver lo pagado): en un «Cancelado» o «Rechazado» no dice «NO COBRAR» ni promete avisarle: dice que pagó y que no se
 // entregó y, si ya se le devolvió, cuánto. El estado manda aunque el recuadro sea el de antes de cancelarlo.
 import React, { useState } from "react";
 import { Box, Button, Dialog, DialogActions, DialogContent, DialogTitle, Stack, TextField, Typography } from "@mui/material";
 import { alpha } from "@mui/material/styles";
 import CheckCircleRounded from "@mui/icons-material/CheckCircleRounded";
+import WarningAmberRounded from "@mui/icons-material/WarningAmberRounded";
 import { toast } from "react-toastify";
 import { request } from "../../common/request";
 import { useUserStore } from "../../store/user/UserStore";
@@ -24,7 +27,10 @@ import { dollars, isUndelivered } from "./undeliveredRefund";
 import { notifyReceiptChecksChanged } from "./receipt-checks/receiptChecks";
 
 export interface PrepaidInfo {
-    at: string;
+    /** null en la encomienda con los pagos anotados completos que todavía no tiene comprobante (no está «Ya pagó») */
+    at: string | null;
+    /** 28/12/2026: dice que está pagado y no hay ningún comprobante */
+    receipt_missing?: boolean;
     state: "validating" | "validated" | "confirmed" | "seller" | "review" | "rate" | "rate_manual" | "delivered" | "no_stock" | "no_stock_sent" | "no_stock_seller" | string;
     confirm_sent_at?: string | null;
     /** .173: "form" = el pago móvil del formulario; "seller" = el pago que registró la vendedora en una encomienda */
@@ -56,13 +62,21 @@ const STATE_TEXT: Record<string, { text: string; warn?: boolean }> = {
     registered: { text: "La vendedora registró el pago completo de la encomienda." },
 };
 
-export const PrepaidBox: React.FC<{ prepaid: PrepaidInfo; orderId?: number; status?: string | null; onApproved?: (prepaid: PrepaidInfo) => void }> = ({ prepaid, orderId, status, onApproved }) => {
+const missingText = (agency: boolean, courier: boolean, fromForm: boolean) => {
+    if (agency) return courier ? "Todavía no la mandes: falta el comprobante del pago. Pídeselo a la vendedora." : "Falta el comprobante del pago: pregúntale a la vendedora antes de cobrar.";
+    if (fromForm) return "El cliente pagó en el formulario, pero su comprobante ya no está en el pedido. Revísalo antes de cobrarle y vuelve a subirlo.";
+    return "Los pagos anotados cubren el total, pero no hay ningún comprobante. Súbelo y queda «✅ Ya pagó». Si el cliente todavía no pagó, no la mandes.";
+};
+
+export const PrepaidBox: React.FC<{ prepaid: PrepaidInfo; orderId?: number; status?: string | null; courier?: boolean; onApproved?: (prepaid: PrepaidInfo) => void }> = ({ prepaid, orderId, status, courier = false, onApproved }) => {
     const t = useTokens();
-    const isAdmin = useUserStore((s) => s.user.role?.description) === "Admin";
+    const role = useUserStore((s) => s.user.role?.description);
+    const isAdmin = role === "Admin";
     const [open, setOpen] = useState(false);
     const [note, setNote] = useState("");
     const [busy, setBusy] = useState(false);
-    const s = STATE_TEXT[prepaid.state] ?? STATE_TEXT.validating;
+    const missing = !!prepaid.receipt_missing;
+    const s = missing ? { text: missingText(role === "Agencia", courier, prepaid.source === "form"), warn: false } : STATE_TEXT[prepaid.state] ?? STATE_TEXT.validating;
     const held = !!prepaid.rate_hold && ["rate", "rate_manual"].includes(prepaid.state);
 
     const approve = async () => {
@@ -101,11 +115,11 @@ export const PrepaidBox: React.FC<{ prepaid: PrepaidInfo; orderId?: number; stat
     }
 
     return (
-        <Box role="status" sx={{ p: 2, borderRadius: 3, border: 2, borderColor: "success.main", bgcolor: (th) => alpha(th.palette.success.main, 0.08) }}>
+        <Box role="status" sx={{ p: 2, borderRadius: 3, border: 2, borderColor: missing ? "warning.main" : "success.main", bgcolor: (th) => alpha(missing ? th.palette.warning.main : th.palette.success.main, 0.08) }}>
             <Stack direction="row" alignItems="center" gap={1}>
-                <CheckCircleRounded sx={{ color: "success.main" }} />
+                {missing ? <WarningAmberRounded sx={{ color: "warning.main" }} /> : <CheckCircleRounded sx={{ color: "success.main" }} />}
                 <Typography variant="subtitle1" fontWeight={800} sx={{ lineHeight: 1.25 }}>
-                    {prepaid.source === "seller" ? "YA PAGÓ POR ADELANTADO: NO COBRAR" : "YA PAGÓ POR ADELANTADO (pago móvil): NO COBRAR"}
+                    {missing ? "FALTA EL COMPROBANTE" : prepaid.source === "seller" ? "YA PAGÓ POR ADELANTADO: NO COBRAR" : "YA PAGÓ POR ADELANTADO (pago móvil): NO COBRAR"}
                 </Typography>
             </Stack>
             <Typography variant="body2" sx={{ mt: 1, fontWeight: s.warn ? 700 : 400, color: s.warn ? "warning.dark" : "text.primary" }}>{s.text}</Typography>

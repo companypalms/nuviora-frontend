@@ -3,6 +3,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { losesPrepaid, withPrepaidBox } from '../src/components/orders/payment_method/prepaidToCash.ts';
+import { pagoMovilBlock } from '../src/lib/paymentAccount.ts';
 
 const form = { prepaid: { source: 'form' }, courier_shipment: false };
 const pay = (...methods) => methods.map((method) => ({ method, amount: 10 }));
@@ -20,6 +21,22 @@ test('con algo digital, sin pagos, encomienda, cobrado por la vendedora o sin «
   assert.equal(losesPrepaid({ ...form, courier_shipment: 1 }, pay('DOLARES_EFECTIVO')), false);
   assert.equal(losesPrepaid({ prepaid: { source: 'seller' } }, pay('DOLARES_EFECTIVO')), false);
   assert.equal(losesPrepaid({ prepaid: null }, pay('DOLARES_EFECTIVO')), false);
+});
+
+test('28/12/2026: el aviso en vivo pone y quita «Falta el comprobante»', () => {
+  const missing = withPrepaidBox({ prepaid: null }, { courier_shipment: 1, prepaid_at: null, payment_receipt_missing: true }).prepaid;
+  assert.equal(missing.receipt_missing, true);
+  assert.equal(missing.source, 'seller');
+  const paid = withPrepaidBox({ prepaid: missing }, { prepaid_at: '2026-12-28 20:00:00', payment_receipt_missing: false }).prepaid;
+  assert.deepEqual([paid.receipt_missing, paid.at], [false, '2026-12-28 20:00:00']);
+  assert.equal(withPrepaidBox({ prepaid: missing }, { prepaid_at: null, payment_receipt_missing: false }).prepaid, null);
+});
+
+test('28/12/2026: el resumen de la agencia no dice «NO COBRAR» si falta el comprobante', () => {
+  const text = (o) => pagoMovilBlock(o).text;
+  assert.match(text({ prepaid: { at: null, state: 'registered', source: 'seller', receipt_missing: true }, courier_shipment: true }), /todavía no la mandes/);
+  assert.match(text({ prepaid: { at: 'x', state: 'validating', source: 'form', receipt_missing: true } }), /antes de cobrar/);
+  assert.match(text({ prepaid: { at: 'x', state: 'registered', source: 'seller', receipt_missing: false }, courier_shipment: true }), /NO COBRAR/);
 });
 
 test('el aviso en vivo pone al día el recuadro «NO COBRAR» de la ventana abierta', () => {
