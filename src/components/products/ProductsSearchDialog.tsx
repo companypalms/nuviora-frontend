@@ -16,9 +16,11 @@ interface Props {
     open: boolean;
     onClose: () => void;
     onPick?: (product: any) => void; // callback si seleccionas uno
+    /** Buscando dentro de un pedido: dice lo que hay para ese pedido, no la suma de todas las agencias (dueño, 29/12/2026, #58996) */
+    orderId?: number;
 }
 
-export const ProductSearchDialog: FC<Props> = ({ open, onClose, onPick }) => {
+export const ProductSearchDialog: FC<Props> = ({ open, onClose, onPick, orderId }) => {
     const [query, setQuery] = useState("");
     const [rows, setRows] = useState<any[]>([]);
     const [meta, setMeta] = useState<{ current_page: number; last_page: number; total: number } | null>(null);
@@ -30,7 +32,7 @@ export const ProductSearchDialog: FC<Props> = ({ open, onClose, onPick }) => {
     const fetchData = async (p = 1, q = "") => {
         setLoading(true);
         try {
-            const url = `/products?search=${encodeURIComponent(q)}&page=${p}`;
+            const url = `/products?search=${encodeURIComponent(q)}&page=${p}${orderId ? `&order_id=${orderId}` : ""}`;
             const { status, response }: IResponse = await request(url, "GET");
             if (status) {
                 const data = await response.json();
@@ -99,7 +101,9 @@ export const ProductSearchDialog: FC<Props> = ({ open, onClose, onPick }) => {
                                                 <Box sx={{ display: "flex", flexWrap: "wrap", gap: 0.5 }}>
                                                     {p.sku && <Chip size="small" variant="outlined" label={`SKU: ${p.sku}`} />}
                                                     {typeof p.price !== "undefined" && <Chip size="small" color="primary" variant="outlined" label={`Precio: $${p.price}`} />}
-                                                    {typeof p.available_now !== "undefined" && <Chip size="small" color={p.available_now > 0 ? "success" : "error"} variant="outlined" label={`Libres para vender: ${p.available_now}`} />}
+                                                    {orderId ? (typeof p.available_here === "number" && <Chip size="small" color={p.available_here > 0 ? "success" : "error"} variant="outlined"
+                                                        label={`Para este pedido: ${p.available_here}${p.available_here > 0 && p.variants?.some((v: { is_active?: boolean }) => v.is_active) ? " (según la talla)" : ""}`} />)
+                                                        : typeof p.available_now !== "undefined" && <Chip size="small" color={p.available_now > 0 ? "success" : "error"} variant="outlined" label={`Libres para vender: ${p.available_now}`} />}
                                                 </Box>
                                                 {p.inventories && p.inventories.length > 0 && (
                                                     <Box sx={{ mt: 0.5, p: 0.5, bgcolor: 'action.hover', borderRadius: 1 }}>

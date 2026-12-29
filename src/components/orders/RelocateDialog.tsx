@@ -70,7 +70,9 @@ export const RelocateDialog: React.FC<{
     const [agencyId, setAgencyId] = useState<number | "auto">("auto");
     const [busy, setBusy] = useState(false);
     const [error, setError] = useState<string | null>(null);
-    const [full, setFull] = useState<string | null>(null);
+    // Lo que pide confirmar: la agencia está llena, o no tiene todo lo del pedido (29/12/2026: solo el Admin lo pasa igual)
+    const [ask, setAsk] = useState<{ why: "full" | "stock"; text: string } | null>(null);
+    const [yes, setYes] = useState<{ full?: boolean; stock?: boolean }>({}); // lo ya confirmado para esta agencia
 
     useEffect(() => {
         if (!open) return;
@@ -78,7 +80,8 @@ export const RelocateDialog: React.FC<{
         setOpts(null);
         setLoadError(null);
         setError(null);
-        setFull(null);
+        setAsk(null);
+        setYes({});
         request(`/orders/${orderId}/logistics`, "GET")
             .then(async ({ status, response }: IResponse) => {
                 const data = await response.json().catch(() => ({}));
@@ -107,17 +110,19 @@ export const RelocateDialog: React.FC<{
     const pickCity = (c: City) => {
         setCityId(c.id);
         setError(null);
-        setFull(null);
+        setAsk(null);
+        setYes({});
         // En la ciudad de hoy vuelve la agencia de hoy; en otra, la elige el sistema
         setAgencyId(c.id === opts?.city_id && opts?.agency_id && c.agencies.some((a) => a.id === opts.agency_id) ? opts.agency_id : "auto");
     };
     const pickAgency = (id: number | "auto") => {
         setAgencyId(id);
         setError(null);
-        setFull(null);
+        setAsk(null);
+        setYes({});
     };
 
-    const save = async (force = false) => {
+    const save = async (sure = yes) => {
         if (!city) return;
         setBusy(true);
         setError(null);
@@ -129,7 +134,9 @@ export const RelocateDialog: React.FC<{
             }
             const body = new URLSearchParams({ city_id: String(city.id) });
             if (agencyId !== "auto") body.append("agency_id", String(agencyId));
-            if (force) body.append("force", "1");
+            if (sure.full) body.append("force", "1");
+            if (sure.stock) body.append("force_stock", "1");
+            if (sendToAgency) body.append("send", "1"); // va a "Asignar a agencia": se revisa ya, para que no quede a medias
             const { status, response }: IResponse = await request(`/orders/${orderId}/logistics`, "PUT", body);
             const data = await response.json().catch(() => ({}));
             if (status >= 200 && status < 300) {
@@ -154,9 +161,10 @@ export const RelocateDialog: React.FC<{
                 toast.success(data.message || "Listo.");
                 onDone?.();
                 onClose();
-            } else if (data?.full) {
-                setFull(data.message);
+            } else if (data?.full || data?.no_stock) {
+                setAsk({ why: data.full ? "full" : "stock", text: data.message });
             } else {
+                setAsk(null);
                 setError(data?.message || "No se pudo cambiar.");
             }
         } catch {
@@ -228,12 +236,12 @@ export const RelocateDialog: React.FC<{
                             </>
                         )}
 
-                        {full && (
+                        {ask && (
                             <Box role="alert" sx={{ mt: 2, border: `1px solid ${t.amber}`, borderRadius: "10px", p: "12px 14px" }}>
-                                <Typography sx={{ fontSize: 14 }}>{full}</Typography>
+                                <Typography sx={{ fontSize: 14 }}>{ask.text}</Typography>
                                 <Stack direction="row" spacing={1} useFlexGap flexWrap="wrap" sx={{ mt: 1.25 }}>
-                                    <Button variant="contained" disableElevation disabled={busy} onClick={() => save(true)} sx={{ ...inkSx(t), ...tapSx }}>Sí, pasárselo</Button>
-                                    <Button variant="outlined" disabled={busy} onClick={() => setFull(null)} sx={{ ...lineSx(t), ...tapSx }}>Elegir otra</Button>
+                                    <Button variant="contained" disableElevation disabled={busy} onClick={() => { const sure = { ...yes, [ask.why]: true }; setYes(sure); save(sure); }} sx={{ ...inkSx(t), ...tapSx }}>{ask.why === "stock" ? "Pasarlo igual" : "Sí, pasárselo"}</Button>
+                                    <Button variant="outlined" disabled={busy} onClick={() => { setAsk(null); setYes({}); }} sx={{ ...lineSx(t), ...tapSx }}>Elegir otra</Button>
                                 </Stack>
                             </Box>
                         )}
@@ -244,7 +252,7 @@ export const RelocateDialog: React.FC<{
             <DialogActions sx={{ p: 2, gap: 1, flexWrap: "wrap" }}>
                 <Button onClick={onClose} disabled={busy} sx={{ color: t.muted, ...tapSx }}>{opts?.stop || loadError ? "Cerrar" : "Cancelar"}</Button>
                 {opts && !opts.stop && (
-                    <Button variant="contained" disableElevation disabled={busy || !city || (same && !sendToAgency) || noAgencies || !!full} onClick={() => save()}
+                    <Button variant="contained" disableElevation disabled={busy || !city || (same && !sendToAgency) || noAgencies || !!ask} onClick={() => save()}
                         startIcon={busy ? <CircularProgress size={14} sx={{ color: "inherit" }} /> : undefined} sx={{ ...inkSx(t), ...tapSx, flex: { xs: 1, sm: "none" } }}>
                         {label}
                     </Button>
