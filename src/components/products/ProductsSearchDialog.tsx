@@ -102,7 +102,7 @@ export const ProductSearchDialog: FC<Props> = ({ open, onClose, onPick, orderId 
                                                     {p.sku && <Chip size="small" variant="outlined" label={`SKU: ${p.sku}`} />}
                                                     {typeof p.price !== "undefined" && <Chip size="small" color="primary" variant="outlined" label={`Precio: $${p.price}`} />}
                                                     {orderId ? (typeof p.available_here === "number" && <Chip size="small" color={p.available_here > 0 ? "success" : "error"} variant="outlined"
-                                                        label={`Para este pedido: ${p.available_here}${p.available_here > 0 && p.variants?.some((v: { is_active?: boolean }) => v.is_active) ? " (según la talla)" : ""}`} />)
+                                                        label={`Para este pedido: ${p.available_here > 0 && p.variants?.some((v: { is_active?: boolean }) => v.is_active) ? "hay, según la talla" : p.available_here}`} />)
                                                         : typeof p.available_now !== "undefined" && <Chip size="small" color={p.available_now > 0 ? "success" : "error"} variant="outlined" label={`Libres para vender: ${p.available_now}`} />}
                                                 </Box>
                                                 {p.inventories && p.inventories.length > 0 && (

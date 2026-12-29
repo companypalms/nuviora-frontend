@@ -23,10 +23,10 @@ type City = { id: number; name: string; center: boolean; stock: boolean; agencie
 type Options = { stop: string | null; status: string | null; city_id: number | null; agency_id: number | null; client_city: string | null; can_force: boolean; cities: City[] };
 
 /** Una opción para elegir (como un radio, pero a lo ancho y fácil de tocar). */
-const Choice: React.FC<{ selected: boolean; onClick: () => void; title: React.ReactNode; hint?: React.ReactNode }> = ({ selected, onClick, title, hint }) => {
+const Choice: React.FC<{ selected: boolean; onClick: () => void; title: React.ReactNode; hint?: React.ReactNode; disabled?: boolean }> = ({ selected, onClick, title, hint, disabled }) => {
     const t = useTokens();
     return (
-        <ButtonBase role="radio" aria-checked={selected} onClick={onClick}
+        <ButtonBase role="radio" aria-checked={selected} onClick={onClick} disabled={disabled}
             sx={{ width: "100%", justifyContent: "flex-start", alignItems: "flex-start", textAlign: "left", gap: 1.25, p: "10px 12px", minHeight: 48,
                 borderRadius: "10px", bgcolor: t.card, border: `1px solid ${selected ? t.ink : t.line}`, boxShadow: selected ? `inset 0 0 0 1px ${t.ink}` : "none",
                 transition: "border-color 150ms, box-shadow 150ms", "&.Mui-focusVisible": { outline: `2px solid ${t.ink}`, outlineOffset: 2 } }}>
@@ -209,7 +209,7 @@ export const RelocateDialog: React.FC<{
                         <Typography component="h3" id="relocate-city" sx={{ fontSize: 14, fontWeight: 600 }}>1. Ciudad</Typography>
                         <Stack role="radiogroup" aria-labelledby="relocate-city" spacing={1} sx={{ mt: 1 }}>
                             {opts.cities.map((c) => (
-                                <Choice key={c.id} selected={c.id === cityId} onClick={() => pickCity(c)} title={c.name}
+                                <Choice disabled={busy} key={c.id} selected={c.id === cityId} onClick={() => pickCity(c)} title={c.name}
                                     hint={<Box component="span" sx={{ display: "inline-flex", alignItems: "center", gap: 0.5, flexWrap: "wrap" }}>
                                         <Dot size={8} color={c.stock ? t.green : t.gray} />{c.stock ? "hay stock para este pedido" : "sin stock para este pedido"}
                                         {c.center && " · centro logístico"}{c.id === opts.city_id && " · la de hoy"}
@@ -224,11 +224,11 @@ export const RelocateDialog: React.FC<{
                                     <Typography sx={{ fontSize: 14, color: t.muted, mt: 1 }}>{city.name} no tiene agencias activas: configúralas en Reparto de agencias.</Typography>
                                 ) : (
                                     <Stack role="radiogroup" aria-labelledby="relocate-agency" spacing={1} sx={{ mt: 1 }}>
-                                        <Choice selected={agencyId === "auto"} onClick={() => pickAgency("auto")}
+                                        <Choice disabled={busy} selected={agencyId === "auto"} onClick={() => pickAgency("auto")}
                                             title={city.center ? "Que lo reparta el centro logístico" : "Que la elija el sistema"}
                                             hint={city.center ? `El centro de ${city.name} se lo da a un motorizado o a la agencia de respaldo.` : "La que tiene stock y cupo, según el % de cada una."} />
                                         {city.agencies.map((a) => (
-                                            <Choice key={a.id} selected={agencyId === a.id} onClick={() => pickAgency(a.id)} title={a.name}
+                                            <Choice disabled={busy} key={a.id} selected={agencyId === a.id} onClick={() => pickAgency(a.id)} title={a.name}
                                                 hint={<AgencyHint a={a} today={today(city, a)} />} />
                                         ))}
                                     </Stack>
