@@ -233,6 +233,7 @@ export const LiteOrderPaymentSection: React.FC<OrderPaymentSectionProps> = ({ or
         const c = receiptChecks.byReceipt(id);
         if (!c) return '1px solid #ddd';
         // Efectivo sin validar (paso 1): en un pedido solo en efectivo la revisión solo informa: la marca va en gris
+        if (c.wrong_currency) return `3px solid ${red[700]}`; // la foto es de otra moneda (28/12/2026)
         if (receiptChecks.cashOnly) return `3px solid ${grey[400]}`;
         const color = c.approved ? 'success' : STATUS_META[c.status].color;
         const hex = { success: green[700], warning: '#ed6c02', error: red[700], info: blue[600] }[color as string];
