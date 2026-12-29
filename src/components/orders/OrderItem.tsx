@@ -444,7 +444,11 @@ export const OrderItem: FC<OrderItemProps> = ({ order }) => {
                     </TypographyCustom>
                 )}
                 {/* .168: pagó por adelantado en el formulario: no se le cobra */}
-                {order.prepaid_at && (
+                {/* Dueño, 28/12/2026: dice que está pagado y no hay comprobante: no es «Ya pagó» */}
+                {order.payment_receipt_missing && !isUndelivered(order.status?.description) ? (
+                    <Chip size="small" label="⚠️ Falta el comprobante"
+                        sx={{ mt: 0.5, mr: 0.5, fontWeight: 700, color: 'text.primary', bgcolor: alpha(theme.palette.warning.main, 0.28) }} />
+                ) : order.prepaid_at && (
                     <Chip size="small" label={isUndelivered(order.status?.description) ? "Pagó, no se entregó" : "✅ Ya pagó"}
                         sx={{ mt: 0.5, mr: 0.5, fontWeight: 700, color: 'text.primary', bgcolor: isUndelivered(order.status?.description) ? 'action.selected' : alpha(theme.palette.success.main, 0.18) }} />
                 )}

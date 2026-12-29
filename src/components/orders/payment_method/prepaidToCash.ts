@@ -16,7 +16,7 @@ export const losesPrepaid = (order: PrepaidOrder | null | undefined, payments: {
     order?.prepaid?.source === "form" && !order.courier_shipment && !order.is_return && !order.is_exchange
     && payments.length > 0 && payments.every((p) => CASH.includes(p.method));
 
-type LiveOrder = { prepaid_at?: string | null; prepaid?: unknown; courier_shipment?: unknown } & Record<string, unknown>;
+type LiveOrder = { prepaid_at?: string | null; payment_receipt_missing?: boolean; prepaid?: unknown; courier_shipment?: unknown } & Record<string, unknown>;
 
 /**
  * El aviso en vivo trae `prepaid_at` pero no el recuadro (`prepaid`): la ventana abierta seguía diciendo «NO COBRAR» en un pedido
@@ -24,11 +24,13 @@ type LiveOrder = { prepaid_at?: string | null; prepaid?: unknown; courier_shipme
  */
 export function withPrepaidBox<T extends LiveOrder>(previous: LiveOrder | null | undefined, incoming: T): T {
     if (incoming.prepaid_at === undefined || incoming.prepaid !== undefined) return incoming;
-    if (!incoming.prepaid_at) return previous?.prepaid ? { ...incoming, prepaid: null } : incoming;
-    if (previous?.prepaid) return incoming;
+    const missing = !!incoming.payment_receipt_missing; // 28/12/2026: «Falta el comprobante» también va en el recuadro
+    if (!incoming.prepaid_at && !missing) return previous?.prepaid ? { ...incoming, prepaid: null } : incoming;
+    const box = previous?.prepaid as { receipt_missing?: boolean } | null | undefined;
+    if (box) return !!box.receipt_missing === missing ? incoming : { ...incoming, prepaid: { ...box, at: incoming.prepaid_at, receipt_missing: missing } };
     // En una encomienda la marca también la pone el cobro de la vendedora: no se dice «pago móvil»
     const seller = Number(incoming.courier_shipment ?? previous?.courier_shipment ?? 0) === 1;
-    return { ...incoming, prepaid: seller ? { at: incoming.prepaid_at, state: "registered", source: "seller" } : { at: incoming.prepaid_at, state: "validating", source: "form" } };
+    return { ...incoming, prepaid: { at: incoming.prepaid_at, state: seller ? "registered" : "validating", source: seller ? "seller" : "form", receipt_missing: missing } };
 }
 
 export const LOSES_PREPAID_ASK = "Este cliente ya pagó por adelantado. Si pasas el pedido a efectivo, se quita «Ya pagó» y la agencia le va a cobrar al entregar.\n\n"

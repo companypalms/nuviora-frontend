@@ -247,7 +247,7 @@ const PaymentMethodsSelector: React.FC<PaymentMethodsSelectorProps> = ({
                 bgcolor: isDark ? 'rgba(255,255,255,0.03)' : 'rgba(0,0,0,0.02)',
                 mb: 3
             }}>
-                <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', mb: 2 }}>
+                <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 1, justifyContent: 'space-between', alignItems: 'center', mb: 2 }}>
                     <Box>
                         <Typography variant="caption" color="text.secondary" sx={{ textTransform: 'uppercase', fontWeight: 'bold', letterSpacing: 1 }}>
                             Estado de Pago
@@ -282,7 +282,7 @@ const PaymentMethodsSelector: React.FC<PaymentMethodsSelectorProps> = ({
                             </Typography>
                         ) : (
                             <Typography variant="body2" sx={{ bgcolor: green[600], color: 'white', px: 1.5, py: 0.5, borderRadius: 2, fontWeight: 'bold' }}>
-                                PAGADO TOTAL
+                                Los pagos anotados cubren el total
                             </Typography>
                         )}
                     </Box>

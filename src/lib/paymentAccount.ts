@@ -11,7 +11,8 @@ export interface OrderPaymentInfo {
     binance_rate?: number | string;
     payment_account?: IOrderPaymentAccount | null;
     /** .168: pagó por adelantado (formulario de la tienda; .173: o la encomienda que cobró la vendedora): no se le cobra */
-    prepaid?: { at: string; state: string; source?: string } | null;
+    prepaid?: { at: string | null; state: string; source?: string; receipt_missing?: boolean } | null;
+    courier_shipment?: boolean | number | null;
     status?: { description?: string } | null;
 }
 
@@ -37,6 +38,11 @@ export const pagoMovilBlock = (order?: OrderPaymentInfo | null): { text: string;
     // que cobró la vendedora, con el método que sea
     // 23/12/2026: si terminó «Cancelado» o «Rechazado», no hay nada que cobrar ni que no cobrar
     if (order?.prepaid && ["Cancelado", "Rechazado"].includes(order.status?.description ?? "")) return { text: "", missing: false };
+    // Dueño, 28/12/2026: dice que está pagado y no hay comprobante: no se le dice «NO COBRAR» al motorizado
+    if (order?.prepaid?.receipt_missing) {
+        return { text: order.courier_shipment ? "\n\n⚠️ *FALTA EL COMPROBANTE DEL PAGO: todavía no la mandes*"
+            : "\n\n⚠️ *FALTA EL COMPROBANTE DEL PAGO: pregúntale a la vendedora antes de cobrar*", missing: false };
+    }
     if (order?.prepaid) {
         return { text: order.prepaid.source === "seller" ? "\n\n✅ *YA PAGÓ POR ADELANTADO: NO COBRAR*" : "\n\n✅ *YA PAGÓ POR ADELANTADO (pago móvil): NO COBRAR*", missing: false };
     }

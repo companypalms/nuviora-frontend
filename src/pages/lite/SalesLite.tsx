@@ -335,7 +335,7 @@ const LiteOrderTable = ({ statusTitle, searchTerm, onRefresh, onDataUpdate, lead
                     // «Ya pagó» (si se cobra o no) también en la ventana abierta de ese pedido
                     useOrdersStore.setState(({ selectedOrder }) => selectedOrder?.id === order.id && "prepaid_at" in order
                         ? { selectedOrder: { ...selectedOrder, ...withPrepaidBox(selectedOrder, keepPayerPhones(selectedOrder, {
-                            prepaid_at: order.prepaid_at as string | null, ...("payments" in order ? { payments: order.payments } : {}) })) } } : {});
+                            prepaid_at: order.prepaid_at as string | null, payment_receipt_missing: order.payment_receipt_missing as boolean | undefined, ...("courier_shipment" in order ? { courier_shipment: order.courier_shipment } : {}), ...("payments" in order ? { payments: order.payments } : {}) })) } } : {});
                     if (onDataUpdate) onDataUpdate();
                 }}
                 onWhatsappMessage={bumpUnread}

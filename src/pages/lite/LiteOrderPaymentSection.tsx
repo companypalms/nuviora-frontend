@@ -176,7 +176,8 @@ export const LiteOrderPaymentSection: React.FC<OrderPaymentSectionProps> = ({ or
         try {
             const { status, response } = await request(`/orders/${order.id}/payment-receipt/${receiptId}`, "DELETE");
             if (status === 200) {
-                toast.success("Comprobante eliminado");
+                const data = await response.json().catch(() => null);
+                toast.success(data?.message || "Comprobante eliminado"); // también si la encomienda dejó de estar «Ya pagó»
                 if (onUpdate) onUpdate();
             } else {
                 // .234: el motivo que da el servidor (por ejemplo, «solo el Admin lo puede borrar»)
@@ -254,7 +255,7 @@ export const LiteOrderPaymentSection: React.FC<OrderPaymentSectionProps> = ({ or
                         </Typography>
                     ) : (
                         <Typography variant="body2" color="success.main" fontWeight="bold">
-                            ✔ Pagado Completo {remaining < -0.01 && `(Vuelto: $${Math.abs(remaining).toFixed(2)})`}
+                            ✔ Los pagos anotados cubren el total {remaining < -0.01 && `(Vuelto: $${Math.abs(remaining).toFixed(2)})`}
                         </Typography>
                     )}
                 </Box>
