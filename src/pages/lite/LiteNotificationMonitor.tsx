@@ -3,6 +3,7 @@ import { useNotificationStore, AppNotification } from "../../store/notifications
 import { toast } from "react-toastify";
 import { useUserStore } from "../../store/user/UserStore";
 import { orderNo } from "../../lib/functions";
+import { alertDue } from "../../lib/alertDue";
 import { serverTime } from "../../lib/serverTime";
 
 interface LiteNotificationMonitorProps {
@@ -11,9 +12,9 @@ interface LiteNotificationMonitorProps {
 }
 
 export const LiteNotificationMonitor: React.FC<LiteNotificationMonitorProps> = ({ orders, onOpenOrder }) => {
-    const { addNotification, dismissedOrderIds, notifications, dismissNotification } = useNotificationStore();
+    const { addNotification, dismissedOrderIds, rungReminders, notifications, dismissNotification } = useNotificationStore();
     const user = useUserStore(s => s.user);
-    const toastedRef = useRef<Set<number>>(new Set());
+    const toastedRef = useRef<Set<number | string>>(new Set());
     const openRef = useRef(onOpenOrder);
 
     useEffect(() => {
@@ -24,59 +25,56 @@ export const LiteNotificationMonitor: React.FC<LiteNotificationMonitorProps> = (
         if (!orders || orders.length === 0) return;
 
         const checkReminders = () => {
-            const now = new Date();
+            const now = Date.now();
             let newFound = false;
 
             orders.forEach(order => {
-                const processAlert = (timeStr: string, type: AppNotification['type'], label: string) => {
+                const processAlert = (timeStr: string, type: AppNotification['type'], label: string, reminder = false) => {
                     if (!timeStr) return;
-                    const time = new Date(timeStr);
-                    const diff = now.getTime() - time.getTime();
+                    const at = serverTime(timeStr);
+                    // Los avisos del sistema también usan el tipo «reminder»: el de una persona se reconoce por su hora
+                    const saved = notifications.some(n => n.orderId === order.id && n.type === type && n.reminderAt === (reminder ? at : undefined));
+                    const rung = reminder ? rungReminders[order.id] === at : undefined;
 
-                    // Si la hora ya pasó (pero no por más de 24h)
-                    if (diff >= 0 && diff < 86400000) {
-                        const lastDismissed = dismissedOrderIds[order.id] || 0;
-                        const twoHoursAgo = Date.now() - (2 * 60 * 60 * 1000);
+                    if (alertDue({ at, dismissedAt: dismissedOrderIds[order.id] || 0, saved, rung }, now)) {
+                        const newNotif: AppNotification = {
+                            id: Date.now() + order.id + (reminder ? 0.5 : 0), // los dos avisos de un pedido pueden salir a la vez
+                            orderId: order.id,
+                            orderName: order.name,
+                            type,
+                            message: `${label}: ${orderNo(order.name)}`,
+                            time: timeStr,
+                            createdAt: Date.now(),
+                            ...(reminder ? { reminderAt: at } : {})
+                        };
 
-                        // Si no ha sido descartado recientemente
-                        if (lastDismissed < twoHoursAgo) {
-                            const exists = notifications.some(n => n.orderId === order.id && n.type === type);
+                        addNotification(newNotif);
+                        // El cartel sale una vez por pedido; el de un recordatorio, una vez por cada hora que se le ponga
+                        const shown = reminder ? `${order.id}@${at}` : order.id;
+                        newFound = true;
 
-                            if (!exists) {
-                                const newNotif: AppNotification = {
-                                    id: Date.now() + order.id,
-                                    orderId: order.id,
-                                    orderName: order.name,
-                                    type,
-                                    message: `${label}: ${orderNo(order.name)}`,
-                                    time: timeStr,
-                                    createdAt: Date.now()
-                                };
-
-                                addNotification(newNotif);
-                                newFound = true;
-
-                                if (!toastedRef.current.has(order.id)) {
-                                    const toastId = toast.warning(`⏰ ${label}: Orden ${orderNo(order.name)}`, {
-                                        autoClose: false,
-                                        position: "top-right",
-                                        onClick: () => {
-                                            if (openRef.current) {
-                                                dismissNotification(order.id);
-                                                openRef.current(order.id);
-                                                toast.dismiss(toastId);
-                                            }
-                                        }
-                                    });
-                                    toastedRef.current.add(order.id);
+                        if (!toastedRef.current.has(shown)) {
+                            // Con nombre fijo: si el cartel del recordatorio anterior sigue en pantalla, no sale otro igual
+                            const toastIds = [`aviso-${order.id}`, `recordatorio-${order.id}`];
+                            toast.warning(`⏰ ${label}: Orden ${orderNo(order.name)}`, {
+                                toastId: toastIds[reminder ? 1 : 0],
+                                autoClose: false,
+                                position: "top-right",
+                                onClick: () => {
+                                    if (openRef.current) {
+                                        dismissNotification(order.id);
+                                        openRef.current(order.id);
+                                        toastIds.forEach(id => toast.dismiss(id));
+                                    }
                                 }
-                            }
+                            });
+                            toastedRef.current.add(shown);
                         }
                     }
                 };
 
                 if (order.reminder_at) {
-                    processAlert(order.reminder_at, "reminder", "Recordatorio");
+                    processAlert(order.reminder_at, "reminder", "Recordatorio", true);
                 }
 
                 if (order.scheduled_for && order.status && (order.status.description === 'Programado para mas tarde' || order.status.description === 'Reprogramado para hoy')) {
@@ -95,7 +93,7 @@ export const LiteNotificationMonitor: React.FC<LiteNotificationMonitorProps> = (
                 if (order.status?.description === 'Novedades' && order.updated_at) {
                     // 10 minutes limit for Novedades
                     const time = new Date(order.updated_at);
-                    const diff = now.getTime() - time.getTime();
+                    const diff = now - time.getTime();
                     if (diff > 10 * 60 * 1000) {
                         // We trick processAlert by passing a past time that triggers 'diff >= 0' logic immediately
                         // actually processAlert expects 'timeStr' as the TARGET time.
@@ -130,7 +128,7 @@ export const LiteNotificationMonitor: React.FC<LiteNotificationMonitorProps> = (
         const interval = setInterval(checkReminders, 30000);
         return () => clearInterval(interval);
 
-    }, [orders, dismissedOrderIds, addNotification, notifications, dismissNotification, user]);
+    }, [orders, dismissedOrderIds, rungReminders, addNotification, notifications, dismissNotification, user]);
 
     return null;
 };

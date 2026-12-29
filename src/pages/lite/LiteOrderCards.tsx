@@ -10,6 +10,7 @@ import { OrderTimer } from "../../components/orders/OrderTimer";
 import { PhoneActionMenu } from "../../components/orders/PhoneActionMenu";
 import { LoadError } from "../../components/ui/LoadError";
 import { orderNo } from "../../lib/functions";
+import { isTodayVe, veDay, veTime } from "../../lib/serverTime";
 import { ClientHistoryLine } from "../../components/orders/ClientHistoryLine";
 import { canRelocate } from "../../common/relocate";
 import { useUserStore } from "../../store/user/UserStore";
@@ -64,8 +65,7 @@ export const OrderStatusInfo: React.FC<{ order: any; onOpenDetail: () => void }>
     // .266: «Hay stock en otra agencia», solo a quien puede reasignar (a la agencia el servidor ya no le manda la lista)
     const user = useUserStore((s) => s.user);
     const canSeeElsewhere = canRelocate(user, status);
-    const scheduled = order.scheduled_for ? new Date(order.scheduled_for) : null;
-    const isToday = scheduled && scheduled.toLocaleDateString() === new Date().toLocaleDateString();
+    const scheduled: string | null = order.scheduled_for || null;
     return (
         <>
             {order.novedad_type && (
@@ -80,9 +80,7 @@ export const OrderStatusInfo: React.FC<{ order: any; onOpenDetail: () => void }>
             )}
             {scheduled && SCHEDULED.includes(status) && (
                 <Typography variant="caption" display="block" color="warning.main" sx={{ mt: 0.5, fontWeight: "bold" }}>
-                    📅 {isToday
-                        ? `Hoy ${scheduled.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}`
-                        : scheduled.toLocaleDateString([], { day: "2-digit", month: "2-digit" })}
+                    📅 {isTodayVe(scheduled) ? `Hoy ${veTime(scheduled)}` : veDay(scheduled)}
                 </Typography>
             )}
             {status === "Sin Stock" && canSeeElsewhere && Array.isArray(order.stock_elsewhere) && order.stock_elsewhere.length > 0 && (

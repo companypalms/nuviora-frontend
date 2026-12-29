@@ -80,6 +80,7 @@ import { dollars, isUndelivered } from "../../components/orders/undeliveredRefun
 import { ExchangeDialog } from "../../components/orders/ExchangeDialog";
 import { exchangeSummary } from "../../common/returnReasons";
 import { orderNo } from "../../lib/functions";
+import { veDateTime } from "../../lib/serverTime";
 
 interface LiteOrderDialogProps {
     id?: number;
@@ -412,7 +413,7 @@ export const LiteOrderDialog: FC<LiteOrderDialogProps> = ({ id, open, setOpen, o
                     <Alert severity="info" variant="filled" icon={<ScheduleRounded />} sx={{ mb: 2, borderRadius: 2, maxWidth: '1000px', margin: '0 auto 16px auto', bgcolor: '#fbc02d', color: '#000' }}>
                         <AlertTitle sx={{ fontWeight: 'bold' }}>📅 Entrega Programada</AlertTitle>
                         Esta orden está programada para el: <strong>
-                            {new Date(order.scheduled_for).toLocaleString([], { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' })}
+                            {veDateTime(order.scheduled_for, true)}
                         </strong>
                     </Alert>
                 )}
@@ -727,7 +728,7 @@ export const LiteOrderDialog: FC<LiteOrderDialogProps> = ({ id, open, setOpen, o
 
             {/* 4. NECESSARY DIALOGS - Hidden Logic */}
             {/* We must include these for the logic hooks to work properly */}
-            <ReminderDialog open={openReminder} onClose={() => setOpenReminder(false)} onSave={setReminder} />
+            <ReminderDialog open={openReminder} current={order.reminder_at} onClose={() => setOpenReminder(false)} onSave={setReminder} />
             <ReviewDeliveryDialog open={openApproveDelivery} onClose={() => setOpenApproveDelivery(false)} title="Aprobar Entrega" confirmText="Aprobar Entrega" onConfirm={approveDelivery} loading={loadingReview} />
             <ReviewDeliveryDialog open={openRejectDelivery} onClose={() => setOpenRejectDelivery(false)} title="Rechazar Entrega" confirmText="Rechazar" onConfirm={rejectDelivery} loading={loadingReview} />
             <ReviewDeliveryDialog open={openApproveLocation} onClose={() => setOpenApproveLocation(false)} title="Aprobar Cambio de Ubicación" confirmText="Aprobar" onConfirm={approveLocation} loading={loadingReview} />

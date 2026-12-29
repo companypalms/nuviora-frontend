@@ -579,8 +579,8 @@ export const useOrderDialogLogic = (
         setNewLocation(e.target.value);
     };
 
-    const setReminder = async (date: string) => {
-        if (!selectedOrder) return;
+    const setReminder = async (date: string): Promise<boolean> => {
+        if (!selectedOrder) return false;
         try {
             const body = new URLSearchParams();
             body.append('reminder_at', date);
@@ -594,12 +594,14 @@ export const useOrderDialogLogic = (
                 const data = await response.json();
                 updateOrderInColumns(data.order);
                 toast.success('Recordatorio establecido 📅');
+                return true;
             } else {
                 toast.error(await serverMessage(response, 'Error al guardar recordatorio'));
             }
         } catch {
             toast.error('Error de conexión');
         }
+        return false;
     };
 
     // 🔥 CLIENT REQUEST: Admin can manually edit order total

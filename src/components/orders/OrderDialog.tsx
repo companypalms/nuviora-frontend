@@ -1122,7 +1122,7 @@ export const OrderDialog: FC<OrderDialogProps> = ({ id, open, setOpen }) => {
                 </Menu>
 
                 {/* 🛠️ OTROS DIALOGS (MANTENIENDO LÓGICA) */}
-                <ReminderDialog open={openReminder} onClose={() => setOpenReminder(false)} onSave={setReminder} />
+                <ReminderDialog open={openReminder} current={order.reminder_at} onClose={() => setOpenReminder(false)} onSave={setReminder} />
                 <ReviewDeliveryDialog open={openApproveDelivery} onClose={() => setOpenApproveDelivery(false)} title="Aprobar Entrega" confirmText="Aprobar Entrega" onConfirm={approveDelivery} loading={loadingReview} />
                 <ReviewDeliveryDialog open={openRejectDelivery} onClose={() => setOpenRejectDelivery(false)} title="Rechazar Entrega" confirmText="Rechazar" onConfirm={rejectDelivery} loading={loadingReview} />
                 <ReviewDeliveryDialog open={openApproveLocation} onClose={() => setOpenApproveLocation(false)} title="Aprobar Cambio de Ubicación" confirmText="Aprobar" onConfirm={approveLocation} loading={loadingReview} />
