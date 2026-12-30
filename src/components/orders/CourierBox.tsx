@@ -33,6 +33,9 @@ export const CourierBox: React.FC<Props> = ({ order, user, onSaved }) => {
                 <Typography variant="subtitle1" fontWeight={800} sx={{ lineHeight: 1.25 }}>{COURIER_TITLE}</Typography>
             </Stack>
 
+            {order.courier_trip && (
+                <Typography variant="body1" fontWeight="bold" color={order.courier_trip.ok ? "text.primary" : "error"} sx={{ mb: 1.5 }}>{order.courier_trip.text}</Typography>
+            )}
             <Typography variant="caption" color="text.secondary" display="block">Llevar el paquete a la oficina</Typography>
             {order.location ? (
                 <Button href={order.location} target="_blank" rel="noopener noreferrer" variant="outlined" color="inherit"

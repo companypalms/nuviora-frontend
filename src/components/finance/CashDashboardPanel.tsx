@@ -58,7 +58,7 @@ export const CashDashboardPanel: React.FC<Props> = ({ from, to, compact, onOpenC
                 <Stack spacing={2}>
                     <Box sx={{ display: "grid", gridTemplateColumns: { xs: "1fr 1fr", md: "repeat(3, 1fr)", lg: "repeat(6, 1fr)" }, gap: 2 }}>
                         <Card label="Caja disponible" value={`≈ ${money(data.available_usd)}`} hint="en las cuentas de la empresa" tone={data.available_usd < 0 ? "error" : undefined} />
-                        <Card label="Dinero en agencias" value={`≈ ${money(data.agencies_usd)}`} hint="efectivo cobrado que no han entregado" />
+                        <Card label="Dinero en agencias" value={`≈ ${money(data.agencies_usd)}`} hint={`efectivo cobrado que no han entregado${data.shipping_funds_usd ? `. Aparte, ${money(data.shipping_funds_usd)} en su fondo de envíos` : ""}`} />
                         <Card label="Por cobrar" value={`≈ ${money(data.receivable_usd)}`}
                             hint={data.other_receivable_usd > 0 ? `agencias y ${money(data.other_receivable_usd)} de otras cuentas` : "el efectivo de las agencias"} />
                         <Card label="Por pagar" value={`≈ ${money(data.payable_usd)}`} tone={data.payable_overdue_usd > 0 ? "error" : undefined}

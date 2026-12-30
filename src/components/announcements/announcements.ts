@@ -6,6 +6,7 @@
 // cuándo (App\Services\Announcements\Announcements, con la misma clave y los mismos roles).
 // Para un aviso nuevo: su contenido en un archivo como Novedades224.tsx, una línea en ANNOUNCEMENTS y otra en el servidor.
 import type { ComponentType } from "react";
+import { create } from "zustand";
 import { request } from "../../common/request";
 import { Novedades224 } from "./Novedades224";
 import { Novedades226 } from "./Novedades226";
@@ -17,6 +18,8 @@ import { Novedades276Editor, Novedades276Leader } from "./Novedades276";
 import { Novedades278Editor, Novedades278Leader } from "./Novedades278";
 import { Novedades279Editor, Novedades279Leader } from "./Novedades279";
 import { Novedades315 } from "./Novedades315";
+import { EncomiendasDosViajes } from "./EncomiendasDosViajes";
+import { FondoDeEnvios } from "./FondoDeEnvios";
 import { EnsenaALaIa } from "./EnsenaALaIa";
 import { ReseteoInventarioAgencia, ReseteoInventarioLider } from "./ReseteoInventario";
 
@@ -59,12 +62,19 @@ export const ANNOUNCEMENTS: Announcement[] = [
     { key: "novedades-279-lider", roles: ["Editor líder"], Content: Novedades279Leader, showMe: "/editor/equipo" },
     // .315: «Está buena» o «Está mala» en cada pieza que vuelve, y las malas se las lleva el chofer
     { key: "novedades-315", roles: ["Agencia"], Content: Novedades315 },
+    // 30/12/2026: las encomiendas salen en dos viajes, uno a MRW y otro a Zoom (el servidor dice a qué agencia le toca)
+    { key: "encomiendas-dos-viajes", roles: ["Agencia"], Content: EncomiendasDosViajes, showMe: "/orders" },
+    // 30/12/2026: el fondo de envíos, solo a la agencia que tiene uno (lo dice el servidor)
+    { key: "fondo-de-envios", roles: ["Agencia"], Content: FondoDeEnvios, showMe: "/cierres" },
     // El reseteo del inventario del 23/12/2026: a las agencias y, de las vendedoras, solo a la líder (lo decide el servidor)
     { key: "reseteo-inventario-agencia", roles: ["Agencia"], Content: ReseteoInventarioAgencia },
     { key: "reseteo-inventario-lider", roles: ["Vendedor"], Content: ReseteoInventarioLider },
     // La tarea del líder desde el lunes 28/12/2026: decirle a la IA si acertó (el servidor dice qué días sale)
     { key: "ensena-a-la-ia-lider", roles: ["Editor líder"], Content: EnsenaALaIa },
 ];
+
+/** De quién ya se sabe que no le queda ningún aviso: la guía de una pantalla espera a eso para no salir debajo. */
+export const useAnnouncementsDone = create<{ userId: number | null }>(() => ({ userId: null }));
 
 /** Las claves que esta persona todavía no leyó. null: no llegó la respuesta (no se traba a nadie: se pregunta otra vez después). */
 export const fetchPendingAnnouncements = async (): Promise<string[] | null> => {

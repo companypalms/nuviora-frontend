@@ -36,7 +36,7 @@ const HIDDEN = new Set(["id", "created_by", "version"]);
 // Los valores que el backend guarda como código
 const VALUE: Record<string, Record<string, string>> = {
     payment_type: { cash: "Al contado", credit: "A crédito" },
-    kind: { bank: "Banco", wallet: "Billetera digital", cash: "Efectivo", agency_cash: "Efectivo pendiente de agencia", other: "Otra" },
+    kind: { bank: "Banco", wallet: "Billetera digital", cash: "Efectivo", agency_cash: "Efectivo pendiente de agencia", shipping_fund: "Fondo de envíos de agencia", other: "Otra" },
 };
 
 const show = (v: unknown, field = "") => (v === null || v === undefined || v === "" ? "—" : v === true ? "sí" : v === false ? "no"

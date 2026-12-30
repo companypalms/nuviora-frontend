@@ -19,6 +19,8 @@ export interface CourierInfo {
     courier_guide_photo_url?: string | null;
     courier_guide_at?: string | null;
     location?: string | null;
+    /** 30/12/2026: cuándo sale, en su viaje a MRW o a Zoom; null si ya salió o no espera viaje */
+    courier_trip?: { ok: boolean; text: string } | null;
 }
 
 /** Quienes escriben los datos de la encomienda (la agencia solo los ve). */

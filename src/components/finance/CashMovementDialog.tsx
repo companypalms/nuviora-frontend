@@ -29,7 +29,7 @@ type Props = { open: boolean; accounts: CashAccount[]; kinds: Record<string, str
 export const CashMovementDialog: React.FC<Props> = (props) => (props.open ? <CashMovementForm {...props} /> : null);
 
 const CashMovementForm: React.FC<Props> = ({ accounts, kinds, onClose, onSaved }) => {
-    const usable = accounts.filter((a) => a.is_active && a.kind !== "agency_cash");
+    const usable = accounts.filter((a) => a.is_active && a.kind !== "agency_cash" && a.kind !== "shipping_fund");
     const [kind, setKind] = useState<Kind>("internal_transfer");
     const [date, setDate] = useState(todayCaracas());
     const [fromId, setFromId] = useState("");

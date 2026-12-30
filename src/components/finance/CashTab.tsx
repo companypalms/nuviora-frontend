@@ -24,6 +24,7 @@ import { ChangesWithoutAccount } from "./ChangesWithoutAccount";
 import { RiderPayoutsWithoutAccount } from "./RiderPayoutsWithoutAccount";
 import { CenterCashWithoutAccount } from "./CenterCashWithoutAccount";
 import { CourierPaymentsCard } from "./CourierPaymentsCard";
+import { OwnerFundCard } from "../shipping-fund/OwnerFundCard";
 import { OpeningBalancesDialog } from "./OpeningBalancesDialog";
 import { OrderEconomicsDialog } from "./OrderEconomicsDialog";
 import { PeriodPicker } from "./PeriodPicker";
@@ -49,7 +50,7 @@ const voidTarget = (x: CashTransaction): VoidTarget | null => {
     if (x.source_type === COURIER_PAYMENT) {
         return { title: x.kind_label, text: "El dinero vuelve a la caja y las guías quedan por registrar: el sistema no las registra solo otra vez.", url: `/finance/courier-payments/${x.source_id}/void` };
     }
-    if (!x.movement || x.movement.voided) return null;
+    if (!x.movement || x.movement.voided || x.movement.fund) return null; // una carga del fondo de envíos se anula en su tarjeta
     return {
         title: x.movement.kind_label, url: `/finance/cash/movements/${x.movement.id}/void`,
         text: "Se anulan todas sus partes (lo que salió, lo que entró y la comisión, si la hay). Quedan a la vista como anuladas. Si estaba mal, se registra de nuevo.",
@@ -178,13 +179,14 @@ export const CashTab: React.FC<{ options: FinanceOptions }> = ({ options }) => {
 
     if (!data) return <Typography color="text.secondary" sx={{ p: 1 }}>Cargando…</Typography>;
     const t = data.totals;
-    const own = data.accounts.filter((a) => a.kind !== "agency_cash");
+    const own = data.accounts.filter((a) => a.kind !== "agency_cash" && a.kind !== "shipping_fund"); // el fondo de envíos va en su tarjeta
     const agencies = data.accounts.filter((a) => a.kind === "agency_cash");
     // Las activas, más la que ya tiene enlazada (aunque esté inactiva)
     const linkable = (c: { financial_account_id: number | null }) => own.filter((a) => a.is_active || a.id === c.financial_account_id);
 
     return (
         <Stack spacing={2}>
+            <OwnerFundCard refreshKey={version} onChanged={refresh} />
             <CourierPaymentsCard options={options} refreshKey={version} onChanged={refresh} onShowPayments={showCourierPayments} />
             <Alert severity="info">
                 La caja arranca con el saldo del negocio al cierre del <b>{day(data.start_date)}</b>: lo de antes ya está en ese saldo. Los pagos digitales
