@@ -51,9 +51,12 @@ const refreshBoard = async (busy: () => boolean, stops: Set<AbortController>, al
     const query = boardQuery(filters, searchTerm);
     const mark = boardMark();
     const watch = watchBoard();
+    const longer = extendedColumns(columns);
     // Lo que haga la persona gana siempre: otra carga, otros filtros u otra búsqueda, bajar más o un menú abierto
     const mayApply = () => {
         const now = useOrdersStore.getState();
+        // Empezó a bajar en otra columna: solo se pidieron sus 15 primeras
+        if (extendedColumns(now.columns).some((c) => !longer.some((l) => l.status === c.status))) return false;
         return alive() && mark === boardMark() && query === boardQuery(now.filters, now.searchTerm) && !busy() && !columnsBusy() && !menuOpen();
     };
     try {
@@ -62,7 +65,7 @@ const refreshBoard = async (busy: () => boolean, stops: Set<AbortController>, al
         const answer = board.data.data;
         if (!answer || typeof answer !== "object") return { error: UNREADABLE };
 
-        for (const { status, perPage } of extendedColumns(columns)) {
+        for (const { status, perPage } of longer) {
             if (!mayApply()) return "wait";
             const params = new URLSearchParams(query);
             params.set("status", status);
@@ -148,9 +151,9 @@ export const useBoardAutoRefresh = (enabled: boolean, loads: RefObject<BoardLoad
         const offSocket = useSocketStore.subscribe((now, before) => {
             if (now.reconnects <= before.reconnects) return;
             reconnectAt = Date.now() + 2_000 + Math.random() * 8_000;
-            // Volvió la conexión: la espera por los fallos de antes ya no vale
+            // La espera por los fallos de antes ya no vale; y el respaldo no se adelanta: sale una sola carga, a su hora
             fails = 0;
-            notBefore = 0;
+            notBefore = reconnectAt;
         });
         const timer = setInterval(() => void tick(), 1_000);
         document.addEventListener("visibilitychange", onVisible);
