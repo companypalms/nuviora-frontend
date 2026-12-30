@@ -45,8 +45,9 @@ export const OrderUpdateInput: React.FC<OrderUpdateInputProps> = ({ orderId }) =
                 const data = await response.json();
 
                 const newUpdatesList = [...(selectedOrder?.updates ?? selectedOrder?.order_updates ?? []), data.update];
+                // Solo lo que cambió: el pedido abierto puede tener un estado viejo y devolvería la tarjeta a su columna de antes
                 updateOrderInColumns({
-                    ...selectedOrder,
+                    id: orderId,
                     updates: newUpdatesList,
                     order_updates: newUpdatesList
                 });
