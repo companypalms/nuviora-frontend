@@ -9,7 +9,7 @@ import { Box, Button, Dialog, useMediaQuery, useTheme } from "@mui/material";
 import { useNavigate } from "react-router-dom";
 import { useUserStore } from "../../store/user/UserStore";
 import { geist, inkSx, tapSx, useTokens } from "../ui/design";
-import { ANNOUNCEMENTS, fetchPendingAnnouncements, markAnnouncementRead, type Announcement } from "./announcements";
+import { ANNOUNCEMENTS, fetchPendingAnnouncements, markAnnouncementRead, useAnnouncementsDone, type Announcement } from "./announcements";
 import { ANNOUNCEMENT_INTRO_ID, ANNOUNCEMENT_TITLE_ID } from "./AnnouncementParts";
 
 // Lo que el servidor dijo que falta, para no volver a preguntar en cada pantalla (el menú vuelve a montar todo al cambiar de
@@ -88,18 +88,20 @@ export const AnnouncementGate: FC<{ children?: ReactNode }> = ({ children }) => 
 
     // Mientras no se sabe si hay aviso, lo de adentro espera (si no, la ventana del día siguiente saldría primero)
     const pending = mine.length === 0 || !userId ? [] : answer ?? (failedFor === userId ? [] : null);
+    const current = pending === null ? undefined : mine.find((a) => a.key === pending[0]);
+    const done = pending !== null && !current;
+    useEffect(() => { useAnnouncementsDone.setState({ userId: done && userId ? userId : null }); }, [done, userId]);
     if (pending === null) return null;
 
-    const current = mine.find((a) => a.key === pending[0]);
     if (current) {
-        const done = (showMe?: boolean) => {
+        const read = (showMe?: boolean) => {
             // Se cierra al momento; si la constancia no llega al servidor, el aviso vuelve a salir la próxima vez que entre
             if (userId && known?.userId === userId) known = { userId, pending: known.pending.filter((k) => k !== current.key) };
             setVersion((v) => v + 1);
             void markAnnouncementRead(current.key);
             if (showMe && current.showMe) navigate(current.showMe);
         };
-        return <AnnouncementDialog key={current.key} announcement={current} onDone={done} />;
+        return <AnnouncementDialog key={current.key} announcement={current} onDone={read} />;
     }
 
     return <>{children}</>;

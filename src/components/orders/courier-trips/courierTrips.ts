@@ -37,6 +37,9 @@ export type AgencyTripsBoard = {
     held: (TripPackage & { why: string })[];
 };
 
+/** Cuándo salen los viajes: «de lunes a viernes», 11:00 AM; la lista se cierra a las 10:00 AM. */
+export type TripSchedule = { time: string; cutoff: string; days: string };
+
 type StayedPackage = TripPackage & { why: string; hold?: { message: string; pieces?: StreetHoldPiece[]; not_back?: boolean } };
 
 const list = async (res: Awaited<ReturnType<typeof request>>) => {
@@ -49,6 +52,13 @@ const list = async (res: Awaited<ReturnType<typeof request>>) => {
 export const loadTrips = async (signal?: AbortSignal): Promise<{ agencies: AgencyTripsBoard[] } | { error: string }> => {
     const res = await list(await request("/courier-trips", "GET", undefined, signal));
     return "error" in res && res.status === 404 ? { agencies: [] } : res;
+};
+
+/** Las horas que puso el dueño, para el aviso. null = no se supo (el aviso trae las de entrada). */
+export const loadSchedule = async (): Promise<TripSchedule | null> => {
+    const res = await request("/courier-trips", "GET").catch(() => null);
+    const s = res?.ok ? (await readJson<{ schedule?: Partial<TripSchedule> }>(res))?.schedule : undefined;
+    return s?.time && s.cutoff && s.days ? { time: s.time, cutoff: s.cutoff, days: s.days } : null;
 };
 
 export type Departure = { left: number; stayed: (TripPackage & { why: string })[]; message: string; agencies?: AgencyTripsBoard[] };

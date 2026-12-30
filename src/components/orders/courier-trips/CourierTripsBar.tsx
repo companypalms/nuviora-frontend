@@ -11,6 +11,8 @@ import { Dot, TextAction } from "../../ui/designParts";
 import { LoadError } from "../../ui/LoadError";
 import { CourierGuidePhoto } from "../CourierGuidePhoto";
 import { ORDER_STATUS } from "../../../constants/OrderStatus";
+import { useGuideStore } from "../../guide/stops";
+import { TripsGuide } from "./TripsGuide";
 import { allowExtraTrip, leaveTrip, loadTrips, missingGuides, tripText, type AgencyTripsBoard, type CourierTripCard, type TripPackage } from "./courierTrips";
 
 const EVERY = 120_000;
@@ -102,6 +104,7 @@ export const CourierTripsBar = ({ isAgency, isAdmin, onOpenOrder, onChanged, ref
     const leave = async (agency: AgencyTripsBoard, trip: CourierTripCard) => {
         if (busyRef.current) return;
         working(keyOf(agency, trip));
+        useGuideStore.getState().seen("guia-viajes-sale"); // ya lo hizo: no hace falta enseñárselo
         const res = await leaveTrip(trip).catch(() => ({ error: "No se logró conectar con el servidor. Mira la tarjeta antes de intentar otra vez." }));
         working(null);
         if (!res) return;
@@ -136,6 +139,11 @@ export const CourierTripsBar = ({ isAgency, isAdmin, onOpenOrder, onChanged, ref
         if (res.agencies) setAgencies(res.agencies); else load();
     };
 
+    const openList = (agency: AgencyTripsBoard, trip: CourierTripCard, guides: boolean) => {
+        useGuideStore.getState().seen(guides ? "guia-viajes-guias" : "guia-viajes-tarjeta");
+        setOpen({ agency: agency.agency_id, company: trip.company, extra: trip.extra });
+    };
+
     const openOrder = (id: number) => {
         setOpen(null);
         onOpenOrder(id);
@@ -148,8 +156,8 @@ export const CourierTripsBar = ({ isAgency, isAdmin, onOpenOrder, onChanged, ref
     const shownAgency = open ? agencies.find((a) => a.agency_id === open.agency) : undefined;
     const shownTrip = open?.company ? shownAgency?.trips.find((x) => x.company === open.company && x.extra === open.extra) : undefined;
 
-    const card = (key: string, title: string, agency: AgencyTripsBoard, text: ReactNode, actions: ReactNode, signal?: { color: string; text: string }) => (
-        <Box key={key} component="section" aria-label={isAgency ? title : `${title}, ${agency.agency}`}
+    const card = (key: string, title: string, agency: AgencyTripsBoard, text: ReactNode, actions: ReactNode, signal?: { color: string; text: string }, guide?: string) => (
+        <Box key={key} data-guide={guide} data-guide-in component="section" aria-label={isAgency ? title : `${title}, ${agency.agency}`}
             sx={{ ...cardSx(t), p: 1.5, flex: { xs: "0 0 min(300px, 86%)", sm: "1 0 220px" }, maxWidth: { sm: 460 }, minWidth: 0, display: "flex", flexDirection: "column", gap: 0.5 }}>
             <Typography component="h2" sx={{ fontSize: 15, fontWeight: 600 }}>{title}</Typography>
             {!isAgency && <Typography sx={{ fontSize: 12, color: t.muted }}>{agency.agency}</Typography>}
@@ -162,7 +170,8 @@ export const CourierTripsBar = ({ isAgency, isAdmin, onOpenOrder, onChanged, ref
     );
 
     return (
-        <Box sx={{ ...geist, color: t.ink, flex: "none" }}>
+        <Box data-guide-root sx={{ ...geist, color: t.ink, flex: "none" }}>
+            {isAgency && <TripsGuide hold={busy !== null || open !== null} moment={agencies.flatMap((a) => a.trips.map((x) => `${x.company}${x.extra}${x.state}${missingGuides(x).length > 0}`)).join()} />}
             {/* siempre en una sola fila: el tablero de abajo no pierde alto */}
             <Box sx={{ display: "flex", gap: 1.5, overflowX: "auto" }}>
                 {agencies.flatMap((a) => [
@@ -173,16 +182,16 @@ export const CourierTripsBar = ({ isAgency, isAdmin, onOpenOrder, onChanged, ref
                         const main = !joining;
                         return card(keyOf(a, trip), `${titleOf(trip)}${trip.extra || trip.state === "left" ? "" : ` · ${a.time}`}`, a, tripText(trip, a.cutoff), <>
                             {canLeave && (
-                                <Button variant={main ? "contained" : "outlined"} disableElevation disabled={busy !== null} onClick={() => leave(a, trip)}
+                                <Button data-guide={main ? "viajes-sale" : undefined} variant={main ? "contained" : "outlined"} disableElevation disabled={busy !== null} onClick={() => leave(a, trip)}
                                     sx={{ ...(main ? inkSx(t) : lineSx(t)), ...tapSx, textTransform: "none", fontWeight: 600 }}>
                                     {busy === keyOf(a, trip) ? "Un momento…" : main ? "Sale el viaje" : trip.packages.length === 1 ? "Sumar la que falta" : `Sumar las ${trip.packages.length}`}
                                 </Button>
                             )}
-                            <TextAction onClick={() => setOpen({ agency: a.agency_id, company: trip.company, extra: trip.extra })} sx={tapSx}>
+                            <TextAction data-guide={isAgency && missing > 0 ? "viajes-guias" : undefined} onClick={() => openList(a, trip, isAgency && missing > 0)} sx={tapSx}>
                                 {isAgency && missing > 0 ? "Subir las guías" : "Ver la lista"}
                             </TextAction>
                             {isAdmin && trip.can_allow && <TextAction onClick={() => setExtraFor({ agency: a, company: trip.company })} disabled={busy !== null} sx={tapSx}>Permitir un viaje extra</TextAction>}
-                        </>, missing > 0 ? { color: t.amber, text: missing === 1 ? "Falta la foto de 1 guía" : `Falta la foto de ${missing} guías` } : undefined);
+                        </>, missing > 0 ? { color: t.amber, text: missing === 1 ? "Falta la foto de 1 guía" : `Falta la foto de ${missing} guías` } : undefined, missing === 0 ? "viajes-tarjeta" : undefined);
                     }),
                     ...(a.held.length > 0 ? [card(`${a.agency_id}-held`, "Todavía no pueden salir", a, `A ${plural(a.held.length, "encomienda", "encomiendas")} le${a.held.length === 1 ? "" : "s"} falta algo.`,
                         <TextAction onClick={() => setOpen({ agency: a.agency_id })} sx={tapSx}>Ver qué falta</TextAction>)] : []),

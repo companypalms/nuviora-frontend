@@ -8,7 +8,7 @@ import { request } from "../../common/request";
 import { markAnnouncementRead } from "../announcements/announcements";
 
 export type CalendarGuide = "calendario-dia" | "calendario-semana" | "calendario-mes" | "calendario-tarea" | "calendario-nota";
-export type GuideName = "entregar" | "revisar" | CalendarGuide;
+export type GuideName = "entregar" | "revisar" | "viajes" | CalendarGuide;
 /** key: la del servidor («guia-entregar-subir»). Lo que señala lleva data-guide="entregar-subir". Máximo dos frases. */
 export type GuideStop = { key: string; target: string; text: string; /** Al líder, si a él se le dice distinto. */ leader?: string };
 
@@ -77,9 +77,15 @@ export const GUIDES: Record<GuideName, GuideStop[]> = {
     "calendario-nota": [
         stop("nota-repetir", "Elige cada cuánto se repite: todos los días, de lunes a viernes o los días que tú marques."),
     ],
+    // Los dos viajes de encomiendas, para la agencia (dueño, 30/12/2026; FICHA-FONDO-DE-ENVIOS, parte A)
+    viajes: [
+        stop("viajes-tarjeta", "Aquí está tu viaje. Toca «Ver la lista» para saber qué paquetes lleva."),
+        stop("viajes-sale", "Cuando el motorizado esté listo, toca aquí y elige quién va. Salen todas juntas."),
+        stop("viajes-guias", "Cuando vuelva, sube aquí la foto de cada guía. El pedido se entrega solo."),
+    ],
 };
 
-/** Las que son del dueño; las demás, de los editores (el dueño usa la misma ventana de revisar y no las ve). */
+/** Las que son del dueño. La de los viajes es de la agencia y las demás, de los editores (el dueño usa la misma ventana de revisar y no las ve). */
 export const isCalendarGuide = (g: GuideName): g is CalendarGuide => g.startsWith("calendario-");
 
 type GuideStore = {

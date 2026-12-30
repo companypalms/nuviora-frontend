@@ -3,6 +3,7 @@
 // que habla. Va DENTRO de la ventana (Dialog) que explica: afuera, la ventana le quita el foco y no se podría tocar. No tapa ni
 // bloquea nada: se puede seguir trabajando con ella abierta. Si lo que señala no está en la pantalla, esa parada no sale ni se
 // da por vista. La de entregar y revisar, solo para los editores: el dueño usa la misma ventana de revisar y no la ve.
+// 30/12/2026: y la de los viajes de encomiendas, para la agencia.
 // 24/12/2026: también la del calendario, solo para el dueño; en una página, la raíz es el data-guide-root que la envuelve.
 import React, { useEffect, useId, useRef, useState } from "react";
 import { Box, Button, GlobalStyles, Popper, Stack, Typography } from "@mui/material";
@@ -24,7 +25,7 @@ const calm = () => window.matchMedia("(prefers-reduced-motion: reduce)").matches
 export const Guide: React.FC<{ guide: GuideName; moment?: string | number }> = ({ guide, moment }) => {
     const user = useUserStore((s) => s.user);
     const role = user?.role?.description ?? "";
-    return (isCalendarGuide(guide) ? role === "Admin" : EDITOR_ROLES.includes(role)) && user?.id ? <GuideTour guide={guide} moment={moment} leader={role === "Editor líder"} userId={user.id} /> : null;
+    return (isCalendarGuide(guide) ? role === "Admin" : guide === "viajes" ? role === "Agencia" : EDITOR_ROLES.includes(role)) && user?.id ? <GuideTour guide={guide} moment={moment} leader={role === "Editor líder"} userId={user.id} /> : null;
 };
 
 const GuideTour: React.FC<{ guide: GuideName; moment?: string | number; leader: boolean; userId: number }> = ({ guide, moment, leader, userId }) => {
@@ -60,8 +61,8 @@ const GuideTour: React.FC<{ guide: GuideName; moment?: string | number; leader: 
     // Lleva la pantalla a lo que señala
     useEffect(() => {
         if (!tour || !stop) return;
-        find(tour.root, stop)?.scrollIntoView({ block: "center", behavior: calm() ? "auto" : "smooth" });
-    }, [tour, stop]);
+        find(tour.root, stop)?.scrollIntoView({ block: "center", inline: guide === "viajes" ? "center" : "nearest", behavior: calm() ? "auto" : "smooth" });
+    }, [guide, tour, stop]);
 
     // El borde de lo que señala, y la ventanita pegada a eso: en cada cambio de la ventana, por si esa parte se volvió a armar
     useEffect(() => {
@@ -84,6 +85,8 @@ const GuideTour: React.FC<{ guide: GuideName; moment?: string | number; leader: 
     // En una página del teléfono, el menú de la izquierda deja menos sitio que la pantalla entera
     const wide = tour.root.hasAttribute("data-guide-root") ? Math.min(340, tour.root.clientWidth) : "min(340px, calc(100vw - 24px))";
     const skip = () => { GUIDES[guide].forEach((s) => seen(s.key)); setTour(null); };
+    // Los viajes van en una fila baja que se desliza: la ventanita sale de ella, para no tapar la tarjeta que señala
+    const altBoundary = guide !== "viajes";
     const anchor = {
         getBoundingClientRect: () => (find(tour.root, stop) ?? tour.root).getBoundingClientRect(),
         contextElement: find(tour.root, stop) ?? tour.root,
@@ -94,12 +97,12 @@ const GuideTour: React.FC<{ guide: GuideName; moment?: string | number; leader: 
             <span ref={here} hidden />
             <GlobalStyles styles={{ "[data-guide-on]": { outline: `2px solid ${t.ink} !important`, outlineOffset: "4px", borderRadius: "10px" },
                 /* Dentro de algo que recorta: el borde, por dentro */ "[data-guide-on][data-guide-in]": { outlineOffset: "-3px" } }} />
-            <Popper key={stop.key} open disablePortal popperRef={popper as never} anchorEl={anchor} placement="bottom" style={{ zIndex: 5 }}
+            <Popper key={stop.key} open disablePortal popperRef={popper as never} anchorEl={anchor} placement="bottom" style={{ zIndex: guide === "viajes" ? 1250 : 5 /* en el tablero, por encima del botón de buscar */ }}
                 popperOptions={{ strategy: "fixed" }}
                 modifiers={[
                     { name: "offset", options: { offset: [0, 14] } },
-                    { name: "flip", options: { padding: 12, fallbackPlacements: ["top", "right", "left"] } },
-                    { name: "preventOverflow", options: { padding: 12, altAxis: true, tether: false } },
+                    { name: "flip", options: { padding: 12, altBoundary, fallbackPlacements: ["top", "right", "left"] } },
+                    { name: "preventOverflow", options: { padding: 12, altBoundary, altAxis: true, tether: false } },
                 ]}>
                 <Box role="dialog" aria-label="Guía" aria-describedby={words}
                     onKeyDown={(e) => { if (e.key === "Escape") { e.stopPropagation(); skip(); } }}
