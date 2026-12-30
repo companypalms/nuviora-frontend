@@ -12,6 +12,7 @@ import { LoadError } from "../../ui/LoadError";
 import { CourierGuidePhoto } from "../CourierGuidePhoto";
 import { ORDER_STATUS } from "../../../constants/OrderStatus";
 import { useGuideStore } from "../../guide/stops";
+import { FundLine } from "../../shipping-fund/AgencyFundCard";
 import { TripsGuide } from "./TripsGuide";
 import { allowExtraTrip, leaveTrip, loadTrips, missingGuides, tripText, type AgencyTripsBoard, type CourierTripCard, type TripPackage } from "./courierTrips";
 
@@ -197,6 +198,8 @@ export const CourierTripsBar = ({ isAgency, isAdmin, onOpenOrder, onChanged, ref
                         <TextAction onClick={() => setOpen({ agency: a.agency_id })} sx={tapSx}>Ver qué falta</TextAction>)] : []),
                 ])}
             </Box>
+            {/* con qué paga los envíos (solo si el dueño le cargó un fondo) */}
+            {isAgency && <FundLine refreshKey={agencies} />}
             {error && <LoadError compact title="Los viajes pueden no estar al día." detail={error} onRetry={load} retrying={loading} />}
 
             {open && shownAgency && (shownTrip || !open.company) && (

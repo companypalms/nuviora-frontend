@@ -14,6 +14,7 @@ import { useValidateSession } from "../../hooks/useValidateSession";
 import { ClosureReminder } from "../../components/agency-closures/ClosureReminder";
 import { ACCEPT, MyClosure, MyClosuresResponse, STATUS_COLOR, api, dateTime, day, upload } from "../../components/agency-closures/closures";
 import { custodyApi, type AgencyChargeRow } from "../../components/orders/custody/custodyApi";
+import { AgencyFundCard } from "../../components/shipping-fund/AgencyFundCard";
 import { StatementDialog } from "../../components/orders/custody/StatementDialog";
 
 const ClosureItem: React.FC<{ c: MyClosure; onUploaded: () => void }> = ({ c, onUploaded }) => {
@@ -91,6 +92,7 @@ export const MyClosures: React.FC = () => {
         <Layout>
             <Box sx={{ p: { xs: 1, sm: 2 }, maxWidth: 900, mx: "auto" }}>
                 <DescripcionDeVista title="Cierres / Servicios" description="Cada semana (de lunes a domingo) sube aquí tu archivo de cierre con las carreras de la semana, en el formato que ya usas. Lo revisamos y procesamos tu pago." />
+                <AgencyFundCard />
                 {data && <ClosureReminder reminder={data.reminder} showLink={false} sx={{ mt: 2 }} />}
                 <Panel sx={{ p: 0, overflow: "hidden", mt: 2 }}>
                     {!data ? <Typography sx={{ p: 2 }}>Cargando…</Typography> : data.closures.length === 0 ? (

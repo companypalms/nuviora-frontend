@@ -89,7 +89,7 @@ export const EncomiendasDosViajes: FC = () => {
                     },
                     {
                         title: "Sube la foto de cada guía",
-                        text: "Que se vean el precio y el número. Con la foto, el pedido pasa solo a «Entregado».",
+                        text: "Que se vean el precio y el número. El envío sale ya pagado, nunca con cobro a destino. Con la foto, el pedido pasa solo a «Entregado».",
                         picture: <GuidePicture />,
                     },
                 ]}

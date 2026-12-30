@@ -378,7 +378,7 @@ export type UpcomingPayment = {
     overdue: boolean; payable_id: number | null; closure_id: number | null; recurring_id: number | null;
 };
 export type CashDashboard = {
-    from: string; to: string; binance_rate: number | null; available_usd: number; agencies_usd: number; receivable_usd: number; other_receivable_usd: number;
+    from: string; to: string; binance_rate: number | null; available_usd: number; agencies_usd: number; shipping_funds_usd?: number; receivable_usd: number; other_receivable_usd: number;
     payable_usd: number; payable_overdue_usd: number; inflow_usd: number; outflow_usd: number;
     inflow_by_kind: { kind: string; label: string; usd: number }[]; outflow_by_kind: { kind: string; label: string; usd: number }[];
     upcoming: UpcomingPayment[]; upcoming_usd: number; upcoming_days: number; inventory_capital_usd: number; recurring_soon_usd: number;
@@ -460,7 +460,7 @@ export type CashTransaction = {
     amount: number; currency: CashCurrency; rate: number; amount_usd: number; status: "confirmed" | "pending" | "not_found"; status_label: string;
     order_id: number | null; order_name: string | null; source_type: string; source_id: number;
     voided_at: string | null; void_reason: string | null; created_at: string | null;
-    movement: { id: number; kind: string; kind_label: string; reference: string | null; has_receipt: boolean; voided: boolean } | null;
+    movement: { id: number; kind: string; kind_label: string; reference: string | null; has_receipt: boolean; voided: boolean; fund?: boolean } | null;
 };
 
 export type CashTransactionsResponse = {
