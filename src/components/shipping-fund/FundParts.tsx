@@ -22,7 +22,7 @@ export const FundBalance: FC<{ fund: Fund; owner: boolean; lowText: string }> = 
             <Typography sx={{ fontSize: 22, fontWeight: 600, lineHeight: 1.25, overflowWrap: "anywhere" }}>{bs(Math.abs(fund.balance))}</Typography>
             <Typography sx={{ fontSize: 14, mt: 0.25 }}>{balanceText(fund, owner)}</Typography>
             <Stack gap={0.5} sx={{ mt: 1, "&:empty": { display: "none" } }}>
-                {fund.low && <Signal color={t.red}><b>Queda poco.</b> {lowText}</Signal>}
+                {fund.low && <Signal color={t.red}><b>{fund.balance <= 0 ? "Hay que cargarlo." : "Queda poco."}</b> {lowText}</Signal>}
                 {waitingText(fund).map((w) => (w.alert ? <Signal key={w.text} color={t.amber}>{w.text}</Signal> : <Typography key={w.text} sx={{ fontSize: 13, color: t.muted }}>{w.text}</Typography>))}
             </Stack>
         </Box>
