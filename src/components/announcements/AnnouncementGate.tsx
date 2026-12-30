@@ -1,7 +1,7 @@
 // src/components/announcements/AnnouncementGate.tsx
 // .225 «Novedades» (dueño, 15/12/2026: «quiero que en su perfil, apenas ellas entran el día de hoy, les aparezca un pop-up bien
 // estético, bien bonito»): el aviso sale una sola vez por persona, al entrar, encima de todo. No se cierra tocando afuera ni con
-// Escape: solo con «Entendido» (o, si se enseña en su pantalla, con «Enséñame cómo» y «Lo veo después»), que deja la constancia en el servidor (el dueño la ve en Configuración › «Usuarios»).
+// Escape: solo con «Entendido» (o, si se enseña en su pantalla, con «Enséñame cómo» y «Lo veo después»; a las agencias, «Entendido»), que deja la constancia en el servidor (el dueño la ve en Configuración › «Usuarios»).
 // Lo que va dentro (children) espera a que no quede ningún aviso: la ventana del día siguiente de la agencia
 // (CustodyMorningGate) sale después de este aviso, nunca a la vez.
 import { useEffect, useMemo, useState, type FC, type ReactNode } from "react";
@@ -21,7 +21,7 @@ const AnnouncementDialog: FC<{ announcement: Announcement; onDone: (showMe?: boo
     const theme = useTheme();
     const phone = useMediaQuery(theme.breakpoints.down("sm"));
     const dark = theme.palette.mode === "dark";
-    const { Content, showMe } = announcement;
+    const { Content, showMe, accept } = announcement;
 
     return (
         <Dialog open fullScreen={phone} fullWidth maxWidth="sm" disableEscapeKeyDown aria-labelledby={ANNOUNCEMENT_TITLE_ID} aria-describedby={ANNOUNCEMENT_INTRO_ID}
@@ -44,9 +44,9 @@ const AnnouncementDialog: FC<{ announcement: Announcement; onDone: (showMe?: boo
             <Box sx={{ flex: "none", display: "flex", flexDirection: { xs: "column-reverse", sm: "row" }, gap: 1, justifyContent: "flex-end", borderTop: `1px solid ${t.line}`, px: { xs: 2, sm: 3 }, pt: 1.5,
                 pb: phone ? "calc(12px + env(safe-area-inset-bottom))" : 1.5 }}>
                 {showMe && (
-                    <Button onClick={() => onDone()} sx={{ ...tapSx, color: t.muted, textTransform: "none", fontSize: 15, width: { xs: "100%", sm: "auto" },
+                    <Button onClick={() => onDone()} sx={{ ...tapSx, color: accept ? t.ink : t.muted, fontWeight: accept ? 600 : undefined, textTransform: "none", fontSize: 15, width: { xs: "100%", sm: "auto" },
                         "&.Mui-focusVisible": { outline: `2px solid ${t.ink}`, outlineOffset: 2 } }}>
-                        Lo veo después
+                        {accept ? "Entendido" : "Lo veo después"}
                     </Button>
                 )}
                 <Button autoFocus variant="contained" disableElevation onClick={() => onDone(!!showMe)}

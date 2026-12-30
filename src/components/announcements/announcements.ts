@@ -32,6 +32,8 @@ export type Announcement = {
     Content: ComponentType;
     /** Si se enseña en su pantalla: a dónde lleva «Enséñame cómo» (ahí la guía señala cada parte). Sin esto, el botón es «Entendido». */
     showMe?: string;
+    /** Con showMe: el otro botón dice «Entendido» y no «Lo veo después» (dueño, 30/12/2026: «que ellos tengan que colocar ok, entendido»). */
+    accept?: boolean;
 };
 
 /** En orden: si a alguien le faltan dos, primero el de arriba. */
@@ -63,9 +65,9 @@ export const ANNOUNCEMENTS: Announcement[] = [
     // .315: «Está buena» o «Está mala» en cada pieza que vuelve, y las malas se las lleva el chofer
     { key: "novedades-315", roles: ["Agencia"], Content: Novedades315 },
     // 30/12/2026: las encomiendas salen en dos viajes, uno a MRW y otro a Zoom (el servidor dice a qué agencia le toca)
-    { key: "encomiendas-dos-viajes", roles: ["Agencia"], Content: EncomiendasDosViajes, showMe: "/orders" },
+    { key: "encomiendas-dos-viajes", roles: ["Agencia"], Content: EncomiendasDosViajes, showMe: "/orders", accept: true },
     // 30/12/2026: el fondo de envíos, solo a la agencia que tiene uno (lo dice el servidor)
-    { key: "fondo-de-envios", roles: ["Agencia"], Content: FondoDeEnvios, showMe: "/cierres" },
+    { key: "fondo-de-envios", roles: ["Agencia"], Content: FondoDeEnvios, showMe: "/cierres", accept: true },
     // El reseteo del inventario del 23/12/2026: a las agencias y, de las vendedoras, solo a la líder (lo decide el servidor)
     { key: "reseteo-inventario-agencia", roles: ["Agencia"], Content: ReseteoInventarioAgencia },
     { key: "reseteo-inventario-lider", roles: ["Vendedor"], Content: ReseteoInventarioLider },
