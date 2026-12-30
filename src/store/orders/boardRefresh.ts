@@ -21,7 +21,7 @@ export interface ColumnState {
     error: string | null;
     /** El error fue al pedir más (al bajar): la columna conserva lo que ya tenía y «Reintentar» pide más otra vez. */
     errorMore: boolean;
-    /** La persona bajó en esta columna o la actualizó con su botón: al ponerse al día sola, conserva las que ya tenía */
+    /** La persona bajó en esta columna: al ponerse al día sola, conserva las que ya tenía */
     extended?: boolean;
 }
 
@@ -192,6 +192,17 @@ export const extendedColumns = (columns: Columns): { status: string; perPage: nu
     Object.values(columns)
         .filter((c) => c.extended && c.items.length > FIRST)
         .map((c) => ({ status: c.id, perPage: Math.min(MOST, c.items.length) }));
+
+/** /kanban-data arma esta columna con pedidos de cualquier estado (regla 14); /orders, solo con los de ese estado. */
+const MIXED = "Programado para otro dia";
+
+/** Lo de una columna donde se bajó (GET /orders) reemplaza sus primeras 15, salvo en la que mezcla estados: ahí se suman. */
+export const longerColumn = (status: string, first: BoardAnswer[string] | undefined, page: BoardAnswer[string]): BoardAnswer[string] => {
+    if (status !== MIXED || !first) return page;
+    const seen = new Set(first.items.map((c) => c.id));
+    const items = [...first.items, ...page.items.filter((c) => !seen.has(c.id))].sort((a, b) => time(b) - time(a));
+    return { ...page, items, total: first.total };
+};
 
 type Filters = { city_id: string; agency_id: string; seller_id: string; date_from: string; date_to: string; scope: string };
 

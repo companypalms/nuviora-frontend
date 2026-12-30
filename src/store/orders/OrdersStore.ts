@@ -63,7 +63,7 @@ interface OrdersState {
     setBoardNotice: (message: string) => void;
     /** El tablero se pone al día solo: une la respuesta con lo que cambió mientras viajaba (boardRefresh.ts). No toca el pedido abierto. */
     refreshColumns: (answer: BoardAnswer, changes: BoardChange[]) => void;
-    /** La persona actualizó esta columna con su botón (trae más que el tablero): al ponerse al día sola no se le encoge. */
+    /** La persona bajó en esta columna: al ponerse al día sola conserva las tarjetas que ya tenía. */
     keepColumn: (status: string) => void;
 
     updateOrderInColumns: (order: any) => void; // Para realtime updates o ediciones

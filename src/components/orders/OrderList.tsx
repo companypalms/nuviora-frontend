@@ -7,7 +7,7 @@ import { useOrdersStore } from "../../store/orders/OrdersStore";
 import { useUserStore } from "../../store/user/UserStore";
 import { grey } from "@mui/material/colors";
 import { request } from "../../common/request";
-import { isAborted, loadErrorMessage, readJson, UNREADABLE } from "../../common/loadError";
+import { isAborted, loadErrorMessage, NO_RESPONSE, readJson, UNREADABLE } from "../../common/loadError";
 import { glowBorder } from "../ui/surface/glow";
 import { LoadError } from "../ui/LoadError";
 
@@ -62,7 +62,11 @@ export const OrderList: FC<OrderListProps> = ({ title }) => {
         if (abortControllerRef.current) {
             abortControllerRef.current.abort();
         }
-        abortControllerRef.current = new AbortController();
+        const stop = new AbortController();
+        abortControllerRef.current = stop;
+        // Una petición que no contesta se corta: si no, la columna seguiría «cargando» y el tablero no podría ponerse al día solo
+        let timedOut = false;
+        const timer = setTimeout(() => { timedOut = true; stop.abort(); }, 20_000);
 
         loadingRef.current = true;
         setColumnLoading(title, true);
@@ -89,15 +93,17 @@ export const OrderList: FC<OrderListProps> = ({ title }) => {
             // Filtro STATUS (Clave para Kanban por columnas)
             params.append('status', title);
 
-            const res = await request(`/orders?${params.toString()}`, 'GET', undefined, abortControllerRef.current.signal);
+            const res = await request(`/orders?${params.toString()}`, 'GET', undefined, stop.signal);
             // diseno-3: lo que no cargó se dice (con el motivo); lo que se canceló (otra carga más nueva) no es un error
             if (res.ok) {
                 const data = await readJson<ColumnPage>(res);
                 if (data && Array.isArray(data.data) && data.meta) {
                     setColumnsOrder(title, data.data, more, data.meta.has_more, data.meta.total, data.meta.next_cursor, more ? after : undefined);
-                } else {
-                    setColumnError(title, UNREADABLE, more);
+                } else if (timedOut || !stop.signal.aborted) {
+                    setColumnError(title, timedOut ? NO_RESPONSE : UNREADABLE, more);
                 }
+            } else if (timedOut) {
+                setColumnError(title, NO_RESPONSE, more);
             } else if (!isAborted(res)) {
                 setColumnError(title, await loadErrorMessage(res), more);
             }
@@ -107,6 +113,7 @@ export const OrderList: FC<OrderListProps> = ({ title }) => {
                 setColumnError(title, UNREADABLE, more);
             }
         } finally {
+            clearTimeout(timer);
             setColumnLoading(title, false);
             loadingRef.current = false;
         }
@@ -176,13 +183,14 @@ export const OrderList: FC<OrderListProps> = ({ title }) => {
     const enablePolling = false; // Forced to false - using WebSocket
 
     const handleManualRefresh = () => {
-        keepColumn(title);
         fetchColumnData(false);
     };
 
     // Scroll Infinito Handler
     const handleScroll = (e: React.UIEvent<HTMLDivElement>) => {
         const target = e.target as HTMLDivElement;
+        // Quien bajó conserva sus tarjetas cuando el tablero se pone al día solo (boardRefresh.ts)
+        if (target.scrollTop > 0 && !column?.extended) keepColumn(title);
         const bottom = target.scrollHeight - target.scrollTop <= target.clientHeight + 100; // 100px buffer
 
         if (bottom && hasMore && !isLoading && !loadingRef.current && cursor) {

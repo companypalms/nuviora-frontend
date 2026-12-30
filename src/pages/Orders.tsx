@@ -213,6 +213,10 @@ export const Orders = () => {
     const onAutoRefreshed = useCallback((query: string) => {
         loadedQueryRef.current = query;
         setBoardCleared(false);
+        // Una carga de la persona que quedó colgada ya no puede pisar esto con algo más viejo
+        boardSeqRef.current++;
+        loadsRef.current.busySince = null;
+        setBoardLoading(false);
     }, []);
     useBoardAutoRefresh(isSupervisor || isAgent || isAgency, loadsRef, onAutoRefreshed);
 

@@ -2,14 +2,15 @@
 //   node --test "tests/*.test.js"   (con Node 23 o más nuevo, que lee .ts solo)
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { applyOrder, boardQuery, EVERY, extendedColumns, refreshDue, refreshedColumns, retryDelay } from '../src/store/orders/boardRefresh.ts';
+import { applyOrder, boardQuery, EVERY, extendedColumns, longerColumn, refreshDue, refreshedColumns, retryDelay } from '../src/store/orders/boardRefresh.ts';
 
 const at = (min) => new Date(Date.UTC(2026, 11, 30, 14, min)).toISOString();
 const card = (id, status, min = 0, more = {}) => ({ id, status: { description: status }, updated_at: at(min), ...more });
 const col = (id, items, more = {}) => ({ id, items, cursor: null, hasMore: false, isLoading: false, total: items.length, error: null, errorMore: false, ...more });
 const answer = (items, more = {}) => ({ items, total: items.length, next_cursor: null, ...more });
 const ids = (column) => column.items.map((c) => c.id);
-const many = (n, status) => Array.from({ length: n }, (_, i) => card(1000 + i, status, 59 - (i % 60)));
+let next = 1000;
+const many = (n, status) => Array.from({ length: n }, (_, i) => card(next++, status, 59 - (i % 60)));
 
 test('lo que cambió en el corte pasa a su columna, lo que ya no viene sale y los números son los del servidor', () => {
   const before = { A: col('A', [card(1, 'A'), card(2, 'A'), card(3, 'A')], { total: 55 }), B: col('B', []) };
@@ -72,6 +73,15 @@ test('si se movió entre una petición y la otra no sale dos veces: queda en la 
 test('«Programado para otro dia» puede traer pedidos de otro estado: no se tocan', () => {
   const after = refreshedColumns({}, { A: answer([card(1, 'A', 1)]), 'Programado para otro dia': answer([card(1, 'A', 1)]) }, []);
   assert.deepEqual([ids(after.A), ids(after['Programado para otro dia'])], [[1], [1]]);
+});
+
+test('«Programado para otro dia», si se bajó en ella, suma en vez de reemplazar', () => {
+  const X = 'Programado para otro dia';
+  const first = answer([card(1, 'A', 9), card(2, X, 8)], { total: 22 });
+  const page = answer([card(2, X, 8), card(3, X, 7)], { total: 14, has_more: false, next_cursor: 'z' });
+  const got = longerColumn(X, first, page);
+  assert.deepEqual([ids(got), got.total, got.next_cursor, got.has_more], [[1, 2, 3], 22, 'z', false]);
+  assert.equal(longerColumn('A', first, page), page);
 });
 
 test('no cambia los objetos que recibe', () => {

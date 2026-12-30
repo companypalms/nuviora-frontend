@@ -2,7 +2,7 @@ import { useEffect, type RefObject } from "react";
 import { request } from "../common/request";
 import { loadErrorMessage, readJson, UNREADABLE } from "../common/loadError";
 import { boardMark, useOrdersStore, watchBoard } from "../store/orders/OrdersStore";
-import { boardQuery, EVERY, extendedColumns, RECENT, refreshDue, retryDelay, type BoardAnswer } from "../store/orders/boardRefresh";
+import { boardQuery, EVERY, extendedColumns, longerColumn, RECENT, refreshDue, retryDelay, type BoardAnswer } from "../store/orders/boardRefresh";
 import { useSocketStore } from "../store/sockets/SocketStore";
 
 /** Lo que Orders.tsx sabe de sus propias cargas (las que pide la persona: abrir, filtrar, buscar o «Reintentar»). */
@@ -72,7 +72,7 @@ const refreshBoard = async (busy: () => boolean, stops: Set<AbortController>, al
             if ("error" in page) return page.status === 423 ? "locked" : { error: page.error };
             if (!Array.isArray(page.data.data) || !page.data.meta) return { error: UNREADABLE };
             const { total, has_more, next_cursor } = page.data.meta;
-            answer[status] = { items: page.data.data, total, has_more, next_cursor };
+            answer[status] = longerColumn(status, answer[status], { items: page.data.data, total, has_more, next_cursor });
         }
 
         if (!mayApply()) return "wait";
@@ -94,6 +94,7 @@ export const useBoardAutoRefresh = (enabled: boolean, loads: RefObject<BoardLoad
         let alive = true;
         let running = false;
         let fails = 0;
+        let failedAt = 0;
         let notBefore = 0;
         let reconnectAt: number | null = null;
         let returned = false;
@@ -107,7 +108,9 @@ export const useBoardAutoRefresh = (enabled: boolean, loads: RefObject<BoardLoad
             const visible = !document.hidden;
             if (running || !refreshDue({ now: Date.now(), visible, searching: !!searchTerm, lastGood: loads.current.lastGood, every, reconnectAt, returned, notBefore })) return;
             running = true;
-            const served = reconnectAt;
+            const startedAt = Date.now();
+            // Si la carga sale antes de su hora (tocaba por otro motivo), los canales pueden no estar listos: falta la suya
+            const served = reconnectAt !== null && startedAt >= reconnectAt ? reconnectAt : null;
             const query = boardQuery(useOrdersStore.getState().filters, searchTerm);
             const result = await refreshBoard(busy, stops, () => alive).catch((): Result => ({ error: UNREADABLE }));
             running = false;
@@ -118,13 +121,17 @@ export const useBoardAutoRefresh = (enabled: boolean, loads: RefObject<BoardLoad
                 notBefore = 0;
                 returned = false;
                 every = jitter();
-                if (reconnectAt === served) reconnectAt = null; // si hubo otro corte mientras tanto, falta otra vuelta
+                if (served !== null && reconnectAt === served) reconnectAt = null; // si hubo otro corte mientras tanto, falta otra vuelta
                 onRefreshed(query);
             } else if (result === "wait") {
                 notBefore = Date.now() + SOON;
             } else if (result === "locked") {
                 notBefore = Date.now() + EVERY; // el candado del chat: al soltarse, Orders.tsx lo pide solo
             } else {
+                // «Seguidos»: si la persona cargó bien entre un fallo y otro, la cuenta empieza de nuevo
+                if (loads.current.lastGood > failedAt) fails = 0;
+                failedAt = Date.now();
+                if (loads.current.lastGood >= startedAt) return;
                 fails++;
                 notBefore = Date.now() + retryDelay(fails);
                 if (fails >= FAILS_TO_TELL && !boardError) setBoardNotice(result.error);
@@ -134,11 +141,16 @@ export const useBoardAutoRefresh = (enabled: boolean, loads: RefObject<BoardLoad
         const onVisible = () => {
             if (document.hidden) return;
             returned = returned || Date.now() - loads.current.lastGood > RECENT;
+            if (returned && fails > 0) notBefore = 0;
             void tick();
         };
         // De 2 a 10 segundos al azar: cuando el servidor se reinicia vuelven todos a la vez
         const offSocket = useSocketStore.subscribe((now, before) => {
-            if (now.reconnects > before.reconnects) reconnectAt = Date.now() + 2_000 + Math.random() * 8_000;
+            if (now.reconnects <= before.reconnects) return;
+            reconnectAt = Date.now() + 2_000 + Math.random() * 8_000;
+            // Volvió la conexión: la espera por los fallos de antes ya no vale
+            fails = 0;
+            notBefore = 0;
         });
         const timer = setInterval(() => void tick(), 1_000);
         document.addEventListener("visibilitychange", onVisible);
