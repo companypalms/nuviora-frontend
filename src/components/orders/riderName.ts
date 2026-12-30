@@ -40,6 +40,8 @@ export type RiderAsk = {
     currentId?: number | null;
     /** Lo que dijo el servidor (por ejemplo, «El nombre del motorizado es muy largo…») */
     error?: string | null;
+    /** 30/12/2026: es un viaje de encomiendas (salen todas juntas); orderId es la primera, solo para pedir la lista de la agencia */
+    trip?: { company: string; count: number };
 };
 
 /**

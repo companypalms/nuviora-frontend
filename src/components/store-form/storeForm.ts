@@ -63,6 +63,14 @@ export interface StoreFormSettings {
     courier_fee_by_company?: Record<string, number | null>;
     /** Lo que se le paga a la agencia por el viaje de las encomiendas del día (null = su tarifa normal). Un servidor sin actualizar no lo manda */
     courier_trip_usd?: number | null;
+    /** 30/12/2026: las encomiendas salen juntas en dos viajes, uno a MRW y otro a Zoom. Un servidor sin actualizar no manda ninguno de los 4 */
+    courier_trips_on?: boolean;
+    /** Hasta qué hora entra una encomienda en el viaje de ese día («10:00») */
+    courier_cutoff?: string;
+    /** A qué hora salen («11:00») */
+    courier_trip_time?: string;
+    /** 1 = lunes … 7 = domingo; los feriados no hay viaje */
+    courier_trip_days?: number[];
     /** .242 (negocio-1): un producto «En testeo» sin stock se pide igual (al recibir) y entra a «Sin Stock» */
     testing_no_stock: boolean;
     /** .242 (tienda-5): cuántos pedidos por hora desde una misma conexión (de 10 a 200) */

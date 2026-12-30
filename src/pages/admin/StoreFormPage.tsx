@@ -460,11 +460,41 @@ const PrepaidCard: React.FC<{ data: Data; form: Settings; set: (f: Settings) => 
                             sx={{ maxWidth: 360 }} onChange={(e) => set({ ...form, courier_fee_by_company: { ...form.courier_fee_by_company, [c]: e.target.value === "" ? null : Number(e.target.value) } })}
                             slotProps={{ htmlInput: { min: 0, max: 100, step: 0.5, inputMode: "decimal" } }} helperText={`Lo que cobra ${c}, si es distinto. Vacío = el de arriba.`} />
                     ))}
+                    {/* 30/12/2026: los dos viajes al día, uno a MRW y otro a Zoom */}
+                    {form.courier_trips_on !== undefined && (
+                        <Box>
+                            <FormControlLabel sx={{ m: 0, gap: 1 }} label={<Typography sx={{ fontSize: 14, fontWeight: 600 }}>Las encomiendas salen juntas: un viaje a MRW y otro a Zoom</Typography>}
+                                control={<Switch checked={form.courier_trips_on} onChange={(e) => set({ ...form, courier_trips_on: e.target.checked })} />} />
+                            <Typography sx={{ fontSize: 13, color: t.muted }}>
+                                La agencia saca cada viaje con un toque y un motorizado. Lo que llega después de que se cierra la lista sale el próximo día de viaje. Apagado: cada encomienda sale por separado, como antes.
+                            </Typography>
+                            {form.courier_trips_on && (
+                                <Stack spacing={1.5} sx={{ mt: 1.5 }}>
+                                    <Stack direction="row" spacing={1.5} useFlexGap flexWrap="wrap">
+                                        <TextField size="small" type="time" label="La lista se cierra a las" value={form.courier_cutoff ?? ""} sx={{ width: 170 }}
+                                            onChange={(e) => set({ ...form, courier_cutoff: e.target.value })} slotProps={{ inputLabel: { shrink: true } }} />
+                                        <TextField size="small" type="time" label="Los viajes salen a las" value={form.courier_trip_time ?? ""} sx={{ width: 170 }}
+                                            onChange={(e) => set({ ...form, courier_trip_time: e.target.value })} slotProps={{ inputLabel: { shrink: true } }} />
+                                    </Stack>
+                                    <Box role="group" aria-label="Días de viaje">
+                                        <Typography sx={{ fontSize: 13, color: t.muted }}>Días de viaje (los feriados no salen). Hora de Venezuela.</Typography>
+                                        <Stack direction="row" useFlexGap flexWrap="wrap" columnGap={1}>
+                                            {["Lun", "Mar", "Mié", "Jue", "Vie", "Sáb", "Dom"].map((name, i) => (
+                                                <FormControlLabel key={name} sx={{ m: 0, minHeight: { xs: 48, sm: 40 } }} label={<Typography sx={{ fontSize: 14 }}>{name}</Typography>}
+                                                    control={<Checkbox checked={!!form.courier_trip_days?.includes(i + 1)} onChange={(e) => set({ ...form,
+                                                        courier_trip_days: (e.target.checked ? [...(form.courier_trip_days ?? []), i + 1] : (form.courier_trip_days ?? []).filter((d) => d !== i + 1)).sort((a, b) => a - b) })} />} />
+                                            ))}
+                                        </Stack>
+                                    </Box>
+                                </Stack>
+                            )}
+                        </Box>
+                    )}
                     {form.courier_trip_usd !== undefined && (
-                        <TextField size="small" type="number" label="Precio de la carrera de encomiendas (USD)" value={form.courier_trip_usd ?? ""}
+                        <TextField size="small" type="number" label={form.courier_trips_on ? "Precio de cada viaje de encomiendas (USD)" : "Precio de la carrera de encomiendas (USD)"} value={form.courier_trip_usd ?? ""}
                             sx={{ maxWidth: 360 }} onChange={(e) => set({ ...form, courier_trip_usd: e.target.value === "" ? null : Number(e.target.value) })}
                             slotProps={{ htmlInput: { min: 0.5, max: 100, step: 0.5, inputMode: "decimal" } }}
-                            helperText="Lo que le pagas a la agencia por llevar las encomiendas del día a la oficina. Es un solo pago, aunque lleve varias: se reparte en partes iguales entre los pedidos. Vacío = la tarifa normal de la agencia. Vale desde ahora: el viaje que ya salió hoy sigue con su precio." />
+                            helperText={`${form.courier_trips_on ? "Lo que le pagas a la agencia por cada viaje: uno a MRW y otro a Zoom. Es un solo pago por viaje" : "Lo que le pagas a la agencia por llevar las encomiendas del día a la oficina. Es un solo pago"}, aunque lleve varias: se reparte en partes iguales entre los pedidos. Vacío = la tarifa normal de la agencia. Vale desde ahora: el viaje que ya salió hoy sigue con su precio.`} />
                     )}
                     {form.courier_fee_usd === null && (
                         <Stack direction="row" spacing={0.75} alignItems="flex-start" sx={{ fontSize: 13 }}>

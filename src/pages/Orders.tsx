@@ -12,6 +12,7 @@ import { IResponse } from "../interfaces/response-type";
 import { useOrdersStore } from "../store/orders/OrdersStore";
 import { OrderList } from "../components/orders/OrderList";
 import { ReturnsColumn } from "../components/orders/custody/ReturnsColumn";
+import { CourierTripsBar } from "../components/orders/courier-trips/CourierTripsBar";
 import { LeaderAlarmColumn } from "../components/clients/LeaderAlarms";
 import { toast } from "react-toastify";
 import { ProductSearchDialog } from "../components/products/ProductsSearchDialog";
@@ -220,6 +221,10 @@ export const Orders = () => {
     }, []);
     useBoardAutoRefresh(isSupervisor || isAgent || isAgency, loadsRef, onAutoRefreshed);
 
+    // 30/12/2026: los viajes de encomiendas se vuelven a pedir cuando una encomienda del tablero cambia de columna
+    const courierKey = useOrdersStore((s) => Object.values(s.columns).flatMap((c) => c.items).filter((o) => o?.courier_shipment)
+        .map((o) => `${o.id}:${o.status?.description ?? ""}:${o.courier_company ?? ""}:${o.prepaid_at ? 1 : 0}:${o.courier_guide_photo ? 1 : 0}`).sort().join("|"));
+
     if (!userStore.user.token) return <Loading />;
 
     return (
@@ -264,6 +269,10 @@ export const Orders = () => {
                     agencies={agencies.map((a) => ({ id: a.id, name: a.names }))}
                     sellers={sellers.map((v) => ({ id: v.id, name: v.names }))}
                 />
+
+                {(isAgency || isSupervisor) && (
+                    <CourierTripsBar isAgency={isAgency} isAdmin={isAdmin} onOpenOrder={(id) => setSelectedOrder({ id })} onChanged={fetchKanbanData} refreshKey={courierKey} />
+                )}
 
                 <Box
                     sx={{

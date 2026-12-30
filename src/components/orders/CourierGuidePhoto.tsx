@@ -3,13 +3,17 @@
 // o Zoom (en la logística propia, la operadora; la vendedora también puede). Sin ella el pedido no pasa a Entregado. En el
 // teléfono, el botón abre la galería, no la cámara (dueño, 21/11: la foto ya está tomada).
 import React, { useRef, useState } from "react";
-import { Box, Button, Stack, Typography } from "@mui/material";
+import { Box, Button, Stack, Typography, type ButtonProps } from "@mui/material";
 import PhotoCameraRounded from "@mui/icons-material/PhotoCameraRounded";
 import { toast } from "react-toastify";
 import { request } from "../../common/request";
 
 /** Lo que responde el servidor al guardarla (se mezcla con la orden abierta). */
-export interface GuideSaved { id: number; courier_guide_at: string; courier_guide_photo_url: string | null }
+export interface GuideSaved {
+    id: number; courier_guide_at: string; courier_guide_photo_url: string | null;
+    /** 30/12/2026: solo si con la foto pasó a «Entregado» */
+    status?: { id: number; description: string }; status_id?: number;
+}
 
 type Props = {
     orderId: number;
@@ -17,15 +21,17 @@ type Props = {
     at?: string | null;
     canUpload: boolean;
     onSaved?: (saved: GuideSaved) => void;
-    /** La fila de la Torre de control: solo los botones */
+    /** Una fila (la Torre de control, la lista del viaje): solo los botones */
     compact?: boolean;
+    /** El estilo del botón de la fila, si no es el de siempre */
+    buttonProps?: Pick<ButtonProps, "variant" | "sx">;
 };
 
 const when = (at: string) => new Date(at.replace(" ", "T")).toLocaleString("es-VE", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" });
 
 const buttonSx = { textTransform: "none", fontWeight: 700, borderRadius: 2, minHeight: { xs: 44, sm: 36 } } as const;
 
-export const CourierGuidePhoto: React.FC<Props> = ({ orderId, photoUrl, at, canUpload, onSaved, compact }) => {
+export const CourierGuidePhoto: React.FC<Props> = ({ orderId, photoUrl, at, canUpload, onSaved, compact, buttonProps }) => {
     const input = useRef<HTMLInputElement>(null);
     const [saving, setSaving] = useState(false);
 
@@ -37,7 +43,10 @@ export const CourierGuidePhoto: React.FC<Props> = ({ orderId, photoUrl, at, canU
             const { status, response } = await request(`/orders/${orderId}/courier-guide`, "POST", body);
             const data = await response.json().catch(() => null);
             if (status === 200) {
-                toast.success(data?.message ?? "Foto de la guía guardada.");
+                // 30/12/2026: con la foto pasa sola a «Entregado»; si no pudo, el mensaje dice qué falta (se deja más tiempo)
+                const message = data?.message ?? "Foto de la guía guardada.";
+                if (data?.delivered === false) toast.warning(message, { autoClose: 12000 });
+                else toast.success(message);
                 onSaved?.(data.order);
             } else {
                 toast.error(data?.errors?.photo?.[0] ?? data?.message ?? "No se pudo subir la foto de la guía.");
@@ -61,7 +70,7 @@ export const CourierGuidePhoto: React.FC<Props> = ({ orderId, photoUrl, at, canU
                 {picker}
                 {photoUrl && <Button size="small" color="success" href={photoUrl} target="_blank" rel="noopener noreferrer">✓ Ver la guía</Button>}
                 {canUpload && (
-                    <Button size="small" variant={photoUrl ? "text" : "contained"} disabled={saving} onClick={pick} startIcon={<PhotoCameraRounded fontSize="small" />}>
+                    <Button size="small" variant={photoUrl ? "text" : "contained"} {...buttonProps} disabled={saving} onClick={pick} startIcon={<PhotoCameraRounded fontSize="small" />}>
                         {saving ? "Subiendo…" : photoUrl ? "Cambiar" : "Foto de la guía"}
                     </Button>
                 )}
@@ -100,7 +109,7 @@ export const CourierGuidePhoto: React.FC<Props> = ({ orderId, photoUrl, at, canU
                         <Typography variant="body1" fontWeight="bold" color="text.secondary" sx={{ mt: 0.25 }}>Todavía no la tiene</Typography>
                     )}
                     <Typography variant="caption" color="text.secondary" display="block" sx={{ mt: 0.75 }}>
-                        La toma la agencia al dejar el paquete en la oficina. Sin esta foto no se puede marcar Entregado.
+                        La toma la agencia al dejar el paquete en la oficina. Sin esta foto no se puede marcar «Entregado».
                     </Typography>
                 </>
             )}

@@ -123,7 +123,7 @@ export const RiderNamePrompt = () => {
             return;
         }
         if (selected !== NEW) {
-            setError("Elige el motorizado que lleva el pedido.");
+            setError(ask.trip ? "Elige el motorizado que lleva el viaje." : "Elige el motorizado que lleva el pedido.");
             return;
         }
         if (!typedName) {
@@ -182,15 +182,17 @@ export const RiderNamePrompt = () => {
         setReload((n) => n + 1);
     };
 
-    const buttonText = chosen ? (blocked ? "Elige a otro motorizado" : `Lo lleva ${chosen.name}`)
-        : selected === NEW && typedName ? `Lo lleva ${typedName}` : "Elige el motorizado";
+    const buttonText = chosen ? (blocked ? "Elige a otro motorizado" : `${ask.trip ? "Sale" : "Lo lleva"} ${chosen.name}`)
+        : selected === NEW && typedName ? `${ask.trip ? "Sale" : "Lo lleva"} ${typedName}` : "Elige el motorizado";
 
     return (
         <Dialog open onClose={() => finish(null)} fullWidth maxWidth="xs" aria-labelledby="rider-prompt-title"
             PaperProps={{ sx: { ...geist, borderRadius: "12px", p: { xs: 2, sm: 3 }, m: 2, width: "calc(100% - 32px)" } }}>
-            <Typography id="rider-prompt-title" component="h2" sx={{ fontSize: 20, fontWeight: 600 }}>¿Qué motorizado lo lleva?</Typography>
+            <Typography id="rider-prompt-title" component="h2" sx={{ fontSize: 20, fontWeight: 600 }}>{ask.trip ? `¿Qué motorizado va a ${ask.trip.company}?` : "¿Qué motorizado lo lleva?"}</Typography>
             <Typography sx={{ fontSize: 13, color: t.muted, mt: 0.5 }}>
-                {label} pasa a «{ask.status}». Si no lo entrega, tiene que devolverte las piezas: el aviso de arriba dirá su nombre.
+                {ask.trip
+                    ? `${ask.trip.count === 1 ? "La encomienda pasa" : `Las ${ask.trip.count} encomiendas pasan juntas`} a «${ask.status}». La que no pueda dejar en la oficina, tiene que devolvértela.`
+                    : `${label} pasa a «${ask.status}». Si no lo entrega, tiene que devolverte las piezas: el aviso de arriba dirá su nombre.`}
             </Typography>
 
             {!data && !failed ? (

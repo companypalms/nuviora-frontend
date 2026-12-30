@@ -2,6 +2,7 @@ import React, { useEffect, useState, useCallback, useRef } from 'react';
 import { LiteTopBar } from './LiteTopBar';
 import { VersionBar } from '../../components/ui/VersionBar';
 import { LeaderAlarmBanner } from '../../components/clients/LeaderAlarms';
+import { CourierTripsBar } from '../../components/orders/courier-trips/CourierTripsBar';
 import { LiteOrderCards, OrderStatusInfo, OrderTabs, StatusChip, WhatsAppBubble } from './LiteOrderCards';
 import {
     Box,
@@ -705,6 +706,13 @@ export const SalesLite = () => {
             <Box sx={{ maxWidth: 1000, margin: '0 auto', width: '100%', p: { xs: 1, md: 3 } }}>
                 {/* CLIENTE (S4): la líder con «Vista Lite» ve arriba, en rojo, las alarmas «el cliente dice que sí lo recibió» */}
                 <LeaderAlarmBanner />
+                {/* 30/12/2026: los viajes de encomiendas; un pedido de la lista se abre aquí mismo */}
+                {isAgency && (
+                    <Box sx={{ mb: 2 }}>
+                        <CourierTripsBar isAgency isAdmin={false} refreshKey={JSON.stringify(counts)} onOpenOrder={(id) => { setBarOrderId(id); setBarOrderOpen(true); }}
+                            onChanged={() => { refreshRef.current?.(); fetchCounts(); }} />
+                    </Box>
+                )}
 
                 {/* Buscador Integrado */}
                 <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 1.5, mb: { xs: 2, md: 3 }, alignItems: 'center' }}>
