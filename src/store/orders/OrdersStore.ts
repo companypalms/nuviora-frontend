@@ -2,23 +2,22 @@ import { create } from "zustand";
 import { sendOrderStatus } from "../../common/orderStatus";
 import { toast } from "react-toastify";
 import { keepPayerPhones } from "../../lib/payerPhone";
+import { applyHistory, applyOrder, refreshedColumns, removeOrder, type BoardAnswer, type BoardChange, type ColumnState } from "./boardRefresh";
 import { withPrepaidBox } from "../../components/orders/payment_method/prepaidToCash";
 import type { ClientHistory } from "../../components/orders/clientHistory";
 
-// Estructura de cada columna
-interface ColumnState {
-    id: string; // "Nuevo", "Asignado a vendedor", etc.
-    items: any[];
-    /** .222 (diseno-1): updated_at|id de la última tarjeta que mandó el servidor; al bajar, la columna sigue desde ahí */
-    cursor: string | null;
-    hasMore: boolean;
-    isLoading: boolean;
-    total: number;
-    /** diseno-3: por qué no cargó (en español, de common/loadError.ts), o null si cargó bien. Nunca se confunde con «vacía». */
-    error: string | null;
-    /** El error fue al pedir más (al bajar): la columna conserva lo que ya tenía y «Reintentar» pide más otra vez. */
-    errorMore: boolean;
-}
+// El tablero se pone al día solo (30/12/2026): lo que pasa en las columnas mientras viaja una respuesta se anota para repetirlo encima
+// (boardRefresh.ts). La marca cambia con cada carga que pide la persona: una respuesta automática de antes ya no se aplica
+let watching: BoardChange[] | null = null;
+let mark = 0;
+const note = (change: BoardChange) => { watching?.push(change); };
+export const boardMark = () => mark;
+/** Empieza a anotar los cambios (solo hay una carga automática a la vez). */
+export const watchBoard = () => {
+    const changes: BoardChange[] = [];
+    watching = changes;
+    return { changes, stop: () => { if (watching === changes) watching = null; } };
+};
 
 interface OrdersState {
     // Mapa de columnas: key = status description
@@ -60,6 +59,12 @@ interface OrdersState {
      * tarjetas se sacan: eran de otros filtros o de otra búsqueda y dejarlas haría creer que el cambio se aplicó.
      */
     setBoardError: (message: string | null, clear?: boolean) => void;
+    /** El tablero no pudo ponerse al día solo: se dice arriba, sin marcar las columnas (cargaron bien, pero pueden estar viejas). */
+    setBoardNotice: (message: string) => void;
+    /** El tablero se pone al día solo: une la respuesta con lo que cambió mientras viajaba (boardRefresh.ts). No toca el pedido abierto. */
+    refreshColumns: (answer: BoardAnswer, changes: BoardChange[]) => void;
+    /** La persona actualizó esta columna con su botón (trae más que el tablero): al ponerse al día sola no se le encoge. */
+    keepColumn: (status: string) => void;
 
     updateOrderInColumns: (order: any) => void; // Para realtime updates o ediciones
     /** negocio-3: el historial del cliente de una tarjeta que llegó en vivo sin él (lo pide clientHistory.ts) */
@@ -104,7 +109,8 @@ export const useOrdersStore = create<OrdersState>((set, get) => ({
 
     setFilters: (newFilters) => set((state) => ({ filters: { ...state.filters, ...newFilters } })),
 
-    setColumnsOrder: (status, orders, isAppend = false, hasMore = true, total = 0, nextCursor, requestedAfter) =>
+    setColumnsOrder: (status, orders, isAppend = false, hasMore = true, total = 0, nextCursor, requestedAfter) => {
+        mark++;
         set((state) => {
             const currentCol = state.columns[status] || { id: status, items: [], cursor: null, hasMore: true, isLoading: false, total: 0, error: null, errorMore: false };
 
@@ -134,11 +140,16 @@ export const useOrdersStore = create<OrdersState>((set, get) => ({
                         isLoading: false,
                         total: total || (isAppend ? currentCol.total : orders.length),
                         error: null,
-                        errorMore: false
+                        errorMore: false,
+                        extended: isAppend || currentCol.extended
                     }
                 }
             };
-        }),
+        });
+    },
+
+    keepColumn: (status) =>
+        set((state) => state.columns[status] ? { columns: { ...state.columns, [status]: { ...state.columns[status], extended: true } } } : {}),
 
     setColumnLoading: (status, loading) =>
         set((state) => {
@@ -162,7 +173,8 @@ export const useOrdersStore = create<OrdersState>((set, get) => ({
             };
         }),
 
-    setBoardError: (message, clear = false) =>
+    setBoardError: (message, clear = false) => {
+        mark++;
         set((state) => {
             if (message === null) return { boardError: null };
             const newColumns: Record<string, ColumnState> = {};
@@ -172,71 +184,19 @@ export const useOrdersStore = create<OrdersState>((set, get) => ({
                     : { ...state.columns[status], error: message, errorMore: false };
             });
             return { boardError: message, columns: newColumns };
-        }),
+        });
+    },
+
+    setBoardNotice: (message) => set({ boardError: message }),
+
+    refreshColumns: (answer, changes) => set((state) => ({ columns: refreshedColumns(state.columns, answer, changes), boardError: null })),
 
     updateOrderInColumns: (order) =>
         set((state) => {
-            const newCols = { ...state.columns };
-            const newStatus = order.status?.description; // Estatus actualizado
-            let moved = false;
-            let updated = false;
-            // negocio-3: lo que llega en vivo no trae el historial del cliente: la tarjeta conserva el que tenía al cambiar de columna
-            let previous = null as { client_history?: ClientHistory | null } | null;
+            note({ kind: "order", order });
+            const newCols = applyOrder(state.columns, order);
 
-            // 1. Buscar order en todas las columnas
-            Object.keys(newCols).forEach(colKey => {
-                const col = newCols[colKey];
-                const idx = col.items.findIndex(o => o.id === order.id);
-
-                if (idx !== -1) {
-                    // Encontramos la orden en la columna 'colKey'
-                    previous = previous ?? col.items[idx];
-
-                    // Caso A: El status cambió y ya no pertenece a esta columna
-                    if (newStatus && newStatus !== colKey) {
-                        // Remover de esta columna
-                        const newItems = col.items.filter(o => o.id !== order.id);
-                        newCols[colKey] = { ...col, items: newItems, total: Math.max(0, col.total - 1) };
-                        moved = true; // Marcamos para insertar en la nueva
-                    }
-                    // Caso B: El status sigue igual (o es update parcial sin cambio de columna)
-                    else {
-                        const newItems = [...col.items];
-                        newItems[idx] = { ...newItems[idx], ...keepPayerPhones(newItems[idx], order) };
-                        newCols[colKey] = { ...col, items: newItems };
-                        updated = true;
-                    }
-                }
-            });
-
-            // 2. Si se movió (se quitó de la vieja), hay que intentar ponerla en la nueva
-            // O SI ES NUEVA EN EL BOARD (no estaba en ningún lado antes, ej: asignación inicial)
-            if ((moved || !updated) && newStatus) {
-                // Si la columna destino existe en memoria, la agregamos
-                if (newCols[newStatus]) {
-                    // Insertar al principio para feedback inmediato
-                    const card = order.client_history === undefined && previous?.client_history !== undefined
-                        ? { ...order, client_history: previous.client_history } : order;
-                    const targetItems = [card, ...newCols[newStatus].items];
-                    // Validar unicidad por si acaso (aunque acabamos de limpiar)
-                    const uniqueItems = Array.from(new Map(targetItems.map(item => [item.id, item])).values());
-
-                    // Ordenar por updated_at descendente para mantener consistencia
-                    uniqueItems.sort((a, b) => new Date(b.updated_at).getTime() - new Date(a.updated_at).getTime());
-
-                    // .222: si vino de otra columna, el número de arriba también sube (el de la vieja ya bajó)
-                    const isNewHere = uniqueItems.length > newCols[newStatus].items.length;
-                    newCols[newStatus] = {
-                        ...newCols[newStatus],
-                        items: uniqueItems,
-                        total: moved && isNewHere ? newCols[newStatus].total + 1 : newCols[newStatus].total
-                    };
-                }
-                // Si no existe la columna destino en memoria (ej. no scrolleada aun), no hacemos nada,
-                // cuando el usuario vaya allá, se cargará.
-            }
-
-            // 3. Tambien actualizar selectedOrder si es el mismo
+            // Tambien actualizar selectedOrder si es el mismo
             const newSelected = state.selectedOrder?.id === order.id
                 ? { ...state.selectedOrder, ...withPrepaidBox(state.selectedOrder, keepPayerPhones(state.selectedOrder, order)) } // «Ya pagó» al día; 2A: el aviso no trae el teléfono del pago
                 : state.selectedOrder;
@@ -246,27 +206,16 @@ export const useOrdersStore = create<OrdersState>((set, get) => ({
 
     setClientHistory: (orderId, history) =>
         set((state) => {
-            const newCols = { ...state.columns };
-            Object.keys(newCols).forEach(colKey => {
-                const col = newCols[colKey];
-                if (col.items.some(o => o.id === orderId)) {
-                    newCols[colKey] = { ...col, items: col.items.map(o => o.id === orderId ? { ...o, client_history: history } : o) };
-                }
-            });
+            note({ kind: "history", orderId, history });
+            const newCols = applyHistory(state.columns, orderId, history);
             const selectedOrder = state.selectedOrder?.id === orderId ? { ...state.selectedOrder, client_history: history } : state.selectedOrder;
             return { columns: newCols, selectedOrder };
         }),
 
     removeOrderFromColumns: (orderId) =>
         set((state) => {
-            const newCols = { ...state.columns };
-            Object.keys(newCols).forEach(colKey => {
-                const col = newCols[colKey];
-                if (col.items.some(o => o.id === orderId)) {
-                    newCols[colKey] = { ...col, items: col.items.filter(o => o.id !== orderId), total: Math.max(0, col.total - 1) };
-                }
-            });
-            return { columns: newCols };
+            note({ kind: "remove", orderId });
+            return { columns: removeOrder(state.columns, orderId) };
         }),
 
     moveOrder: (orderId, fromStatus, toStatus, orderData) =>
@@ -322,7 +271,8 @@ export const useOrdersStore = create<OrdersState>((set, get) => ({
     setSearchTerm: (term) => set({ searchTerm: term }),
     setRefreshSignal: (signal) => set({ refreshSignal: signal }),
     setActiveModal: (type, data) => set({ activeModal: { type, data } }),
-    setBulkColumns: (data) =>
+    setBulkColumns: (data) => {
+        mark++;
         set((state) => {
             const newColumns: Record<string, ColumnState> = { ...state.columns };
             if (!data || typeof data !== 'object') return { columns: state.columns };
@@ -337,7 +287,8 @@ export const useOrdersStore = create<OrdersState>((set, get) => ({
                     cursor: null,
                     isLoading: false,
                     error: null,
-                    errorMore: false
+                    errorMore: false,
+                    extended: false
                 };
             });
 
@@ -355,7 +306,8 @@ export const useOrdersStore = create<OrdersState>((set, get) => ({
                 };
             });
             return { columns: newColumns, boardError: null };
-        }),
+        });
+    },
     changeStatus: async (orderId, status, extraData = null) => {
         const body = new URLSearchParams();
         body.append("status", status);

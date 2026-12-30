@@ -35,6 +35,7 @@ export const OrderList: FC<OrderListProps> = ({ title }) => {
     const setColumnsOrder = useOrdersStore((state) => state.setColumnsOrder);
     const setColumnLoading = useOrdersStore((state) => state.setColumnLoading);
     const setColumnError = useOrdersStore((state) => state.setColumnError);
+    const keepColumn = useOrdersStore((state) => state.keepColumn);
 
     // Derivar estado local de los props obtenidos
     const items = column?.items || [];
@@ -175,6 +176,7 @@ export const OrderList: FC<OrderListProps> = ({ title }) => {
     const enablePolling = false; // Forced to false - using WebSocket
 
     const handleManualRefresh = () => {
+        keepColumn(title);
         fetchColumnData(false);
     };
 

@@ -9,10 +9,13 @@ window.Pusher = Pusher
 
 interface State {
     echo: Echo<any> | null;
+    /** Cuántas veces volvió la conexión en vivo después de un corte: lo que cambió mientras tanto no llegó y hay que pedirlo */
+    reconnects: number;
     setSocket: () => void;
 }
-export const useSocketStore = create<State>((set) => ({
+export const useSocketStore = create<State>((set, get) => ({
     echo: null,
+    reconnects: 0,
     setSocket: () => {
         try {
             const echo = new Echo({
@@ -50,6 +53,20 @@ export const useSocketStore = create<State>((set) => ({
                 enabledTransports: ['ws', 'wss'],
             })
             set({ echo })
+
+            // La primera conexión no cuenta; una que ya no es la vigente, tampoco
+            let connected = false;
+            let dropped = false;
+            const { pusher } = echo.connector as { pusher: Pusher };
+            pusher.connection.bind('state_change', ({ current }: { current: string }) => {
+                if (current !== 'connected') {
+                    dropped = connected;
+                    return;
+                }
+                connected = true;
+                if (dropped && get().echo === echo) set((s) => ({ reconnects: s.reconnects + 1 }));
+                dropped = false;
+            });
         } catch (error) {
             console.log({ error })
         }

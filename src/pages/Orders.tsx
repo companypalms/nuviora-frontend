@@ -30,6 +30,8 @@ import { ResolveNovedadDialog } from "../components/orders/ResolveNovedadDialog"
 import { MarkDeliveredDialog } from "../components/orders/MarkDeliveredDialog";
 import { AccountBalanceRounded, AddCircleOutline, CurrencyExchange } from "@mui/icons-material";
 import { usePermissions } from "../hooks/usePermissions";
+import { useBoardAutoRefresh, type BoardLoads } from "../hooks/useBoardAutoRefresh";
+import { boardQuery } from "../store/orders/boardRefresh";
 import { ORDER_STATUS } from "../constants/OrderStatus";
 
 import { useLocation } from "react-router-dom";
@@ -38,7 +40,7 @@ import { useLocation } from "react-router-dom";
 const actionButtonSx = { bgcolor: "background.paper", border: "1px solid", borderColor: "divider" } as const;
 
 export const Orders = () => {
-    const { isAdmin, isSupervisor, canCreateOrders, userRole, isAgency, isDeliverer } = usePermissions();
+    const { isAdmin, isSupervisor, canCreateOrders, userRole, isAgent, isAgency, isDeliverer } = usePermissions();
     const userStore = useUserStore();
     const location = useLocation();
     const { searchTerm, selectedOrder, setSelectedOrder, filters, activeModal, setActiveModal, setBulkColumns, changeStatus, registerNovelty, boardError, setBoardError } = useOrdersStore();
@@ -145,6 +147,8 @@ export const Orders = () => {
     const [boardCleared, setBoardCleared] = useState(false);
     const loadedQueryRef = useRef<string | null>(null);
     const boardSeqRef = useRef(0);
+    // Para ponerse al día solo: cuándo cargó bien y si hay una carga de la persona en camino
+    const loadsRef = useRef<BoardLoads>({ lastGood: Date.now(), busySince: null });
 
     // diseno-3: si el tablero no carga (sin conexión, un error del servidor o una respuesta en HTML), se dice arriba con
     // «Reintentar» y cada columna lo dice también; nunca «Sin órdenes». Lo que ya mostraba se deja si es de los mismos
@@ -159,18 +163,10 @@ export const Orders = () => {
             setBoardError(message, stale);
             setBoardCleared((was) => was || stale);
         };
+        loadsRef.current.busySince = Date.now();
         setBoardLoading(true);
         try {
-            const params = new URLSearchParams();
-            if (filters.city_id) params.append('city_id', filters.city_id);
-            if (filters.agency_id) params.append('agency_id', filters.agency_id);
-            if (filters.seller_id) params.append('seller_id', filters.seller_id);
-            if (filters.scope) params.append('scope', filters.scope);
-            if (filters.date_from) params.append('date_from', filters.date_from);
-            if (filters.date_to) params.append('date_to', filters.date_to);
-            if (searchTerm) params.append('search', searchTerm);
-
-            queryString = params.toString();
+            queryString = boardQuery(filters, searchTerm);
             const res = await request(`/kanban-data${queryString ? `?${queryString}` : ""}`, 'GET');
             if (seq !== boardSeqRef.current) return;
             if (!res.ok) {
@@ -182,6 +178,7 @@ export const Orders = () => {
             if (result?.data && typeof result.data === 'object') {
                 setBulkColumns(result.data);
                 loadedQueryRef.current = queryString;
+                loadsRef.current.lastGood = Date.now();
                 setBoardCleared(false);
             } else {
                 fail(UNREADABLE);
@@ -190,7 +187,10 @@ export const Orders = () => {
             console.error(e);
             fail(UNREADABLE);
         } finally {
-            if (seq === boardSeqRef.current) setBoardLoading(false);
+            if (seq === boardSeqRef.current) {
+                loadsRef.current.busySince = null;
+                setBoardLoading(false);
+            }
         }
     }, [filters, searchTerm, setBulkColumns, setBoardError]);
 
@@ -207,6 +207,14 @@ export const Orders = () => {
         if (!isSupervisor) fetchFlowConfig();
         fetchKanbanData();
     }), [isSupervisor, fetchFlowConfig, fetchKanbanData]);
+
+    // El tablero se pone al día solo (30/12/2026): al volver la conexión, al volver a la pestaña y cada 2 minutos. Solo los roles que lo
+    // usan: a los demás (el operador logístico que escribe la dirección) el servidor les dice que no, y el reloj lo repetiría
+    const onAutoRefreshed = useCallback((query: string) => {
+        loadedQueryRef.current = query;
+        setBoardCleared(false);
+    }, []);
+    useBoardAutoRefresh(isSupervisor || isAgent || isAgency, loadsRef, onAutoRefreshed);
 
     if (!userStore.user.token) return <Loading />;
 
