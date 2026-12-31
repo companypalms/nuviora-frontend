@@ -12,7 +12,7 @@ import { DescripcionDeVista } from "../../components/ui/content/DescripcionDeVis
 import { Panel } from "../../components/ui/surface/Panel";
 import { useValidateSession } from "../../hooks/useValidateSession";
 import { ClosureReminder } from "../../components/agency-closures/ClosureReminder";
-import { ACCEPT, MyClosure, MyClosuresResponse, STATUS_COLOR, api, dateTime, day, upload } from "../../components/agency-closures/closures";
+import { ACCEPT, CLOSURES_EVENT, MyClosure, MyClosuresResponse, STATUS_COLOR, api, dateTime, day, fileProblem, upload } from "../../components/agency-closures/closures";
 import { custodyApi, type AgencyChargeRow } from "../../components/orders/custody/custodyApi";
 import { AgencyFundCard } from "../../components/shipping-fund/AgencyFundCard";
 import { StatementDialog } from "../../components/orders/custody/StatementDialog";
@@ -20,11 +20,14 @@ import { StatementDialog } from "../../components/orders/custody/StatementDialog
 const ClosureItem: React.FC<{ c: MyClosure; onUploaded: () => void }> = ({ c, onUploaded }) => {
     const [busy, setBusy] = useState(false);
     const send = async (file: File) => {
+        const problem = fileProblem(file);
+        if (problem) { toast.error(problem); return; }
         setBusy(true);
         try {
             const r = await upload(`/my-closures/${c.id}/upload`, { file });
             toast.success(r.message);
             onUploaded();
+            window.dispatchEvent(new Event(CLOSURES_EVENT));
         } catch (e) { toast.error((e as Error).message); } finally { setBusy(false); }
     };
 
@@ -35,13 +38,13 @@ const ClosureItem: React.FC<{ c: MyClosure; onUploaded: () => void }> = ({ c, on
                 <Typography variant="body2" color="text.secondary">
                     {c.file_name ? `Archivo: ${c.file_name} · ${dateTime(c.uploaded_at)}` : `Del ${day(c.period_start)} al ${day(c.period_end)}`}
                 </Typography>
-                {c.needs_new_file && <Typography variant="body2" color="error">No pudimos leer el archivo. Por favor, sube el Excel de esa semana.</Typography>}
+                {c.needs_new_file && <Typography variant="body2" color="error">{c.problem ?? "No pudimos leer el archivo. Por favor, sube el Excel de esa semana."}</Typography>}
                 {c.paid_at && <Typography variant="body2" color="success.main">Pagado el {day(c.paid_at)}</Typography>}
             </Box>
             <Chip color={STATUS_COLOR[c.status]} label={c.status_label} icon={c.status === "pagado" ? <CheckCircleRounded /> : undefined} />
             {c.can_upload && (
                 <Button component="label" variant="contained" startIcon={<UploadFileRounded />} disabled={busy}>
-                    {busy ? "Subiendo…" : "Subir Excel"}
+                    {busy ? "Subiendo…" : "Subir archivo"}
                     <input hidden type="file" accept={ACCEPT} onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ""; if (f) send(f); }} />
                 </Button>
             )}
@@ -84,7 +87,11 @@ export const MyClosures: React.FC = () => {
     const { loadingSession, isValid } = useValidateSession();
     const [data, setData] = useState<MyClosuresResponse | null>(null);
     const load = useCallback(() => { api<MyClosuresResponse>("/my-closures").then(setData).catch((e) => toast.error(e.message)); }, []);
-    useEffect(() => { load(); }, [load]);
+    useEffect(() => {
+        load();
+        window.addEventListener(CLOSURES_EVENT, load);
+        return () => window.removeEventListener(CLOSURES_EVENT, load);
+    }, [load]);
 
     if (loadingSession || !isValid) return <Loading />;
 

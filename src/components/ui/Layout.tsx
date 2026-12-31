@@ -17,6 +17,7 @@ import { VersionBar } from './VersionBar';
 import { ShelfCheckGate } from '../orders/custody/ShelfCheckGate';
 import { PickupGate } from '../orders/custody/PickupGate';
 import { ReadyGate } from '../inventory/counts/ReadyGate';
+import { ClosureGate } from '../agency-closures/ClosureGate';
 type Props = {
     children: React.ReactNode;
     noMargin?: boolean;
@@ -65,6 +66,8 @@ export const Layout: FC<Props> = ({ children, container = true, noMargin = false
                 <PickupGate />
                 {/* Los tres pasos para recibir órdenes después de un inventario completo (25/12/2026): sale sola hasta que todo esté en orden */}
                 <ReadyGate />
+                {/* El miércoles, el cierre de la semana, paso a paso (31/12/2026): espera a que no haya otra ventana */}
+                <ClosureGate />
             </AnnouncementGate>
             <SideBar />
             {/* Las barras van siempre en el mismo sitio del árbol: si la caja apareciera con la barra, la pantalla se montaría de nuevo y

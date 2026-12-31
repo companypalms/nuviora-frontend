@@ -132,7 +132,13 @@ export type ClosureSetting = {
 /** La vista de la agencia (§38): solo en qué punto está cada semana. */
 export type MyClosure = {
     id: number; week: string; period_start: string; period_end: string; status: ClosureStatus; status_label: string;
-    can_upload: boolean; needs_new_file: boolean; file_name: string | null; uploaded_at: string | null; paid_at: string | null; reminder: boolean;
+    can_upload: boolean; needs_new_file: boolean; file_name: string | null; uploaded_at: string | null; paid_at: string | null;
+    /** Ya es la hora y falta su archivo: le sale la ventana (ClosureGate) */
+    reminder: boolean;
+    /** El archivo se está leyendo */
+    reading?: boolean;
+    /** Qué le pasó al archivo y cómo arreglarlo */
+    problem?: string | null;
 };
 export type MyClosuresResponse = { closures: MyClosure[]; reminder: { title: string; text: string; weeks: string[] } | null };
 
@@ -192,3 +198,15 @@ export const download = async (url: string, name: string) => {
 };
 
 export const ACCEPT = ".xlsx,.xls,.csv,.ods,.pdf";
+
+/** La agencia subió un cierre: la ventana de los miércoles y «Cierres / Servicios» se ponen al día. */
+export const CLOSURES_EVENT = "agency-closures:changed";
+
+/** Lo que ya se sabe que no va a servir, antes de subirlo. */
+export const fileProblem = (file: File): string | null => {
+    const extension = file.name.split(".").pop()?.toLowerCase() ?? "";
+    if (["jpg", "jpeg", "png", "heic", "webp", "gif"].includes(extension)) return "Una foto no se puede leer. Sube el Excel, o el PDF que sale directo de tu sistema.";
+    if (!ACCEPT.split(",").includes(`.${extension}`)) return "Ese tipo de archivo no sirve. Sube un Excel, un CSV o un PDF.";
+    if (file.size > 10 * 1024 * 1024) return "El archivo pesa más de 10 MB. Sube solo las carreras de esa semana.";
+    return file.size === 0 ? "El archivo está vacío. Guárdalo otra vez y sube esa copia." : null;
+};
