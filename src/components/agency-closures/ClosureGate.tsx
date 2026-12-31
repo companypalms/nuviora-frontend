@@ -77,10 +77,25 @@ export const ClosureGate = () => {
     }, [load]);
 
     const due = closures.filter((c) => c.reminder).sort((a, b) => a.period_start.localeCompare(b.period_start));
-    const uploaded = closures.find((c) => c.id === sent && !c.needs_new_file);
+    const uploaded = closures.find((c) => c.id === sent && !c.needs_new_file && !c.reminder);
     const current = uploaded ?? due[0];
     const reading = !!uploaded?.reading;
     const waiting = !!current;
+    const uploadedId = uploaded?.id;
+    const dueKey = due.map((c) => c.id).join();
+    const lastDue = useRef(dueKey);
+
+    // Llegó (aunque se haya perdido la respuesta): ya no hay archivo ni error que mostrar
+    useEffect(() => {
+        if (uploadedId) { setPicked(null); setFailed(null); }
+    }, [uploadedId]);
+
+    // Cambió lo que falta (por ejemplo, el archivo no se pudo leer): el Dashboard y «Cierres / Servicios» también se enteran
+    useEffect(() => {
+        if (lastDue.current === dueKey) return;
+        lastDue.current = dueKey;
+        window.dispatchEvent(new Event(CLOSURES_EVENT));
+    }, [dueKey]);
 
     // Lo que se subió se está leyendo: se pregunta seguido hasta saber si se pudo
     useEffect(() => {
@@ -143,6 +158,7 @@ export const ClosureGate = () => {
             window.dispatchEvent(new Event(CLOSURES_EVENT));
         } catch (e) {
             setFailed({ id: current.id, text: (e as Error).message });
+            setSent(current.id); // si el servidor sí lo recibió, la recarga lo dice
             load();
         } finally {
             setSending(false);
