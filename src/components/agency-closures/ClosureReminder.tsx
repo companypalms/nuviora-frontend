@@ -4,13 +4,16 @@
 import React, { useEffect, useState } from "react";
 import { Alert, AlertTitle, Button, SxProps, Theme } from "@mui/material";
 import { Link as RouterLink } from "react-router-dom";
-import { MyClosuresResponse, api } from "./closures";
+import { CLOSURES_EVENT, MyClosuresResponse, api } from "./closures";
 
 export const ClosureReminder: React.FC<{ reminder?: MyClosuresResponse["reminder"]; showLink?: boolean; sx?: SxProps<Theme> }> = ({ reminder: given, showLink = true, sx }) => {
     const [reminder, setReminder] = useState<MyClosuresResponse["reminder"]>(given ?? null);
     useEffect(() => {
         if (given !== undefined) { setReminder(given); return; }
-        api<MyClosuresResponse>("/my-closures").then((r) => setReminder(r.reminder)).catch(() => undefined);
+        const load = () => { api<MyClosuresResponse>("/my-closures").then((r) => setReminder(r.reminder)).catch(() => undefined); };
+        load();
+        window.addEventListener(CLOSURES_EVENT, load); // lo subió desde la ventana
+        return () => window.removeEventListener(CLOSURES_EVENT, load);
     }, [given]);
     if (!reminder) return null;
 

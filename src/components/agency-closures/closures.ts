@@ -37,6 +37,8 @@ export type Closure = {
     manual_total: number | null; manual_reason: string | null;
     uploaded_at: string | null; processed_at: string | null; paid_at: string | null; file: { name: string; version: number } | null;
     reminder_at: string; reminder_due: boolean;
+    /** Falso en las semanas de antes del 28/12/2026: ya no se le piden */
+    required?: boolean;
     // .206: lo que se le descuenta a la agencia por faltantes y lo que queda por pagar
     // CLIENTE (S5): también las ventas no reportadas (sale), lo retenido hasta que decidas (kind hold, «Soltar» si releasable) y
     // lo que se le devuelve de lo retenido (kind release, monto negativo)
@@ -173,9 +175,10 @@ export const upload = async <T = { message: string }>(url: string, fields: Recor
     const form = new FormData();
     Object.entries(fields).forEach(([k, v]) => { if (v !== null && v !== undefined && v !== "") form.append(k, v); });
     const { status, response } = await request(url, "POST", form, true);
+    if (typeof (response as Response | undefined)?.json !== "function") throw new Error("No llegó la respuesta del servidor. Revisa tu conexión y vuelve a intentar.");
     const json = await response.json().catch(() => ({}));
     if (status >= 400) {
-        const message = json?.message || (json?.errors ? Object.values(json.errors).flat().join(" ") : null) || `Error ${status}`;
+        const message = json?.message || (json?.errors ? Object.values(json.errors).flat().join(" ") : null) || "El servidor no pudo recibir el archivo. Vuelve a intentar en un momento.";
         throw new Error(message);
     }
     return json as T;

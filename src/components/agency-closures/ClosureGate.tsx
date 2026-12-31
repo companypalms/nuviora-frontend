@@ -6,6 +6,7 @@
 // abajo. No frena el trabajo, y nunca sale encima de otra ventana: espera a que se cierre, y si otra se abre, se quita. Sin montos.
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { Box, Button, CircularProgress, Dialog, Stack, Typography, useMediaQuery, useTheme } from "@mui/material";
+import { visuallyHidden } from "@mui/utils";
 import { CheckRounded, UploadFileRounded } from "@mui/icons-material";
 import { usePermissions } from "../../hooks/usePermissions";
 import { useUserStore } from "../../store/user/UserStore";
@@ -32,7 +33,7 @@ const setQuiet = (userId: number, until: number) => {
     try { localStorage.setItem(key(userId), String(until)); } catch { /* sin memoria en el navegador, vuelve a salir */ }
 };
 /** Otra ventana abierta (de MUI), aunque sea un menú: lo que la agencia está haciendo va primero. */
-const otherOpen = () => !!document.querySelector(`.MuiModal-root:not(.MuiModal-hidden):not(.${OURS})`);
+const otherOpen = () => !!document.querySelector(`.MuiModal-root:not(.MuiModal-hidden):not(.${OURS}), [role="dialog"][aria-label="Guía"]`);
 const longDay = (iso: string) => new Date(`${iso}T12:00:00`).toLocaleDateString("es-VE", { weekday: "long", day: "numeric", month: "long" }).replace(",", "");
 
 export const ClosureGate = () => {
@@ -43,16 +44,20 @@ export const ClosureGate = () => {
     const [closures, setClosures] = useState<MyClosure[]>([]);
     const [sent, setSent] = useState<number | null>(null); // el que se acaba de subir desde aquí
     const [found, setFound] = useState<number | null>(null);
-    const [file, setFile] = useState<File | null>(null);
-    const [error, setError] = useState<string | null>(null);
+    // Con la semana de la que son: si mientras tanto toca otra, no se manda a la que no es
+    const [picked, setPicked] = useState<{ id: number; file: File } | null>(null);
+    const [failed, setFailed] = useState<{ id: number; text: string } | null>(null);
+    const [locked, setLocked] = useState(false); // el chat interno por contestar va primero
     const [sending, setSending] = useState(false);
-    const [screen, setScreen] = useState({ busy: true, quiet: true, lift: false });
+    const [screen, setScreen] = useState({ busy: true, quiet: true, lift: 0 });
     const input = useRef<HTMLInputElement>(null);
 
     const load = useCallback(async () => {
         if (!isAgency) return;
-        // Si no llega (sin conexión, o el chat interno por contestar), queda lo último que se supo: no traba a nadie
-        await api<MyClosuresResponse>("/my-closures").then((r) => setClosures(r.closures)).catch(() => undefined);
+        // Si no llega (sin conexión), queda lo último que se supo: no traba a nadie
+        await api<MyClosuresResponse>("/my-closures")
+            .then((r) => { setClosures(r.closures); setLocked(false); })
+            .catch((e: { status?: number }) => { if (e.status === 423) setLocked(true); });
     }, [isAgency]);
 
     useEffect(() => {
@@ -87,13 +92,18 @@ export const ClosureGate = () => {
     useEffect(() => {
         if (!waiting) return;
         const timer = window.setInterval(() => {
-            const next = { busy: otherOpen(), quiet: Date.now() < quietUntil(userId), lift: !!document.getElementById("ready-gate-later") };
+            const next = { busy: otherOpen(), quiet: Date.now() < quietUntil(userId), lift: document.getElementById("ready-gate-later")?.offsetHeight ?? 0 };
             setScreen((now) => (now.busy === next.busy && now.quiet === next.quiet && now.lift === next.lift ? now : next));
         }, LOOK);
-        return () => window.clearInterval(timer);
+        return () => {
+            window.clearInterval(timer);
+            setScreen((s) => ({ ...s, busy: true })); // la próxima vez, primero mira si hay otra ventana
+        };
     }, [waiting, userId]);
 
-    if (!isAgency || !current) return null;
+    if (!isAgency || !current || locked) return null;
+    const file = picked?.id === current.id ? picked.file : null;
+    const error = failed?.id === current.id ? failed.text : null;
 
     const later = () => {
         setQuiet(userId, Date.now() + SNOOZE);
@@ -107,38 +117,38 @@ export const ClosureGate = () => {
     if (screen.quiet && !uploaded) {
         return (
             <Button onClick={back} disableElevation variant="contained" startIcon={<UploadFileRounded />} sx={{ ...geist, ...inkSx(t), position: "fixed", left: "50%", transform: "translateX(-50%)", zIndex: 1190,
-                bottom: { xs: `calc(${screen.lift ? 152 : 96}px + env(safe-area-inset-bottom))`, sm: screen.lift ? 80 : 24 }, minHeight: 48, maxWidth: "calc(100vw - 32px)", textTransform: "none", fontWeight: 600, boxShadow: "0 8px 24px rgba(0,0,0,.25)" }}>
+                bottom: { xs: `calc(${96 + (screen.lift ? screen.lift + 8 : 0)}px + env(safe-area-inset-bottom))`, sm: 24 + (screen.lift ? screen.lift + 8 : 0) }, minHeight: 48, width: "max-content", maxWidth: "calc(100vw - 32px)", textTransform: "none", fontWeight: 600, boxShadow: "0 8px 24px rgba(0,0,0,.25)" }}>
                 Te falta subir el cierre
             </Button>
         );
     }
     if (screen.busy) return null;
 
-    const pick = (picked: File | undefined) => {
-        if (!picked) return;
-        const problem = fileProblem(picked);
-        setError(problem);
-        setFile(problem ? null : picked);
+    const pick = (chosen: File | undefined) => {
+        if (!chosen) return;
+        const text = fileProblem(chosen);
+        setFailed(text ? { id: current.id, text } : null);
+        setPicked(text ? null : { id: current.id, file: chosen });
     };
     const send = async () => {
         if (!file || sending) return;
         setSending(true);
-        setError(null);
+        setFailed(null);
         try {
             await upload(`/my-closures/${current.id}/upload`, { file });
             setSent(current.id);
             // Mientras llega la respuesta, ya se ve que se está leyendo
             setClosures((list) => list.map((c) => (c.id === current.id ? { ...c, needs_new_file: false, problem: null, reading: true, reminder: false } : c)));
-            setFile(null);
+            setPicked(null);
             window.dispatchEvent(new Event(CLOSURES_EVENT));
         } catch (e) {
-            setError((e as Error).message);
+            setFailed({ id: current.id, text: (e as Error).message });
             load();
         } finally {
             setSending(false);
         }
     };
-    const close = () => { setSent(null); setFound(null); setError(null); };
+    const close = () => { setSent(null); setFound(null); setFailed(null); };
 
     const at = uploaded ? 3 : found === current.id || current.needs_new_file || file ? 2 : 1;
     const received = !!uploaded && !reading;
@@ -169,10 +179,11 @@ export const ClosureGate = () => {
         <Dialog open className={OURS} fullScreen={phone} fullWidth maxWidth="sm" aria-labelledby="closure-gate-title" aria-describedby="closure-gate-help"
             PaperProps={{ sx: { ...geist, borderRadius: phone ? 0 : "12px", color: t.ink, maxHeight: phone ? "100%" : "92vh" } }}>
             <VersionBar /> {/* esta ventana tapa la barra de arriba */}
+            <Box role="status" sx={visuallyHidden}>{received ? "Listo, ya recibimos tu cierre." : reading ? "Lo estamos leyendo. Puede tardar un par de minutos." : ""}</Box>
             <Box sx={{ p: { xs: 2, sm: 3 }, pb: 1.5 }}>
                 <Typography id="closure-gate-title" component="h2" sx={{ fontSize: 22, fontWeight: 600, lineHeight: 1.25 }}>{received ? "Listo, ya recibimos tu cierre" : "Sube tu cierre de la semana"}</Typography>
                 <Typography id="closure-gate-help" sx={{ fontSize: 15, color: t.muted, mt: 0.5 }}>
-                    Semana del {longDay(current.period_start)} al {longDay(current.period_end)}. {received ? "Ahora lo revisamos para procesar tu pago." : "Con tu archivo revisamos las carreras y procesamos tu pago."}
+                    Semana del {longDay(current.period_start)} al {longDay(current.period_end)}. {received ? "Gracias. Ahora lo revisamos para procesar tu pago." : "Con tu archivo revisamos las carreras y procesamos tu pago."}
                 </Typography>
                 {due.length > 1 && !uploaded && <Typography sx={{ fontSize: 14, fontWeight: 600, mt: 1 }}>Faltan {due.length} semanas. Empieza por esta.</Typography>}
             </Box>
@@ -209,7 +220,7 @@ export const ClosureGate = () => {
                     </>
                 ))}
                 {step(3, "Revisamos que se lea", reading ? "Lo estamos leyendo" : "Lo hace el sistema", (
-                    <Stack direction="row" spacing={1.5} alignItems="center" role="status">
+                    <Stack direction="row" spacing={1.5} alignItems="center">
                         <CircularProgress size={20} sx={{ color: t.ink, flex: "none" }} aria-hidden />
                         <Typography sx={{ fontSize: 14 }}>Puede tardar un par de minutos. Puedes seguir trabajando: si hay que corregir algo, te lo decimos aquí.</Typography>
                     </Stack>

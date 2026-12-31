@@ -135,7 +135,7 @@ export const ReadyGate = ({ onOpenOrder }: { onOpenOrder?: (id: number) => void 
 
     if (Date.now() < quietUntil) {
         return (
-            <Button id="ready-gate-later" onClick={back} disableElevation variant="contained" sx={{ ...geist, ...inkSx(t), position: "fixed", left: "50%", transform: "translateX(-50%)", zIndex: 1190,
+            <Button id="ready-gate-later" onClick={back} disableElevation variant="contained" sx={{ ...geist, ...inkSx(t), position: "fixed", left: "50%", transform: "translateX(-50%)", zIndex: 1190, width: "max-content",
                 bottom: { xs: "calc(96px + env(safe-area-inset-bottom))", sm: 24 }, minHeight: 48, maxWidth: "calc(100vw - 32px)", textTransform: "none", fontWeight: 600, boxShadow: "0 8px 24px rgba(0,0,0,.25)" }}>
                 {missing ? `Te falta: ${missing} · Seguir` : "Ver qué falta para recibir órdenes"}
             </Button>

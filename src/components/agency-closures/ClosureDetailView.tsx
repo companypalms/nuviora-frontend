@@ -185,7 +185,7 @@ export const ClosureDetailView: React.FC<{ id: number }> = ({ id }) => {
 
             {c.status === "pendiente_archivo" && (
                 <Alert severity={c.reminder_due ? "warning" : "info"}>
-                    La agencia todavía no subió su archivo. {c.reminder_due ? "Ya está viendo el aviso en su panel." : `El aviso le aparece el ${dateTime(c.reminder_at)}.`} También puedes subirlo tú.
+                    La agencia todavía no subió su archivo. {c.required === false ? "Es de antes del 28/12/2026: ya no se le pide." : c.reminder_due ? "Ya está viendo el aviso en su panel." : `El aviso le aparece el ${dateTime(c.reminder_at)}.`} También puedes subirlo tú.
                 </Alert>
             )}
             {s.rows === undefined && (
