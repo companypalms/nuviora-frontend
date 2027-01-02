@@ -7,6 +7,7 @@ import { Box, Button, Chip, Link, Stack, Table, TableBody, TableCell, TableConta
 import { toast } from "react-toastify";
 import { Panel, PanelHeader } from "../ui/surface/Panel";
 import { STATUS_COLOR } from "../agency-closures/closures";
+import { PayOutsideDialog } from "../agency-closures/PayOutsideDialog";
 import { SettleCashDialog } from "./SettleCashDialog";
 import { AgencyCashRow, AgencyClosureSummary, FinanceOptions, api, cashAmount, day, errorMessage, money } from "./finance";
 
@@ -16,12 +17,13 @@ const week = (c: AgencyClosureSummary) => `${day(c.period_start).slice(0, 5)} al
 const closureAmount = (c: AgencyClosureSummary) => {
     if (c.status === "pagado") return <>{money(c.payment_amount ?? c.approved)}<Typography variant="caption" color="text.secondary" display="block">pagado el {c.paid_at ? day(c.paid_at) : "—"}{c.payment_method ? ` · ${c.payment_method}` : ""}</Typography></>;
     if (c.status === "listo_pago") return <>{money(c.approved)}<Typography variant="caption" color="warning.main" display="block">aprobado, por pagar</Typography></>;
-    return <>{money(c.provisional)}<Typography variant="caption" color="text.secondary" display="block">provisional</Typography></>;
+    return <>{money(c.provisional)}<Typography variant="caption" color="text.secondary" display="block">{c.overdue ? "estimado, por pagar" : "provisional"}</Typography></>;
 };
 
 export const AgenciesTab: React.FC<{ options: FinanceOptions }> = ({ options }) => {
     const [rows, setRows] = useState<AgencyCashRow[] | null>(null);
     const [settling, setSettling] = useState<AgencyCashRow | null>(null);
+    const [outside, setOutside] = useState<AgencyCashRow | null>(null);
 
     const load = useCallback(() => {
         api<{ agencies: AgencyCashRow[] }>("/finance/agencies").then((r) => setRows(r.agencies)).catch((e) => toast.error(errorMessage(e)));
@@ -53,6 +55,16 @@ export const AgenciesTab: React.FC<{ options: FinanceOptions }> = ({ options }) 
                             <Typography variant="h6" color={a.owed_usd > 0 ? "warning.main" : undefined}>{money(a.owed_usd)}</Typography>
                             <Typography variant="caption" color="text.secondary">{a.payables.filter((p) => p.balance > 0).length} cierre(s) por pagar</Typography>
                         </Box>
+                        {a.estimated.length > 0 && (
+                            <Box>
+                                <Typography variant="caption" color="text.secondary">Le debemos (estimado, sin aprobar)</Typography>
+                                <Typography variant="h6" color="warning.main">{money(a.estimated_usd)}</Typography>
+                                <Typography variant="caption" color="text.secondary" display="block">
+                                    {a.estimated.length === 1 ? "una semana vencida" : `${a.estimated.length} semanas vencidas`}, con lo que calcula el sistema
+                                </Typography>
+                                {a.estimated.some((w) => w.can_pay_outside) && <Button size="small" variant="outlined" sx={{ mt: 0.75 }} onClick={() => setOutside(a)}>Ya lo pagué por fuera</Button>}
+                            </Box>
+                        )}
                     </Stack>
                     {a.closures.length > 0 && (
                         <TableContainer>
@@ -82,6 +94,10 @@ export const AgenciesTab: React.FC<{ options: FinanceOptions }> = ({ options }) 
                     )}
                 </Panel>
             ))}
+            {outside && (
+                <PayOutsideDialog agency={outside.name} accounts={options.financial_accounts} onClose={() => setOutside(null)} onSaved={() => { setOutside(null); load(); }}
+                    weeks={outside.estimated.filter((w) => w.can_pay_outside).map((w) => ({ id: w.closure_id, week: w.week, amount: w.amount_usd, due: w.due_on, trips: w.trips, start: w.period_start }))} />
+            )}
             <SettleCashDialog agency={settling} accounts={options.financial_accounts} onClose={() => setSettling(null)} onSaved={() => { setSettling(null); load(); }} />
         </Stack>
     );

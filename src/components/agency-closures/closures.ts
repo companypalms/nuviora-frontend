@@ -44,6 +44,8 @@ export type Closure = {
     // lo que se le devuelve de lo retenido (kind release, monto negativo)
     charges?: ClosureCharge[];
     charges_total?: number; to_pay?: number | null;
+    /** Se pagó por fuera, sin archivo: se puede deshacer */
+    paid_outside?: boolean;
 };
 
 export type ClosureCharge = {
@@ -74,6 +76,7 @@ export type ClosureDetail = Closure & {
     debt: { amount: number; paid: number; balance: number; compensated: number } | null;
     pay_accounts: { id: number; name: string; currency: string }[];
     cash_start_date: string;
+    can_pay_outside?: boolean;
     binance_rate: number;
     // Aprobar el cierre completo (Fran, 15/10/2026): casos abiertos, lo que cobra la agencia por ellos y el total del cierre
     // si se aprueba lo de la agencia

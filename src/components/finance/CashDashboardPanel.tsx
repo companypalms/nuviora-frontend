@@ -62,7 +62,8 @@ export const CashDashboardPanel: React.FC<Props> = ({ from, to, compact, onOpenC
                         <Card label="Por cobrar" value={`≈ ${money(data.receivable_usd)}`}
                             hint={data.other_receivable_usd > 0 ? `agencias y ${money(data.other_receivable_usd)} de otras cuentas` : "el efectivo de las agencias"} />
                         <Card label="Por pagar" value={`≈ ${money(data.payable_usd)}`} tone={data.payable_overdue_usd > 0 ? "error" : undefined}
-                            hint={data.payable_overdue_usd > 0 ? `${money(data.payable_overdue_usd)} vencido` : "nada vencido"} />
+                            hint={[data.payable_overdue_usd > 0 ? `${money(data.payable_overdue_usd)} vencido` : data.payable_estimated_usd ? null : "nada vencido",
+                                data.payable_estimated_usd ? `${money(data.payable_estimated_usd)} estimado, de ${data.payable_estimated_weeks === 1 ? "una semana" : `${data.payable_estimated_weeks} semanas`} de agencias sin aprobar` : null].filter(Boolean).join(" · ")} />
                         <Card label="Entradas del período" value={`≈ ${money(data.inflow_usd)}`} hint="sin movimientos entre cuentas" tone="success" />
                         <Card label="Salidas del período" value={`≈ ${money(data.outflow_usd)}`} hint="sin movimientos entre cuentas" />
                     </Box>
@@ -98,10 +99,11 @@ export const CashDashboardPanel: React.FC<Props> = ({ from, to, compact, onOpenC
                                             </TableHead>
                                             <TableBody>
                                                 {data.upcoming.map((u) => (
-                                                    <TableRow key={`${u.type}-${u.payable_id ?? u.recurring_id}-${u.date}`}>
+                                                    <TableRow key={`${u.type}-${u.payable_id ?? u.recurring_id ?? u.agency_id}-${u.date}`}>
                                                         <TableCell sx={{ whiteSpace: "nowrap" }}>
                                                             {u.date ? day(u.date) : "sin fecha"}
                                                             {u.overdue && <Chip size="small" color="error" label="Vencido" sx={{ ml: 1 }} />}
+                                                            {u.type === "estimated" && <Chip size="small" label="Estimado" sx={{ ml: 1 }} />}
                                                         </TableCell>
                                                         <TableCell>{u.payee}</TableCell>
                                                         <TableCell sx={{ minWidth: 160 }}>{u.description}</TableCell>
@@ -109,7 +111,7 @@ export const CashDashboardPanel: React.FC<Props> = ({ from, to, compact, onOpenC
                                                         <TableCell align="right" sx={{ whiteSpace: "nowrap" }}>
                                                             {u.closure_id
                                                                 ? <Link href={`/admin/cierres-agencias/${u.closure_id}`} underline="hover" variant="body2">Pagar en Cierres</Link>
-                                                                : <Typography variant="caption" color="text.secondary">{u.type === "recurring" ? "en Gastos recurrentes" : "en Por pagar"}</Typography>}
+                                                                : <Typography variant="caption" color="text.secondary">{u.type === "recurring" ? "en Gastos recurrentes" : u.type === "estimated" ? "en Agencias" : "en Por pagar"}</Typography>}
                                                         </TableCell>
                                                     </TableRow>
                                                 ))}

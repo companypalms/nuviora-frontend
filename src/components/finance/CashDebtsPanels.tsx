@@ -16,24 +16,27 @@ import { PayDialog } from "./PayDialog";
 import { Currency, FinanceOptions, PAYABLE_STATUS, Payable, accountsFor, api, day, errorMessage, inCurrency, money, todayCaracas } from "./finance";
 
 type PayableRow = Payable & { closure_id: number | null };
+type EstimatedAgency = { agency_id: number; agency: string; weeks: number; amount_usd: number; oldest: string };
 
 export const PayablesPanel: React.FC<{ options: FinanceOptions; onChanged: () => void }> = ({ options, onChanged }) => {
     const [rows, setRows] = useState<PayableRow[] | null>(null);
+    const [estimated, setEstimated] = useState<EstimatedAgency[]>([]);
     const [types, setTypes] = useState<Record<string, string>>({});
     const [paying, setPaying] = useState<Payable | null>(null);
     const load = useCallback(() => {
-        api<{ payables: PayableRow[]; payee_types: Record<string, string> }>("/finance/cash/payables")
-            .then((r) => { setRows(r.payables); setTypes(r.payee_types); }).catch((e) => toast.error(errorMessage(e)));
+        api<{ payables: PayableRow[]; estimated?: EstimatedAgency[]; payee_types: Record<string, string> }>("/finance/cash/payables")
+            .then((r) => { setRows(r.payables); setEstimated(r.estimated ?? []); setTypes(r.payee_types); }).catch((e) => toast.error(errorMessage(e)));
     }, []);
     useEffect(() => { load(); }, [load]);
 
-    const total = rows?.reduce((s, p) => s + p.balance_usd, 0) ?? 0;
+    const guess = estimated.reduce((s, e) => s + e.amount_usd, 0);
+    const total = (rows?.reduce((s, p) => s + p.balance_usd, 0) ?? 0) + guess;
     const overdue = rows?.filter((p) => p.status === "overdue").reduce((s, p) => s + p.balance_usd, 0) ?? 0;
 
     return (
         <Panel>
-            <PanelHeader title="Por pagar" subtitle={rows ? `Se debe ${money(total)}${overdue > 0 ? `, de los cuales ${money(overdue)} están vencidos` : ""}.` : undefined} />
-            {!rows ? <Typography color="text.secondary">Cargando…</Typography> : rows.length === 0 ? <Typography color="text.secondary">No se debe nada.</Typography> : (
+            <PanelHeader title="Por pagar" subtitle={rows ? `Se debe ${money(total)}${overdue > 0 ? `, de los cuales ${money(overdue)} están vencidos` : ""}${guess > 0 ? `. ${money(guess)} es un estimado de las semanas de agencias sin aprobar` : ""}.` : undefined} />
+            {!rows ? <Typography color="text.secondary">Cargando…</Typography> : rows.length + estimated.length === 0 ? <Typography color="text.secondary">No se debe nada.</Typography> : (
                 <TableContainer>
                     <Table size="small">
                         <TableHead>
@@ -43,6 +46,19 @@ export const PayablesPanel: React.FC<{ options: FinanceOptions; onChanged: () =>
                             </TableRow>
                         </TableHead>
                         <TableBody>
+                            {estimated.map((e) => (
+                                <TableRow key={`agencia-${e.agency_id}`}>
+                                    <TableCell>
+                                        <Typography variant="body2">{e.agency}</Typography>
+                                        <Typography variant="caption" color="text.secondary">Agencia</Typography>
+                                    </TableCell>
+                                    <TableCell sx={{ minWidth: 180 }}>{e.weeks === 1 ? "Una semana sin aprobar" : `${e.weeks} semanas sin aprobar`}, con lo que calcula el sistema</TableCell>
+                                    <TableCell sx={{ whiteSpace: "nowrap" }}>{day(e.oldest)}<Chip size="small" label="Estimado" sx={{ ml: 1 }} /></TableCell>
+                                    <TableCell align="right" sx={{ whiteSpace: "nowrap" }}>{money(e.amount_usd)}</TableCell>
+                                    <TableCell align="right" sx={{ whiteSpace: "nowrap" }}><b>{money(e.amount_usd)}</b></TableCell>
+                                    <TableCell align="right"><Typography variant="caption" color="text.secondary">en Agencias</Typography></TableCell>
+                                </TableRow>
+                            ))}
                             {rows.map((p) => (
                                 <TableRow key={p.id}>
                                     <TableCell>

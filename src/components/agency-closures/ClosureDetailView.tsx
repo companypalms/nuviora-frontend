@@ -15,6 +15,7 @@ import { Panel } from "../ui/surface/Panel";
 import { ApproveDialog } from "./ApproveDialog";
 import { DiscrepancyDialog } from "./DiscrepancyDialog";
 import { PayDialog } from "./PayDialog";
+import { PayOutsideDialog } from "./PayOutsideDialog";
 import { ACCEPT, ClosureRow, ClosureShow, FIELD_LABEL, GapPart, STATUS_COLOR, api, chargeGroups, dateTime, day, download, money, signedMoney, systemOf, upload, waitingText } from "./closures";
 import { clientsApi } from "../clients/clientsApi";
 import { ClosureCompare } from "./ClosureCompare";
@@ -25,6 +26,7 @@ const ACTION_LABEL: Record<string, string> = {
     closure_file_uploaded: "Subió el archivo", closure_file_replaced: "Reemplazó el archivo", closure_reprocessed: "Volvió a procesar",
     discrepancy_resolved: "Resolvió un caso", closure_bulk_approved: "Aprobó el cierre completo", discrepancy_reopened: "Reabrió un caso", discrepancy_note: "Anotó", row_linked: "Enlazó una fila a mano", courier_trip_moved: "Pasó una encomienda a otro viaje",
     closure_approved: "Monto final aprobado", closure_reopened: "Volvió a revisión", closure_paid: "Registró el pago",
+    closure_paid_outside: "Lo marcó pagado por fuera", closure_outside_undone: "Deshizo el pago por fuera",
 };
 
 const Stat: React.FC<{ label: string; value: string; hint?: string; strong?: boolean; color?: string }> = ({ label, value, hint, strong, color }) => (
@@ -113,6 +115,7 @@ export const ClosureDetailView: React.FC<{ id: number }> = ({ id }) => {
     const [part, setPart] = useState<GapPart | null>(null);
     const [selected, setSelected] = useState<number | null>(null);
     const [paying, setPaying] = useState(false);
+    const [outside, setOutside] = useState(false);
     const [approving, setApproving] = useState<null | "agency" | "manual">(null);
     const [busy, setBusy] = useState(false);
     const phone = useMediaQuery((t: Theme) => t.breakpoints.down("sm"));
@@ -150,6 +153,12 @@ export const ClosureDetailView: React.FC<{ id: number }> = ({ id }) => {
         try { toast.success((await api<{ message: string }>(`/delivery/closures/${c.id}/reprocess`, "POST")).message); load(); }
         catch (e) { toast.error((e as Error).message); } finally { setBusy(false); }
     };
+    const undoOutside = async () => {
+        if (!window.confirm(`¿Deshacer este pago? ${money(c.payment?.amount)} vuelven a la cuenta de donde salieron y la semana queda otra vez por pagar.`)) return;
+        setBusy(true);
+        try { toast.success((await api<{ message: string }>(`/delivery/closures/${c.id}/undo-outside`, "POST")).message); load(); }
+        catch (e) { toast.error((e as Error).message); } finally { setBusy(false); }
+    };
     const s = c.summary ?? {};
     const current = data.files.find((f) => f.is_current);
     const pick = (p: GapPart) => {
@@ -181,11 +190,20 @@ export const ClosureDetailView: React.FC<{ id: number }> = ({ id }) => {
                 {c.file && c.status !== "pagado" && !processing && <Button startIcon={<RefreshRounded />} onClick={reprocess} disabled={busy}>Volver a procesar</Button>}
                 {c.status === "listo_pago" && <Button onClick={() => setApproving("manual")}>Otro monto</Button>}
                 {c.status === "listo_pago" && <Button variant="contained" startIcon={<PaymentsRounded />} onClick={() => setPaying(true)}>Registrar pago</Button>}
+                {c.can_pay_outside && <Button variant="outlined" startIcon={<PaymentsRounded />} onClick={() => setOutside(true)} disabled={busy}>Ya lo pagué por fuera</Button>}
             </Stack>
 
             {c.status === "pendiente_archivo" && (
                 <Alert severity={c.reminder_due ? "warning" : "info"}>
                     La agencia todavía no subió su archivo. {c.required === false ? "Es de antes del 28/12/2026: ya no se le pide." : c.reminder_due ? "Ya está viendo el aviso en su panel." : `El aviso le aparece el ${dateTime(c.reminder_at)}.`} También puedes subirlo tú.
+                </Alert>
+            )}
+            {c.paid_outside && c.payment && (
+                <Alert severity="success" action={<Stack direction="row">
+                    {c.payment.has_receipt && <Button size="small" color="inherit" onClick={() => download(`/delivery/closures/${c.id}/receipt`, `comprobante-cierre-${c.id}`)}>Comprobante</Button>}
+                    <Button size="small" color="inherit" onClick={undoOutside} disabled={busy}>Deshacer</Button>
+                </Stack>}>
+                    Pagado por fuera: {money(c.payment.amount)} el {day(c.payment.date)}{c.payment.reference ? ` (ref. ${c.payment.reference})` : ""}. Lo marcó {c.paid_by}.
                 </Alert>
             )}
             {s.rows === undefined && (
@@ -391,6 +409,10 @@ export const ClosureDetailView: React.FC<{ id: number }> = ({ id }) => {
             {row && <DiscrepancyDialog closureId={c.id} row={row} editable={editable} onClose={() => setSelected(null)} onChanged={() => load()} />}
             {approving && <ApproveDialog closure={c} mode={approving} onClose={() => setApproving(null)} onApproved={() => { setApproving(null); load(); }} />}
             {paying && <PayDialog closure={c} onClose={() => setPaying(false)} onPaid={() => { setPaying(false); load(); }} />}
+            {outside && (
+                <PayOutsideDialog agency={c.agency ?? ""} accounts={c.pay_accounts} onClose={() => setOutside(false)} onSaved={() => { setOutside(false); load(); }}
+                    weeks={[{ id: c.id, week: c.week, amount: c.provisional ?? 0, due: c.reminder_at.slice(0, 10), trips: c.trips_count, start: c.period_start }]} />
+            )}
         </Stack>
     );
 };

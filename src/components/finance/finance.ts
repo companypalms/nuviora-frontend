@@ -374,12 +374,15 @@ export type CashCompanyAccount = {
 
 /** §46 y §48: el tablero de la caja. Todo en USD aproximado (los Bs con la tasa de Binance). */
 export type UpcomingPayment = {
-    type: "payable" | "recurring"; date: string | null; payee: string; description: string; amount: number; currency: Currency; amount_usd: number;
-    overdue: boolean; payable_id: number | null; closure_id: number | null; recurring_id: number | null;
+    type: "payable" | "recurring" | "estimated"; date: string | null; payee: string; description: string; amount: number; currency: Currency; amount_usd: number;
+    overdue: boolean; payable_id: number | null; closure_id: number | null; recurring_id: number | null; agency_id?: number;
 };
 export type CashDashboard = {
     from: string; to: string; binance_rate: number | null; available_usd: number; agencies_usd: number; shipping_funds_usd?: number; receivable_usd: number; other_receivable_usd: number;
-    payable_usd: number; payable_overdue_usd: number; inflow_usd: number; outflow_usd: number;
+    payable_usd: number; payable_overdue_usd: number;
+    /** De lo por pagar, las semanas vencidas de las agencias sin aprobar. Un reporte guardado antes no lo trae */
+    payable_estimated_usd?: number; payable_estimated_weeks?: number;
+    inflow_usd: number; outflow_usd: number;
     inflow_by_kind: { kind: string; label: string; usd: number }[]; outflow_by_kind: { kind: string; label: string; usd: number }[];
     upcoming: UpcomingPayment[]; upcoming_usd: number; upcoming_days: number; inventory_capital_usd: number; recurring_soon_usd: number;
 };
@@ -480,6 +483,14 @@ export const CASH_CURRENCY_LABEL: Record<CashCurrency, string> = { VES: "Bolíva
 export type AgencyClosureSummary = {
     id: number; period_start: string; period_end: string; status: string; status_label: string; provisional: number; approved: number | null;
     paid_at: string | null; payment_amount: number | null; payment_method: string | null;
+    /** Pasó su miércoles sin aprobarse: cuenta como deuda estimada */
+    overdue?: boolean;
+};
+
+/** Una semana vencida sin aprobar (EstimatedAgencyDebts del servidor). */
+export type EstimatedWeek = {
+    closure_id: number; agency_id: number; agency: string; week: string; period_start: string; period_end: string; due_on: string; status: string; status_label: string;
+    trips: number; amount_usd: number; without_distance: number; can_pay_outside: boolean;
 };
 
 export type AgencyCashRow = {
@@ -487,4 +498,5 @@ export type AgencyCashRow = {
     cash: { account_id: number; currency: CashCurrency; balance: number; balance_usd: number | null; opening_balance: number | null }[];
     payables: { id: number; description: string; amount: number; paid: number; balance: number; issued_at: string; status: PayableStatus; closure_id: number | null }[];
     closures: AgencyClosureSummary[];
+    estimated_usd: number; estimated: EstimatedWeek[];
 };
