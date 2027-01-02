@@ -74,7 +74,7 @@ export const ReportDialog: React.FC<{ reportId: number | null; onClose: () => vo
                         <Divider />
                         <Typography variant="body2">
                             Caja disponible al generarlo: <b>≈ {money(data.content.cash.available_usd)}</b> · en agencias ≈ {money(data.content.cash.agencies_usd)}
-                            {" "}· por pagar ≈ {money(data.content.cash.payable_usd)} · transporte de inventario {money(data.content.transport.total_usd)}
+                            {" "}· por pagar ≈ {money(data.content.cash.payable_usd)}{data.content.cash.payable_estimated_usd ? ` (${money(data.content.cash.payable_estimated_usd)} estimado, de agencias sin aprobar)` : ""} · transporte de inventario {money(data.content.transport.total_usd)}
                             {" "}· cierres pendientes {data.content.closures_pending.length}
                         </Typography>
                         {(data.content.status.reasons.length > 0 || data.content.warnings.length > 0) && (

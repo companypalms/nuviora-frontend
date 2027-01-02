@@ -154,7 +154,7 @@ export const ClosureDetailView: React.FC<{ id: number }> = ({ id }) => {
         catch (e) { toast.error((e as Error).message); } finally { setBusy(false); }
     };
     const undoOutside = async () => {
-        if (!window.confirm(`¿Deshacer este pago? ${money(c.payment?.amount)} vuelven a la cuenta de donde salieron y la semana queda otra vez por pagar.`)) return;
+        if (!window.confirm(`¿Deshacer este pago? ${c.payment?.account ? `${money(c.payment.amount)} vuelven a ${c.payment.account}` : "No se mueve dinero de ninguna cuenta, porque no salió de ninguna"}. La semana queda otra vez por pagar.`)) return;
         setBusy(true);
         try { toast.success((await api<{ message: string }>(`/delivery/closures/${c.id}/undo-outside`, "POST")).message); load(); }
         catch (e) { toast.error((e as Error).message); } finally { setBusy(false); }
@@ -199,11 +199,14 @@ export const ClosureDetailView: React.FC<{ id: number }> = ({ id }) => {
                 </Alert>
             )}
             {c.paid_outside && c.payment && (
-                <Alert severity="success" action={<Stack direction="row">
-                    {c.payment.has_receipt && <Button size="small" color="inherit" onClick={() => download(`/delivery/closures/${c.id}/receipt`, `comprobante-cierre-${c.id}`)}>Comprobante</Button>}
-                    <Button size="small" color="inherit" onClick={undoOutside} disabled={busy}>Deshacer</Button>
-                </Stack>}>
-                    Pagado por fuera: {money(c.payment.amount)} el {day(c.payment.date)}{c.payment.reference ? ` (ref. ${c.payment.reference})` : ""}. Lo marcó {c.paid_by}.
+                <Alert severity="success">
+                    Pagado por fuera: {money(c.payment.amount)} el {day(c.payment.date)}{c.payment.reference ? ` (ref. ${c.payment.reference})` : ""}
+                    {c.payment.account ? `, de ${c.payment.account}` : ", sin salir de ninguna cuenta"}. Lo marcó {c.paid_by}.
+                    <Stack direction="row" gap={1} flexWrap="wrap" sx={{ mt: 1 }}>
+                        {c.payment.has_receipt && <Button size="small" variant="outlined" color="inherit" sx={{ minHeight: { xs: 48, sm: 36 } }}
+                            onClick={() => download(`/delivery/closures/${c.id}/receipt`, `comprobante-cierre-${c.id}`)}>Comprobante</Button>}
+                        <Button size="small" variant="outlined" color="inherit" sx={{ minHeight: { xs: 48, sm: 36 } }} onClick={undoOutside} disabled={busy}>Deshacer</Button>
+                    </Stack>
                 </Alert>
             )}
             {s.rows === undefined && (
@@ -212,7 +215,7 @@ export const ClosureDetailView: React.FC<{ id: number }> = ({ id }) => {
                 </Panel>
             )}
             {processing && <Alert severity="info">Procesando el archivo{current ? ` (${current.name})` : ""}… Con un PDF puede tardar un par de minutos.</Alert>}
-            {c.processing_error && (
+            {c.processing_error && !c.paid_outside && (
                 <Alert severity="error">
                     No se pudo procesar el archivo: {c.processing_error}
                     {/columnas|mapeo/i.test(c.processing_error) && " Corrige las columnas en la pestaña Configuración y vuelve a procesar."}
@@ -411,7 +414,7 @@ export const ClosureDetailView: React.FC<{ id: number }> = ({ id }) => {
             {paying && <PayDialog closure={c} onClose={() => setPaying(false)} onPaid={() => { setPaying(false); load(); }} />}
             {outside && (
                 <PayOutsideDialog agency={c.agency ?? ""} accounts={c.pay_accounts} onClose={() => setOutside(false)} onSaved={() => { setOutside(false); load(); }}
-                    weeks={[{ id: c.id, week: c.week, amount: c.provisional ?? 0, due: c.reminder_at.slice(0, 10), trips: c.trips_count, start: c.period_start }]} />
+                    weeks={[{ id: c.id, week: c.week, amount: c.provisional ?? 0, due: c.reminder_at.slice(0, 10), trips: c.trips_count }]} />
             )}
         </Stack>
     );

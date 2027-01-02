@@ -70,7 +70,7 @@ export const chargeGroups = (charges: ClosureCharge[]) => {
 
 export type ClosureDetail = Closure & {
     approved_by: string | null; approved_at: string | null; paid_by: string | null;
-    payment: { amount: number | null; date: string | null; method: string | null; reference: string | null; has_receipt: boolean } | null;
+    payment: { amount: number | null; date: string | null; method: string | null; reference: string | null; has_receipt: boolean; account?: string | null } | null;
     tolerance: { amount: number; percent: number | null };
     // Módulo 4 (§101, §102, R16): la deuda del cierre y las cuentas de la caja de donde puede salir el pago
     debt: { amount: number; paid: number; balance: number; compensated: number } | null;
@@ -155,7 +155,7 @@ export const FIELD_LABEL: Record<string, string> = { orden: "Número de orden", 
 
 /** .136: lo que dice el cierre mientras no hay los dos montos. */
 export const waitingText = (c: Closure) =>
-    c.processing_error ? "No se pudo procesar su archivo" : c.status === "pendiente_archivo" ? "Todavía no sube su archivo" : c.reported_total === null ? "Procesando su archivo…" : undefined;
+    c.paid_outside ? "Pagado por fuera, sin su archivo" : c.processing_error ? "No se pudo procesar su archivo" : c.status === "pendiente_archivo" ? "Todavía no sube su archivo" : c.reported_total === null ? "Procesando su archivo…" : undefined;
 
 /** .136: la parte del sistema: el cálculo interno o, sin archivo, lo que ganó por sus carreras (el provisional, `.135`). */
 export const systemOf = (c: Closure) => ({

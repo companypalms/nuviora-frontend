@@ -96,7 +96,7 @@ export const AgenciesTab: React.FC<{ options: FinanceOptions }> = ({ options }) 
             ))}
             {outside && (
                 <PayOutsideDialog agency={outside.name} accounts={options.financial_accounts} onClose={() => setOutside(null)} onSaved={() => { setOutside(null); load(); }}
-                    weeks={outside.estimated.filter((w) => w.can_pay_outside).map((w) => ({ id: w.closure_id, week: w.week, amount: w.amount_usd, due: w.due_on, trips: w.trips, start: w.period_start }))} />
+                    weeks={outside.estimated.filter((w) => w.can_pay_outside).map((w) => ({ id: w.closure_id, week: w.week, amount: w.amount_usd, due: w.due_on, trips: w.trips }))} />
             )}
             <SettleCashDialog agency={settling} accounts={options.financial_accounts} onClose={() => setSettling(null)} onSaved={() => { setSettling(null); load(); }} />
         </Stack>

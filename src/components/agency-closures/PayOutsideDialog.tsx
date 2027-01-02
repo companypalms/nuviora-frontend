@@ -10,13 +10,12 @@ import { AttachFileRounded } from "@mui/icons-material";
 import { toast } from "react-toastify";
 import { api, errorMessage, todayCaracas } from "../finance/finance";
 import { money } from "./closures";
+import { readAmount as num } from "./amount";
 
-export type OutsideWeek = { id: number; week: string; amount: number; due: string; trips: number; start: string };
+export type OutsideWeek = { id: number; week: string; amount: number; due: string; trips: number };
 type Props = { agency: string; weeks: OutsideWeek[]; accounts: { id: number; name: string; currency: string }[]; onClose: () => void; onSaved: () => void };
 
 const bs = (v: number) => `Bs ${new Intl.NumberFormat("es-VE", { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(v)}`;
-/** «2.471,33», «2471,33» o «2471.33»: con puntos de miles también. */
-const num = (s: string) => Number(s.includes(",") || /^\d{1,3}(\.\d{3})+$/.test(s.trim()) ? s.replace(/\./g, "").replace(",", ".") : s);
 const plain = (v: number) => v.toFixed(2).replace(".", ",");
 
 export const PayOutsideDialog: React.FC<Props> = ({ agency, weeks, accounts, onClose, onSaved }) => {
@@ -29,11 +28,14 @@ export const PayOutsideDialog: React.FC<Props> = ({ agency, weeks, accounts, onC
     const [reference, setReference] = useState("");
     const [receipt, setReceipt] = useState<File | null>(null);
     const [saving, setSaving] = useState(false);
+    const [error, setError] = useState<string | null>(null);
+    const buttonSx = { minHeight: { xs: 48, sm: 40 } };
 
     const usable = accounts.filter((a) => ["USD", "USDT", "VES"].includes(a.currency));
     const account = alreadyOut ? null : usable.find((a) => String(a.id) === accountId) ?? null;
     const inVes = account?.currency === "VES";
     const chosen = rows.filter((r) => r.on);
+    const one = chosen.length === 1;
     const good = (text: string) => { const n = num(text); return Number.isFinite(n) && n > 0; };
     const total = chosen.reduce((s, r) => s + (good(r.usd) ? num(r.usd) : 0), 0);
     const totalVes = chosen.reduce((s, r) => s + (good(r.ves) ? num(r.ves) : 0), 0);
@@ -42,6 +44,7 @@ export const PayOutsideDialog: React.FC<Props> = ({ agency, weeks, accounts, onC
 
     const save = async () => {
         setSaving(true);
+        setError(null);
         try {
             const body = new FormData();
             chosen.forEach((r, i) => {
@@ -56,7 +59,7 @@ export const PayOutsideDialog: React.FC<Props> = ({ agency, weeks, accounts, onC
             if (receipt) body.append("receipt", receipt);
             toast.success((await api<{ message: string }>("/delivery/closures/pay-outside", "POST", body)).message);
             onSaved();
-        } catch (e) { toast.error(errorMessage(e)); } finally { setSaving(false); }
+        } catch (e) { setError(errorMessage(e)); } finally { setSaving(false); }
     };
 
     return (
@@ -86,19 +89,19 @@ export const PayOutsideDialog: React.FC<Props> = ({ agency, weeks, accounts, onC
                                 <Box sx={{ flex: 1, minWidth: 0, display: "flex", alignItems: "center", gap: 0.5 }}>
                                     {!single && <Checkbox checked={r.on} onChange={(_, on) => change(r.id, { on })} inputProps={{ "aria-label": `Semana ${r.week}` }} />}
                                     <Box>
-                                        <Typography variant="body2" fontWeight={600}>{r.week} {r.start.slice(0, 4)}</Typography>
+                                        <Typography variant="body2" fontWeight={600}>{r.week}</Typography>
                                         <Typography variant="caption" color="text.secondary">{r.trips === 1 ? "1 salida" : `${r.trips} salidas`} · el sistema calcula {money(r.amount)}</Typography>
                                     </Box>
                                 </Box>
                                 {r.on && (
                                     <Stack direction="row" gap={1} flexWrap={{ xs: "wrap", sm: "nowrap" }}>
                                         <TextField size="small" label="Pagaste ($)" value={r.usd} onChange={(e) => change(r.id, { usd: e.target.value })} error={!good(r.usd)}
-                                            inputProps={{ inputMode: "decimal" }} sx={{ width: 130 }} />
+                                            inputProps={{ inputMode: "decimal", "aria-label": `Pagaste en dólares, semana ${r.week}` }} sx={{ width: 130 }} />
                                         {inVes && <TextField size="small" label="Bolívares" value={r.ves} onChange={(e) => change(r.id, { ves: e.target.value })} required
-                                            inputProps={{ inputMode: "decimal" }} sx={{ width: 160 }}
+                                            inputProps={{ inputMode: "decimal", "aria-label": `Bolívares, semana ${r.week}` }} sx={{ width: 160 }} error={r.ves !== "" && !good(r.ves)}
                                             helperText={good(r.ves) && good(r.usd) ? `a ${plain(num(r.ves) / num(r.usd))} por $` : undefined} />}
                                         <TextField size="small" type="date" label="Qué día" value={r.date} onChange={(e) => change(r.id, { date: e.target.value })} error={r.date === "" || r.date > today}
-                                            InputLabelProps={{ shrink: true }} inputProps={{ max: today }} sx={{ width: 165 }} />
+                                            InputLabelProps={{ shrink: true }} inputProps={{ max: today, "aria-label": `Qué día, semana ${r.week}` }} sx={{ width: 165 }} />
                                     </Stack>
                                 )}
                             </Box>
@@ -106,23 +109,24 @@ export const PayOutsideDialog: React.FC<Props> = ({ agency, weeks, accounts, onC
                     </Box>
                     <Stack direction={{ xs: "column", sm: "row" }} gap={1.5} alignItems={{ sm: "center" }}>
                         <TextField size="small" label="Referencia (opcional)" value={reference} onChange={(e) => setReference(e.target.value)} inputProps={{ maxLength: 120 }} />
-                        <Button component="label" variant="outlined" startIcon={<AttachFileRounded />}>
+                        <Button component="label" variant="outlined" sx={buttonSx} startIcon={<AttachFileRounded />}>
                             {receipt ? receipt.name : "Comprobante (opcional)"}
                             <input hidden type="file" accept=".jpg,.jpeg,.png,.webp,.pdf" onChange={(e) => setReceipt(e.target.files?.[0] ?? null)} />
                         </Button>
                     </Stack>
                     {chosen.length > 0 && (alreadyOut || account) && (
                         <Alert severity={alreadyOut ? "info" : "warning"}>
-                            {alreadyOut ? <>Quedan pagadas por <b>{money(total)}</b> y no sale nada de ninguna cuenta.</>
-                                : <>Salen <b>{inVes ? bs(totalVes) : money(total)}</b> de <b>{account?.name}</b>{inVes ? ` (${money(total)})` : ""}, cada pago con su fecha.</>}
-                            {" "}La agencia las verá como «Pagado» y ya no podrá subir el archivo de {chosen.length === 1 ? "esa semana" : "esas semanas"}.
+                            {alreadyOut ? <>{one ? "Queda pagada" : "Quedan pagadas"} por <b>{money(total)}</b> y no sale nada de ninguna cuenta.</>
+                                : <>Salen <b>{inVes ? bs(totalVes) : money(total)}</b> de <b>{account?.name}</b>{inVes ? ` (${money(total)})` : ""}{one ? "" : ", cada pago con su fecha"}.</>}
+                            {" "}La agencia {one ? "la" : "las"} verá como «Pagado» y ya no podrá subir el archivo de {one ? "esa semana" : "esas semanas"}.
                         </Alert>
                     )}
+                    {error && <Alert severity="error">No se guardó ninguna. {error}</Alert>}
                 </Stack>
             </DialogContent>
             <DialogActions>
-                <Button color="inherit" onClick={onClose} disabled={saving}>Cancelar</Button>
-                <Button variant="contained" onClick={save} disabled={saving || !ok}>{saving ? "Guardando…" : chosen.length > 1 ? `Marcar ${chosen.length} semanas pagadas` : "Marcar pagada"}</Button>
+                <Button color="inherit" sx={buttonSx} onClick={onClose} disabled={saving}>Cancelar</Button>
+                <Button variant="contained" sx={buttonSx} onClick={save} disabled={saving || !ok}>{saving ? "Guardando…" : chosen.length > 1 ? `Marcar ${chosen.length} semanas pagadas` : "Marcar pagada"}</Button>
             </DialogActions>
         </Dialog>
     );
